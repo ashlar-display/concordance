@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **Requires display-types 0.6** (was 0.5). concordance's API takes and returns
+  display-types' `VideoMode` (`SupportedModes`, the enumerator, `Rejection::mode`), so a
+  crate that uses both moves to display-types 0.6 with concordance 0.4. `VideoMode::interlaced`
+  is replaced by `scan`; the ranker and the examples read `is_interlaced()`.
+- **`RefreshRateCheck` is a struct with a `comparison`**, not a unit struct, and rounds the
+  rate to the nearest hertz by default. Exact rates (a DTD's 144.028 Hz) are within limits
+  written in whole hertz (60–144 Hz) as Linux compares them, and DMT 0x0F, now 87 Hz, passes
+  typical range limits. A check list that names `RefreshRateCheck` writes
+  `RefreshRateCheck::new()` (the default comparison) or
+  `RefreshRateCheck::new().with_comparison(…)`.
+
 ### Added
 
 - **`RangeRateComparison`** chooses how `RefreshRateCheck` compares a mode's refresh rate
@@ -18,13 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Breaking: display-types 0.6.** `VideoMode::interlaced` is replaced by `scan`; the ranker
-  and the examples read `is_interlaced()`.
-- **Breaking: `RefreshRateCheck` is a struct with a `comparison`**, not a unit struct, and
-  rounds the rate to the nearest hertz by default. Exact rates (a DTD's 144.028 Hz) are
-  within limits written in whole hertz (60–144 Hz) as Linux compares them, and DMT 0x0F,
-  now 87 Hz, passes typical range limits. `RefreshRateCheck::new()` is the default check;
-  `with_comparison` sets another.
+- **`RefreshRateOutOfRange`'s message prints the rate in hertz with three decimals** (it
+  printed an exact rate as a reduced fraction, `36007/250`).
 - **A DTD 1080i mode has the frame's height (1080)**, so it no longer takes the SD-lines audio
   layout assumption in `FrlCapacityInput`, and the ranker counts its full area. An interlaced
   mode's `v_border` counts per field, so `v_active` adds four borders to the height for an

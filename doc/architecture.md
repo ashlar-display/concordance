@@ -162,6 +162,37 @@ and a candidate rejected for a more basic reason is reported for that reason). C
 replace it to add vendor-specific constraint rules (e.g. platform bandwidth caps, quirk
 overrides) without touching the rest of the pipeline.
 
+The refresh rate check compares a mode's rate with the sink's whole-hertz limits as its
+`comparison` says (`RangeRateComparison`: `RoundedHz` by default, `OnePercent`,
+`TruncatedHz`). `DEFAULT_CHECKS` uses the default; to choose another, build the check list
+with a `RefreshRateCheck` of your own and give it to `DefaultConstraintEngine::with_checks`:
+
+```rust
+use concordance::engine::checks::{
+    BitDepthCheck, ColorEncodingCheck, DscCheck, FrlCapacityCheck, FrlCeilingCheck,
+    PixelClockCheck, RangeRateComparison, RefreshRateCheck, TmdsClockCheck,
+};
+use concordance::engine::rule::CheckList;
+use concordance::engine::DefaultConstraintEngine;
+use concordance::output::warning::Violation;
+
+static LENIENT_CHECKS: CheckList<Violation> = &[
+    &FrlCeilingCheck,
+    &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
+    &PixelClockCheck,
+    &TmdsClockCheck,
+    &ColorEncodingCheck,
+    &BitDepthCheck,
+    &DscCheck,
+    &FrlCapacityCheck,
+];
+
+let engine = DefaultConstraintEngine::with_checks(LENIENT_CHECKS);
+```
+
+The list is the default one with one check replaced; it does not follow checks added to
+`DEFAULT_CHECKS` later, so copy it again when upgrading.
+
 This is also exposed directly as the `no_std`-compatible binary probe:
 
 ```text

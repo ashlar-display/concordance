@@ -12,15 +12,22 @@ use display_types::pixel_clock_khz;
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RangeRateComparison {
-    /// The rate rounded to the nearest hertz, compared inclusively: `min ≤ round(rate) ≤ max`
-    /// (Linux DRM, `drivers/gpu/drm/drm_edid.c`; edid-decode, v4l-utils
-    /// `utils/edid-decode`).
+    /// The rate rounded to the nearest hertz, compared inclusively: `min ≤ round(rate) ≤ max`.
+    /// Linux rounds the rate to the nearest hertz (`4dce97c6c265`,
+    /// `drivers/gpu/drm/drm_modes.c:1294`–`:1308`) and compares it inclusively
+    /// (`drivers/gpu/drm/drm_edid.c:3676`–`:3691`); edid-decode accepts a rate up to half a
+    /// hertz over a limit as rounding (v4l-utils `d2e89246cefc`,
+    /// `utils/edid-decode/parse-base-block.cpp:1872`–`:1891`).
     #[default]
     RoundedHz,
-    /// The exact rate within 1 % of the limits: `rate ≥ min × 0.99` and `rate ≤ max × 1.01`
-    /// (the X server, NVIDIA).
+    /// The exact rate within 1 % of the limits: `rate ≥ min × 0.99` and `rate ≤ max × 1.01`.
+    /// The X server allows 1 % at both ends (`3e446104fe60`,
+    /// `hw/xfree86/modes/xf86Modes.c:486`–`:489`, with `SYNC_TOLERANCE` 0.01 at
+    /// `hw/xfree86/common/xf86str.h:753`); so does NVIDIA (open-gpu-kernel-modules
+    /// `a4b95f6a2db0`, `src/nvidia-modeset/src/nvkms-modepool.c:1469`–`:1484`).
     OnePercent,
-    /// The rate truncated to whole hertz, compared inclusively (fbdev).
+    /// The rate truncated to whole hertz, compared inclusively, as fbdev does (Linux
+    /// `4dce97c6c265`, `drivers/video/fbdev/core/fbmon.c:1468`–`:1488`).
     TruncatedHz,
 }
 
@@ -48,6 +55,32 @@ impl RangeRateComparison {
 ///
 /// The rate is compared with the limits as [`comparison`][Self::comparison] says; the default
 /// rounds it to the nearest hertz.
+///
+/// [`DEFAULT_CHECKS`][super::DEFAULT_CHECKS] uses the default comparison. To choose another,
+/// replace the check in a copy of the list:
+///
+/// ```
+/// use concordance::engine::checks::{
+///     BitDepthCheck, ColorEncodingCheck, DscCheck, FrlCapacityCheck, FrlCeilingCheck,
+///     PixelClockCheck, RangeRateComparison, RefreshRateCheck, TmdsClockCheck,
+/// };
+/// use concordance::engine::rule::CheckList;
+/// use concordance::engine::DefaultConstraintEngine;
+/// use concordance::output::warning::Violation;
+///
+/// static LENIENT_CHECKS: CheckList<Violation> = &[
+///     &FrlCeilingCheck,
+///     &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
+///     &PixelClockCheck,
+///     &TmdsClockCheck,
+///     &ColorEncodingCheck,
+///     &BitDepthCheck,
+///     &DscCheck,
+///     &FrlCapacityCheck,
+/// ];
+///
+/// let engine = DefaultConstraintEngine::with_checks(LENIENT_CHECKS);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RefreshRateCheck {
     /// How the rate is compared with the limits.

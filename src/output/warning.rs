@@ -187,7 +187,7 @@ pub enum Violation {
     DscUnsupported,
 
     /// The vertical refresh rate is outside the sink's declared range.
-    #[error("refresh rate {rate_hz} outside sink range [{min_hz}, {max_hz}] Hz")]
+    #[error("refresh rate {:.3} Hz outside sink range [{min_hz}, {max_hz}] Hz", rate_hz.as_f64())]
     RefreshRateOutOfRange {
         /// Refresh rate of the candidate.
         rate_hz: RefreshRate,
