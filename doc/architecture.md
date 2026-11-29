@@ -384,7 +384,7 @@ struct NoInterlacedRule;
 impl ConstraintRule<MyViolation> for NoInterlacedRule {
     fn display_name(&self) -> &'static str { "no_interlaced" }
     fn check(&self, ..., config: &CandidateConfig<'_>) -> Option<MyViolation> {
-        if config.mode.interlaced { Some(MyViolation::InterlacedNotPermitted) } else { None }
+        if config.mode.is_interlaced() { Some(MyViolation::InterlacedNotPermitted) } else { None }
     }
     fn warnings(&self, ..., _: &mut dyn FnMut(Warning)) {}
 }

@@ -356,7 +356,7 @@ pub struct FrlCapacityInput<'a> {
     /// [`DTD_BORDER_READING`][Assumptions::DTD_BORDER_READING] assumption does not apply.
     /// `None` when it was not settled.
     pub dtd_border_reading: Option<DtdBorderReading>,
-    /// Active lines, or 0 when unknown; only the
+    /// Active lines including the vertical borders, or 0 when unknown; only the
     /// [`AUDIO_LAYOUT_SD_LINES`][Assumptions::AUDIO_LAYOUT_SD_LINES] assumption uses it, and
     /// does not apply when it is unknown.
     pub v_active: u16,
@@ -421,8 +421,10 @@ impl<'a> FrlCapacityInput<'a> {
     /// The input for `mode` at `rate`, in `encoding` and `depth`, with `audio`.
     ///
     /// `h_active` is the mode's width plus both horizontal borders, `v_active` its height
-    /// plus both vertical borders (as amdgpu counts the active lines). Both saturate at
-    /// `u16::MAX`, which no real timing reaches. The mode's
+    /// plus both vertical borders (as amdgpu counts the active lines). A mode's `v_border`
+    /// counts lines per field, so an interlaced mode, whose height is the frame's lines,
+    /// adds four borders to it, two per field. Both saturate at `u16::MAX`, which no real
+    /// timing reaches. The mode's
     /// [`dtd_border_reading`][VideoMode::dtd_border_reading] is kept.
     ///
     /// # Errors
@@ -462,7 +464,9 @@ impl<'a> FrlCapacityInput<'a> {
             h_blank,
             h_border,
             dtd_border_reading: mode.dtd_border_reading,
-            v_active: mode.height.saturating_add(2 * u16::from(mode.v_border)),
+            v_active: mode.height.saturating_add(
+                if mode.is_interlaced() { 4 } else { 2 } * u16::from(mode.v_border),
+            ),
             encoding,
             depth,
             audio,

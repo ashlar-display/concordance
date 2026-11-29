@@ -9,11 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`RangeRateComparison`** chooses how `RefreshRateCheck` compares a mode's refresh rate
+  with the sink's range limits: `RoundedHz` (the default: the rate rounded to the nearest
+  hertz, as Linux DRM and edid-decode compare it), `OnePercent` (the exact rate within 1 % of
+  the limits, as the X server and NVIDIA do) or `TruncatedHz` (as fbdev does).
 - **docs.rs marks the items that need a feature** (`alloc`, `std`, `serde`) with the
   `doc_cfg` badge, enabled only in docs.rs builds.
 
 ### Changed
 
+- **Breaking: display-types 0.6.** `VideoMode::interlaced` is replaced by `scan`; the ranker
+  and the examples read `is_interlaced()`.
+- **Breaking: `RefreshRateCheck` is a struct with a `comparison`**, not a unit struct, and
+  rounds the rate to the nearest hertz by default. Exact rates (a DTD's 144.028 Hz) are
+  within limits written in whole hertz (60–144 Hz) as Linux compares them, and DMT 0x0F,
+  now 87 Hz, passes typical range limits. `RefreshRateCheck::new()` is the default check;
+  `with_comparison` sets another.
+- **A DTD 1080i mode has the frame's height (1080)**, so it no longer takes the SD-lines audio
+  layout assumption in `FrlCapacityInput`, and the ranker counts its full area. An interlaced
+  mode's `v_border` counts per field, so `v_active` adds four borders to the height for an
+  interlaced mode, two for a progressive one.
+- **More interlaced candidates pass**: interlaced DTDs now match their VICs and pass the
+  range checks at their field rate.
 - **The README's Ashlar block links the stack's crate list** instead of naming every crate,
   so it no longer goes stale on crates.io when a crate is added.
 

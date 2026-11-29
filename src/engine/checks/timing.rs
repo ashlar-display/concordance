@@ -4,8 +4,70 @@ use crate::output::warning::Violation;
 use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
 use display_types::pixel_clock_khz;
 
+/// How a mode's refresh rate is compared with a sink's range limits, which are whole hertz.
+///
+/// Decoders that report exact rates (a DTD's 144.028 Hz) meet limits written in whole hertz
+/// (144), and the implementations that read EDID compare them differently, so the
+/// comparison is a setting of [`RefreshRateCheck`].
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RangeRateComparison {
+    /// The rate rounded to the nearest hertz, compared inclusively: `min ≤ round(rate) ≤ max`
+    /// (Linux DRM, `drivers/gpu/drm/drm_edid.c`; edid-decode, v4l-utils
+    /// `utils/edid-decode`).
+    #[default]
+    RoundedHz,
+    /// The exact rate within 1 % of the limits: `rate ≥ min × 0.99` and `rate ≤ max × 1.01`
+    /// (the X server, NVIDIA).
+    OnePercent,
+    /// The rate truncated to whole hertz, compared inclusively (fbdev).
+    TruncatedHz,
+}
+
+impl RangeRateComparison {
+    /// Whether `rate` lies within `min_hz..=max_hz` under this comparison.
+    pub fn contains(self, rate: display_types::RefreshRate, min_hz: u16, max_hz: u16) -> bool {
+        let (numer, denom) = (u64::from(rate.numer()), u64::from(rate.denom()));
+        let (min, max) = (u64::from(min_hz), u64::from(max_hz));
+        match self {
+            Self::RoundedHz => {
+                let hz = u64::from(rate.rounded_hz());
+                min <= hz && hz <= max
+            }
+            // Exact, in integers: 100 × rate ≥ 99 × min and 100 × rate ≤ 101 × max.
+            Self::OnePercent => 100 * numer >= 99 * min * denom && 100 * numer <= 101 * max * denom,
+            Self::TruncatedHz => {
+                let hz = numer / denom;
+                min <= hz && hz <= max
+            }
+        }
+    }
+}
+
 /// Checks that the requested refresh rate falls within the sink's supported range.
-pub struct RefreshRateCheck;
+///
+/// The rate is compared with the limits as [`comparison`][Self::comparison] says; the default
+/// rounds it to the nearest hertz.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RefreshRateCheck {
+    /// How the rate is compared with the limits.
+    pub comparison: RangeRateComparison,
+}
+
+impl RefreshRateCheck {
+    /// The check with the default comparison, [`RangeRateComparison::RoundedHz`].
+    pub const fn new() -> Self {
+        Self {
+            comparison: RangeRateComparison::RoundedHz,
+        }
+    }
+
+    /// Sets the comparison, returning the updated check.
+    pub const fn with_comparison(mut self, comparison: RangeRateComparison) -> Self {
+        self.comparison = comparison;
+        self
+    }
+}
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
     fn display_name(&self) -> &'static str {
@@ -39,9 +101,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         let min_hz = sink.min_v_rate?;
         let max_hz = sink.max_v_rate?;
         let rate_hz = config.mode.refresh_rate?;
-        if rate_hz < display_types::RefreshRate::from(min_hz)
-            || rate_hz > display_types::RefreshRate::from(max_hz)
-        {
+        if !self.comparison.contains(rate_hz, min_hz, max_hz) {
             Some(
                 Violation::RefreshRateOutOfRange {
                     rate_hz,

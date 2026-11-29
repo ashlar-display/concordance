@@ -174,7 +174,11 @@ fn compare_configs(
     }
 
     // 4. Progressive before interlaced: false sorts before true.
-    let ord = a.resolved.mode.interlaced.cmp(&b.resolved.mode.interlaced);
+    let ord = a
+        .resolved
+        .mode
+        .is_interlaced()
+        .cmp(&b.resolved.mode.is_interlaced());
     if ord != Ordering::Equal {
         return ord;
     }
@@ -242,7 +246,7 @@ fn record_preferences(
         rule: quality_rule.into(),
     });
 
-    if !config.resolved.mode.interlaced {
+    if !config.resolved.mode.is_interlaced() {
         config.trace.steps.push(DecisionStep::PreferenceApplied {
             rule: "progressive mode preferred".into(),
         });
