@@ -112,7 +112,7 @@ fn sink_with_hf_tmds_limit(max_tmds_rate_mhz: u16) -> SinkCapabilities {
 
 fn check(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violation> {
     ConstraintRule::<Violation>::check(
-        &RefreshRateCheck,
+        &RefreshRateCheck::new(),
         sink,
         &SourceCapabilities::default(),
         &CableCapabilities::default(),
@@ -183,7 +183,7 @@ fn ignore_refresh_rate_range_quirk_bypasses_check() {
     };
     // 144 Hz would normally be rejected (above declared max of 60 Hz).
     let result = ConstraintRule::<Violation>::check(
-        &RefreshRateCheck,
+        &RefreshRateCheck::new(),
         &sink,
         &source,
         &CableCapabilities::default(),
@@ -668,4 +668,57 @@ fn zero_cable_tmds_limit_is_no_limit() {
         })
     ));
     assert!(check(&SourceCapabilities::default()).is_none());
+}
+
+fn passes(comparison: RangeRateComparison, rate: display_types::RefreshRate) -> bool {
+    let sink = SinkCapabilities {
+        min_v_rate: Some(60),
+        max_v_rate: Some(144),
+        ..Default::default()
+    };
+    let mode = VideoMode::new(1920, 1080, rate, false);
+    ConstraintRule::<Violation>::check(
+        &RefreshRateCheck::new().with_comparison(comparison),
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::default(),
+        &config(&mode),
+    )
+    .is_none()
+}
+
+#[test]
+fn the_default_comparison_rounds_to_the_nearest_hertz() {
+    assert_eq!(
+        RefreshRateCheck::new().comparison,
+        RangeRateComparison::RoundedHz
+    );
+    assert_eq!(RefreshRateCheck::default(), RefreshRateCheck::new());
+}
+
+#[test]
+fn an_exact_rate_just_above_the_limit_passes_every_comparison() {
+    // The AUO panel's top DTD mode, 144.028 Hz, with limits of 60–144 Hz.
+    let rate = display_types::RefreshRate::fractional(36007, 250);
+    assert!(passes(RangeRateComparison::RoundedHz, rate));
+    assert!(passes(RangeRateComparison::OnePercent, rate));
+    assert!(passes(RangeRateComparison::TruncatedHz, rate));
+}
+
+#[test]
+fn a_rate_that_rounds_above_the_limit_passes_only_the_lenient_comparisons() {
+    // 144.6 Hz: 145 rounded, within 1 % of 144 (up to 145.44), 144 truncated.
+    let rate = display_types::RefreshRate::fractional(723, 5);
+    assert!(!passes(RangeRateComparison::RoundedHz, rate));
+    assert!(passes(RangeRateComparison::OnePercent, rate));
+    assert!(passes(RangeRateComparison::TruncatedHz, rate));
+}
+
+#[test]
+fn a_rate_that_rounds_to_the_lower_limit_fails_only_when_truncated() {
+    // 59.6 Hz: 60 rounded, within 1 % of 60 (from 59.4), 59 truncated.
+    let rate = display_types::RefreshRate::fractional(298, 5);
+    assert!(passes(RangeRateComparison::RoundedHz, rate));
+    assert!(passes(RangeRateComparison::OnePercent, rate));
+    assert!(!passes(RangeRateComparison::TruncatedHz, rate));
 }

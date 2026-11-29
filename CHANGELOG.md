@@ -7,13 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **Requires display-types 0.6** (was 0.5). concordance's API takes and returns
+  display-types' `VideoMode` (`SupportedModes`, the enumerator, `Rejection::mode`), so a
+  crate that uses both moves to display-types 0.6 with concordance 0.4. `VideoMode::interlaced`
+  is replaced by `scan`; the ranker and the examples read `is_interlaced()`.
+- **`RefreshRateCheck` is a struct with a `comparison`**, not a unit struct, and rounds the
+  rate to the nearest hertz by default. Exact rates (a DTD's 144.028 Hz) are within limits
+  written in whole hertz (60–144 Hz) as Linux compares them, and DMT 0x0F, now 87 Hz, passes
+  typical range limits. A check list that names `RefreshRateCheck` writes
+  `RefreshRateCheck::new()` (the default comparison) or
+  `RefreshRateCheck::new().with_comparison(…)`.
+
 ### Added
 
+- **`RangeRateComparison`** chooses how `RefreshRateCheck` compares a mode's refresh rate
+  with the sink's range limits: `RoundedHz` (the default: the rate rounded to the nearest
+  hertz, as Linux DRM and edid-decode compare it), `OnePercent` (the exact rate within 1 % of
+  the limits, as the X server and NVIDIA do) or `TruncatedHz` (as fbdev does).
 - **docs.rs marks the items that need a feature** (`alloc`, `std`, `serde`) with the
   `doc_cfg` badge, enabled only in docs.rs builds.
 
 ### Changed
 
+- **`RefreshRateOutOfRange`'s message prints the rate in hertz with three decimals** (it
+  printed an exact rate as a reduced fraction, `36007/250`).
+- **A DTD 1080i mode has the frame's height (1080)**, so it no longer takes the SD-lines audio
+  layout assumption in `FrlCapacityInput`, and the ranker counts its full area. An interlaced
+  mode's `v_border` counts per field, so `v_active` adds four borders to the height for an
+  interlaced mode, two for a progressive one.
+- **More interlaced candidates pass**: interlaced DTDs now match their VICs and pass the
+  range checks at their field rate.
 - **The README's Ashlar block links the stack's crate list** instead of naming every crate,
   so it no longer goes stale on crates.io when a crate is added.
 
@@ -27,6 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Internal
 
+- **The negotiate example uses piaf 0.8 and display-types 0.6**, the releases that carry the
+  interlaced convention.
 - **The README's Rust examples run as doctests** (`ReadmeDoctests` in `lib.rs`, compiled
   only for `cargo test`), against a hidden sink that takes 4K60 RGB at 8 bpc: the probe
   example runs once with it and once with a sink that declares nothing, so both arms run,
