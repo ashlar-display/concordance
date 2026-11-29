@@ -6,7 +6,7 @@ mod timing;
 pub use color::{BitDepthCheck, ColorEncodingCheck};
 pub use dsc::DscCheck;
 pub use frl::{FrlCapacityCheck, FrlCeilingCheck};
-pub use timing::{PixelClockCheck, RefreshRateCheck, TmdsClockCheck};
+pub use timing::{PixelClockCheck, RangeRateComparison, RefreshRateCheck, TmdsClockCheck};
 
 use crate::engine::rule::CheckList;
 use crate::output::warning::Violation;
@@ -17,7 +17,7 @@ use crate::output::warning::Violation;
 /// collected; in no-alloc mode the engine short-circuits on the first failure.
 pub static DEFAULT_CHECKS: CheckList<Violation> = &[
     &FrlCeilingCheck,
-    &RefreshRateCheck,
+    &RefreshRateCheck::new(),
     &PixelClockCheck,
     &TmdsClockCheck,
     &ColorEncodingCheck,

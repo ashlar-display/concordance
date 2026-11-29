@@ -366,6 +366,61 @@ fn applicable_assumptions() {
     );
 }
 
+/// The input for VIC 21 (576i) with `height` and `v_border` set, with 8-channel audio.
+fn interlaced_input(height: u16, v_border: u8) -> FrlCapacityInput<'static> {
+    let mut mode = vic_to_mode(21).unwrap();
+    mode.height = height;
+    mode.v_border = v_border;
+    FrlCapacityInput::from_mode(
+        &mode,
+        R3,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        FrlAudio::AtMost(&[EIGHT_192K]),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_576i_mode_takes_the_sd_audio_layout_and_1080i_does_not() {
+    let input = interlaced_input(576, 0);
+    assert_eq!(input.v_active, 576);
+    assert!(
+        input
+            .applicable_assumptions()
+            .contains(Assumptions::AUDIO_LAYOUT_SD_LINES)
+    );
+
+    let mode = vic_to_mode(5).unwrap();
+    assert!(mode.is_interlaced());
+    let input = FrlCapacityInput::from_mode(
+        &mode,
+        R6_4,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        FrlAudio::AtMost(&[EIGHT_192K]),
+    )
+    .unwrap();
+    assert_eq!(input.v_active, 1080);
+    assert!(
+        !input
+            .applicable_assumptions()
+            .contains(Assumptions::AUDIO_LAYOUT_SD_LINES)
+    );
+}
+
+#[test]
+fn an_interlaced_modes_vertical_borders_count_four_times() {
+    // 572 frame lines and 2 border lines per field: 580 active lines, more than 576.
+    let input = interlaced_input(572, 2);
+    assert_eq!(input.v_active, 580);
+    assert!(
+        !input
+            .applicable_assumptions()
+            .contains(Assumptions::AUDIO_LAYOUT_SD_LINES)
+    );
+}
+
 #[test]
 fn from_mode() {
     let mode = vic_to_mode(97).unwrap();

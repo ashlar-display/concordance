@@ -7,14 +7,14 @@ list of viable configurations. Answers: "what modes can I drive on this display,
 priority order, using what color format and bit depth?"
 
 Concordance is the policy layer of the stack. Parsing layers below it make no judgements.
-Hardware layers above it implement specification. Concordance is explicitly opinionated, but
+Hardware layers above it implement the standard. Concordance is explicitly opinionated, but
 its opinions are configurable and its reasoning is always visible.
 
 ## Scope
 
 Concordance covers:
 
-- validation of candidate configurations against HDMI 2.1 specification constraints,
+- validation of candidate configurations against HDMI 2.1 constraints,
 - enumeration of all candidate configurations from the intersection of sink, source, and cable
   capabilities,
 - ranking of accepted candidates according to a configurable policy,
@@ -155,12 +155,43 @@ implementations for each slot and falls back to the defaults when none is suppli
 Determines whether a given configuration is valid for the supplied sink, source, and cable.
 Returns structured violations, not just a boolean.
 
-The default implementation enforces HDMI specification rules, in this order
+The default implementation enforces HDMI rules, in this order
 (`engine::checks::DEFAULT_CHECKS`): FRL ceiling, refresh rate range, pixel clock ceiling,
 TMDS clock ceiling, colour encoding, bit depth, DSC, and last FRL capacity (the costliest,
 and a candidate rejected for a more basic reason is reported for that reason). Callers can wrap or
 replace it to add vendor-specific constraint rules (e.g. platform bandwidth caps, quirk
 overrides) without touching the rest of the pipeline.
+
+The refresh rate check compares a mode's rate with the sink's whole-hertz limits as its
+`comparison` says (`RangeRateComparison`: `RoundedHz` by default, `OnePercent`,
+`TruncatedHz`). `DEFAULT_CHECKS` uses the default; to choose another, build the check list
+with a `RefreshRateCheck` of your own and give it to `DefaultConstraintEngine::with_checks`:
+
+```rust
+use concordance::engine::checks::{
+    BitDepthCheck, ColorEncodingCheck, DscCheck, FrlCapacityCheck, FrlCeilingCheck,
+    PixelClockCheck, RangeRateComparison, RefreshRateCheck, TmdsClockCheck,
+};
+use concordance::engine::rule::CheckList;
+use concordance::engine::DefaultConstraintEngine;
+use concordance::output::warning::Violation;
+
+static LENIENT_CHECKS: CheckList<Violation> = &[
+    &FrlCeilingCheck,
+    &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
+    &PixelClockCheck,
+    &TmdsClockCheck,
+    &ColorEncodingCheck,
+    &BitDepthCheck,
+    &DscCheck,
+    &FrlCapacityCheck,
+];
+
+let engine = DefaultConstraintEngine::with_checks(LENIENT_CHECKS);
+```
+
+The list is the default one with one check replaced; it does not follow checks added to
+`DEFAULT_CHECKS` later, so copy it again when upgrading.
 
 This is also exposed directly as the `no_std`-compatible binary probe:
 
@@ -218,8 +249,7 @@ blanking, the active video can borrow what it needs from the blanking (at most 4
 tribytes), and the line's characters plus the link overhead fit in the characters the rate
 delivers per line.
 
-**No ground truth.** The HDMI 2.1 specification is not public, and this computation does
-not come from it. It follows the public implementations of the same procedure, amdgpu's
+**No ground truth.** This computation follows the public implementations of the same procedure, amdgpu's
 `dml1_frl_cap_chk` and i915's FRL DFM, which share the procedure and its constants and
 differ in details. Where one contradicts its own comments or other formulas, the
 consistent reading is used (the blanking time counts one character per tribyte; the
@@ -231,8 +261,8 @@ layout and rate questions, the audio load, and EDID 1.3 versus 1.4 for DTD borde
 **Evaluated at every reading.** `frl_capacity` evaluates every combination of the
 assumptions that apply and reports the worst (`strict`) and the best (`permissive`)
 evaluation, with every intermediate value, and the assumptions that alone decide. That
-band is the honest extent of what is known; when a point is settled (specification
-access, an erratum, hardware evidence), its flag stops applying and the band narrows.
+band is the honest extent of what is known; when a point is settled (a further public
+source, an erratum, hardware evidence), its flag stops applying and the band narrows.
 All arithmetic is exact integer arithmetic, `no_std`, no allocation.
 
 | Strict | Permissive | Outcome |
@@ -264,7 +294,7 @@ candidates, is the ranker's and `NegotiationPolicy`'s (see criterion 1b below).
 #### Rule injection
 
 `ConstraintEngine` enables full replacement of the constraint policy, but replacement
-requires reimplementing all HDMI specification rules — forking in disguise. For the common
+requires reimplementing all HDMI rules — forking in disguise. For the common
 case of adding rules on top of the default checks, a finer-grained unit of extensibility
 is provided:
 
@@ -331,6 +361,7 @@ impl NegotiatorBuilder<E, En, R> {
 A platform-specific caller writes only their rule and passes it in:
 
 ```rust,no_run
+# #[cfg(feature = "alloc")] {
 # use concordance::{NegotiatorBuilder, CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities, Violation};
 # use concordance::engine::rule::ConstraintRule;
 # struct PlatformBandwidthRule { max_khz: u32 }
@@ -347,17 +378,18 @@ A platform-specific caller writes only their rule and passes it in:
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(PlatformBandwidthRule::new(limits))
     .negotiate(&sink, &source, &cable);
+# }
 ```
 
 `DefaultConstraintEngine` is itself decomposed into `ConstraintRule` implementations
 internally, so advanced callers who need selective control — including or excluding
 specific built-in checks — can compose their own engine from individual rules without
-reimplementing any specification logic.
+reimplementing any of the HDMI rules.
 
 #### Hard filters for compositor and driver callers
 
 `with_extra_rule` is the right mechanism for any go/no-go constraint that does not belong
-in the HDMI specification rule set — resolution floors, refresh rate ceilings, aspect ratio
+in the HDMI rule set — resolution floors, refresh rate ceilings, aspect ratio
 enforcement, or platform-specific bandwidth caps. A rule that returns `Some(violation)` for
 every candidate outside an acceptable range will exclude those candidates from the ranked
 output cleanly, without touching the ranker or the policy.
@@ -383,7 +415,7 @@ struct NoInterlacedRule;
 impl ConstraintRule<MyViolation> for NoInterlacedRule {
     fn display_name(&self) -> &'static str { "no_interlaced" }
     fn check(&self, ..., config: &CandidateConfig<'_>) -> Option<MyViolation> {
-        if config.mode.interlaced { Some(MyViolation::InterlacedNotPermitted) } else { None }
+        if config.mode.is_interlaced() { Some(MyViolation::InterlacedNotPermitted) } else { None }
     }
     fn warnings(&self, ..., _: &mut dyn FnMut(Warning)) {}
 }
