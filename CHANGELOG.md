@@ -52,6 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Internal
 
+- **The negotiate example uses piaf 0.8 and display-types 0.6**, the releases that carry the
+  interlaced convention.
 - **The README's Rust examples run as doctests** (`ReadmeDoctests` in `lib.rs`, compiled
   only for `cargo test`), against a hidden sink that takes 4K60 RGB at 8 bpc: the probe
   example runs once with it and once with a sink that declares nothing, so both arms run,
