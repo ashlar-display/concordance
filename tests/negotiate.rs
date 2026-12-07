@@ -10,10 +10,12 @@
 use concordance::ranker::policy::NegotiationPolicy;
 use concordance::{
     CableCapabilities, NegotiatorBuilder, SinkCapabilities, SourceCapabilities, SupportedModes,
+    sink_capabilities_from_display,
 };
-use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
+use display_types::cea861::{Cea861Capabilities, Cea861Flags, HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{
-    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, RefreshRate, VideoMode,
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DigitalColorEncoding,
+    DisplayCapabilities, ModeSource, RefreshRate, SyncDefinition, VideoMode,
 };
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -287,4 +289,94 @@ fn best_quality_prefers_rgb_over_ycbcr444_at_same_depth() {
         "BEST_QUALITY should prefer RGB over YCbCr 4:4:4; got {:?}",
         configs[0].resolved.color_encoding,
     );
+}
+
+// ── YCbCr 4:2:0 on a DTD that repeats a VIC ──────────────────────────────────
+//
+// Two EDIDs, each with a base-block DTD of 1920 × 1080p60 at 148.5 MHz (the timing of
+// VIC 16) and a CTA block that declares VIC 16 4:2:0-capable or 4:2:0-only. The
+// `DisplayCapabilities` below is what piaf 0.8.1 gives for them: the DTD is the only mode,
+// sourced as the descriptor, while the 4:2:0 lists hold VIC 16's mode, sourced as the VIC.
+
+/// The base block's DTD as piaf 0.8.1 decodes it.
+fn dtd_1080p60() -> VideoMode {
+    let mut m = VideoMode::new(1920, 1080, 60u16, false)
+        .with_h_blank(280)
+        .with_v_blank(45)
+        .with_pixel_clock(148_500)
+        .with_source(ModeSource::Dtd { block: 0, index: 0 });
+    m.h_front_porch = 88;
+    m.h_sync_width = 44;
+    m.v_front_porch = 4;
+    m.v_sync_width = 5;
+    m.sync = Some(SyncDefinition::DigitalSeparate {
+        v_sync_positive: true,
+        h_sync_positive: true,
+    });
+    m
+}
+
+/// An HDMI sink taking RGB and YCbCr 4:4:4 at 8 bpc, its one mode the 1080p60 DTD, with
+/// the CTA data `cea`.
+fn sink_with_dtd_and_cta(mut cea: Cea861Capabilities) -> SinkCapabilities {
+    cea.flags = Cea861Flags::YCBCR_444;
+    let mut caps = DisplayCapabilities::default();
+    caps.digital_color_encoding = Some(DigitalColorEncoding::Rgb444YCbCr444);
+    caps.color_bit_depth = Some(ColorBitDepth::Depth8);
+    caps.supported_modes = vec![dtd_1080p60()];
+    caps.set_extension_data(0x02, cea);
+    let (sink, warnings) = sink_capabilities_from_display(&caps);
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    sink
+}
+
+/// Asserts that negotiation accepts the DTD in exactly the color encodings `expected`.
+fn assert_dtd_encodings(sink: &SinkCapabilities, expected: &[ColorFormat]) {
+    let configs = NegotiatorBuilder::default().negotiate(
+        sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    let mut accepted: Vec<ColorFormat> = Vec::new();
+    for c in &configs {
+        assert_eq!(c.resolved.mode, dtd_1080p60());
+        if !accepted.contains(&c.resolved.color_encoding) {
+            accepted.push(c.resolved.color_encoding);
+        }
+    }
+    assert!(
+        accepted.len() == expected.len() && expected.iter().all(|e| accepted.contains(e)),
+        "accepted {accepted:?}, expected {expected:?}"
+    );
+}
+
+/// VIC 16 4:2:0-capable (Y420 Capability Map, bit 0): the DTD repeating it takes
+/// YCbCr 4:2:0 as well as RGB and YCbCr 4:4:4. concordance 0.4.0 lost 4:2:0.
+#[test]
+fn dtd_of_ycbcr420_capable_vic_takes_ycbcr420() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(16, false)];
+    cea.y420_capability_map = vec![0b0000_0001];
+    let sink = sink_with_dtd_and_cta(cea);
+
+    assert_dtd_encodings(
+        &sink,
+        &[
+            ColorFormat::Rgb444,
+            ColorFormat::YCbCr444,
+            ColorFormat::YCbCr420,
+        ],
+    );
+}
+
+/// VIC 16 4:2:0-only (Y420 Video Data Block): the DTD repeating it takes YCbCr 4:2:0
+/// and nothing else. concordance 0.4.0 offered RGB and YCbCr 4:4:4, which the sink
+/// declares it cannot take.
+#[test]
+fn dtd_of_ycbcr420_only_vic_takes_only_ycbcr420() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![16];
+    let sink = sink_with_dtd_and_cta(cea);
+
+    assert_dtd_encodings(&sink, &[ColorFormat::YCbCr420]);
 }
