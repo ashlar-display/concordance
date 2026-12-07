@@ -97,6 +97,53 @@ fn capable_sink(capable_mode: VideoMode) -> SinkCapabilities {
     }
 }
 
+/// A mode sourced from a Detailed Timing Descriptor matches the 4:2:0 list entry of the VIC
+/// whose timing it repeats: the lists are matched without the mode's source.
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[test]
+fn dtd_sourced_mode_matches_vic_entry() {
+    use display_types::ModeSource;
+    use display_types::cea861::vic_to_mode;
+
+    let vic16 = vic_to_mode(16).unwrap();
+    let dtd = vic16
+        .clone()
+        .with_source(ModeSource::Dtd { block: 0, index: 0 });
+    assert_ne!(dtd, vic16, "the two differ only in their source");
+
+    assert!(contains_ignoring_source(
+        core::slice::from_ref(&vic16),
+        &dtd
+    ));
+    let mut other = dtd.clone();
+    other.pixel_clock_khz = Some(148_351);
+    assert!(
+        !contains_ignoring_source(core::slice::from_ref(&vic16), &other),
+        "fields other than the source still count"
+    );
+
+    let check = |sink: &SinkCapabilities, encoding| {
+        ConstraintRule::<Violation>::check(
+            &ColorEncodingCheck,
+            sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &config(&dtd, encoding, ColorBitDepth::Depth8),
+        )
+    };
+    assert!(
+        check(&capable_sink(vic16.clone()), ColorFormat::YCbCr420).is_none(),
+        "a 4:2:0-capable VIC's DTD takes YCbCr 4:2:0"
+    );
+    assert!(
+        matches!(
+            check(&exclusive_sink(vic16), ColorFormat::Rgb444),
+            Some(Violation::EncodingRestrictedToYCbCr420)
+        ),
+        "a 4:2:0-only VIC's DTD takes nothing but YCbCr 4:2:0"
+    );
+}
+
 /// A mode in `ycbcr420_exclusive_modes` accepts YCbCr 4:2:0.
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[test]

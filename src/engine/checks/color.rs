@@ -2,6 +2,8 @@ use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
 use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+#[cfg(any(feature = "alloc", feature = "std"))]
+use display_types::VideoMode;
 
 /// Checks that the requested color encoding is supported by the sink at any bit depth.
 pub struct ColorEncodingCheck;
@@ -33,21 +35,17 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
             use display_types::ColorFormat;
             // Reject non-YCbCr 4:2:0 encodings on exclusive-4:2:0 modes (Y420 VDB).
             if config.color_encoding != ColorFormat::YCbCr420
-                && sink
-                    .ycbcr420_exclusive_modes
-                    .as_slice()
-                    .contains(config.mode)
+                && contains_ignoring_source(sink.ycbcr420_exclusive_modes.as_slice(), config.mode)
             {
                 return Some(Violation::EncodingRestrictedToYCbCr420.into());
             }
 
             // Per-mode YCbCr 4:2:0 eligibility (Y420 VDB + CMB).
             if config.color_encoding == ColorFormat::YCbCr420 {
-                let in_exclusive = sink
-                    .ycbcr420_exclusive_modes
-                    .as_slice()
-                    .contains(config.mode);
-                let in_capable = sink.ycbcr420_capable_modes.as_slice().contains(config.mode);
+                let in_exclusive =
+                    contains_ignoring_source(sink.ycbcr420_exclusive_modes.as_slice(), config.mode);
+                let in_capable =
+                    contains_ignoring_source(sink.ycbcr420_capable_modes.as_slice(), config.mode);
 
                 if in_exclusive || in_capable {
                     return None;
@@ -76,6 +74,21 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
             None
         }
     }
+}
+
+/// Whether `modes` holds `mode`, compared in every field but
+/// [`source`][VideoMode::source].
+///
+/// The YCbCr 4:2:0 lists hold the modes of the VICs the sink declares, sourced as
+/// [`ModeSource::Vic`][display_types::ModeSource::Vic]; a Detailed Timing Descriptor that
+/// repeats a VIC's timing gives the same mode sourced as a descriptor, and is that VIC.
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn contains_ignoring_source(modes: &[VideoMode], mode: &VideoMode) -> bool {
+    let mut probe = mode.clone();
+    modes.iter().any(|entry| {
+        probe.source = entry.source;
+        probe == *entry
+    })
 }
 
 /// Checks that the requested bit depth is supported by the sink for the requested color encoding.
