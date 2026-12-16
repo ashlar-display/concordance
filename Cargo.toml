@@ -20,14 +20,14 @@ serde = ["dep:serde", "display-types/serde"]
 
 [dependencies]
 bitflags = "2.4"
-# Until display-types 0.8.0 is released: its `feat/mode-provenance` branch (the new
-# `ModeSource`); the requirement becomes "0.8" with the release.
-display-types = { default-features = false, version = ">=0.7.1, <0.8", git = "https://github.com/ashlar-display/display-types", branch = "feat/mode-provenance" }
+# Until display-types 0.8.0 is released: its `develop` branch (`SvdByte`); the
+# requirement becomes "0.8" with the release.
+display-types = { default-features = false, version = ">=0.7.1, <0.8", git = "https://github.com/ashlar-display/display-types", branch = "develop" }
 thiserror = { version = "2.0.21", default-features = false }
 serde = { version = "1.0", optional = true, default-features = false, features = ["derive"] }
 
 [dev-dependencies]
-display-types = { version = ">=0.7.1, <0.8", git = "https://github.com/ashlar-display/display-types", branch = "feat/mode-provenance", features = ["std"] }
+display-types = { version = ">=0.7.1, <0.8", git = "https://github.com/ashlar-display/display-types", branch = "develop", features = ["std"] }
 serde_json = "1"
 
 [package.metadata.docs.rs]

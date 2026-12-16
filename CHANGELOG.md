@@ -48,6 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A reserved Short Video Descriptor byte is not read as a VIC.** A parser keeps an entry
+  in `vics` and `y420_vics` for a byte that names no VIC, for its position. Such entries are
+  in neither YCbCr 4:2:0 VIC list and raise no `ContradictoryYcbcr420`, and a 4:2:0 list
+  holding only them adds no 4:2:0 support.
 - **`serde` builds without `std`**: the `serde` feature pulled in `serde`'s standard
   library support, so `alloc,serde` and `serde` did not build for a target without one.
 - **The documentation builds without `alloc`**: links to items that need it are plain
