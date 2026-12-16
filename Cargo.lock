@@ -24,9 +24,8 @@ dependencies = [
 
 [[package]]
 name = "display-types"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12c013a8c3b1c5f04e67fbfdd292844ffaf7904335942a173bd333cb9843c620"
+version = "0.7.1"
+source = "git+https://github.com/ashlar-display/display-types?branch=feat%2Fmode-provenance#6bee1c432d9f7511d05cf77129c6f2a4b388de60"
 dependencies = [
  "bitflags",
  "serde",

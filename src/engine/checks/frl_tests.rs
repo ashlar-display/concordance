@@ -136,6 +136,7 @@ fn check_dsc(
         cable,
         &CandidateConfig {
             mode: &m,
+            declarations: crate::Declarations::of(&m),
             color_encoding: display_types::ColorFormat::Rgb444,
             bit_depth: display_types::ColorBitDepth::Depth8,
             frl_rate,

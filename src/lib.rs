@@ -44,7 +44,9 @@ pub use engine::{CheckList, CheckResult, MAX_WARNINGS, Violations, Warnings};
 pub use error::Error;
 pub use output::warning::{LimitSource, TaggedViolation, Violation, Warning};
 pub use probe::is_config_viable;
-pub use types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+pub use types::{
+    CableCapabilities, CandidateConfig, Declarations, SinkCapabilities, SourceCapabilities,
+};
 
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use builder::{NegotiationLog, NegotiatorBuilder};

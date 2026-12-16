@@ -42,11 +42,12 @@ The following are out of scope:
 - `SourceCapabilities` — a struct defined in this library, filled in by the caller
 - `CableCapabilities` — a struct defined in this library, filled in by the caller
 
-**Output:** A ranked iterator of `NegotiatedConfig<W>`, each entry containing:
+**Output:** A ranked list of `NegotiatedConfig`, each entry containing:
 - `resolved: ResolvedDisplayConfig` — the hardware-ready output: `VideoMode`, color format
   and bit depth, FRL tier (or TMDS), DSC required flag, VRR applicability
-- `Vec<W>` — non-fatal warnings about the accepted configuration
-- `ReasoningTrace`
+- `sources` — the sources of the mode's declarations that permit this configuration
+- `warnings` — non-fatal warnings about the accepted configuration
+- `trace` — a `ReasoningTrace`
 
 ## SinkCapabilities
 
@@ -57,18 +58,23 @@ not this library.
 ```text
 #[non_exhaustive]
 pub struct SinkCapabilities {
-    // Video modes declared by the display
+    // Video modes declared by the display, one entry per declaration
     #[cfg(any(feature = "alloc", feature = "std"))]
-    pub supported_modes: Vec<VideoMode>,
+    pub supported_modes: SupportedModes,
 
     // Timing range limits (from EDID range limits descriptor)
     pub max_pixel_clock_mhz: Option<u16>,
     pub min_v_rate: Option<u16>,
     pub max_v_rate: Option<u16>,
 
-    // Color encoding (from EDID base block)
-    pub digital_color_encoding: Option<DigitalColorEncoding>,
-    pub color_bit_depth: Option<ColorBitDepth>,
+    // VICs that take only YCbCr 4:2:0, and VICs that take it in addition
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub ycbcr420_only_vics: Vec<Vic>,
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub ycbcr420_capable_vics: Vec<Vic>,
+
+    // Bit depths per color format
+    pub color_capabilities: ColorCapabilities,
 
     // HDMI 1.x capabilities (from HDMI VSDB; None if not present)
     pub hdmi_vsdb: Option<HdmiVsdb>,
@@ -79,13 +85,32 @@ pub struct SinkCapabilities {
     // HDR and colorimetry
     pub hdr_static: Option<HdrStaticMetadata>,
     pub colorimetry: Option<ColorimetryBlock>,
+
+    // Audio the sink declares, for the FRL capacity model
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub audio_loads: Option<Vec<AudioLoad>>,
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub unmodelled_audio: Vec<UnmodelledAudio>,
 }
 ```
 
-`VideoMode`, `DigitalColorEncoding`, `ColorBitDepth`, `HdmiVsdb`, `HdmiForumSinkCap`,
-`HdrStaticMetadata`, and `ColorimetryBlock` are all from `display-types`. `supported_modes`
-is absent in bare `no_std` builds; `is_config_viable` does not need the mode list since
-it validates a caller-supplied candidate rather than enumerating one.
+`Vic`, `ColorCapabilities`, `HdmiVsdb`, `HdmiForumSinkCap`, `HdrStaticMetadata`, and
+`ColorimetryBlock` are from `display-types`. The fields that need allocation are absent in
+bare `no_std` builds; `is_config_viable` does not need the mode list since it validates a
+caller-supplied candidate rather than enumerating one.
+
+### YCbCr 4:2:0 and declarations
+
+A restriction to YCbCr 4:2:0, and support for it in addition, belong to a VIC: what is sent
+on the link. So they apply to every declaration of a mode, not only the one that names the
+VIC. A declaration's VIC is the one its source names; without one, the lowest VIC the sink
+lists (in a declaration or in either 4:2:0 list) that has the declaration's timing (59.94 Hz
+counts as 60, and sync polarities are ignored; a declaration without a timing matches by
+size, scan and rate). A declaration whose `VideoMode::y420` is set takes YCbCr 4:2:0 too. A
+candidate offers a color format if any of its deciding declarations permits it: all of
+them, except that when the driven mode has a timing, a declaration without one decides
+nothing, since it could be any timing of that size and rate. It is still named in
+`sources`.
 
 ## SourceCapabilities
 
@@ -438,7 +463,8 @@ capabilities. Completely policy-free: the enumerator produces candidates; it nev
 pre-filters based on perceived usefulness. No candidate is dropped at enumeration time —
 rejection happens only in the constraint engine.
 
-Equivalent candidates (same mode, format, and tier reached by different paths) are
+The default enumerator groups a sink's declarations of one mode into one candidate, which
+carries them all. Accepted configurations that resolve to the same values are
 deduplicated by the pipeline before ranking.
 
 Custom enumerators can restrict or expand the candidate set (e.g. to limit enumeration to a
@@ -532,13 +558,15 @@ derived results (compatibility checks, ranking utilities, mode filters) are free
 separate modules, not methods on the struct. This keeps the output type stable even as
 higher-level policy evolves.
 
-`NegotiatedConfig` is generic over the warning type, defaulting to the built-in `Warning`:
+`NegotiatedConfig` is generic over the warning and violation types, defaulting to those of
+the default engine:
 
 ```text
-pub struct NegotiatedConfig<W = Warning> {
+pub struct NegotiatedConfig<W = Warning, V = TaggedViolation<Violation>> {
     pub resolved: ResolvedDisplayConfig,
+    pub sources: Vec<ModeSource>,
     pub warnings: Vec<W>,
-    pub trace: ReasoningTrace,
+    pub trace: ReasoningTrace<V>,
 }
 
 /// Bound required on all warning types, built-in or custom.
@@ -556,16 +584,25 @@ pub enum Warning {
 }
 impl Diagnostic for Warning {}
 
-pub enum DecisionStep {
+pub enum DecisionStep<V = TaggedViolation<Violation>> {
     Accepted { adjustments: Vec<Adjustment> },
-    Rejected { reason: RejectionReason, details: String },
-    PreferenceApplied { rule: PreferenceRule },
+    Rejected { details: String },
+    Grouped { rule: MatchKind, order: OrderKind, declarations: usize },
+    DeclarationLeftOut { source: Option<ModeSource>, violations: Vec<V> },
+    PreferenceApplied { rule: String },
 }
 
-pub struct ReasoningTrace {
-    pub steps: Vec<DecisionStep>,
+pub struct ReasoningTrace<V = TaggedViolation<Violation>> {
+    pub steps: Vec<DecisionStep<V>>,
 }
 ```
+
+The default pipeline records `Grouped` and `DeclarationLeftOut`, and `DefaultRanker` adds
+`PreferenceApplied`; `Accepted` and `Rejected` are there for custom components.
+`sources` names the declarations the engine accepts on their own, and each of the others
+has a `DeclarationLeftOut` with the violations it met. Rejected candidates are not in a
+trace: `negotiate_with_log` returns them, with their violations and the sources of the
+mode's declarations.
 
 `ConstraintEngine` and `ConfigRanker` each declare an associated `Warning` type bounded by
 `Diagnostic`, and `ConstraintRule` takes one as a parameter, so a custom component can emit
@@ -638,7 +675,8 @@ the previous optimistic behavior.
 
 - **Ranked iterator, not a verdict** — there is no single right answer. The library
   enumerates all valid configurations in a defined, documented priority order and lets the
-  caller pick. No mode is silently discarded — rejections appear in the trace.
+  caller pick. No mode is silently discarded — `negotiate_with_log` returns every rejected
+  candidate with its violations.
 - **No black box** — every output entry carries enough context for a driver or diagnostic
   tool to explain the choice.
 - **Configurable behavior** — ranking priorities are governed by a `NegotiationPolicy` the

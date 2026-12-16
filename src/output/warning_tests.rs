@@ -111,3 +111,26 @@ fn tagged_violation_rule_deserializes_as_empty_string() {
     assert_eq!(de.rule, "");
     assert!(matches!(de.violation, Violation::ColorEncodingUnsupported));
 }
+
+/// Deserializing needs no `'static` input: a configuration or a rejection read from a
+/// local string or a reader compiles.
+#[cfg(all(feature = "serde", any(feature = "alloc", feature = "std")))]
+#[test]
+fn types_with_a_tagged_violation_deserialize_from_borrowed_input() {
+    let owned = alloc::string::String::from(
+        r#"{"rule":"color_encoding","violation":"ColorEncodingUnsupported"}"#,
+    );
+    let tagged: TaggedViolation<Violation> = serde_json::from_str(&owned).unwrap();
+    assert!(matches!(
+        tagged.violation,
+        Violation::ColorEncodingUnsupported
+    ));
+
+    let empty = alloc::string::String::from("{}");
+    assert!(serde_json::from_str::<crate::NegotiatedConfig>(&empty).is_err());
+    assert!(serde_json::from_str::<crate::output::trace::ReasoningTrace>(&empty).is_err());
+    assert!(
+        serde_json::from_str::<crate::output::rejection::RejectedConfig<TaggedViolation>>(&empty)
+            .is_err()
+    );
+}

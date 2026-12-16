@@ -2,21 +2,23 @@
 
 use alloc::vec::Vec;
 
-use display_types::ResolvedDisplayConfig;
+use display_types::{ModeSource, ResolvedDisplayConfig};
 
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
 use crate::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use crate::output::config::NegotiatedConfig;
 use crate::output::rejection::RejectedConfig;
-use crate::output::trace::ReasoningTrace;
+use crate::output::trace::{DecisionStep, ReasoningTrace};
 use crate::output::warning::TaggedViolation;
 
 /// Return type of [`NegotiatorBuilder::negotiate_with_log`].
-pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W>>, Vec<RejectedConfig<V>>);
+pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W, V>>, Vec<RejectedConfig<V>>);
 use crate::ranker::policy::NegotiationPolicy;
 use crate::ranker::{ConfigRanker, DefaultRanker};
-use crate::types::{CableCapabilities, SinkCapabilities, SourceCapabilities};
+use crate::types::{
+    CableCapabilities, CandidateConfig, Declarations, SinkCapabilities, SourceCapabilities,
+};
 
 /// Wires the three pipeline components together and drives the negotiation run.
 ///
@@ -45,7 +47,7 @@ impl Default for NegotiatorBuilder {
     fn default() -> Self {
         Self {
             engine: DefaultConstraintEngine::default(),
-            enumerator: DefaultEnumerator,
+            enumerator: DefaultEnumerator::default(),
             ranker: DefaultRanker,
             policy: NegotiationPolicy::default(),
         }
@@ -139,7 +141,7 @@ where
         sink: &SinkCapabilities,
         source: &SourceCapabilities,
         cable: &CableCapabilities,
-    ) -> Vec<NegotiatedConfig<E::Warning>> {
+    ) -> Vec<NegotiatedConfig<E::Warning, E::Violation>> {
         let (accepted, _) = self.negotiate_inner(sink, source, cable, false);
         accepted
     }
@@ -149,7 +151,7 @@ where
     ///
     /// The rejection log contains one [`RejectedConfig`] entry for every candidate that
     /// failed the constraint engine, in enumeration order. Each entry records the same
-    /// five fields as [`CandidateConfig`][crate::CandidateConfig] plus the violations that
+    /// five fields as [`CandidateConfig`] plus the violations that
     /// caused the rejection.
     ///
     /// Use this in diagnostic tools or test harnesses where you need to explain why a
@@ -164,6 +166,37 @@ where
         self.negotiate_inner(sink, source, cable, true)
     }
 
+    /// The sources of the declarations of `config`, an accepted candidate, that the engine
+    /// also accepts on their own; each other declaration is pushed to `trace` with why not.
+    /// A declaration that says nothing about the driven signal is named without a check.
+    fn permitting_sources(
+        &self,
+        sink: &SinkCapabilities,
+        source: &SourceCapabilities,
+        cable: &CableCapabilities,
+        config: &CandidateConfig<'_>,
+        trace: &mut ReasoningTrace<E::Violation>,
+    ) -> Vec<ModeSource> {
+        // A candidate with one declaration has been checked already.
+        let several = config.declarations.iter().nth(1).is_some();
+        let mut sources = Vec::new();
+        for declaration in config.declarations.iter() {
+            let checked = (several && config.describes_signal(declaration)).then(|| {
+                let mut alone = config.clone();
+                alone.declarations = Declarations::of(declaration);
+                self.engine.check(sink, source, cable, &alone)
+            });
+            match checked {
+                Some(Err(violations)) => trace.steps.push(DecisionStep::DeclarationLeftOut {
+                    source: declaration.source,
+                    violations: violations.into_vec(),
+                }),
+                Some(Ok(_)) | None => sources.extend(declaration.source),
+            }
+        }
+        sources
+    }
+
     fn negotiate_inner(
         &self,
         sink: &SinkCapabilities,
@@ -171,13 +204,23 @@ where
         cable: &CableCapabilities,
         collect_rejections: bool,
     ) -> NegotiationLog<E::Warning, E::Violation> {
-        let mut accepted: Vec<NegotiatedConfig<E::Warning>> = Vec::new();
+        let mut accepted: Vec<NegotiatedConfig<E::Warning, E::Violation>> = Vec::new();
+        let grouping = self.enumerator.grouping();
         let mut rejected: Vec<RejectedConfig<E::Violation>> = Vec::new();
 
         for config in self.enumerator.enumerate(sink, source, cable) {
             match self.engine.check(sink, source, cable, &config) {
                 Ok(warnings) => {
+                    let mut trace = ReasoningTrace::new();
+                    if let Some((rule, order)) = grouping {
+                        trace.steps.push(DecisionStep::Grouped {
+                            rule,
+                            order,
+                            declarations: config.declarations.iter().count(),
+                        });
+                    }
                     let negotiated = NegotiatedConfig {
+                        sources: self.permitting_sources(sink, source, cable, &config, &mut trace),
                         resolved: ResolvedDisplayConfig::new(
                             config.mode.clone(),
                             config.color_encoding,
@@ -187,7 +230,7 @@ where
                             false,
                         ),
                         warnings: warnings.into_vec(),
-                        trace: ReasoningTrace::new(),
+                        trace,
                     };
 
                     // O(n²) dedup — candidate lists are small enough that this is acceptable.
@@ -205,6 +248,11 @@ where
                             frl_rate: config.frl_rate,
                             dsc_enabled: config.dsc_enabled,
                             violations: violations.into_vec(),
+                            sources: config
+                                .declarations
+                                .iter()
+                                .filter_map(|declaration| declaration.source)
+                                .collect(),
                         });
                     }
                 }

@@ -21,9 +21,10 @@ The library takes three caller-supplied structs — `SinkCapabilities`, `SourceC
 and `CableCapabilities` — and runs them through a three-stage pipeline: enumerate all
 candidate configurations, check each against HDMI constraints, rank the
 accepted candidates according to a policy. The output is a ranked `Vec<NegotiatedConfig>`,
-each entry carrying the resolved mode, color format, FRL tier, and any non-fatal warnings.
-A `ReasoningTrace` on each entry records why a configuration was accepted or rejected, so
-every output is fully explainable.
+each entry carrying the resolved mode, color format, FRL tier, the sources of the sink's
+declarations that permit it, and any non-fatal warnings. A sink that declares one timing
+several times gets one candidate for it, and the entry's `ReasoningTrace` says which
+declarations do not permit the configuration, and why.
 
 For embedded and firmware targets, the constraint engine is also exposed as a standalone
 `no_std`-compatible probe:
@@ -133,11 +134,13 @@ let configs = NegotiatorBuilder::default()
 
 **Ranked iterator, not a verdict.** There is no single right answer. The library enumerates
 all valid configurations in a defined, documented priority order and lets the caller pick.
-No mode is silently discarded — rejections appear in the reasoning trace.
+No mode is silently discarded — `negotiate_with_log` returns every rejected candidate with
+its violations.
 
 **Every output is explainable.** Each `NegotiatedConfig` carries a `ReasoningTrace`
-recording the decisions made during negotiation. A driver or diagnostic tool can explain
-exactly why a given mode was selected or excluded.
+recording the decisions made about it, with typed violations for the declarations it leaves
+out. With the rejection log, a driver or diagnostic tool can explain why a given mode was
+selected or excluded.
 
 **Extensible without forking.** The three pipeline components — `ConstraintEngine`,
 `CandidateEnumerator`, `ConfigRanker` — are traits with default implementations. Any
@@ -145,10 +148,10 @@ component can be replaced or wrapped via `NegotiatorBuilder` without touching cr
 For the common case of adding a rule on top of the default checks, `with_extra_rule` injects
 a single `ConstraintRule` without reimplementing everything else.
 
-**Custom violation and warning types.** `ConstraintEngine` and `ConfigRanker` declare
-associated `Warning` and `Violation` types bounded by `Diagnostic`, and a `ConstraintRule`
-can report warnings of its engine's type. A custom component emits its own variants with
-full type fidelity — no wrapping, no loss of structured information.
+**Custom violation and warning types.** `ConstraintEngine` declares associated `Warning`
+and `Violation` types bounded by `Diagnostic`, `ConfigRanker` a `Warning` type, and a
+`ConstraintRule` can report warnings of its engine's type. A custom component emits its
+own variants with full type fidelity — no wrapping, no loss of structured information.
 
 **FRL rates that can carry the mode.** An FRL rate within every ceiling is rejected when it
 cannot carry the timing: audio in the blanking, borrowing, and the line's characters with

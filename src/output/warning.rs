@@ -35,6 +35,11 @@ impl core::fmt::Display for LimitSource {
     }
 }
 
+/// The type of [`TaggedViolation::rule`], behind an alias because serde's derive takes a
+/// field written `&'static str` to borrow from its input, and would then deserialize it,
+/// and every type holding it, from `'static` input only.
+type RuleName = &'static str;
+
 /// A violation paired with the name of the rule that produced it.
 ///
 /// [`DefaultConstraintEngine`][crate::engine::DefaultConstraintEngine] wraps every
@@ -56,7 +61,7 @@ pub struct TaggedViolation<V = Violation> {
         feature = "serde",
         serde(deserialize_with = "serde_de_ignore_rule_name")
     )]
-    pub rule: &'static str,
+    pub rule: RuleName,
 
     /// The violation that was emitted.
     pub violation: V,
@@ -132,7 +137,7 @@ pub enum Warning {
 /// their own violation types via the `ConstraintEngine::Violation` associated type.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 pub enum Violation {
     /// Required pixel clock exceeds the sink's declared maximum.
     #[error("pixel clock {required_mhz} MHz exceeds {limit_source} limit of {limit_mhz} MHz")]
@@ -173,10 +178,13 @@ pub enum Violation {
 
     /// A non-YCbCr 4:2:0 encoding was requested for a mode that only supports YCbCr 4:2:0.
     ///
-    /// The mode appears in the sink's Y420 Video Data Block, which declares it as a
-    /// YCbCr 4:2:0-only mode per CTA-861-H §7.5.11.
-    #[error("mode only supports YCbCr 4:2:0; other encodings are not valid for this mode")]
-    EncodingRestrictedToYCbCr420,
+    /// Every declaration of the mode is a VIC the sink lists in its Y420 Video Data Block,
+    /// which declares that VIC 4:2:0-only.
+    #[error("VIC {} only supports YCbCr 4:2:0; other encodings are not valid for this mode", vic.get())]
+    EncodingRestrictedToYCbCr420 {
+        /// The VIC whose restriction applies; the lowest, if the declarations are several.
+        vic: display_types::Vic,
+    },
 
     /// The selected bit depth is not supported by the sink.
     #[error("bit depth not supported by sink")]
