@@ -122,11 +122,15 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
         {
             use display_types::ColorFormat;
             if config.color_encoding != ColorFormat::YCbCr420 {
-                if deciding(config).all(|declaration| only_ycbcr420(sink, declaration))
-                    && let Some(vic) = deciding(config)
-                        .filter_map(|declaration| vic_of(sink, declaration))
-                        .min()
-                {
+                let restricted_vic = deciding(config)
+                    .all(|declaration| only_ycbcr420(sink, declaration))
+                    .then(|| {
+                        deciding(config)
+                            .filter_map(|declaration| vic_of(sink, declaration))
+                            .min()
+                    })
+                    .flatten();
+                if let Some(vic) = restricted_vic {
                     return Some(Violation::EncodingRestrictedToYCbCr420 { vic }.into());
                 }
             } else if says_which_modes_take_ycbcr420(sink) {
