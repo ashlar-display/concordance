@@ -179,7 +179,7 @@ fn y420_vics_adds_baseline_ycbcr420() {
 fn y420_capability_map_adds_baseline_ycbcr420() {
     let mut caps = DisplayCapabilities::default();
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
-    cea.y420_capability_map = alloc::vec![0xFF];
+    cea.y420_capability_map = Some(alloc::vec![0xFF]);
     with_cea(&mut caps, cea);
     let (sink, _) = sink_capabilities_from_display(&caps);
     assert!(
@@ -228,7 +228,7 @@ fn y420_capability_map_names_the_capable_vics() {
     // Put VIC 16 (1080p@60) at index 0 in the SVD list.
     cea.vics = alloc::vec![(16, true)];
     // Bit 0 of byte 0 set → vics[0] = VIC 16 supports 4:2:0 additionally.
-    cea.y420_capability_map = alloc::vec![0b0000_0001];
+    cea.y420_capability_map = Some(alloc::vec![0b0000_0001]);
     with_cea(&mut caps, cea);
     let (sink, _) = sink_capabilities_from_display(&caps);
     assert_eq!(sink.ycbcr420_capable_vics, [Vic::new(16)]);
@@ -242,7 +242,7 @@ fn y420_capability_map_clear_bit_excluded() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.vics = alloc::vec![(16, true), (97, false)];
     // Bit 0 clear, bit 1 set → only vics[1] = VIC 97 is 4:2:0 capable.
-    cea.y420_capability_map = alloc::vec![0b0000_0010];
+    cea.y420_capability_map = Some(alloc::vec![0b0000_0010]);
     with_cea(&mut caps, cea);
     let (sink, _) = sink_capabilities_from_display(&caps);
     assert_eq!(sink.ycbcr420_capable_vics, [Vic::new(97)]);

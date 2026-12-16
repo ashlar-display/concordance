@@ -200,8 +200,7 @@ pub fn sink_capabilities_from_display(
     // If the YCbCr 4:2:0 Video Data Block or Capability Map Data Block is present, or a
     // declaration says its timing takes 4:2:0, at least one mode supports YCbCr 4:2:0 at
     // 8 bpc — add baseline support.
-    let has_y420 = cea
-        .is_some_and(|c| !c.y420_vics.is_empty() || !c.y420_capability_map.is_empty())
+    let has_y420 = cea.is_some_and(|c| !c.y420_vics.is_empty() || c.y420_capability_map.is_some())
         || caps.supported_modes.iter().any(|mode| mode.y420);
     if has_y420 {
         color_capabilities.ycbcr420 = color_capabilities.ycbcr420.with(ColorBitDepth::Depth8);
@@ -218,19 +217,24 @@ pub fn sink_capabilities_from_display(
         .unwrap_or_default();
 
     // VICs that *also* take YCbCr 4:2:0: bitmap × SVD list from the Y420 CMB.
-    // Bit N of the bitmap corresponds to vics[N].
+    // Bit N of the bitmap corresponds to vics[N]; a map without a bitmap names every SVD.
     let ycbcr420_capable_vics = cea
-        .map(|c| {
-            c.vics
-                .iter()
-                .enumerate()
-                .filter(|&(i, _)| {
-                    c.y420_capability_map
+        .and_then(|c| {
+            let map = c.y420_capability_map.as_ref()?;
+            let named = |i: usize| {
+                map.is_empty()
+                    || map
                         .get(i / 8)
                         .is_some_and(|byte| byte & (1 << (i % 8)) != 0)
-                })
-                .map(|(_, &(vic, _))| Vic::new(vic.into()))
-                .collect()
+            };
+            Some(
+                c.vics
+                    .iter()
+                    .enumerate()
+                    .filter(|&(i, _)| named(i))
+                    .map(|(_, &(vic, _))| Vic::new(vic.into()))
+                    .collect(),
+            )
         })
         .unwrap_or_default();
 

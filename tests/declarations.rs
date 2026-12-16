@@ -126,7 +126,7 @@ fn one_timing_declared_twice_is_ranked_once() {
 fn capable_vic_and_its_dtd_take_ycbcr420_too() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.vics = vec![(16, false)];
-    cea.y420_capability_map = vec![0b0000_0001];
+    cea.y420_capability_map = Some(vec![0b0000_0001]);
     let sink = sink(vec![dtd(16), svd(0, 16)], cea);
 
     assert_encodings(&sink, &ALL_ENCODINGS);
@@ -486,4 +486,23 @@ fn a_rejection_names_the_lowest_restricting_vic() {
         .collect();
     assert!(!named.is_empty());
     assert!(named.iter().all(|&vic| vic == Vic::new(2)), "{named:?}");
+}
+
+/// A Capability Map with no bitmap says every Short Video Descriptor also takes 4:2:0; no
+/// map says none does.
+#[test]
+fn a_capability_map_without_a_bitmap_covers_every_svd() {
+    let listed = |map: Option<Vec<u8>>| {
+        let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+        cea.vics = vec![(4, false), (16, false)];
+        cea.y420_capability_map = map;
+        sink(vec![svd(0, 4), svd(1, 16)], cea)
+    };
+    let every = listed(Some(Vec::new()));
+    assert_eq!(every.ycbcr420_capable_vics, [Vic::new(4), Vic::new(16)]);
+    assert_encodings(&every, &ALL_ENCODINGS);
+
+    let none = listed(None);
+    assert!(none.ycbcr420_capable_vics.is_empty());
+    assert_encodings(&none, &[ColorFormat::Rgb444, ColorFormat::YCbCr444]);
 }

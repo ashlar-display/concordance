@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the CTA 4:2:0 blocks.
 - **`TaggedViolation`, and so `RejectedConfig`, deserializes from borrowed input** (a local
   string, a reader); it required `'static` input.
+- **A Capability Map with no bitmap offers every Short Video Descriptor's mode in YCbCr
+  4:2:0**; it was read as no map, and offered none.
 
 ### Internal
 
