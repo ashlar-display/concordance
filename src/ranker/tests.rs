@@ -41,6 +41,7 @@ fn config(
             dsc_required,
             false,
         ),
+        sources: Vec::new(),
         warnings: Vec::new(),
         trace: ReasoningTrace::new(),
     }

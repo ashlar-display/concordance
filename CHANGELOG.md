@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`NegotiatedConfig::sources`**: the sources of the mode's declarations that permit the
+  configuration, so a caller picking a VIC to send picks one that is valid for its color
+  format.
 - **`SinkBuildWarning::ContradictoryYcbcr420`**: a VIC the sink lists both as a normal Short
   Video Descriptor and in the Y420 Video Data Block, taken as 4:2:0-only.
 

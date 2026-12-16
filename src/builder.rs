@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use display_types::ResolvedDisplayConfig;
+use display_types::{ModeSource, ResolvedDisplayConfig};
 
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
@@ -16,7 +16,9 @@ use crate::output::warning::TaggedViolation;
 pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W>>, Vec<RejectedConfig<V>>);
 use crate::ranker::policy::NegotiationPolicy;
 use crate::ranker::{ConfigRanker, DefaultRanker};
-use crate::types::{CableCapabilities, SinkCapabilities, SourceCapabilities};
+use crate::types::{
+    CableCapabilities, CandidateConfig, Declarations, SinkCapabilities, SourceCapabilities,
+};
 
 /// Wires the three pipeline components together and drives the negotiation run.
 ///
@@ -149,7 +151,7 @@ where
     ///
     /// The rejection log contains one [`RejectedConfig`] entry for every candidate that
     /// failed the constraint engine, in enumeration order. Each entry records the same
-    /// five fields as [`CandidateConfig`][crate::CandidateConfig] plus the violations that
+    /// five fields as [`CandidateConfig`] plus the violations that
     /// caused the rejection.
     ///
     /// Use this in diagnostic tools or test harnesses where you need to explain why a
@@ -162,6 +164,31 @@ where
         cable: &CableCapabilities,
     ) -> NegotiationLog<E::Warning, E::Violation> {
         self.negotiate_inner(sink, source, cable, true)
+    }
+
+    /// The sources of the declarations of `config`, an accepted candidate, that the engine
+    /// also accepts on their own.
+    fn permitting_sources(
+        &self,
+        sink: &SinkCapabilities,
+        source: &SourceCapabilities,
+        cable: &CableCapabilities,
+        config: &CandidateConfig<'_>,
+    ) -> Vec<ModeSource> {
+        // A candidate with one declaration has been checked already.
+        let several = config.declarations.iter().nth(1).is_some();
+        config
+            .declarations
+            .iter()
+            .filter(|&declaration| {
+                !several || {
+                    let mut alone = config.clone();
+                    alone.declarations = Declarations::of(declaration);
+                    self.engine.check(sink, source, cable, &alone).is_ok()
+                }
+            })
+            .filter_map(|declaration| declaration.source)
+            .collect()
     }
 
     fn negotiate_inner(
@@ -178,6 +205,7 @@ where
             match self.engine.check(sink, source, cable, &config) {
                 Ok(warnings) => {
                     let negotiated = NegotiatedConfig {
+                        sources: self.permitting_sources(sink, source, cable, &config),
                         resolved: ResolvedDisplayConfig::new(
                             config.mode.clone(),
                             config.color_encoding,

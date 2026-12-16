@@ -246,3 +246,36 @@ fn a_mode_flagged_y420_takes_ycbcr420_too() {
 
     assert_encodings(&sink, &ALL_ENCODINGS);
 }
+
+// ── what a configuration names ────────────────────────────────────────────────
+
+/// A configuration names the declarations that permit its format, and no other: here VIC 4
+/// and its DTD for RGB and YCbCr 4:4:4, and VIC 69 for YCbCr 4:2:0.
+#[test]
+fn a_configuration_names_the_declarations_that_permit_it() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(4, false)];
+    cea.y420_vics = vec![69];
+    let declared = vec![dtd(4), svd(0, 4), y420_vdb(0, 69)];
+    let sources: Vec<ModeSource> = declared.iter().filter_map(|mode| mode.source).collect();
+    let sink = sink(declared, cea);
+
+    let configs = NegotiatorBuilder::default().negotiate(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    assert!(!configs.is_empty());
+    for config in &configs {
+        let expected = match config.resolved.color_encoding {
+            // VIC 4 has no Capability Map bit: of the three, only VIC 69 takes 4:2:0.
+            ColorFormat::YCbCr420 => &sources[2..],
+            _ => &sources[..2], // VIC 69 takes 4:2:0 only
+        };
+        assert_eq!(
+            config.sources, expected,
+            "{:?}",
+            config.resolved.color_encoding
+        );
+    }
+}

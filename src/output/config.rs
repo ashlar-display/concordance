@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use display_types::ResolvedDisplayConfig;
+use display_types::{ModeSource, ResolvedDisplayConfig};
 
 use crate::output::trace::ReasoningTrace;
 use crate::output::warning::Warning;
@@ -29,6 +29,15 @@ pub struct NegotiatedConfig<W = Warning> {
     /// and VRR applicability. VRR (`resolved.vrr_applicable`) is always `false` in
     /// the current release; see the roadmap.
     pub resolved: ResolvedDisplayConfig,
+
+    /// The sources of the mode's declarations that permit this configuration, in the sink's
+    /// list order.
+    ///
+    /// A VIC to send with this configuration is one these name; a declaration that does not
+    /// permit it (a VIC the sink takes only in YCbCr 4:2:0, for an RGB configuration) is
+    /// not listed. A declaration without a source names nothing and is not listed either,
+    /// so the list is empty for modes filled in without sources.
+    pub sources: Vec<ModeSource>,
 
     /// Non-fatal warnings about this accepted configuration.
     pub warnings: Vec<W>,
