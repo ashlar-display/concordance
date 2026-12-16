@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   4:2:0 (no picture). A declaration now takes the facts of the VIC it names, or else of the
   lowest VIC the sink lists with its timing (the 1000/1001 rate included, sync polarities
   ignored), and a colour format is offered if any declaration of the mode permits it.
+  Beside a driven mode that has a timing, a declaration without one decides nothing.
 - **A mode's `y420` flag is read**: such a mode is offered in YCbCr 4:2:0, with or without
   the CTA 4:2:0 blocks.
 

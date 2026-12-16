@@ -168,6 +168,7 @@ where
 
     /// The sources of the declarations of `config`, an accepted candidate, that the engine
     /// also accepts on their own; each other declaration is pushed to `trace` with why not.
+    /// A declaration that says nothing about the driven signal is named without a check.
     fn permitting_sources(
         &self,
         sink: &SinkCapabilities,
@@ -180,7 +181,7 @@ where
         let several = config.declarations.iter().nth(1).is_some();
         let mut sources = Vec::new();
         for declaration in config.declarations.iter() {
-            let checked = several.then(|| {
+            let checked = (several && config.describes_signal(declaration)).then(|| {
                 let mut alone = config.clone();
                 alone.declarations = Declarations::of(declaration);
                 self.engine.check(sink, source, cable, &alone)

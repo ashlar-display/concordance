@@ -321,3 +321,49 @@ fn the_trace_records_the_group_and_what_was_left_out() {
         }] if *vic == Vic::new(69)
     ));
 }
+
+// ── declarations without a timing ─────────────────────────────────────────────
+
+/// A standard timing for 1920x1080 at 120 Hz has no timing of its own. Beside a reduced
+/// blanking DTD, which is driven, it does not bring in the 4:2:0 of VIC 63, a 297 MHz
+/// timing of the same size and rate.
+#[test]
+fn a_declaration_without_a_timing_does_not_decide_a_driven_timings_colour() {
+    let mut standard = VideoMode::new(1920, 1080, 120u32, false);
+    standard.source = Some(ModeSource::Standard {
+        place: None,
+        index: 0,
+        dmt_id: None,
+    });
+    let mut reduced = dtd(63);
+    reduced.pixel_clock_khz = Some(285_500);
+    reduced.h_front_porch = 48;
+    reduced.h_sync_width = 32;
+    reduced.h_blank = Some(160);
+    reduced.v_front_porch = 3;
+    reduced.v_sync_width = 5;
+    reduced.v_blank = Some(64);
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![63];
+    let shared = vec![standard.source.unwrap(), reduced.source.unwrap()];
+    let sink = sink(vec![standard, reduced, y420_vdb(0, 63)], cea);
+
+    let configs = NegotiatorBuilder::default().negotiate(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    assert!(!configs.is_empty());
+    for config in &configs {
+        let (clock, sources) = match config.resolved.color_encoding {
+            ColorFormat::YCbCr420 => (297_000, vec![y420_vdb(0, 63).source.unwrap()]),
+            _ => (285_500, shared.clone()),
+        };
+        assert_eq!(
+            (config.resolved.mode.pixel_clock_khz, &config.sources),
+            (Some(clock), &sources),
+            "{:?}",
+            config.resolved.color_encoding
+        );
+    }
+}

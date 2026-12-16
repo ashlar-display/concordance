@@ -35,8 +35,9 @@ pub struct NegotiatedConfig<W = Warning, V = TaggedViolation<Violation>> {
     ///
     /// A VIC to send with this configuration is one these name; a declaration that does not
     /// permit it (a VIC the sink takes only in YCbCr 4:2:0, for an RGB configuration) is
-    /// not listed. A declaration without a source names nothing and is not listed either,
-    /// so the list is empty for modes filled in without sources.
+    /// not listed. A declaration without a timing, beside a driven mode that has one, decides
+    /// nothing about the color format and is listed. A declaration without a source names
+    /// nothing and is not listed, so the list is empty for modes filled in without sources.
     pub sources: Vec<ModeSource>,
 
     /// Non-fatal warnings about this accepted configuration.

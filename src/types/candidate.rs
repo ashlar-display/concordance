@@ -114,6 +114,13 @@ impl<'a> CandidateConfig<'a> {
             dsc_enabled,
         }
     }
+
+    /// Whether `declaration` says anything about the signal [`mode`][Self::mode] drives:
+    /// one without a timing says nothing about a driven timing.
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub(crate) fn describes_signal(&self, declaration: &VideoMode) -> bool {
+        self.mode.pixel_clock_khz.is_none() || declaration.pixel_clock_khz.is_some()
+    }
 }
 
 #[cfg(test)]
