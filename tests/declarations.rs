@@ -367,3 +367,123 @@ fn a_declaration_without_a_timing_does_not_decide_a_driven_timings_colour() {
         );
     }
 }
+
+// ── which timings a restriction reaches, and which declaration is driven ───────
+
+/// `other`, a timing that is not VIC 4's, beside VIC 4 declared 4:2:0-only: the
+/// restriction does not reach it, and it takes no 4:2:0.
+fn assert_not_vic_4(other: VideoMode) {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![4];
+    let own = vec![other.source.expect("a source")];
+    let sink = sink(vec![y420_vdb(0, 4), other], cea);
+
+    let configs = NegotiatorBuilder::default().negotiate(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    assert!(configs.iter().any(|c| c.sources == own), "{configs:?}");
+    for config in &configs {
+        let expected = match config.resolved.color_encoding {
+            ColorFormat::YCbCr420 => vec![y420_vdb(0, 4).source.unwrap()],
+            _ => own.clone(),
+        };
+        assert_eq!(
+            config.sources, expected,
+            "{:?}",
+            config.resolved.color_encoding
+        );
+    }
+}
+
+#[test]
+fn a_reduced_blanking_timing_is_not_its_vic() {
+    let mut mode = dtd(4);
+    mode.pixel_clock_khz = Some(64_800);
+    mode.h_front_porch = 48;
+    mode.h_sync_width = 32;
+    mode.h_blank = Some(160);
+    assert_not_vic_4(mode);
+}
+
+#[test]
+fn a_timing_at_half_the_rate_is_not_its_vic() {
+    let mut mode = dtd(4);
+    mode.refresh_rate = Some(RefreshRate::integral(30));
+    mode.pixel_clock_khz = Some(37_125);
+    assert_not_vic_4(mode);
+}
+
+#[test]
+fn an_interlaced_timing_is_not_its_progressive_vic() {
+    let mut mode = dtd(4);
+    mode.scan = vic_to_mode(5).expect("an interlaced VIC").scan;
+    assert_not_vic_4(mode);
+}
+
+/// The entry with the most timing detail is driven, wherever the list has it.
+#[test]
+fn the_detailed_timing_is_driven_though_listed_after_its_svd() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(4, false)];
+    let driven = dtd(4).source;
+    let sink = sink(vec![svd(0, 4), dtd(4)], cea);
+
+    let configs = NegotiatorBuilder::default().negotiate(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    assert!(!configs.is_empty());
+    for config in &configs {
+        assert_eq!(config.resolved.mode.source, driven);
+    }
+}
+
+/// With no 4:2:0 block at all, a flagged mode is the only one offered in 4:2:0.
+#[test]
+fn a_y420_flag_on_one_mode_offers_no_other() {
+    let mut flagged = svd(0, 4);
+    flagged.y420 = true;
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(4, false), (16, false)];
+    let sink = sink(vec![flagged, svd(1, 16)], cea);
+
+    let configs = NegotiatorBuilder::default().negotiate(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    let mut heights: Vec<u16> = configs
+        .iter()
+        .filter(|c| c.resolved.color_encoding == ColorFormat::YCbCr420)
+        .map(|c| c.resolved.mode.height)
+        .collect();
+    heights.dedup();
+    assert_eq!(heights, [720]);
+}
+
+/// A rejection names the lowest VIC that restricts the mode, whichever comes first.
+#[test]
+fn a_rejection_names_the_lowest_restricting_vic() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![3, 2];
+    let sink = sink(vec![y420_vdb(0, 3), y420_vdb(1, 2)], cea);
+
+    let (_, rejected) = NegotiatorBuilder::default().negotiate_with_log(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    let named: Vec<Vic> = rejected
+        .iter()
+        .flat_map(|r| &r.violations)
+        .filter_map(|v| match v.violation {
+            Violation::EncodingRestrictedToYCbCr420 { vic } => Some(vic),
+            _ => None,
+        })
+        .collect();
+    assert!(!named.is_empty());
+    assert!(named.iter().all(|&vic| vic == Vic::new(2)), "{named:?}");
+}
