@@ -8,11 +8,11 @@ use alloc::vec::Vec;
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::{Vic, VideoMode};
 
-/// A sorted, deduplicated list of video modes.
+/// A list of video modes without exact duplicates, in the order given.
 ///
-/// Constructed via [`SupportedModes::from_vec`], which normalises the input on
-/// entry so that every downstream consumer — including the enumerator — can rely
-/// on the invariant unconditionally.
+/// Constructed via [`SupportedModes::from_vec`], which removes entries equal in every
+/// field. Declarations of one timing from different sources differ in their source, so
+/// each stays; grouping them is the enumerator's.
 ///
 /// Available in `alloc` and `std` tiers only.
 #[cfg(any(feature = "alloc", feature = "std"))]

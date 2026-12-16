@@ -36,6 +36,10 @@ pub trait CandidateEnumerator {
         source: &'a SourceCapabilities,
         cable:  &'a CableCapabilities,
     ) -> Self::Iter<'a>;
+
+    /// `alloc` only: the rule and order the enumerator groups declarations by, for the
+    /// trace. `None`, the default, for one that does not group.
+    fn grouping(&self) -> Option<(MatchKind, OrderKind)> { None }
 }
 ```
 
@@ -196,51 +200,29 @@ All candidates for a given mode are emitted consecutively (cache-friendly, easy 
 trace). Within each `(mode, encoding, depth)` group, higher FRL tiers appear before
 lower ones, so the ranker sees the best-bandwidth candidates first.
 
-## Mode list deduplication
+## Declarations and duplicates
 
-The enumerator does not deduplicate its input. The invariant is enforced by the
-`SupportedModes` newtype:
+A sink often declares one timing several times: an established timing, a standard timing,
+a detailed timing and a Short Video Descriptor can all describe the same mode, and each is
+its own entry in `SinkCapabilities::supported_modes`, with its own `ModeSource`.
 
-```rust
-/// A sorted, deduplicated list of video modes.
-///
-/// Constructed via `SupportedModes::from_vec`, which sorts the input and removes
-/// duplicates. Available in `alloc` and `std` tiers only.
-pub struct SupportedModes(Vec<VideoMode>);
-```
+Two steps reduce them, and they do different things:
 
-`SinkCapabilities::supported_modes` is of type `SupportedModes`, so any code that
-holds a `SinkCapabilities` is guaranteed a normalised list without having to defend
-against duplicates itself.
+- `SupportedModes::from_vec` removes entries that are equal in every field, keeping the
+  order of the first occurrences. Declarations from different sources are not equal, so
+  they all survive. `sink_capabilities_from_display` reports what was removed as
+  `SinkBuildWarning::DuplicateModes`.
+- `DefaultEnumerator` groups the remaining entries that its rule calls one mode, and
+  yields one candidate per group (see above). Nothing is removed: the candidate carries
+  every declaration.
 
-Duplicate `VideoMode` entries are a real occurrence: piaf can emit the same timing from
-multiple sources in a single EDID — an established timing, a standard timing, and a CEA
-Video Data Block VIC can all resolve to the same `(width, height, refresh_rate)` tuple.
-When `sink_capabilities_from_display` encounters duplicates it records them in a
-`SinkBuildWarning`:
-
-```rust
-#[non_exhaustive]
-pub enum SinkBuildWarning {
-    /// One or more video modes appeared more than once in the EDID and were removed.
-    DuplicateModes(Vec<VideoMode>),
-    // …future variants
-}
-```
-
-`sink_capabilities_from_display` returns `(SinkCapabilities, Vec<SinkBuildWarning>)`
-so that all construction-time diagnostics share a single channel as new variants are
-added. Callers that do not need the warnings can ignore the second element with
-`let (sink, _) = sink_capabilities_from_display(caps);`.
-
-A custom enumerator that constructs its own mode list is responsible for the same
-invariant and should use `SupportedModes::from_vec` directly.
+`SliceEnumerator` does not group.
 
 ## What is out of scope
 
 - **Ranking** — no preference or ordering beyond the iteration order defined above.
 - **Preferred-mode pinning** — the preferred mode (`VideoMode::preferred`) is not treated
   specially; the ranker assigns higher weight to it.
-- **Y420 per-mode VIC filtering** — the CEA-861 `y420_capability_map` declares which
-  specific VICs support YCbCr 4:2:0. The enumerator does not consult it; `ColorEncodingCheck`
-  is the appropriate place for that check once per-mode metadata is plumbed through.
+- **Which VICs take YCbCr 4:2:0** — the sink lists them in `ycbcr420_only_vics` and
+  `ycbcr420_capable_vics`. The enumerator does not consult either; the color encoding check
+  does.
