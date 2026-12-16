@@ -56,6 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Beside a driven mode that has a timing, a declaration without one decides nothing.
 - **A mode's `y420` flag is read**: such a mode is offered in YCbCr 4:2:0, with or without
   the CTA 4:2:0 blocks.
+- **`TaggedViolation`, and so `RejectedConfig`, deserializes from borrowed input** (a local
+  string, a reader); it required `'static` input.
 
 ### Internal
 

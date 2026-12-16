@@ -35,6 +35,11 @@ impl core::fmt::Display for LimitSource {
     }
 }
 
+/// The type of [`TaggedViolation::rule`], behind an alias because serde's derive takes a
+/// field written `&'static str` to borrow from its input, and would then deserialize it,
+/// and every type holding it, from `'static` input only.
+type RuleName = &'static str;
+
 /// A violation paired with the name of the rule that produced it.
 ///
 /// [`DefaultConstraintEngine`][crate::engine::DefaultConstraintEngine] wraps every
@@ -56,7 +61,7 @@ pub struct TaggedViolation<V = Violation> {
         feature = "serde",
         serde(deserialize_with = "serde_de_ignore_rule_name")
     )]
-    pub rule: &'static str,
+    pub rule: RuleName,
 
     /// The violation that was emitted.
     pub violation: V,
