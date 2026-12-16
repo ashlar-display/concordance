@@ -6,14 +6,16 @@
 //! declarations.
 #![cfg(any(feature = "alloc", feature = "std"))]
 
+use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use concordance::{
     CableCapabilities, NegotiatorBuilder, SinkCapabilities, SourceCapabilities,
     sink_capabilities_from_display,
 };
 use display_types::cea861::{Cea861Capabilities, Cea861Flags, vic_to_mode};
 use display_types::{
-    ColorBitDepth, ColorFormat, DigitalColorEncoding, DisplayCapabilities, DtdArea, ModeSource,
-    Vic, VideoMode,
+    ColorBitDepth, ColorFormat, DigitalColorEncoding, DisplayCapabilities, DtdArea,
+    DtdBorderReading, DtdInterlaceReading, InterlaceDecoding, InterlaceReading, ModeSource,
+    RefreshRate, SyncDefinition, Vic, VideoMode,
 };
 
 // ── declarations ──────────────────────────────────────────────────────────────
@@ -162,6 +164,77 @@ fn dtd_takes_the_lowest_listed_vics_restriction() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.y420_vics = vec![69];
     let sink = sink(vec![dtd(4), y420_vdb(0, 69)], cea);
+
+    assert_encodings(&sink, &[ColorFormat::YCbCr420]);
+}
+
+// ── how a DTD was read does not split it from its VIC ─────────────────────────
+
+/// Asserts that the DTD `mode` and the SVD of `vic` are one candidate mode: every candidate
+/// carries both declarations.
+fn assert_dtd_joins_its_vic(mode: VideoMode, vic: u8) {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(vic, false)];
+    let sink = sink(vec![mode, svd(0, vic)], cea);
+    let source = SourceCapabilities::default();
+    let cable = CableCapabilities::unconstrained();
+
+    let enumerator = DefaultEnumerator::default();
+    let mut candidates = enumerator.enumerate(&sink, &source, &cable).peekable();
+    assert!(candidates.peek().is_some());
+    for candidate in candidates {
+        assert_eq!(candidate.declarations.iter().count(), 2);
+    }
+}
+
+/// An interlaced DTD records how its vertical fields were read; the VIC's mode does not.
+#[test]
+fn an_interlaced_dtd_joins_its_vic() {
+    let mut mode = dtd(5); // 1920 × 1080i60
+    mode.interlace_reading = Some(InterlaceReading::Chosen(InterlaceDecoding::Dtd(
+        DtdInterlaceReading::FieldLines,
+    )));
+    assert_dtd_joins_its_vic(mode, 5);
+}
+
+/// A DTD read under a fixed border policy records it; the VIC's mode does not.
+#[test]
+fn a_dtd_read_under_a_border_policy_joins_its_vic() {
+    let mut mode = dtd(16);
+    mode.dtd_border_reading = Some(DtdBorderReading::Edid14);
+    assert_dtd_joins_its_vic(mode, 16);
+}
+
+// ── a restriction reaches DTDs that are not one mode with their VIC ───────────
+
+/// VIC 16 in the Y420 VDB, and a DTD of it at the 1000/1001 rate: 59.94 Hz is the same
+/// VIC, so the DTD takes only YCbCr 4:2:0 although it is a candidate of its own.
+#[test]
+#[ignore = "4:2:0 is still matched by whole-mode equality, source included"]
+fn a_59_94_hz_dtd_of_a_ycbcr420_only_vic_takes_only_ycbcr420() {
+    let mut mode = dtd(16);
+    // 148.35 MHz over 2200 × 1125, in the DTD's 10 kHz steps.
+    mode.pixel_clock_khz = Some(148_350);
+    mode.refresh_rate = Some(RefreshRate::fractional(148_350_000, 2200 * 1125));
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![16];
+    let sink = sink(vec![mode, y420_vdb(0, 16)], cea);
+
+    assert_encodings(&sink, &[ColorFormat::YCbCr420]);
+}
+
+/// VIC 16 in the Y420 VDB, and a DTD of it with the sync polarities inverted.
+#[test]
+#[ignore = "4:2:0 is still matched by whole-mode equality, source included"]
+fn a_dtd_with_other_polarities_of_a_ycbcr420_only_vic_takes_only_ycbcr420() {
+    let mut mode = dtd(16);
+    mode.sync = Some(SyncDefinition::DigitalSeparate {
+        h_sync_positive: false,
+        v_sync_positive: false,
+    });
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![16];
+    let sink = sink(vec![mode, y420_vdb(0, 16)], cea);
 
     assert_encodings(&sink, &[ColorFormat::YCbCr420]);
 }
