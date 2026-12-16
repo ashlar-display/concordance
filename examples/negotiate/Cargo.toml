@@ -10,13 +10,13 @@ publish = false
 path = "../.."
 features = ["std"]
 
-# Until display-types 0.8.0 and piaf 0.10.0 are released: their `feat/mode-provenance`
+# Until display-types 0.8.0 and piaf 0.10.0 are released: their `feat/svd-byte`
 # branches, as the library itself takes display-types.
 [dependencies.piaf]
 git = "https://github.com/ashlar-display/piaf"
-branch = "feat/mode-provenance"
+branch = "feat/svd-byte"
 features = ["std"]
 
 [dependencies.display-types]
 git = "https://github.com/ashlar-display/display-types"
-branch = "feat/mode-provenance"
+branch = "feat/svd-byte"

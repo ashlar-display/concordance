@@ -190,6 +190,35 @@ fn y420_capability_map_adds_baseline_ycbcr420() {
     );
 }
 
+/// Entries that are not VICs (reserved bytes, and 129 where a parser gave it no VIC) take
+/// their positions in the Capability Map and are otherwise skipped: no VIC list names them,
+/// they contradict nothing, and a 4:2:0 list holding only them declares no 4:2:0.
+#[test]
+fn entries_that_are_not_vics_are_skipped() {
+    let not_vics = alloc::vec![0, 128, 129, 254, 255];
+    let mut caps = DisplayCapabilities::default();
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = not_vics.clone();
+    with_cea(&mut caps, cea.clone());
+    let (sink, warnings) = sink_capabilities_from_display(&caps);
+    assert!(sink.ycbcr420_only_vics.is_empty());
+    assert!(
+        !sink
+            .color_capabilities
+            .ycbcr420
+            .supports(ColorBitDepth::Depth8)
+    );
+    assert!(warnings.is_empty());
+
+    cea.vics = not_vics.iter().map(|&entry| (entry, false)).collect();
+    cea.vics.push((97, false));
+    cea.y420_capability_map = Some(alloc::vec![0b0010_0001]); // entries 0 and 5
+    with_cea(&mut caps, cea);
+    let (sink, warnings) = sink_capabilities_from_display(&caps);
+    assert_eq!(sink.ycbcr420_capable_vics, [Vic::new(97)]);
+    assert!(warnings.is_empty());
+}
+
 /// HDR static metadata in the CEA block is propagated to `hdr_static`.
 #[test]
 fn hdr_static_metadata_is_propagated() {

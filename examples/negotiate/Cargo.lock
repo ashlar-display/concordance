@@ -21,7 +21,7 @@ dependencies = [
 [[package]]
 name = "display-types"
 version = "0.7.1"
-source = "git+https://github.com/ashlar-display/display-types?branch=feat%2Fmode-provenance#6bee1c432d9f7511d05cf77129c6f2a4b388de60"
+source = "git+https://github.com/ashlar-display/display-types?branch=feat%2Fsvd-byte#61821c0366d65e00fa663e6ffe8e91f21b761aec"
 dependencies = [
  "bitflags",
  "serde",
@@ -39,7 +39,7 @@ dependencies = [
 [[package]]
 name = "piaf"
 version = "0.9.0"
-source = "git+https://github.com/ashlar-display/piaf?branch=feat%2Fmode-provenance#14037934ba9bae7df2c8bfccc08604131a242250"
+source = "git+https://github.com/ashlar-display/piaf?branch=feat%2Fsvd-byte#dd701ea72a9987ad99972c84cc42624d82565833"
 dependencies = [
  "bitflags",
  "display-types",

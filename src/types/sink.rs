@@ -181,6 +181,15 @@ impl SinkCapabilities {
     }
 }
 
+/// Whether an entry of `vics` or `y420_vics` is a VIC. A parser also keeps an entry for a
+/// descriptor byte that names none, as the byte itself, for its position
+/// ([`SvdByte`][display_types::cea861::SvdByte]).
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn is_vic(entry: u8) -> bool {
+    use display_types::cea861::SvdByte;
+    matches!(SvdByte::from_byte(entry), SvdByte::Vic { vic, .. } if vic == entry)
+}
+
 /// Derives [`SinkCapabilities`] from a parsed [`DisplayCapabilities`][display_types::DisplayCapabilities].
 ///
 /// Extracts all fields that can be determined from the parsed EDID data, including
@@ -214,8 +223,9 @@ pub fn sink_capabilities_from_display(
     // If the YCbCr 4:2:0 Video Data Block or Capability Map Data Block is present, or a
     // declaration says its timing takes 4:2:0, at least one mode supports YCbCr 4:2:0 at
     // 8 bpc — add baseline support.
-    let has_y420 = cea.is_some_and(|c| !c.y420_vics.is_empty() || c.y420_capability_map.is_some())
-        || caps.supported_modes.iter().any(|mode| mode.y420);
+    let has_y420 = cea.is_some_and(|c| {
+        c.y420_vics.iter().any(|&vic| is_vic(vic)) || c.y420_capability_map.is_some()
+    }) || caps.supported_modes.iter().any(|mode| mode.y420);
     if has_y420 {
         color_capabilities.ycbcr420 = color_capabilities.ycbcr420.with(ColorBitDepth::Depth8);
     }
@@ -225,6 +235,7 @@ pub fn sink_capabilities_from_display(
         .map(|c| {
             c.y420_vics
                 .iter()
+                .filter(|&&vic| is_vic(vic))
                 .map(|&vic| Vic::new(vic.into()))
                 .collect()
         })
@@ -245,7 +256,8 @@ pub fn sink_capabilities_from_display(
                 c.vics
                     .iter()
                     .enumerate()
-                    .filter(|&(i, _)| named(i))
+                    // Positions count every entry; only the VICs among them are named.
+                    .filter(|&(i, &(vic, _))| named(i) && is_vic(vic))
                     .map(|(_, &(vic, _))| Vic::new(vic.into()))
                     .collect(),
             )
@@ -261,7 +273,10 @@ pub fn sink_capabilities_from_display(
     // A VIC declared both 4:2:0-only and unrestricted: one warning per VIC.
     if let Some(cea) = cea {
         for (i, &vic) in cea.y420_vics.iter().enumerate() {
-            if !cea.y420_vics[..i].contains(&vic) && cea.vics.iter().any(|&(svd, _)| svd == vic) {
+            if is_vic(vic)
+                && !cea.y420_vics[..i].contains(&vic)
+                && cea.vics.iter().any(|&(svd, _)| svd == vic)
+            {
                 warnings.push(SinkBuildWarning::ContradictoryYcbcr420(Vic::new(
                     vic.into(),
                 )));
