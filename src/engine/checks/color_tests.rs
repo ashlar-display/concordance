@@ -118,7 +118,7 @@ fn only_vic_rejects_rgb() {
     assert!(
         matches!(
             check_encoding(&sink, ColorFormat::Rgb444),
-            Some(Violation::EncodingRestrictedToYCbCr420)
+            Some(Violation::EncodingRestrictedToYCbCr420 { vic }) if vic == Vic::new(16)
         ),
         "RGB must be rejected on an only-4:2:0 VIC"
     );

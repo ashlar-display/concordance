@@ -110,8 +110,13 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
                     .declarations
                     .iter()
                     .all(|declaration| only_ycbcr420(sink, declaration))
+                    && let Some(vic) = config
+                        .declarations
+                        .iter()
+                        .filter_map(|declaration| vic_of(sink, declaration))
+                        .min()
                 {
-                    return Some(Violation::EncodingRestrictedToYCbCr420.into());
+                    return Some(Violation::EncodingRestrictedToYCbCr420 { vic }.into());
                 }
             } else if says_which_modes_take_ycbcr420(sink) {
                 return if config

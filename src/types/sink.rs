@@ -62,6 +62,11 @@ pub enum SinkBuildWarning {
     /// left out of [`SinkCapabilities::audio_loads`].
     #[error("audio descriptor without a sample rate ignored: {0:?}")]
     AudioDescriptorWithoutSampleRate(display_types::cea861::ShortAudioDescriptor),
+    /// A VIC is listed both as a normal Short Video Descriptor, which declares it in any
+    /// encoding, and in the Y420 Video Data Block, which declares it 4:2:0-only. It is
+    /// taken as 4:2:0-only.
+    #[error("VIC {} is declared both 4:2:0-only and unrestricted; taken as 4:2:0-only", .0.get())]
+    ContradictoryYcbcr420(Vic),
 }
 
 /// Capabilities of the connected display.
@@ -233,6 +238,17 @@ pub fn sink_capabilities_from_display(
     let mut warnings = Vec::new();
     if !duplicates.is_empty() {
         warnings.push(SinkBuildWarning::DuplicateModes(duplicates));
+    }
+
+    // A VIC declared both 4:2:0-only and unrestricted: one warning per VIC.
+    if let Some(cea) = cea {
+        for (i, &vic) in cea.y420_vics.iter().enumerate() {
+            if !cea.y420_vics[..i].contains(&vic) && cea.vics.iter().any(|&(svd, _)| svd == vic) {
+                warnings.push(SinkBuildWarning::ContradictoryYcbcr420(Vic::new(
+                    vic.into(),
+                )));
+            }
+        }
     }
 
     // Audio: every descriptor of the CTA Audio Data Block, and basic audio. The HDMI Audio

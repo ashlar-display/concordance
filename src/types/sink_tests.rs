@@ -379,3 +379,19 @@ fn sink_without_audio_fields_deserializes_as_unknown_audio() {
     let sink: SinkCapabilities = serde_json::from_value(json).unwrap();
     assert_eq!(sink.audio_loads, None);
 }
+
+/// A VIC in both the Y420 VDB and the SVDs is reported once, and stays 4:2:0-only.
+#[test]
+fn a_vic_both_only_420_and_unrestricted_is_reported() {
+    let mut caps = DisplayCapabilities::default();
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = alloc::vec![(16, false), (97, false)];
+    cea.y420_vics = alloc::vec![97, 97, 96]; // 97 twice over, 96 has no SVD
+    with_cea(&mut caps, cea);
+    let (sink, warnings) = sink_capabilities_from_display(&caps);
+    assert_eq!(
+        warnings,
+        [SinkBuildWarning::ContradictoryYcbcr420(Vic::new(97))]
+    );
+    assert!(sink.ycbcr420_only_vics.contains(&Vic::new(97)));
+}

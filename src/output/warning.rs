@@ -173,10 +173,13 @@ pub enum Violation {
 
     /// A non-YCbCr 4:2:0 encoding was requested for a mode that only supports YCbCr 4:2:0.
     ///
-    /// The mode appears in the sink's Y420 Video Data Block, which declares it as a
-    /// YCbCr 4:2:0-only mode per CTA-861-H §7.5.11.
-    #[error("mode only supports YCbCr 4:2:0; other encodings are not valid for this mode")]
-    EncodingRestrictedToYCbCr420,
+    /// Every declaration of the mode is a VIC the sink lists in its Y420 Video Data Block,
+    /// which declares that VIC 4:2:0-only.
+    #[error("VIC {} only supports YCbCr 4:2:0; other encodings are not valid for this mode", vic.get())]
+    EncodingRestrictedToYCbCr420 {
+        /// The VIC whose restriction applies; the lowest, if the declarations are several.
+        vic: display_types::Vic,
+    },
 
     /// The selected bit depth is not supported by the sink.
     #[error("bit depth not supported by sink")]

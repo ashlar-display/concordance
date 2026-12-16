@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The sink lists 4:2:0 by VIC.** `SinkCapabilities::ycbcr420_exclusive_modes` and
   `ycbcr420_capable_modes` are replaced by `ycbcr420_only_vics` and
   `ycbcr420_capable_vics` (`Vec<Vic>`).
+- **`Violation::EncodingRestrictedToYCbCr420` carries the restricting VIC** (`{ vic }`).
+
+### Added
+
+- **`SinkBuildWarning::ContradictoryYcbcr420`**: a VIC the sink lists both as a normal Short
+  Video Descriptor and in the Y420 Video Data Block, taken as 4:2:0-only.
 
 ### Fixed
 
