@@ -23,7 +23,14 @@ pub type CheckList<V> = &'static [&'static (dyn ConstraintRule<V> + Sync)];
 /// or short-circuit on the first.
 ///
 /// Custom rules sharing the built-in violation type can be injected via
-/// [`NegotiatorBuilder::with_extra_rule`][crate::NegotiatorBuilder::with_extra_rule]
+#[cfg_attr(
+    any(feature = "alloc", feature = "std"),
+    doc = " [`NegotiatorBuilder::with_extra_rule`][crate::NegotiatorBuilder::with_extra_rule]"
+)]
+#[cfg_attr(
+    not(any(feature = "alloc", feature = "std")),
+    doc = " `NegotiatorBuilder::with_extra_rule`"
+)]
 /// without replacing or reimplementing the default engine.
 ///
 /// A rule may also report non-fatal findings on candidates it accepts, through
@@ -32,7 +39,14 @@ pub type CheckList<V> = &'static [&'static (dyn ConstraintRule<V> + Sync)];
 pub trait ConstraintRule<V: Diagnostic, W: Diagnostic = Warning> {
     /// A short, stable identifier for this rule.
     ///
-    /// Used in [`ReasoningTrace`][crate::output::trace::ReasoningTrace] entries to
+    #[cfg_attr(
+        any(feature = "alloc", feature = "std"),
+        doc = " Used in [`ReasoningTrace`][crate::output::trace::ReasoningTrace] entries to"
+    )]
+    #[cfg_attr(
+        not(any(feature = "alloc", feature = "std")),
+        doc = " Used in `ReasoningTrace` entries to"
+    )]
     /// identify which rule rejected a candidate. Should be a lowercase snake_case
     /// string (e.g. `"frl_ceiling"`).
     fn display_name(&self) -> &'static str;
@@ -67,7 +81,14 @@ pub trait ConstraintRule<V: Diagnostic, W: Diagnostic = Warning> {
 /// Wraps a [`ConstraintRule<V>`] so it produces a [`ConstraintRule<TaggedViolation<V>>`],
 /// tagging each emitted violation with the rule's [`display_name`][ConstraintRule::display_name].
 ///
-/// [`NegotiatorBuilder::with_extra_rule`][crate::NegotiatorBuilder::with_extra_rule]
+#[cfg_attr(
+    any(feature = "alloc", feature = "std"),
+    doc = " [`NegotiatorBuilder::with_extra_rule`][crate::NegotiatorBuilder::with_extra_rule]"
+)]
+#[cfg_attr(
+    not(any(feature = "alloc", feature = "std")),
+    doc = " `NegotiatorBuilder::with_extra_rule`"
+)]
 /// applies this adapter automatically. Use it directly only if you are constructing
 /// a [`Layered`] engine by hand.
 pub struct TaggingAdapter<R>(pub R);
@@ -120,7 +141,14 @@ where
 ///   — extends an engine with an additional rule. Implements `ConstraintEngine`,
 ///   running the base engine then the extra rule.
 ///
-/// Construct via [`NegotiatorBuilder::with_extra_rule`][crate::NegotiatorBuilder::with_extra_rule]
+#[cfg_attr(
+    any(feature = "alloc", feature = "std"),
+    doc = " Construct via [`NegotiatorBuilder::with_extra_rule`][crate::NegotiatorBuilder::with_extra_rule]"
+)]
+#[cfg_attr(
+    not(any(feature = "alloc", feature = "std")),
+    doc = " Construct via `NegotiatorBuilder::with_extra_rule`"
+)]
 /// rather than directly.
 pub struct Layered<Base, Extra> {
     /// The base engine or rule.

@@ -66,7 +66,14 @@ impl serde::Serialize for Declarations<'_> {
 ///
 /// Borrows the [`VideoMode`] from the sink's mode list rather than owning a copy —
 /// most candidates are rejected, so deferring the copy to acceptance time (in
-/// [`NegotiatedConfig`][crate::output::config::NegotiatedConfig]) avoids redundant
+#[cfg_attr(
+    any(feature = "alloc", feature = "std"),
+    doc = " [`NegotiatedConfig`][crate::output::config::NegotiatedConfig]) avoids redundant"
+)]
+#[cfg_attr(
+    not(any(feature = "alloc", feature = "std")),
+    doc = " `NegotiatedConfig`) avoids redundant"
+)]
 /// allocation. Pixel clock information is accessed via `config.mode.pixel_clock_khz`.
 ///
 /// # Serde

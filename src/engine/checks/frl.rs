@@ -119,7 +119,14 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
 /// candidate is accepted with [`Warning::FrlCapacityUnverified`]. TMDS candidates are
 /// not its concern.
 ///
-/// The sink's audio bounds the audio ([`SinkCapabilities::frl_audio`]). In bare `no_std`
+#[cfg_attr(
+    any(feature = "alloc", feature = "std"),
+    doc = " The sink's audio bounds the audio ([`SinkCapabilities::frl_audio`]). In bare `no_std`"
+)]
+#[cfg_attr(
+    not(any(feature = "alloc", feature = "std")),
+    doc = " The sink's audio bounds the audio (`SinkCapabilities::frl_audio`). In bare `no_std`"
+)]
 /// builds the sink carries none, so the video is checked without audio and each FRL
 /// candidate is reported unverified for audio.
 pub struct FrlCapacityCheck;

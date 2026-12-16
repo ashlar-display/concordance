@@ -3,7 +3,14 @@
 //!
 //! Both keep their storage private and offer the same API in every build: with `alloc`
 //! they hold everything in a `Vec`; without it, [`Warnings`] holds up to
-//! [`MAX_WARNINGS`][super::MAX_WARNINGS] and counts the rest, and [`Violations`] holds the first violation and
+#![cfg_attr(
+    any(feature = "alloc", feature = "std"),
+    doc = " [`MAX_WARNINGS`][super::MAX_WARNINGS] and counts the rest, and [`Violations`] holds the first violation and"
+)]
+#![cfg_attr(
+    not(any(feature = "alloc", feature = "std")),
+    doc = " [`MAX_WARNINGS`] and counts the rest, and [`Violations`] holds the first violation and"
+)]
 //! counts any later one. `alloc` only adds methods (`into_vec`).
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -44,7 +51,14 @@ impl<W> Warnings<W> {
         }
     }
 
-    /// Adds a warning. Without alloc, a warning beyond [`MAX_WARNINGS`][super::MAX_WARNINGS] is not stored but
+    #[cfg_attr(
+        any(feature = "alloc", feature = "std"),
+        doc = " Adds a warning. Without alloc, a warning beyond [`MAX_WARNINGS`][super::MAX_WARNINGS] is not stored but"
+    )]
+    #[cfg_attr(
+        not(any(feature = "alloc", feature = "std")),
+        doc = " Adds a warning. Without alloc, a warning beyond [`MAX_WARNINGS`] is not stored but"
+    )]
     /// counted in [`dropped`][Self::dropped].
     pub fn push(&mut self, w: W) {
         #[cfg(any(feature = "alloc", feature = "std"))]

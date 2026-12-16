@@ -72,8 +72,22 @@ pub enum SinkBuildWarning {
 /// Capabilities of the connected display.
 ///
 /// The caller fills this struct manually, or constructs it from a parsed
-/// [`DisplayCapabilities`][display_types::DisplayCapabilities] via
-/// [`sink_capabilities_from_display`].
+#[cfg_attr(
+    any(feature = "alloc", feature = "std"),
+    doc = " [`DisplayCapabilities`][display_types::DisplayCapabilities] via"
+)]
+#[cfg_attr(
+    not(any(feature = "alloc", feature = "std")),
+    doc = " `DisplayCapabilities` via"
+)]
+#[cfg_attr(
+    any(feature = "alloc", feature = "std"),
+    doc = " [`sink_capabilities_from_display`]."
+)]
+#[cfg_attr(
+    not(any(feature = "alloc", feature = "std")),
+    doc = " `sink_capabilities_from_display`."
+)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, Default)]

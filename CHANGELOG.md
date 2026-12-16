@@ -47,6 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`serde` builds without `std`**: the `serde` feature pulled in `serde`'s standard
+  library support, so `alloc,serde` and `serde` did not build for a target without one.
+- **The documentation builds without `alloc`**: links to items that need it are plain
+  text there.
 - **4:2:0 restrictions and support reach every declaration of a mode.** Both were matched by
   whole-`VideoMode` equality, so a detailed timing descriptor repeating a VIC lost YCbCr
   4:2:0, or was offered in RGB and YCbCr 4:4:4 on a sink that takes the timing only in
