@@ -21,3 +21,19 @@ fn new_matches_struct_literal() {
     };
     assert_eq!(via_new, via_literal);
 }
+
+/// A serialized candidate lists its declarations as modes.
+#[cfg(feature = "serde")]
+#[test]
+fn declarations_serialize_as_a_list_of_modes() {
+    let mode = VideoMode::new(1920, 1080, 60u16, false);
+    let candidate = CandidateConfig::new(
+        &mode,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        HdmiForumFrl::NotSupported,
+        false,
+    );
+    let json = serde_json::to_value(&candidate).unwrap();
+    assert_eq!(json["declarations"], serde_json::json!([json["mode"]]));
+}

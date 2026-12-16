@@ -526,3 +526,17 @@ fn a_rejection_names_every_declaration_of_its_mode() {
         assert_eq!(rejection.sources, sources);
     }
 }
+
+/// A listed VIC without a known timing matches no declaration, so a declaration that names
+/// no VIC takes the lowest listed one that does have its timing.
+#[test]
+fn a_listed_vic_without_a_timing_is_passed_over() {
+    const NO_TIMING: u8 = 250;
+    assert!(vic_to_mode(NO_TIMING).is_none());
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![NO_TIMING, 4];
+    let mut unnamed = dtd(4);
+    unnamed.source = None;
+
+    assert_encodings(&sink(vec![unnamed], cea), &[ColorFormat::YCbCr420]);
+}
