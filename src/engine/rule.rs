@@ -33,6 +33,10 @@ pub type CheckList<V> = &'static [&'static (dyn ConstraintRule<V> + Sync)];
 )]
 /// without replacing or reimplementing the default engine.
 ///
+/// A rule reads [`CandidateConfig::mode`] for the signal that would be driven, and
+/// [`CandidateConfig::declarations`] for what the sink declared: the pipeline also checks
+/// an accepted candidate with each declaration alone, which need not be `mode`'s own entry.
+///
 /// A rule may also report non-fatal findings on candidates it accepts, through
 /// [`warnings`][Self::warnings]. Their type `W` defaults to the built-in [`Warning`];
 /// a rule for a custom engine can use that engine's warning type instead.

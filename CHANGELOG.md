@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   number of declarations) and `DecisionStep::DeclarationLeftOut` (a declaration that does
   not permit the configuration, with its violations). `CandidateEnumerator::grouping`
   reports the rule and order; it returns `None` unless an enumerator says otherwise.
+- **`RejectedConfig::sources`**: the sources of every declaration of the rejected mode.
 - **`Violation` is `Clone`.**
 - **`SinkBuildWarning::ContradictoryYcbcr420`**: a VIC the sink lists both as a normal Short
   Video Descriptor and in the Y420 Video Data Block, taken as 4:2:0-only.

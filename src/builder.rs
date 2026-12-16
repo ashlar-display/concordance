@@ -248,6 +248,11 @@ where
                             frl_rate: config.frl_rate,
                             dsc_enabled: config.dsc_enabled,
                             violations: violations.into_vec(),
+                            sources: config
+                                .declarations
+                                .iter()
+                                .filter_map(|declaration| declaration.source)
+                                .collect(),
                         });
                     }
                 }

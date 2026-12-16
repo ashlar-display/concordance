@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 
 use display_types::cea861::HdmiForumFrl;
-use display_types::{ColorBitDepth, ColorFormat, VideoMode};
+use display_types::{ColorBitDepth, ColorFormat, ModeSource, VideoMode};
 
 use crate::output::warning::Violation;
 
@@ -12,8 +12,9 @@ use crate::output::warning::Violation;
 ///
 /// `RejectedConfig` is produced by
 /// [`NegotiatorBuilder::negotiate_with_log`][crate::NegotiatorBuilder::negotiate_with_log].
-/// It records the same five fields that [`CandidateConfig`][crate::CandidateConfig] carries,
-/// plus the violations returned by the constraint engine.
+/// It records the mode, color encoding, bit depth, FRL tier and DSC flag of the
+/// [`CandidateConfig`][crate::CandidateConfig], the violations returned by the constraint
+/// engine, and the sources of the mode's declarations.
 ///
 /// Generic over the violation type, defaulting to the built-in [`Violation`].
 #[non_exhaustive]
@@ -37,4 +38,9 @@ pub struct RejectedConfig<V = Violation> {
 
     /// The violations that caused this candidate to be rejected.
     pub violations: Vec<V>,
+
+    /// The sources of all the mode's declarations, in the sink's list order: the sink's
+    /// entries this rejection covers. A declaration without a source names nothing and is
+    /// not listed.
+    pub sources: Vec<ModeSource>,
 }

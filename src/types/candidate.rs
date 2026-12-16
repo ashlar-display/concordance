@@ -87,7 +87,12 @@ pub struct CandidateConfig<'a> {
     /// The video mode being evaluated: the timing that would be driven.
     pub mode: &'a VideoMode,
 
-    /// Every declaration of [`mode`][Self::mode] in the sink's list, `mode` itself included.
+    /// What the sink declared, being judged: from the enumerator, every declaration of
+    /// [`mode`][Self::mode] in the sink's list, `mode` itself included. While the pipeline
+    /// works out which of them permit an accepted configuration, it checks each alone:
+    /// `declarations` then holds that one, and `mode` is still the timing to be driven. A
+    /// rule reads `mode` for what is sent on the link and `declarations` for what the
+    /// display said.
     pub declarations: Declarations<'a>,
 
     /// Color encoding format.

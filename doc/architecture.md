@@ -601,7 +601,8 @@ The default pipeline records `Grouped` and `DeclarationLeftOut`, and `DefaultRan
 `PreferenceApplied`; `Accepted` and `Rejected` are there for custom components.
 `sources` names the declarations the engine accepts on their own, and each of the others
 has a `DeclarationLeftOut` with the violations it met. Rejected candidates are not in a
-trace: `negotiate_with_log` returns them, with their violations.
+trace: `negotiate_with_log` returns them, with their violations and the sources of the
+mode's declarations.
 
 `ConstraintEngine` and `ConfigRanker` each declare an associated `Warning` type bounded by
 `Diagnostic`, and `ConstraintRule` takes one as a parameter, so a custom component can emit

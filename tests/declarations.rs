@@ -506,3 +506,23 @@ fn a_capability_map_without_a_bitmap_covers_every_svd() {
     assert!(none.ycbcr420_capable_vics.is_empty());
     assert_encodings(&none, &[ColorFormat::Rgb444, ColorFormat::YCbCr444]);
 }
+
+/// A rejection names every declaration of the mode it rejects, not only the driven one.
+#[test]
+fn a_rejection_names_every_declaration_of_its_mode() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![4];
+    let declared = vec![dtd(4), y420_vdb(0, 4)];
+    let sources: Vec<ModeSource> = declared.iter().filter_map(|mode| mode.source).collect();
+    let sink = sink(declared, cea);
+
+    let (_, rejected) = NegotiatorBuilder::default().negotiate_with_log(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    assert!(!rejected.is_empty());
+    for rejection in &rejected {
+        assert_eq!(rejection.sources, sources);
+    }
+}
