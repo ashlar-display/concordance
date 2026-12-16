@@ -74,16 +74,22 @@ This is the right choice for embedded targets and for tests that want a controll
 Available in `alloc` and `std` tiers only (because `SinkCapabilities::supported_modes`
 requires `Vec`).
 
-It borrows `sink.supported_modes` inside `enumerate()` — no separate construction
-argument is needed:
+It borrows `sink.supported_modes` inside `enumerate()`. That list holds one entry per
+declaration, so one timing can be in it several times (a detailed timing descriptor, a Short
+Video Descriptor, the YCbCr 4:2:0 Video Data Block). The enumerator groups them and yields
+each mode once:
+
+- a match rule (`ModeMatch`, by default `ExactTiming`) decides which entries are one mode;
+- an order (`ModeOrder`, by default `DetailOrder`) picks the entry that is driven;
+- the candidate carries every entry of its group in `CandidateConfig::declarations`.
 
 ```rust
-let enumerator = DefaultEnumerator;
-// …used via NegotiatorBuilder::default()
+let enumerator = DefaultEnumerator::default(); // what NegotiatorBuilder::default() uses
+let ungrouped = DefaultEnumerator::new(|_: &VideoMode, _: &VideoMode| Some(()), DetailOrder);
 ```
 
-Both types return the same `EnumeratorIter<'a>` and differ only in where the mode slice
-comes from.
+Both types return the same `EnumeratorIter<'a>`. `SliceEnumerator` does not group: each
+entry of its slice is a mode of its own.
 
 ## Candidate dimensions
 
@@ -91,7 +97,7 @@ The Cartesian product spans five dimensions, in this order (outermost first):
 
 | # | Dimension      | Values                                              |
 |---|----------------|-----------------------------------------------------|
-| 1 | `mode`         | every `VideoMode` in the provided slice             |
+| 1 | `mode`         | `SliceEnumerator`: every entry of its slice; `DefaultEnumerator`: each group |
 | 2 | `color_encoding` | subset of `[Rgb444, YCbCr444, YCbCr422, YCbCr420]` |
 | 3 | `bit_depth`    | subset of `[Depth8, Depth10, Depth12, Depth16]`     |
 | 4 | `frl_rate`     | subset of the seven `HdmiForumFrl` tiers            |

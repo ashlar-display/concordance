@@ -12,6 +12,7 @@ fn mode(refresh_rate: u16) -> VideoMode {
 fn config(mode: &VideoMode) -> CandidateConfig<'_> {
     CandidateConfig {
         mode,
+        declarations: crate::Declarations::of(mode),
         color_encoding: ColorFormat::Rgb444,
         bit_depth: ColorBitDepth::Depth8,
         frl_rate: HdmiForumFrl::NotSupported,
@@ -35,6 +36,7 @@ fn tmds_check(
         cable,
         &CandidateConfig {
             mode,
+            declarations: crate::Declarations::of(mode),
             color_encoding: encoding,
             bit_depth: depth,
             frl_rate,
@@ -251,6 +253,7 @@ fn pixel_clock_check_applies_to_frl_candidate() {
         &CableCapabilities::default(),
         &CandidateConfig {
             mode: &m,
+            declarations: crate::Declarations::of(&m),
             color_encoding: ColorFormat::Rgb444,
             bit_depth: ColorBitDepth::Depth8,
             frl_rate: HdmiForumFrl::Rate12Gbps4Lanes,

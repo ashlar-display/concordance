@@ -98,7 +98,6 @@ const ALL_ENCODINGS: [ColorFormat; 3] = [
 
 /// A DTD and an SVD of one timing are one candidate: no configuration is offered twice.
 #[test]
-#[ignore = "every declaration is still its own candidate"]
 fn one_timing_declared_twice_is_ranked_once() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.vics = vec![(16, false)];

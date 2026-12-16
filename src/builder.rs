@@ -45,7 +45,7 @@ impl Default for NegotiatorBuilder {
     fn default() -> Self {
         Self {
             engine: DefaultConstraintEngine::default(),
-            enumerator: DefaultEnumerator,
+            enumerator: DefaultEnumerator::default(),
             ranker: DefaultRanker,
             policy: NegotiationPolicy::default(),
         }

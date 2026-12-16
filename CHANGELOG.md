@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **One candidate per mode, not per declaration.** A sink's mode list can declare one timing
+  several times; `DefaultEnumerator` now groups those declarations with display-types'
+  `group_modes` and yields each mode once, driving the entry with the most timing detail.
+- **`DefaultEnumerator` is no longer a unit struct.** It holds the match rule and the order
+  that picks the driven entry (`DefaultEnumerator::new(rule, order)`; `ExactTiming` and
+  `DetailOrder` by default), so code that wrote it as a value writes
+  `DefaultEnumerator::default()`.
+- **`CandidateConfig` has a `declarations` field**, every declaration of its mode
+  (`Declarations`). `CandidateConfig::new` sets it to the mode alone; its `serde` form gains
+  the field.
+
 ### Internal
 
 - **Release Prep calls the shared workflow in `ashlar-display/.github`** (pinned to v1.0.0),

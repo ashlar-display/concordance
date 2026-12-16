@@ -1,7 +1,63 @@
 //! Candidate configuration type used as input to the constraint engine.
 
+#[cfg(any(feature = "alloc", feature = "std"))]
+use alloc::sync::Arc;
+
 use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
+
+/// The declarations a candidate stands for: the entries of the sink's mode list that are one
+/// mode, the driven one among them. Never empty.
+///
+/// A sink can declare one timing several times (a detailed timing descriptor, a Short Video
+/// Descriptor, the YCbCr 4:2:0 Video Data Block), each entry with its own
+/// [`ModeSource`][display_types::ModeSource].
+#[derive(Debug, Clone)]
+pub struct Declarations<'a>(Members<'a>);
+
+#[derive(Debug, Clone)]
+enum Members<'a> {
+    One(&'a VideoMode),
+    /// Shared, so that cloning a candidate does not copy the list.
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    Shared(Arc<[&'a VideoMode]>),
+}
+
+impl<'a> Declarations<'a> {
+    /// A mode declared once.
+    pub fn of(mode: &'a VideoMode) -> Self {
+        Self(Members::One(mode))
+    }
+
+    /// The declarations of one group, in the sink's list order; `None` if `members` is empty.
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub fn group(members: Arc<[&'a VideoMode]>) -> Option<Self> {
+        (!members.is_empty()).then_some(Self(Members::Shared(members)))
+    }
+
+    /// The declarations, in the sink's list order.
+    pub fn iter(&self) -> impl Iterator<Item = &'a VideoMode> + Clone + '_ {
+        let members: &[&'a VideoMode] = match &self.0 {
+            Members::One(mode) => core::slice::from_ref(mode),
+            #[cfg(any(feature = "alloc", feature = "std"))]
+            Members::Shared(members) => members,
+        };
+        members.iter().copied()
+    }
+}
+
+impl PartialEq for Declarations<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.iter().eq(other.iter())
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for Declarations<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.iter())
+    }
+}
 
 /// A specific configuration candidate to be evaluated by the constraint engine.
 ///
@@ -21,8 +77,11 @@ use display_types::{ColorBitDepth, ColorFormat, VideoMode};
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct CandidateConfig<'a> {
-    /// The video mode being evaluated.
+    /// The video mode being evaluated: the timing that would be driven.
     pub mode: &'a VideoMode,
+
+    /// Every declaration of [`mode`][Self::mode] in the sink's list, `mode` itself included.
+    pub declarations: Declarations<'a>,
 
     /// Color encoding format.
     pub color_encoding: ColorFormat,
@@ -38,7 +97,7 @@ pub struct CandidateConfig<'a> {
 }
 
 impl<'a> CandidateConfig<'a> {
-    /// Constructs a `CandidateConfig`.
+    /// Constructs a `CandidateConfig` for a mode declared once.
     pub fn new(
         mode: &'a VideoMode,
         color_encoding: ColorFormat,
@@ -48,6 +107,7 @@ impl<'a> CandidateConfig<'a> {
     ) -> Self {
         Self {
             mode,
+            declarations: Declarations::of(mode),
             color_encoding,
             bit_depth,
             frl_rate,

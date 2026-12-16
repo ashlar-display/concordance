@@ -16,6 +16,7 @@ fn config<'a>(
 ) -> CandidateConfig<'a> {
     CandidateConfig {
         mode,
+        declarations: crate::Declarations::of(mode),
         color_encoding: encoding,
         bit_depth: depth,
         frl_rate: HdmiForumFrl::NotSupported,
