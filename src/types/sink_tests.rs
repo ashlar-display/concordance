@@ -208,32 +208,21 @@ fn hdr_static_metadata_is_propagated() {
     assert!(sink.hdr_static.is_some());
 }
 
-/// VICs in `y420_vics` are resolved to `VideoMode`s and stored in
-/// `ycbcr420_exclusive_modes`. VIC 97 is 4K@60 Hz.
+/// The VICs in `y420_vics` are the sink's only-4:2:0 VICs. VIC 97 is 4K@60 Hz.
 #[test]
-fn y420_vics_populates_exclusive_modes() {
-    use display_types::cea861::vic_to_mode;
+fn y420_vics_are_the_only_420_vics() {
     let mut caps = DisplayCapabilities::default();
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.y420_vics = alloc::vec![97]; // 4K@60 Hz
     with_cea(&mut caps, cea);
     let (sink, _) = sink_capabilities_from_display(&caps);
-    let expected = vic_to_mode(97).unwrap();
-    assert!(
-        sink.ycbcr420_exclusive_modes.as_slice().contains(&expected),
-        "VIC 97 must appear in ycbcr420_exclusive_modes"
-    );
-    assert!(
-        sink.ycbcr420_capable_modes.as_slice().is_empty(),
-        "ycbcr420_capable_modes must be empty when only y420_vics is set"
-    );
+    assert_eq!(sink.ycbcr420_only_vics, [Vic::new(97)]);
+    assert!(sink.ycbcr420_capable_vics.is_empty());
 }
 
-/// A set bit N in `y420_capability_map` resolves through `vics[N]` to a
-/// `VideoMode` stored in `ycbcr420_capable_modes`.
+/// A set bit N in `y420_capability_map` makes `vics[N]` 4:2:0-capable.
 #[test]
-fn y420_capability_map_populates_capable_modes() {
-    use display_types::cea861::vic_to_mode;
+fn y420_capability_map_names_the_capable_vics() {
     let mut caps = DisplayCapabilities::default();
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     // Put VIC 16 (1080p@60) at index 0 in the SVD list.
@@ -242,21 +231,13 @@ fn y420_capability_map_populates_capable_modes() {
     cea.y420_capability_map = alloc::vec![0b0000_0001];
     with_cea(&mut caps, cea);
     let (sink, _) = sink_capabilities_from_display(&caps);
-    let expected = vic_to_mode(16).unwrap();
-    assert!(
-        sink.ycbcr420_capable_modes.as_slice().contains(&expected),
-        "VIC 16 must appear in ycbcr420_capable_modes"
-    );
-    assert!(
-        sink.ycbcr420_exclusive_modes.as_slice().is_empty(),
-        "ycbcr420_exclusive_modes must be empty when only y420_capability_map is set"
-    );
+    assert_eq!(sink.ycbcr420_capable_vics, [Vic::new(16)]);
+    assert!(sink.ycbcr420_only_vics.is_empty());
 }
 
 /// A clear bit in `y420_capability_map` must not produce an entry.
 #[test]
 fn y420_capability_map_clear_bit_excluded() {
-    use display_types::cea861::vic_to_mode;
     let mut caps = DisplayCapabilities::default();
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.vics = alloc::vec![(16, true), (97, false)];
@@ -264,16 +245,7 @@ fn y420_capability_map_clear_bit_excluded() {
     cea.y420_capability_map = alloc::vec![0b0000_0010];
     with_cea(&mut caps, cea);
     let (sink, _) = sink_capabilities_from_display(&caps);
-    let vic16 = vic_to_mode(16).unwrap();
-    let vic97 = vic_to_mode(97).unwrap();
-    assert!(
-        !sink.ycbcr420_capable_modes.as_slice().contains(&vic16),
-        "VIC 16 (bit clear) must not appear"
-    );
-    assert!(
-        sink.ycbcr420_capable_modes.as_slice().contains(&vic97),
-        "VIC 97 (bit set) must appear"
-    );
+    assert_eq!(sink.ycbcr420_capable_vics, [Vic::new(97)]);
 }
 
 /// Colorimetry data in the CEA block is propagated to `colorimetry`.

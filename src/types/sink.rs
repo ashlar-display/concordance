@@ -6,7 +6,7 @@ use display_types::cea861::{ColorimetryBlock, HdmiForumSinkCap, HdmiVsdb, HdrSta
 #[cfg(any(feature = "alloc", feature = "std"))]
 use alloc::vec::Vec;
 #[cfg(any(feature = "alloc", feature = "std"))]
-use display_types::VideoMode;
+use display_types::{Vic, VideoMode};
 
 /// A sorted, deduplicated list of video modes.
 ///
@@ -89,21 +89,21 @@ pub struct SinkCapabilities {
     /// Maximum vertical rate in Hz.
     pub max_v_rate: Option<u16>,
 
-    /// Modes that support *only* YCbCr 4:2:0 (from the Y420 Video Data Block).
+    /// VICs the sink takes *only* in YCbCr 4:2:0 (the CTA Y420 Video Data Block).
     ///
-    /// Per CTA-861-H §7.5.11, other color encodings are not valid for these modes.
-    /// Populated by [`sink_capabilities_from_display`]; defaults to empty when
-    /// constructing [`SinkCapabilities`] manually.
+    /// The restriction is the VIC's: every declaration that is this VIC takes YCbCr 4:2:0
+    /// and no other encoding. Populated by [`sink_capabilities_from_display`]; defaults to
+    /// empty when constructing [`SinkCapabilities`] manually.
     #[cfg(any(feature = "alloc", feature = "std"))]
-    pub ycbcr420_exclusive_modes: SupportedModes,
+    pub ycbcr420_only_vics: Vec<Vic>,
 
-    /// Modes that *also* support YCbCr 4:2:0 (from the Y420 Capability Map Data Block).
+    /// VICs the sink *also* takes in YCbCr 4:2:0 (the CTA Y420 Capability Map Data Block).
     ///
-    /// Other encodings remain valid for these modes; 4:2:0 is an additional option.
-    /// Populated by [`sink_capabilities_from_display`]; defaults to empty when
-    /// constructing [`SinkCapabilities`] manually.
+    /// Other encodings remain valid for them. Populated by
+    /// [`sink_capabilities_from_display`]; defaults to empty when constructing
+    /// [`SinkCapabilities`] manually.
     #[cfg(any(feature = "alloc", feature = "std"))]
-    pub ycbcr420_capable_modes: SupportedModes,
+    pub ycbcr420_capable_vics: Vec<Vic>,
 
     /// Supported color format and bit-depth combinations.
     ///
@@ -176,7 +176,7 @@ impl SinkCapabilities {
 pub fn sink_capabilities_from_display(
     caps: &display_types::DisplayCapabilities,
 ) -> (SinkCapabilities, Vec<SinkBuildWarning>) {
-    use display_types::cea861::{Cea861Capabilities, vic_to_mode};
+    use display_types::cea861::Cea861Capabilities;
     use display_types::{ColorBitDepth, color_capabilities_from_edid};
 
     let cea = caps.get_extension_data::<Cea861Capabilities>(0x02);
@@ -192,46 +192,42 @@ pub fn sink_capabilities_from_display(
         hdmi_forum,
     );
 
-    // If the YCbCr 4:2:0 Video Data Block or Capability Map Data Block is present,
-    // at least one mode supports YCbCr 4:2:0 at 8 bpc — add baseline support.
-    let has_y420_vdb =
-        cea.is_some_and(|c| !c.y420_vics.is_empty() || !c.y420_capability_map.is_empty());
-    if has_y420_vdb {
+    // If the YCbCr 4:2:0 Video Data Block or Capability Map Data Block is present, or a
+    // declaration says its timing takes 4:2:0, at least one mode supports YCbCr 4:2:0 at
+    // 8 bpc — add baseline support.
+    let has_y420 = cea
+        .is_some_and(|c| !c.y420_vics.is_empty() || !c.y420_capability_map.is_empty())
+        || caps.supported_modes.iter().any(|mode| mode.y420);
+    if has_y420 {
         color_capabilities.ycbcr420 = color_capabilities.ycbcr420.with(ColorBitDepth::Depth8);
     }
 
-    // Modes that support *only* YCbCr 4:2:0 — direct VIC lookup from the Y420 VDB.
-    let (ycbcr420_exclusive_modes, _) = SupportedModes::from_vec(
-        cea.map(|c| {
+    // VICs that take *only* YCbCr 4:2:0: the Y420 VDB's.
+    let ycbcr420_only_vics = cea
+        .map(|c| {
             c.y420_vics
                 .iter()
-                .filter_map(|&vic| vic_to_mode(vic))
+                .map(|&vic| Vic::new(vic.into()))
                 .collect()
         })
-        .unwrap_or_default(),
-    );
+        .unwrap_or_default();
 
-    // Modes that *also* support YCbCr 4:2:0 — bitmap × SVD list from the Y420 CMB.
-    // Bit N of the bitmap corresponds to vics[N]; if set, that VIC supports 4:2:0.
-    let (ycbcr420_capable_modes, _) = SupportedModes::from_vec(
-        cea.map(|c| {
-            c.y420_capability_map
+    // VICs that *also* take YCbCr 4:2:0: bitmap × SVD list from the Y420 CMB.
+    // Bit N of the bitmap corresponds to vics[N].
+    let ycbcr420_capable_vics = cea
+        .map(|c| {
+            c.vics
                 .iter()
                 .enumerate()
-                .flat_map(|(byte_idx, &byte)| {
-                    (0u8..8).filter_map(move |bit| {
-                        if byte & (1 << bit) != 0 {
-                            let vic_idx = byte_idx * 8 + bit as usize;
-                            c.vics.get(vic_idx).and_then(|&(vic, _)| vic_to_mode(vic))
-                        } else {
-                            None
-                        }
-                    })
+                .filter(|&(i, _)| {
+                    c.y420_capability_map
+                        .get(i / 8)
+                        .is_some_and(|byte| byte & (1 << (i % 8)) != 0)
                 })
+                .map(|(_, &(vic, _))| Vic::new(vic.into()))
                 .collect()
         })
-        .unwrap_or_default(),
-    );
+        .unwrap_or_default();
 
     let (supported_modes, duplicates) = SupportedModes::from_vec(caps.supported_modes.clone());
     let mut warnings = Vec::new();
@@ -285,8 +281,8 @@ pub fn sink_capabilities_from_display(
     (
         SinkCapabilities {
             supported_modes,
-            ycbcr420_exclusive_modes,
-            ycbcr420_capable_modes,
+            ycbcr420_only_vics,
+            ycbcr420_capable_vics,
             max_pixel_clock_mhz: caps.max_pixel_clock_mhz,
             min_v_rate: caps.min_v_rate,
             max_v_rate: caps.max_v_rate,

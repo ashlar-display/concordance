@@ -2,6 +2,8 @@ use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
 use crate::types::{CableCapabilities, CandidateConfig, SourceCapabilities};
+#[cfg(any(feature = "alloc", feature = "std"))]
+use display_types::Vic;
 use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, VideoMode};
 
@@ -75,63 +77,58 @@ fn deep_color_sink() -> SinkCapabilities {
 
 // --- ColorEncodingCheck: per-mode YCbCr 4:2:0 (alloc path) ---
 
+/// A sink that takes VIC 16, the timing of [`mode`], only in YCbCr 4:2:0.
 #[cfg(any(feature = "alloc", feature = "std"))]
-fn exclusive_sink(exclusive_mode: VideoMode) -> SinkCapabilities {
-    use crate::types::SupportedModes;
-    let (modes, _) = SupportedModes::from_vec(alloc::vec![exclusive_mode]);
+fn only_sink() -> SinkCapabilities {
     SinkCapabilities {
-        ycbcr420_exclusive_modes: modes,
+        ycbcr420_only_vics: alloc::vec![Vic::new(16)],
         ..Default::default()
     }
 }
 
+/// A sink that takes RGB, and VIC 16 in YCbCr 4:2:0 too.
 #[cfg(any(feature = "alloc", feature = "std"))]
-fn capable_sink(capable_mode: VideoMode) -> SinkCapabilities {
-    use crate::types::SupportedModes;
+fn capable_sink() -> SinkCapabilities {
     let mut caps = ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8;
-    let (modes, _) = SupportedModes::from_vec(alloc::vec![capable_mode]);
     SinkCapabilities {
         color_capabilities: caps,
-        ycbcr420_capable_modes: modes,
+        ycbcr420_capable_vics: alloc::vec![Vic::new(16)],
         ..Default::default()
     }
 }
 
-/// A mode in `ycbcr420_exclusive_modes` accepts YCbCr 4:2:0.
+/// A mode of an only-4:2:0 VIC accepts YCbCr 4:2:0.
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
-fn exclusive_mode_allows_ycbcr420() {
-    let m = mode();
-    let sink = exclusive_sink(m.clone());
+fn only_vic_allows_ycbcr420() {
+    let sink = only_sink();
     let result = check_encoding(&sink, ColorFormat::YCbCr420);
     assert!(
         result.is_none(),
-        "YCbCr 4:2:0 must be allowed on an exclusive mode"
+        "YCbCr 4:2:0 must be allowed on an only-4:2:0 VIC"
     );
 }
 
-/// A mode in `ycbcr420_exclusive_modes` rejects any non-YCbCr 4:2:0 encoding.
+/// A mode of an only-4:2:0 VIC rejects any non-YCbCr 4:2:0 encoding.
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
-fn exclusive_mode_rejects_rgb() {
-    let m = mode();
-    let sink = exclusive_sink(m.clone());
+fn only_vic_rejects_rgb() {
+    let sink = only_sink();
     assert!(
         matches!(
             check_encoding(&sink, ColorFormat::Rgb444),
             Some(Violation::EncodingRestrictedToYCbCr420)
         ),
-        "RGB must be rejected on an exclusive-4:2:0 mode"
+        "RGB must be rejected on an only-4:2:0 VIC"
     );
 }
 
-/// A mode in `ycbcr420_capable_modes` accepts YCbCr 4:2:0.
+/// A mode of a 4:2:0-capable VIC accepts YCbCr 4:2:0.
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
-fn capable_mode_allows_ycbcr420() {
-    let m = mode();
-    let sink = capable_sink(m.clone());
+fn capable_vic_allows_ycbcr420() {
+    let sink = capable_sink();
     let result = check_encoding(&sink, ColorFormat::YCbCr420);
     assert!(
         result.is_none(),
@@ -139,12 +136,11 @@ fn capable_mode_allows_ycbcr420() {
     );
 }
 
-/// A mode in `ycbcr420_capable_modes` still accepts other declared encodings.
+/// A mode of a 4:2:0-capable VIC still accepts other declared encodings.
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
-fn capable_mode_also_allows_rgb() {
-    let m = mode();
-    let sink = capable_sink(m.clone());
+fn capable_vic_also_allows_rgb() {
+    let sink = capable_sink();
     assert!(
         check_encoding(&sink, ColorFormat::Rgb444).is_none(),
         "RGB must still be allowed on a capable mode"
@@ -156,15 +152,12 @@ fn capable_mode_also_allows_rgb() {
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn ycbcr420_rejected_when_mode_absent_from_populated_lists() {
-    use crate::types::SupportedModes;
-    let listed_mode = VideoMode::new(3840, 2160, 60u16, false);
     let other_mode = VideoMode::new(1920, 1080, 60u16, false);
     let mut caps = ColorCapabilities::default();
     caps.ycbcr420 = ColorBitDepths::BPC_8; // display-level claim
-    let (modes, _) = SupportedModes::from_vec(alloc::vec![listed_mode]);
     let sink = SinkCapabilities {
         color_capabilities: caps,
-        ycbcr420_exclusive_modes: modes,
+        ycbcr420_only_vics: alloc::vec![Vic::new(97)], // 4K, not this mode
         ..Default::default()
     };
     let result = ConstraintRule::<Violation>::check(

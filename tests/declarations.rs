@@ -122,7 +122,6 @@ fn one_timing_declared_twice_is_ranked_once() {
 
 /// VIC 16 4:2:0-capable by the Capability Map: its timing takes all three encodings.
 #[test]
-#[ignore = "4:2:0 is still matched by whole-mode equality, source included"]
 fn capable_vic_and_its_dtd_take_ycbcr420_too() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.vics = vec![(16, false)];
@@ -134,7 +133,6 @@ fn capable_vic_and_its_dtd_take_ycbcr420_too() {
 
 /// VIC 16 in the Y420 VDB: a DTD of its timing does not lift the restriction.
 #[test]
-#[ignore = "4:2:0 is still matched by whole-mode equality, source included"]
 fn dtd_of_a_ycbcr420_only_vic_takes_only_ycbcr420() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.y420_vics = vec![16];
@@ -146,7 +144,6 @@ fn dtd_of_a_ycbcr420_only_vic_takes_only_ycbcr420() {
 /// VIC 4 and VIC 69 share a timing. VIC 69 in the Y420 VDB restricts VIC 69 alone, so the
 /// timing still takes RGB and YCbCr 4:4:4, as VIC 4.
 #[test]
-#[ignore = "4:2:0 is still matched by whole-mode equality, source included"]
 fn a_restriction_on_one_member_of_a_vic_pair_leaves_the_other() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.vics = vec![(4, false)];
@@ -159,7 +156,6 @@ fn a_restriction_on_one_member_of_a_vic_pair_leaves_the_other() {
 /// A DTD with no listed VIC but a 4:2:0-only VIC 69: the DTD takes the facts of the lowest
 /// VIC listed for its timing.
 #[test]
-#[ignore = "4:2:0 is still matched by whole-mode equality, source included"]
 fn dtd_takes_the_lowest_listed_vics_restriction() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.y420_vics = vec![69];
@@ -210,7 +206,6 @@ fn a_dtd_read_under_a_border_policy_joins_its_vic() {
 /// VIC 16 in the Y420 VDB, and a DTD of it at the 1000/1001 rate: 59.94 Hz is the same
 /// VIC, so the DTD takes only YCbCr 4:2:0 although it is a candidate of its own.
 #[test]
-#[ignore = "4:2:0 is still matched by whole-mode equality, source included"]
 fn a_59_94_hz_dtd_of_a_ycbcr420_only_vic_takes_only_ycbcr420() {
     let mut mode = dtd(16);
     // 148.35 MHz over 2200 × 1125, in the DTD's 10 kHz steps.
@@ -225,7 +220,6 @@ fn a_59_94_hz_dtd_of_a_ycbcr420_only_vic_takes_only_ycbcr420() {
 
 /// VIC 16 in the Y420 VDB, and a DTD of it with the sync polarities inverted.
 #[test]
-#[ignore = "4:2:0 is still matched by whole-mode equality, source included"]
 fn a_dtd_with_other_polarities_of_a_ycbcr420_only_vic_takes_only_ycbcr420() {
     let mut mode = dtd(16);
     mode.sync = Some(SyncDefinition::DigitalSeparate {
@@ -237,4 +231,18 @@ fn a_dtd_with_other_polarities_of_a_ycbcr420_only_vic_takes_only_ycbcr420() {
     let sink = sink(vec![mode, y420_vdb(0, 16)], cea);
 
     assert_encodings(&sink, &[ColorFormat::YCbCr420]);
+}
+
+// ── a declaration's own 4:2:0 support ─────────────────────────────────────────
+
+/// A mode whose declaration says it takes YCbCr 4:2:0 (a DisplayID timing, say) is offered
+/// in it without any CTA 4:2:0 block.
+#[test]
+fn a_mode_flagged_y420_takes_ycbcr420_too() {
+    let mut mode = vic_to_mode(16).expect("a VIC with a timing");
+    mode.source = None;
+    mode.y420 = true;
+    let sink = sink(vec![mode], Cea861Capabilities::new(Cea861Flags::empty()));
+
+    assert_encodings(&sink, &ALL_ENCODINGS);
 }

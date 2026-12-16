@@ -19,6 +19,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`CandidateConfig` has a `declarations` field**, every declaration of its mode
   (`Declarations`). `CandidateConfig::new` sets it to the mode alone; its `serde` form gains
   the field.
+- **The sink lists 4:2:0 by VIC.** `SinkCapabilities::ycbcr420_exclusive_modes` and
+  `ycbcr420_capable_modes` are replaced by `ycbcr420_only_vics` and
+  `ycbcr420_capable_vics` (`Vec<Vic>`).
+
+### Fixed
+
+- **4:2:0 restrictions and support reach every declaration of a mode.** Both were matched by
+  whole-`VideoMode` equality, so a detailed timing descriptor repeating a VIC lost YCbCr
+  4:2:0, or was offered in RGB and YCbCr 4:4:4 on a sink that takes the timing only in
+  4:2:0 (no picture). A declaration now takes the facts of the VIC it names, or else of the
+  lowest VIC the sink lists with its timing (the 1000/1001 rate included, sync polarities
+  ignored), and a colour format is offered if any declaration of the mode permits it.
+- **A mode's `y420` flag is read**: such a mode is offered in YCbCr 4:2:0, with or without
+  the CTA 4:2:0 blocks.
 
 ### Internal
 
