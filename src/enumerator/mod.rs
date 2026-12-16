@@ -6,7 +6,9 @@ use alloc::{sync::Arc, vec, vec::Vec};
 use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
 #[cfg(any(feature = "alloc", feature = "std"))]
-use display_types::{DetailOrder, ExactTiming, GroupSlot, ModeMatch, ModeOrder, group_modes};
+use display_types::{
+    DetailOrder, ExactTiming, GroupSlot, MatchKind, ModeMatch, ModeOrder, OrderKind, group_modes,
+};
 
 use crate::types::{
     CableCapabilities, CandidateConfig, Declarations, SinkCapabilities, SourceCapabilities,
@@ -35,6 +37,13 @@ pub trait CandidateEnumerator {
         source: &'a SourceCapabilities,
         cable: &'a CableCapabilities,
     ) -> Self::Iter<'a>;
+
+    /// The rule and order this enumerator groups a sink's declarations by, for the trace;
+    /// `None`, the default, for an enumerator that does not group.
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    fn grouping(&self) -> Option<(MatchKind, OrderKind)> {
+        None
+    }
 }
 
 /// What the iterator's mode dimension walks.
@@ -380,6 +389,10 @@ impl<M: ModeMatch, O: ModeOrder> CandidateEnumerator for DefaultEnumerator<M, O>
     ) -> Self::Iter<'a> {
         let groups = self.group(sink.supported_modes.as_slice());
         build_iter(Modes::Grouped(groups), sink, source, cable)
+    }
+
+    fn grouping(&self) -> Option<(MatchKind, OrderKind)> {
+        Some((self.rule.kind(), self.order.kind()))
     }
 }
 

@@ -26,11 +26,14 @@ pub trait ConfigRanker {
     type Warning: Diagnostic;
 
     /// Ranks and returns the validated configurations in priority order.
-    fn rank(
+    ///
+    /// Generic over the violation type the trace carries: an order does not depend on it,
+    /// so a ranker works with any engine's.
+    fn rank<V>(
         &self,
-        configs: Vec<NegotiatedConfig<Self::Warning>>,
+        configs: Vec<NegotiatedConfig<Self::Warning, V>>,
         policy: &NegotiationPolicy,
-    ) -> Vec<NegotiatedConfig<Self::Warning>>;
+    ) -> Vec<NegotiatedConfig<Self::Warning, V>>;
 }
 
 /// Default configuration ranker.
@@ -70,9 +73,9 @@ fn color_format_quality(fmt: ColorFormat) -> u8 {
 /// Returns [`Ordering::Less`] when `a` should appear before `b` in the ranked output
 /// (i.e. `a` is the preferred configuration). Criteria are applied in priority order;
 /// the first non-equal result determines the outcome.
-fn compare_configs(
-    a: &NegotiatedConfig<Warning>,
-    b: &NegotiatedConfig<Warning>,
+fn compare_configs<V>(
+    a: &NegotiatedConfig<Warning, V>,
+    b: &NegotiatedConfig<Warning, V>,
     policy: &NegotiationPolicy,
     native_pixels: u32,
 ) -> Ordering {
@@ -194,7 +197,7 @@ fn compare_configs(
 }
 
 /// Whether `config` carries an FRL capacity warning that `policy` deprioritizes.
-fn frl_deprioritized(config: &NegotiatedConfig<Warning>, policy: &NegotiationPolicy) -> bool {
+fn frl_deprioritized<V>(config: &NegotiatedConfig<Warning, V>, policy: &NegotiationPolicy) -> bool {
     config.warnings.iter().any(|w| match w {
         Warning::FrlCapacityMarginal { .. } => {
             policy.frl_marginal == FrlCandidateHandling::Deprioritize
@@ -212,8 +215,8 @@ fn frl_deprioritized(config: &NegotiatedConfig<Warning>, policy: &NegotiationPol
 /// These are per-config facts, not relative comparisons. They give a diagnostic tool
 /// enough context to explain a configuration's characteristics without requiring
 /// knowledge of the full ranked list.
-fn record_preferences(
-    config: &mut NegotiatedConfig<Warning>,
+fn record_preferences<V>(
+    config: &mut NegotiatedConfig<Warning, V>,
     policy: &NegotiationPolicy,
     native_pixels: u32,
 ) {
@@ -256,11 +259,11 @@ fn record_preferences(
 impl ConfigRanker for DefaultRanker {
     type Warning = crate::output::warning::Warning;
 
-    fn rank(
+    fn rank<V>(
         &self,
-        mut configs: Vec<NegotiatedConfig<Self::Warning>>,
+        mut configs: Vec<NegotiatedConfig<Self::Warning, V>>,
         policy: &NegotiationPolicy,
-    ) -> Vec<NegotiatedConfig<Self::Warning>> {
+    ) -> Vec<NegotiatedConfig<Self::Warning, V>> {
         let native_pixels = configs
             .iter()
             .map(|c| pixel_area(&c.resolved.mode))

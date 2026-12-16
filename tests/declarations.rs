@@ -7,15 +7,16 @@
 #![cfg(any(feature = "alloc", feature = "std"))]
 
 use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator};
+use concordance::output::trace::DecisionStep;
 use concordance::{
-    CableCapabilities, NegotiatorBuilder, SinkCapabilities, SourceCapabilities,
-    sink_capabilities_from_display,
+    CableCapabilities, NegotiatorBuilder, SinkCapabilities, SourceCapabilities, TaggedViolation,
+    Violation, sink_capabilities_from_display,
 };
 use display_types::cea861::{Cea861Capabilities, Cea861Flags, vic_to_mode};
 use display_types::{
     ColorBitDepth, ColorFormat, DigitalColorEncoding, DisplayCapabilities, DtdArea,
-    DtdBorderReading, DtdInterlaceReading, InterlaceDecoding, InterlaceReading, ModeSource,
-    RefreshRate, SyncDefinition, Vic, VideoMode,
+    DtdBorderReading, DtdInterlaceReading, InterlaceDecoding, InterlaceReading, MatchKind,
+    ModeSource, OrderKind, RefreshRate, SyncDefinition, Vic, VideoMode,
 };
 
 // ── declarations ──────────────────────────────────────────────────────────────
@@ -278,4 +279,45 @@ fn a_configuration_names_the_declarations_that_permit_it() {
             config.resolved.color_encoding
         );
     }
+}
+
+/// The trace says how the declarations were grouped, and why one is not named.
+#[test]
+fn the_trace_records_the_group_and_what_was_left_out() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(4, false)];
+    cea.y420_vics = vec![69];
+    let sink = sink(vec![svd(0, 4), y420_vdb(0, 69)], cea);
+
+    let configs = NegotiatorBuilder::default().negotiate(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    let rgb = configs
+        .iter()
+        .find(|c| c.resolved.color_encoding == ColorFormat::Rgb444)
+        .expect("an RGB configuration");
+
+    assert!(rgb.trace.steps.iter().any(|step| matches!(
+        step,
+        DecisionStep::Grouped {
+            rule: MatchKind::ExactTiming,
+            order: OrderKind::Detail,
+            declarations: 2,
+        }
+    )));
+    let left_out = rgb.trace.steps.iter().find_map(|step| match step {
+        DecisionStep::DeclarationLeftOut { source, violations } => Some((source, violations)),
+        _ => None,
+    });
+    let (source, violations) = left_out.expect("VIC 69 is left out of RGB");
+    assert_eq!(*source, y420_vdb(0, 69).source);
+    assert!(matches!(
+        violations.as_slice(),
+        [TaggedViolation {
+            violation: Violation::EncodingRestrictedToYCbCr420 { vic },
+            ..
+        }] if *vic == Vic::new(69)
+    ));
 }

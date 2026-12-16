@@ -132,7 +132,7 @@ pub enum Warning {
 /// their own violation types via the `ConstraintEngine::Violation` associated type.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 pub enum Violation {
     /// Required pixel clock exceeds the sink's declared maximum.
     #[error("pixel clock {required_mhz} MHz exceeds {limit_source} limit of {limit_mhz} MHz")]

@@ -23,12 +23,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ycbcr420_capable_modes` are replaced by `ycbcr420_only_vics` and
   `ycbcr420_capable_vics` (`Vec<Vic>`).
 - **`Violation::EncodingRestrictedToYCbCr420` carries the restricting VIC** (`{ vic }`).
+- **The violation type is a parameter of the accepted output**, so the trace can hold typed
+  violations: `NegotiatedConfig<W, V>`, `ReasoningTrace<V>` and `DecisionStep<V>`, `V`
+  defaulting to `TaggedViolation<Violation>`, the default engine's. Code that names the
+  types without `V` is unchanged, except that a `ReasoningTrace::new()` or `default()`
+  whose type nothing else fixes now needs an annotation.
+- **`ConfigRanker::rank` is generic over the violation type** (`fn rank<V>(…)`), so a ranker
+  works with any engine; a custom ranker adds the parameter to its signature. The trait is
+  no longer usable as `dyn ConfigRanker`.
 
 ### Added
 
 - **`NegotiatedConfig::sources`**: the sources of the mode's declarations that permit the
   configuration, so a caller picking a VIC to send picks one that is valid for its color
   format.
+- **Trace steps for grouping**: `DecisionStep::Grouped` (the match rule, the order and the
+  number of declarations) and `DecisionStep::DeclarationLeftOut` (a declaration that does
+  not permit the configuration, with its violations). `CandidateEnumerator::grouping`
+  reports the rule and order; it returns `None` unless an enumerator says otherwise.
+- **`Violation` is `Clone`.**
 - **`SinkBuildWarning::ContradictoryYcbcr420`**: a VIC the sink lists both as a normal Short
   Video Descriptor and in the Y420 Video Data Block, taken as 4:2:0-only.
 

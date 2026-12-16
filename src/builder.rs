@@ -9,11 +9,11 @@ use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
 use crate::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use crate::output::config::NegotiatedConfig;
 use crate::output::rejection::RejectedConfig;
-use crate::output::trace::ReasoningTrace;
+use crate::output::trace::{DecisionStep, ReasoningTrace};
 use crate::output::warning::TaggedViolation;
 
 /// Return type of [`NegotiatorBuilder::negotiate_with_log`].
-pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W>>, Vec<RejectedConfig<V>>);
+pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W, V>>, Vec<RejectedConfig<V>>);
 use crate::ranker::policy::NegotiationPolicy;
 use crate::ranker::{ConfigRanker, DefaultRanker};
 use crate::types::{
@@ -141,7 +141,7 @@ where
         sink: &SinkCapabilities,
         source: &SourceCapabilities,
         cable: &CableCapabilities,
-    ) -> Vec<NegotiatedConfig<E::Warning>> {
+    ) -> Vec<NegotiatedConfig<E::Warning, E::Violation>> {
         let (accepted, _) = self.negotiate_inner(sink, source, cable, false);
         accepted
     }
@@ -167,28 +167,33 @@ where
     }
 
     /// The sources of the declarations of `config`, an accepted candidate, that the engine
-    /// also accepts on their own.
+    /// also accepts on their own; each other declaration is pushed to `trace` with why not.
     fn permitting_sources(
         &self,
         sink: &SinkCapabilities,
         source: &SourceCapabilities,
         cable: &CableCapabilities,
         config: &CandidateConfig<'_>,
+        trace: &mut ReasoningTrace<E::Violation>,
     ) -> Vec<ModeSource> {
         // A candidate with one declaration has been checked already.
         let several = config.declarations.iter().nth(1).is_some();
-        config
-            .declarations
-            .iter()
-            .filter(|&declaration| {
-                !several || {
-                    let mut alone = config.clone();
-                    alone.declarations = Declarations::of(declaration);
-                    self.engine.check(sink, source, cable, &alone).is_ok()
-                }
-            })
-            .filter_map(|declaration| declaration.source)
-            .collect()
+        let mut sources = Vec::new();
+        for declaration in config.declarations.iter() {
+            let checked = several.then(|| {
+                let mut alone = config.clone();
+                alone.declarations = Declarations::of(declaration);
+                self.engine.check(sink, source, cable, &alone)
+            });
+            match checked {
+                Some(Err(violations)) => trace.steps.push(DecisionStep::DeclarationLeftOut {
+                    source: declaration.source,
+                    violations: violations.into_vec(),
+                }),
+                Some(Ok(_)) | None => sources.extend(declaration.source),
+            }
+        }
+        sources
     }
 
     fn negotiate_inner(
@@ -198,14 +203,23 @@ where
         cable: &CableCapabilities,
         collect_rejections: bool,
     ) -> NegotiationLog<E::Warning, E::Violation> {
-        let mut accepted: Vec<NegotiatedConfig<E::Warning>> = Vec::new();
+        let mut accepted: Vec<NegotiatedConfig<E::Warning, E::Violation>> = Vec::new();
+        let grouping = self.enumerator.grouping();
         let mut rejected: Vec<RejectedConfig<E::Violation>> = Vec::new();
 
         for config in self.enumerator.enumerate(sink, source, cable) {
             match self.engine.check(sink, source, cable, &config) {
                 Ok(warnings) => {
+                    let mut trace = ReasoningTrace::new();
+                    if let Some((rule, order)) = grouping {
+                        trace.steps.push(DecisionStep::Grouped {
+                            rule,
+                            order,
+                            declarations: config.declarations.iter().count(),
+                        });
+                    }
                     let negotiated = NegotiatedConfig {
-                        sources: self.permitting_sources(sink, source, cable, &config),
+                        sources: self.permitting_sources(sink, source, cable, &config, &mut trace),
                         resolved: ResolvedDisplayConfig::new(
                             config.mode.clone(),
                             config.color_encoding,
@@ -215,7 +229,7 @@ where
                             false,
                         ),
                         warnings: warnings.into_vec(),
-                        trace: ReasoningTrace::new(),
+                        trace,
                     };
 
                     // O(n²) dedup — candidate lists are small enough that this is acceptable.

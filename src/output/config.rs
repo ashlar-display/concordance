@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use display_types::{ModeSource, ResolvedDisplayConfig};
 
 use crate::output::trace::ReasoningTrace;
-use crate::output::warning::Warning;
+use crate::output::warning::{TaggedViolation, Violation, Warning};
 
 /// A resolved, accepted configuration produced by the negotiation pipeline.
 ///
@@ -18,11 +18,11 @@ use crate::output::warning::Warning;
 /// This lets drivers, InfoFrame encoders, and compositors depend only on `display-types`
 /// for the programming interface without a hard dependency on `concordance`.
 ///
-/// Generic over the warning type, defaulting to the built-in [`Warning`].
+/// Generic over the warning and violation types, defaulting to those of the default engine.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
-pub struct NegotiatedConfig<W = Warning> {
+pub struct NegotiatedConfig<W = Warning, V = TaggedViolation<Violation>> {
     /// The resolved hardware configuration.
     ///
     /// Contains the video mode, color encoding, transport tier, DSC requirement,
@@ -43,5 +43,5 @@ pub struct NegotiatedConfig<W = Warning> {
     pub warnings: Vec<W>,
 
     /// Reasoning trace recording the decisions made during negotiation.
-    pub trace: ReasoningTrace,
+    pub trace: ReasoningTrace<V>,
 }
