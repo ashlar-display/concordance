@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **Requires display-types 0.8** (was 0.6). Also updates piaf to v0.10 in the example. This allows for support for providing provenance to each mode.
 - **One candidate per mode, not per declaration.** A sink's mode list can declare one timing
   several times; `DefaultEnumerator` now groups those declarations with display-types'
   `group_modes` and yields each mode once, driving the entry with the most timing detail.
