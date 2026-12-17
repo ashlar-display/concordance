@@ -72,6 +72,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Internal
 
+- Coverage runs in its own `coverage.yml`.
+- Release Tag and Publish use the shared workflows from `ashlar-display/.github`. Release
+  Tag waits for CI and coverage; publish runs `ci.yml` itself on the release tag and refuses
+  a git dependency. Releases verify with `gh attestation verify` as before.
 - **Release Prep calls the shared workflow in `ashlar-display/.github`** (pinned to v1.0.0),
   which the crates keep in one place. Besides `cargo semver-checks`, it finds breaking changes
   that the check cannot see: a public dependency whose requirement no longer accepts a release
