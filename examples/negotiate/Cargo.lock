@@ -20,8 +20,9 @@ dependencies = [
 
 [[package]]
 name = "display-types"
-version = "0.7.1"
-source = "git+https://github.com/ashlar-display/display-types?branch=develop#abfb5e435dea67460b7fe818a2f1708dbce1b436"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66e520d196bf74b11c40342ed26f81466641e7f17fa1fb835b35714354f61505"
 dependencies = [
  "bitflags",
  "serde",
@@ -38,8 +39,9 @@ dependencies = [
 
 [[package]]
 name = "piaf"
-version = "0.9.0"
-source = "git+https://github.com/ashlar-display/piaf?branch=develop#e8a649ddba5a0efa55f786afb343b40ffde7baa9"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2aa2baa5f24b25ede82b61c970b2bc4657ec7f177e971f0df312c16c668fcec0"
 dependencies = [
  "bitflags",
  "display-types",
