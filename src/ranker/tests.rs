@@ -41,6 +41,7 @@ fn config(
             dsc_required,
             false,
         ),
+        sources: Vec::new(),
         warnings: Vec::new(),
         trace: ReasoningTrace::new(),
     }
@@ -767,7 +768,8 @@ fn equal_configs_returns_equal() {
 
 #[test]
 fn rank_empty_returns_empty() {
-    let result = DefaultRanker.rank(Vec::new(), &NegotiationPolicy::BEST_QUALITY);
+    let configs: Vec<NegotiatedConfig<Warning>> = Vec::new();
+    let result = DefaultRanker.rank(configs, &NegotiationPolicy::BEST_QUALITY);
     assert!(result.is_empty());
 }
 

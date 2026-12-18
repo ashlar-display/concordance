@@ -14,6 +14,7 @@ fn mode() -> VideoMode {
 fn config(mode: &VideoMode) -> CandidateConfig<'_> {
     CandidateConfig {
         mode,
+        declarations: crate::Declarations::of(mode),
         color_encoding: ColorFormat::Rgb444,
         bit_depth: ColorBitDepth::Depth8,
         frl_rate: HdmiForumFrl::NotSupported,

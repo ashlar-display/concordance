@@ -11,8 +11,8 @@ path = "../.."
 features = ["std"]
 
 [dependencies.piaf]
-version = "0.8"
+version = "0.10.0"
 features = ["std"]
 
 [dependencies.display-types]
-version = "0.6"
+version = "0.8.0"

@@ -2,10 +2,10 @@
 
 use alloc::vec::Vec;
 
-use display_types::ResolvedDisplayConfig;
+use display_types::{ModeSource, ResolvedDisplayConfig};
 
 use crate::output::trace::ReasoningTrace;
-use crate::output::warning::Warning;
+use crate::output::warning::{TaggedViolation, Violation, Warning};
 
 /// A resolved, accepted configuration produced by the negotiation pipeline.
 ///
@@ -18,11 +18,11 @@ use crate::output::warning::Warning;
 /// This lets drivers, InfoFrame encoders, and compositors depend only on `display-types`
 /// for the programming interface without a hard dependency on `concordance`.
 ///
-/// Generic over the warning type, defaulting to the built-in [`Warning`].
+/// Generic over the warning and violation types, defaulting to those of the default engine.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
-pub struct NegotiatedConfig<W = Warning> {
+pub struct NegotiatedConfig<W = Warning, V = TaggedViolation<Violation>> {
     /// The resolved hardware configuration.
     ///
     /// Contains the video mode, color encoding, transport tier, DSC requirement,
@@ -30,9 +30,19 @@ pub struct NegotiatedConfig<W = Warning> {
     /// the current release; see the roadmap.
     pub resolved: ResolvedDisplayConfig,
 
+    /// The sources of the mode's declarations that permit this configuration, in the sink's
+    /// list order.
+    ///
+    /// A VIC to send with this configuration is one these name; a declaration that does not
+    /// permit it (a VIC the sink takes only in YCbCr 4:2:0, for an RGB configuration) is
+    /// not listed. A declaration without a timing, beside a driven mode that has one, decides
+    /// nothing about the color format and is listed. A declaration without a source names
+    /// nothing and is not listed, so the list is empty for modes filled in without sources.
+    pub sources: Vec<ModeSource>,
+
     /// Non-fatal warnings about this accepted configuration.
     pub warnings: Vec<W>,
 
     /// Reasoning trace recording the decisions made during negotiation.
-    pub trace: ReasoningTrace,
+    pub trace: ReasoningTrace<V>,
 }

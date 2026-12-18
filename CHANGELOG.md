@@ -7,6 +7,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
+### Breaking changes
+
+- **Requires display-types 0.8** (was 0.6). Also updates piaf to v0.10 in the example. This allows for support for providing provenance to each mode.
+- **One candidate per mode, not per declaration.** A sink's mode list can declare one timing
+  several times; `DefaultEnumerator` now groups those declarations with display-types'
+  `group_modes` and yields each mode once, driving the entry with the most timing detail.
+- **`DefaultEnumerator` is no longer a unit struct.** It holds the match rule and the order
+  that picks the driven entry (`DefaultEnumerator::new(rule, order)`; `ExactTiming` and
+  `DetailOrder` by default), so code that wrote it as a value writes
+  `DefaultEnumerator::default()`.
+- **`CandidateConfig` has a `declarations` field**, every declaration of its mode
+  (`Declarations`). `CandidateConfig::new` sets it to the mode alone; its `serde` form gains
+  the field.
+- **The sink lists 4:2:0 by VIC.** `SinkCapabilities::ycbcr420_exclusive_modes` and
+  `ycbcr420_capable_modes` are replaced by `ycbcr420_only_vics` and
+  `ycbcr420_capable_vics` (`Vec<Vic>`).
+- **`Violation::EncodingRestrictedToYCbCr420` carries the restricting VIC** (`{ vic }`).
+- **The violation type is a parameter of the accepted output**, so the trace can hold typed
+  violations: `NegotiatedConfig<W, V>`, `ReasoningTrace<V>` and `DecisionStep<V>`, `V`
+  defaulting to `TaggedViolation<Violation>`, the default engine's. Code that names the
+  types without `V` is unchanged, except that a `ReasoningTrace::new()` or `default()`
+  whose type nothing else fixes now needs an annotation.
+- **`ConfigRanker::rank` is generic over the violation type** (`fn rank<V>(…)`), so a ranker
+  works with any engine; a custom ranker adds the parameter to its signature. The trait is
+  no longer usable as `dyn ConfigRanker`.
+
+### Added
+
+- **`NegotiatedConfig::sources`**: the sources of the mode's declarations that permit the
+  configuration, so a caller picking a VIC to send picks one that is valid for its color
+  format.
+- **Trace steps for grouping**: `DecisionStep::Grouped` (the match rule, the order and the
+  number of declarations) and `DecisionStep::DeclarationLeftOut` (a declaration that does
+  not permit the configuration, with its violations). `CandidateEnumerator::grouping`
+  reports the rule and order; it returns `None` unless an enumerator says otherwise.
+- **`RejectedConfig::sources`**: the sources of every declaration of the rejected mode.
+- **`Violation` is `Clone`.**
+- **`SinkBuildWarning::ContradictoryYcbcr420`**: a VIC the sink lists both as a normal Short
+  Video Descriptor and in the Y420 Video Data Block, taken as 4:2:0-only.
+
+### Fixed
+
+- **A reserved Short Video Descriptor byte is not read as a VIC.** A parser keeps an entry
+  in `vics` and `y420_vics` for a byte that names no VIC, for its position. Such entries are
+  in neither YCbCr 4:2:0 VIC list and raise no `ContradictoryYcbcr420`, and a 4:2:0 list
+  holding only them adds no 4:2:0 support.
+- **`serde` builds without `std`**: the `serde` feature pulled in `serde`'s standard
+  library support, so `alloc,serde` and `serde` did not build for a target without one.
+- **The documentation builds without `alloc`**: links to items that need it are plain
+  text there.
+- **4:2:0 restrictions and support reach every declaration of a mode.** Both were matched by
+  whole-`VideoMode` equality, so a detailed timing descriptor repeating a VIC lost YCbCr
+  4:2:0, or was offered in RGB and YCbCr 4:4:4 on a sink that takes the timing only in
+  4:2:0 (no picture). A declaration now takes the facts of the VIC it names, or else of the
+  lowest VIC the sink lists with its timing (the 1000/1001 rate included, sync polarities
+  ignored), and a colour format is offered if any declaration of the mode permits it.
+  Beside a driven mode that has a timing, a declaration without one decides nothing.
+- **A mode's `y420` flag is read**: such a mode is offered in YCbCr 4:2:0, with or without
+  the CTA 4:2:0 blocks.
+- **`TaggedViolation`, and so `RejectedConfig`, deserializes from borrowed input** (a local
+  string, a reader); it required `'static` input.
+- **A Capability Map with no bitmap offers every Short Video Descriptor's mode in YCbCr
+  4:2:0**; it was read as no map, and offered none.
+
+### Internal
+
+- Coverage runs in its own `coverage.yml`.
+- Release Tag and Publish use the shared workflows from `ashlar-display/.github`. Release
+  Tag waits for CI and coverage; publish runs `ci.yml` itself on the release tag and refuses
+  a git dependency. Releases verify with `gh attestation verify` as before.
+- **Release Prep calls the shared workflow in `ashlar-display/.github`** (pinned to v1.0.0),
+  which the crates keep in one place. Besides `cargo semver-checks`, it finds breaking changes
+  that the check cannot see: a public dependency whose requirement no longer accepts a release
+  the last one accepted, and a `### Breaking changes` heading under `[Unreleased]`; either one
+  makes the release at least minor. A requested minor bump is no longer refused for a breaking
+  change, and the checkout keeps no git credentials while the crate builds.
+
 ## [0.4.0] - 2026-11-29
 
 ### Breaking changes

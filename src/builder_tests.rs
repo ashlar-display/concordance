@@ -52,11 +52,11 @@ struct ReverseRanker;
 impl ConfigRanker for ReverseRanker {
     type Warning = Warning;
 
-    fn rank(
+    fn rank<V>(
         &self,
-        mut configs: Vec<NegotiatedConfig<Warning>>,
+        mut configs: Vec<NegotiatedConfig<Warning, V>>,
         _: &NegotiationPolicy,
-    ) -> Vec<NegotiatedConfig<Warning>> {
+    ) -> Vec<NegotiatedConfig<Warning, V>> {
         configs.reverse();
         configs
     }

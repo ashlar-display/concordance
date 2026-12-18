@@ -1,0 +1,542 @@
+//! Negotiation over a sink that declares one timing more than once.
+//!
+//! piaf keeps every declaration of a mode, so one timing can be listed by a detailed timing
+//! descriptor (DTD), a Short Video Descriptor (SVD) and the YCbCr 4:2:0 Video Data Block
+//! (Y420 VDB) at once, each with its own source. The sinks here are built with those
+//! declarations.
+#![cfg(any(feature = "alloc", feature = "std"))]
+
+use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator};
+use concordance::output::trace::DecisionStep;
+use concordance::{
+    CableCapabilities, NegotiatorBuilder, SinkCapabilities, SourceCapabilities, TaggedViolation,
+    Violation, sink_capabilities_from_display,
+};
+use display_types::cea861::{Cea861Capabilities, Cea861Flags, vic_to_mode};
+use display_types::{
+    ColorBitDepth, ColorFormat, DigitalColorEncoding, DisplayCapabilities, DtdArea,
+    DtdBorderReading, DtdInterlaceReading, InterlaceDecoding, InterlaceReading, MatchKind,
+    ModeSource, OrderKind, RefreshRate, SyncDefinition, Vic, VideoMode,
+};
+
+// ── declarations ──────────────────────────────────────────────────────────────
+
+/// The CTA extension's block number.
+const CTA_BLOCK: u8 = 1;
+
+/// The timing of `vic`, declared by the base block's first DTD.
+fn dtd(vic: u8) -> VideoMode {
+    let mut mode = vic_to_mode(vic).expect("a VIC with a timing");
+    mode.source = Some(ModeSource::Dtd {
+        block: 0,
+        area: DtdArea::Descriptors,
+        index: 0,
+    });
+    mode
+}
+
+/// `vic`, declared by the SVD at `index`.
+fn svd(index: u8, vic: u8) -> VideoMode {
+    let mut mode = vic_to_mode(vic).expect("a VIC with a timing");
+    mode.source = Some(ModeSource::Svd {
+        block: CTA_BLOCK,
+        index,
+        vic: Vic::new(u16::from(vic)),
+    });
+    mode
+}
+
+/// `vic`, declared by the Y420 VDB's entry at `index`.
+fn y420_vdb(index: u8, vic: u8) -> VideoMode {
+    let mut mode = vic_to_mode(vic).expect("a VIC with a timing");
+    mode.source = Some(ModeSource::Y420Vdb {
+        block: CTA_BLOCK,
+        index,
+        vic: Vic::new(u16::from(vic)),
+    });
+    mode
+}
+
+/// An HDMI sink taking RGB and YCbCr 4:4:4 at 8 bpc, with the declarations `modes` and the
+/// CTA data `cea`.
+fn sink(modes: Vec<VideoMode>, mut cea: Cea861Capabilities) -> SinkCapabilities {
+    cea.flags = Cea861Flags::YCBCR_444;
+    let mut caps = DisplayCapabilities::default();
+    caps.digital_color_encoding = Some(DigitalColorEncoding::Rgb444YCbCr444);
+    caps.color_bit_depth = Some(ColorBitDepth::Depth8);
+    caps.supported_modes = modes;
+    caps.set_extension_data(0x02, cea);
+    let (sink, warnings) = sink_capabilities_from_display(&caps);
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    sink
+}
+
+/// Asserts that negotiation accepts the sink's one timing in exactly the color encodings
+/// `expected`.
+fn assert_encodings(sink: &SinkCapabilities, expected: &[ColorFormat]) {
+    let configs = NegotiatorBuilder::default().negotiate(
+        sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    let mut accepted: Vec<ColorFormat> = Vec::new();
+    for config in &configs {
+        if !accepted.contains(&config.resolved.color_encoding) {
+            accepted.push(config.resolved.color_encoding);
+        }
+    }
+    assert!(
+        accepted.len() == expected.len() && expected.iter().all(|e| accepted.contains(e)),
+        "accepted {accepted:?}, expected {expected:?}"
+    );
+}
+
+const ALL_ENCODINGS: [ColorFormat; 3] = [
+    ColorFormat::Rgb444,
+    ColorFormat::YCbCr444,
+    ColorFormat::YCbCr420,
+];
+
+// ── tests ─────────────────────────────────────────────────────────────────────
+
+/// A DTD and an SVD of one timing are one candidate: no configuration is offered twice.
+#[test]
+fn one_timing_declared_twice_is_ranked_once() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(16, false)];
+    let sink = sink(vec![dtd(16), svd(0, 16)], cea);
+
+    let configs = NegotiatorBuilder::default().negotiate(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    let mut seen = Vec::new();
+    for config in &configs {
+        let mut resolved = config.resolved.clone();
+        resolved.mode.source = None;
+        assert!(!seen.contains(&resolved), "offered twice: {resolved:?}");
+        seen.push(resolved);
+    }
+    assert!(!seen.is_empty());
+}
+
+/// VIC 16 4:2:0-capable by the Capability Map: its timing takes all three encodings.
+#[test]
+fn capable_vic_and_its_dtd_take_ycbcr420_too() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(16, false)];
+    cea.y420_capability_map = Some(vec![0b0000_0001]);
+    let sink = sink(vec![dtd(16), svd(0, 16)], cea);
+
+    assert_encodings(&sink, &ALL_ENCODINGS);
+}
+
+/// VIC 16 in the Y420 VDB: a DTD of its timing does not lift the restriction.
+#[test]
+fn dtd_of_a_ycbcr420_only_vic_takes_only_ycbcr420() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![16];
+    let sink = sink(vec![dtd(16), y420_vdb(0, 16)], cea);
+
+    assert_encodings(&sink, &[ColorFormat::YCbCr420]);
+}
+
+/// VIC 4 and VIC 69 share a timing. VIC 69 in the Y420 VDB restricts VIC 69 alone, so the
+/// timing still takes RGB and YCbCr 4:4:4, as VIC 4.
+#[test]
+fn a_restriction_on_one_member_of_a_vic_pair_leaves_the_other() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(4, false)];
+    cea.y420_vics = vec![69];
+    let sink = sink(vec![svd(0, 4), y420_vdb(0, 69)], cea);
+
+    assert_encodings(&sink, &ALL_ENCODINGS);
+}
+
+/// A DTD with no listed VIC but a 4:2:0-only VIC 69: the DTD takes the facts of the lowest
+/// VIC listed for its timing.
+#[test]
+fn dtd_takes_the_lowest_listed_vics_restriction() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![69];
+    let sink = sink(vec![dtd(4), y420_vdb(0, 69)], cea);
+
+    assert_encodings(&sink, &[ColorFormat::YCbCr420]);
+}
+
+// ── how a DTD was read does not split it from its VIC ─────────────────────────
+
+/// Asserts that the DTD `mode` and the SVD of `vic` are one candidate mode: every candidate
+/// carries both declarations.
+fn assert_dtd_joins_its_vic(mode: VideoMode, vic: u8) {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(vic, false)];
+    let sink = sink(vec![mode, svd(0, vic)], cea);
+    let source = SourceCapabilities::default();
+    let cable = CableCapabilities::unconstrained();
+
+    let enumerator = DefaultEnumerator::default();
+    let mut candidates = enumerator.enumerate(&sink, &source, &cable).peekable();
+    assert!(candidates.peek().is_some());
+    for candidate in candidates {
+        assert_eq!(candidate.declarations.iter().count(), 2);
+    }
+}
+
+/// An interlaced DTD records how its vertical fields were read; the VIC's mode does not.
+#[test]
+fn an_interlaced_dtd_joins_its_vic() {
+    let mut mode = dtd(5); // 1920 × 1080i60
+    mode.interlace_reading = Some(InterlaceReading::Chosen(InterlaceDecoding::Dtd(
+        DtdInterlaceReading::FieldLines,
+    )));
+    assert_dtd_joins_its_vic(mode, 5);
+}
+
+/// A DTD read under a fixed border policy records it; the VIC's mode does not.
+#[test]
+fn a_dtd_read_under_a_border_policy_joins_its_vic() {
+    let mut mode = dtd(16);
+    mode.dtd_border_reading = Some(DtdBorderReading::Edid14);
+    assert_dtd_joins_its_vic(mode, 16);
+}
+
+// ── a restriction reaches DTDs that are not one mode with their VIC ───────────
+
+/// VIC 16 in the Y420 VDB, and a DTD of it at the 1000/1001 rate: 59.94 Hz is the same
+/// VIC, so the DTD takes only YCbCr 4:2:0 although it is a candidate of its own.
+#[test]
+fn a_59_94_hz_dtd_of_a_ycbcr420_only_vic_takes_only_ycbcr420() {
+    let mut mode = dtd(16);
+    // 148.35 MHz over 2200 × 1125, in the DTD's 10 kHz steps.
+    mode.pixel_clock_khz = Some(148_350);
+    mode.refresh_rate = Some(RefreshRate::fractional(148_350_000, 2200 * 1125));
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![16];
+    let sink = sink(vec![mode, y420_vdb(0, 16)], cea);
+
+    assert_encodings(&sink, &[ColorFormat::YCbCr420]);
+}
+
+/// VIC 16 in the Y420 VDB, and a DTD of it with the sync polarities inverted.
+#[test]
+fn a_dtd_with_other_polarities_of_a_ycbcr420_only_vic_takes_only_ycbcr420() {
+    let mut mode = dtd(16);
+    mode.sync = Some(SyncDefinition::DigitalSeparate {
+        h_sync_positive: false,
+        v_sync_positive: false,
+    });
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![16];
+    let sink = sink(vec![mode, y420_vdb(0, 16)], cea);
+
+    assert_encodings(&sink, &[ColorFormat::YCbCr420]);
+}
+
+// ── a declaration's own 4:2:0 support ─────────────────────────────────────────
+
+/// A mode whose declaration says it takes YCbCr 4:2:0 (a DisplayID timing, say) is offered
+/// in it without any CTA 4:2:0 block.
+#[test]
+fn a_mode_flagged_y420_takes_ycbcr420_too() {
+    let mut mode = vic_to_mode(16).expect("a VIC with a timing");
+    mode.source = None;
+    mode.y420 = true;
+    let sink = sink(vec![mode], Cea861Capabilities::new(Cea861Flags::empty()));
+
+    assert_encodings(&sink, &ALL_ENCODINGS);
+}
+
+// ── what a configuration names ────────────────────────────────────────────────
+
+/// A configuration names the declarations that permit its format, and no other: here VIC 4
+/// and its DTD for RGB and YCbCr 4:4:4, and VIC 69 for YCbCr 4:2:0.
+#[test]
+fn a_configuration_names_the_declarations_that_permit_it() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(4, false)];
+    cea.y420_vics = vec![69];
+    let declared = vec![dtd(4), svd(0, 4), y420_vdb(0, 69)];
+    let sources: Vec<ModeSource> = declared.iter().filter_map(|mode| mode.source).collect();
+    let sink = sink(declared, cea);
+
+    let configs = NegotiatorBuilder::default().negotiate(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    assert!(!configs.is_empty());
+    for config in &configs {
+        let expected = match config.resolved.color_encoding {
+            // VIC 4 has no Capability Map bit: of the three, only VIC 69 takes 4:2:0.
+            ColorFormat::YCbCr420 => &sources[2..],
+            _ => &sources[..2], // VIC 69 takes 4:2:0 only
+        };
+        assert_eq!(
+            config.sources, expected,
+            "{:?}",
+            config.resolved.color_encoding
+        );
+    }
+}
+
+/// The trace says how the declarations were grouped, and why one is not named.
+#[test]
+fn the_trace_records_the_group_and_what_was_left_out() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(4, false)];
+    cea.y420_vics = vec![69];
+    let sink = sink(vec![svd(0, 4), y420_vdb(0, 69)], cea);
+
+    let configs = NegotiatorBuilder::default().negotiate(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    let rgb = configs
+        .iter()
+        .find(|c| c.resolved.color_encoding == ColorFormat::Rgb444)
+        .expect("an RGB configuration");
+
+    assert!(rgb.trace.steps.iter().any(|step| matches!(
+        step,
+        DecisionStep::Grouped {
+            rule: MatchKind::ExactTiming,
+            order: OrderKind::Detail,
+            declarations: 2,
+        }
+    )));
+    let left_out = rgb.trace.steps.iter().find_map(|step| match step {
+        DecisionStep::DeclarationLeftOut { source, violations } => Some((source, violations)),
+        _ => None,
+    });
+    let (source, violations) = left_out.expect("VIC 69 is left out of RGB");
+    assert_eq!(*source, y420_vdb(0, 69).source);
+    assert!(matches!(
+        violations.as_slice(),
+        [TaggedViolation {
+            violation: Violation::EncodingRestrictedToYCbCr420 { vic },
+            ..
+        }] if *vic == Vic::new(69)
+    ));
+}
+
+// ── declarations without a timing ─────────────────────────────────────────────
+
+/// A standard timing for 1920x1080 at 120 Hz has no timing of its own. Beside a reduced
+/// blanking DTD, which is driven, it does not bring in the 4:2:0 of VIC 63, a 297 MHz
+/// timing of the same size and rate.
+#[test]
+fn a_declaration_without_a_timing_does_not_decide_a_driven_timings_colour() {
+    let mut standard = VideoMode::new(1920, 1080, 120u32, false);
+    standard.source = Some(ModeSource::Standard {
+        place: None,
+        index: 0,
+        dmt_id: None,
+    });
+    let mut reduced = dtd(63);
+    reduced.pixel_clock_khz = Some(285_500);
+    reduced.h_front_porch = 48;
+    reduced.h_sync_width = 32;
+    reduced.h_blank = Some(160);
+    reduced.v_front_porch = 3;
+    reduced.v_sync_width = 5;
+    reduced.v_blank = Some(64);
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![63];
+    let shared = vec![standard.source.unwrap(), reduced.source.unwrap()];
+    let sink = sink(vec![standard, reduced, y420_vdb(0, 63)], cea);
+
+    let configs = NegotiatorBuilder::default().negotiate(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    assert!(!configs.is_empty());
+    for config in &configs {
+        let (clock, sources) = match config.resolved.color_encoding {
+            ColorFormat::YCbCr420 => (297_000, vec![y420_vdb(0, 63).source.unwrap()]),
+            _ => (285_500, shared.clone()),
+        };
+        assert_eq!(
+            (config.resolved.mode.pixel_clock_khz, &config.sources),
+            (Some(clock), &sources),
+            "{:?}",
+            config.resolved.color_encoding
+        );
+    }
+}
+
+// ── which timings a restriction reaches, and which declaration is driven ───────
+
+/// `other`, a timing that is not VIC 4's, beside VIC 4 declared 4:2:0-only: the
+/// restriction does not reach it, and it takes no 4:2:0.
+fn assert_not_vic_4(other: VideoMode) {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![4];
+    let own = vec![other.source.expect("a source")];
+    let sink = sink(vec![y420_vdb(0, 4), other], cea);
+
+    let configs = NegotiatorBuilder::default().negotiate(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    assert!(configs.iter().any(|c| c.sources == own), "{configs:?}");
+    for config in &configs {
+        let expected = match config.resolved.color_encoding {
+            ColorFormat::YCbCr420 => vec![y420_vdb(0, 4).source.unwrap()],
+            _ => own.clone(),
+        };
+        assert_eq!(
+            config.sources, expected,
+            "{:?}",
+            config.resolved.color_encoding
+        );
+    }
+}
+
+#[test]
+fn a_reduced_blanking_timing_is_not_its_vic() {
+    let mut mode = dtd(4);
+    mode.pixel_clock_khz = Some(64_800);
+    mode.h_front_porch = 48;
+    mode.h_sync_width = 32;
+    mode.h_blank = Some(160);
+    assert_not_vic_4(mode);
+}
+
+#[test]
+fn a_timing_at_half_the_rate_is_not_its_vic() {
+    let mut mode = dtd(4);
+    mode.refresh_rate = Some(RefreshRate::integral(30));
+    mode.pixel_clock_khz = Some(37_125);
+    assert_not_vic_4(mode);
+}
+
+#[test]
+fn an_interlaced_timing_is_not_its_progressive_vic() {
+    let mut mode = dtd(4);
+    mode.scan = vic_to_mode(5).expect("an interlaced VIC").scan;
+    assert_not_vic_4(mode);
+}
+
+/// The entry with the most timing detail is driven, wherever the list has it.
+#[test]
+fn the_detailed_timing_is_driven_though_listed_after_its_svd() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(4, false)];
+    let driven = dtd(4).source;
+    let sink = sink(vec![svd(0, 4), dtd(4)], cea);
+
+    let configs = NegotiatorBuilder::default().negotiate(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    assert!(!configs.is_empty());
+    for config in &configs {
+        assert_eq!(config.resolved.mode.source, driven);
+    }
+}
+
+/// With no 4:2:0 block at all, a flagged mode is the only one offered in 4:2:0.
+#[test]
+fn a_y420_flag_on_one_mode_offers_no_other() {
+    let mut flagged = svd(0, 4);
+    flagged.y420 = true;
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(4, false), (16, false)];
+    let sink = sink(vec![flagged, svd(1, 16)], cea);
+
+    let configs = NegotiatorBuilder::default().negotiate(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    let mut heights: Vec<u16> = configs
+        .iter()
+        .filter(|c| c.resolved.color_encoding == ColorFormat::YCbCr420)
+        .map(|c| c.resolved.mode.height)
+        .collect();
+    heights.dedup();
+    assert_eq!(heights, [720]);
+}
+
+/// A rejection names the lowest VIC that restricts the mode, whichever comes first.
+#[test]
+fn a_rejection_names_the_lowest_restricting_vic() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![3, 2];
+    let sink = sink(vec![y420_vdb(0, 3), y420_vdb(1, 2)], cea);
+
+    let (_, rejected) = NegotiatorBuilder::default().negotiate_with_log(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    let named: Vec<Vic> = rejected
+        .iter()
+        .flat_map(|r| &r.violations)
+        .filter_map(|v| match v.violation {
+            Violation::EncodingRestrictedToYCbCr420 { vic } => Some(vic),
+            _ => None,
+        })
+        .collect();
+    assert!(!named.is_empty());
+    assert!(named.iter().all(|&vic| vic == Vic::new(2)), "{named:?}");
+}
+
+/// A Capability Map with no bitmap says every Short Video Descriptor also takes 4:2:0; no
+/// map says none does.
+#[test]
+fn a_capability_map_without_a_bitmap_covers_every_svd() {
+    let listed = |map: Option<Vec<u8>>| {
+        let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+        cea.vics = vec![(4, false), (16, false)];
+        cea.y420_capability_map = map;
+        sink(vec![svd(0, 4), svd(1, 16)], cea)
+    };
+    let every = listed(Some(Vec::new()));
+    assert_eq!(every.ycbcr420_capable_vics, [Vic::new(4), Vic::new(16)]);
+    assert_encodings(&every, &ALL_ENCODINGS);
+
+    let none = listed(None);
+    assert!(none.ycbcr420_capable_vics.is_empty());
+    assert_encodings(&none, &[ColorFormat::Rgb444, ColorFormat::YCbCr444]);
+}
+
+/// A rejection names every declaration of the mode it rejects, not only the driven one.
+#[test]
+fn a_rejection_names_every_declaration_of_its_mode() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![4];
+    let declared = vec![dtd(4), y420_vdb(0, 4)];
+    let sources: Vec<ModeSource> = declared.iter().filter_map(|mode| mode.source).collect();
+    let sink = sink(declared, cea);
+
+    let (_, rejected) = NegotiatorBuilder::default().negotiate_with_log(
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::unconstrained(),
+    );
+    assert!(!rejected.is_empty());
+    for rejection in &rejected {
+        assert_eq!(rejection.sources, sources);
+    }
+}
+
+/// A listed VIC without a known timing matches no declaration, so a declaration that names
+/// no VIC takes the lowest listed one that does have its timing.
+#[test]
+fn a_listed_vic_without_a_timing_is_passed_over() {
+    const NO_TIMING: u8 = 250;
+    assert!(vic_to_mode(NO_TIMING).is_none());
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.y420_vics = vec![NO_TIMING, 4];
+    let mut unnamed = dtd(4);
+    unnamed.source = None;
+
+    assert_encodings(&sink(vec![unnamed], cea), &[ColorFormat::YCbCr420]);
+}

@@ -1,6 +1,6 @@
 [package]
 name = "concordance"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.85"
 description = "A library for negotiating HDMI 2.1 modes."
@@ -14,18 +14,18 @@ include = ["src/**", "doc/**", "README.md", "CHANGELOG.md", "LICENSE"]
 
 [features]
 default = ["std"]
-std = ["alloc", "display-types/std"]
-alloc = ["display-types/alloc"]
+std = ["alloc", "display-types/std", "serde?/std"]
+alloc = ["display-types/alloc", "serde?/alloc"]
 serde = ["dep:serde", "display-types/serde"]
 
 [dependencies]
 bitflags = "2.4"
-display-types = { version = "0.6", default-features = false }
+display-types = { default-features = false, version = "0.8.0" }
 thiserror = { version = "2.0.21", default-features = false }
-serde = { version = "1.0", optional = true, features = ["derive"] }
+serde = { version = "1.0", optional = true, default-features = false, features = ["derive"] }
 
 [dev-dependencies]
-display-types = { version = "0.6", features = ["std"] }
+display-types = { version = "0.8.0", features = ["std"] }
 serde_json = "1"
 
 [package.metadata.docs.rs]

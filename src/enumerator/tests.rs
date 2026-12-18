@@ -135,7 +135,7 @@ fn collect_from<'a>(
     source: &'a SourceCapabilities,
     cable: &'a CableCapabilities,
 ) -> alloc::vec::Vec<CandidateConfig<'a>> {
-    build_iter(modes, sink, source, cable).collect()
+    build_iter(Modes::Slice(modes), sink, source, cable).collect()
 }
 
 #[test]
@@ -547,8 +547,9 @@ fn default_enumerator_empty_supported_modes_yields_nothing() {
     let sink = rgb8_sink(); // supported_modes is default (empty)
     let source = SourceCapabilities::default();
     let cable = CableCapabilities::default();
+    let enumerator = DefaultEnumerator::default();
     let candidates: alloc::vec::Vec<_> =
-        CandidateEnumerator::enumerate(&DefaultEnumerator, &sink, &source, &cable).collect();
+        CandidateEnumerator::enumerate(&enumerator, &sink, &source, &cable).collect();
     assert!(candidates.is_empty());
 }
 
@@ -569,8 +570,9 @@ fn default_enumerator_matches_slice_enumerator() {
     let source = frl6_source();
     let cable = CableCapabilities::unconstrained();
 
+    let enumerator = DefaultEnumerator::default();
     let from_default: alloc::vec::Vec<_> =
-        CandidateEnumerator::enumerate(&DefaultEnumerator, &sink, &source, &cable).collect();
+        CandidateEnumerator::enumerate(&enumerator, &sink, &source, &cable).collect();
     let slice_enumerator = SliceEnumerator::new(sink.supported_modes.as_slice());
     let from_slice: alloc::vec::Vec<_> =
         CandidateEnumerator::enumerate(&slice_enumerator, &sink, &source, &cable).collect();
@@ -587,7 +589,7 @@ fn size_hint_equals_collect_len() {
     let sink = rgb8_sink();
     let source = SourceCapabilities::default();
     let cable = CableCapabilities::default();
-    let mut iter = build_iter(&modes, &sink, &source, &cable);
+    let mut iter = build_iter(Modes::Slice(&modes), &sink, &source, &cable);
     let (lo, hi) = iter.size_hint();
     let collected: alloc::vec::Vec<_> = iter.by_ref().collect();
     assert_eq!(lo, collected.len());
@@ -601,7 +603,7 @@ fn size_hint_decrements_on_each_next() {
     let sink = rgb8_sink();
     let source = SourceCapabilities::default();
     let cable = CableCapabilities::default();
-    let mut iter = build_iter(&modes, &sink, &source, &cable);
+    let mut iter = build_iter(Modes::Slice(&modes), &sink, &source, &cable);
     let total = iter.len();
     for consumed in 1..=total {
         iter.next();
@@ -613,4 +615,38 @@ fn size_hint_decrements_on_each_next() {
     }
     assert_eq!(iter.len(), 0);
     assert!(iter.next().is_none());
+}
+
+#[test]
+fn default_enumerator_groups_by_its_rule() {
+    use crate::types::sink::SupportedModes;
+    use display_types::{DtdArea, ModeSource};
+    // One timing twice: without a source, then declared by the base block's first DTD.
+    let plain = mode(60);
+    let mut dtd = mode(60);
+    dtd.source = Some(ModeSource::Dtd {
+        block: 0,
+        area: DtdArea::Descriptors,
+        index: 0,
+    });
+    let (supported_modes, _) =
+        SupportedModes::from_vec(alloc::vec![plain.clone(), dtd.clone(), mode(30)]);
+    let sink = SinkCapabilities {
+        supported_modes,
+        ..rgb8_sink()
+    };
+    let source = SourceCapabilities::default();
+    let cable = CableCapabilities::default();
+
+    let grouping = DefaultEnumerator::default();
+    let grouped: alloc::vec::Vec<_> = grouping.enumerate(&sink, &source, &cable).collect();
+    assert_eq!(grouped.len(), 2);
+    assert!(grouped[0].declarations.iter().eq([&plain, &dtd]));
+    assert!(grouped[1].declarations.iter().eq([&mode(30)]));
+
+    // A rule that never matches: one candidate mode per declaration.
+    let never = DefaultEnumerator::new(|_: &VideoMode, _: &VideoMode| Some(()), DetailOrder);
+    let each: alloc::vec::Vec<_> = never.enumerate(&sink, &source, &cable).collect();
+    assert_eq!(each.len(), 3);
+    assert!(each.iter().all(|c| c.declarations.iter().eq([c.mode])));
 }

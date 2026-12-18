@@ -6,7 +6,7 @@ pub mod sink;
 pub mod source;
 
 pub use cable::CableCapabilities;
-pub use candidate::CandidateConfig;
+pub use candidate::{CandidateConfig, Declarations};
 pub use sink::SinkCapabilities;
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use sink::{SinkBuildWarning, SupportedModes, sink_capabilities_from_display};
