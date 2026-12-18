@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
 ### Breaking changes
 
 - **Requires display-types 0.8** (was 0.6). Also updates piaf to v0.10 in the example. This allows for support for providing provenance to each mode.
