@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-21
+
 ### Internal
 
 - The negotiate example uses piaf 0.11 and display-types 0.8.1.
