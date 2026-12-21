@@ -20,9 +20,9 @@ dependencies = [
 
 [[package]]
 name = "display-types"
-version = "0.8.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "66e520d196bf74b11c40342ed26f81466641e7f17fa1fb835b35714354f61505"
+checksum = "8c1395c0573b9aeb501f48de066c86a5a347fd0530813f9086e08d17ecd6f07e"
 dependencies = [
  "bitflags",
  "serde",
@@ -39,9 +39,9 @@ dependencies = [
 
 [[package]]
 name = "piaf"
-version = "0.10.0"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2aa2baa5f24b25ede82b61c970b2bc4657ec7f177e971f0df312c16c668fcec0"
+checksum = "8b2720d29b5a6781ce49d01b486a10efd757c55f43207fd0acff4074e352a514"
 dependencies = [
  "bitflags",
  "display-types",
