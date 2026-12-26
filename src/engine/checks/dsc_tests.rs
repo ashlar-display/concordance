@@ -16,7 +16,7 @@ fn config_dsc(mode: &VideoMode, dsc_enabled: bool) -> CandidateConfig<'_> {
         declarations: crate::Declarations::of(mode),
         color_encoding: ColorFormat::Rgb444,
         bit_depth: ColorBitDepth::Depth8,
-        frl_rate: HdmiForumFrl::NotSupported,
+        frl_rate: HdmiForumFrl::Rate12Gbps4Lanes,
         dsc_enabled,
     }
 }
@@ -109,6 +109,23 @@ fn dsc_disabled_always_passes() {
 #[test]
 fn dsc_enabled_both_supported_passes() {
     assert!(check(&dsc_sink(), &dsc_source(), true).is_none());
+}
+
+#[test]
+fn dsc_without_an_frl_rate_rejected() {
+    // Both ends declare DSC, but compression is used on an FRL link only.
+    let m = mode();
+    let config = CandidateConfig {
+        frl_rate: HdmiForumFrl::NotSupported,
+        ..config_dsc(&m, true)
+    };
+    let violation: Option<Violation> = DscCheck.check(
+        &dsc_sink(),
+        &dsc_source(),
+        &CableCapabilities::default(),
+        &config,
+    );
+    assert!(matches!(violation, Some(Violation::DscUnsupported)));
 }
 
 #[test]

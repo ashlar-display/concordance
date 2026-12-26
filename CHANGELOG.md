@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   4K60 RGB.
 - **A HDMI VSDB maximum TMDS clock of 0 states no limit.** It was taken as 0 MHz, which
   refused every TMDS configuration.
+- **A compressed (DSC) configuration needs an FRL rate.** One over TMDS was accepted, and
+  offered by the default pipeline where source and sink both declare DSC. It is now refused
+  as `Violation::DscUnsupported`.
 
 ### Internal
 
