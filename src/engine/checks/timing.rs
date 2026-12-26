@@ -198,13 +198,14 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
     }
 }
 
-/// The ceiling of a sink that states only zeros: a maximum TMDS rate of 0 in the HDMI
-/// Forum block ([`display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz`]), the
-/// HDMI VSDB or both, and no other value.
+/// The ceiling of an HDMI sink that states no maximum TMDS rate: its HDMI VSDB has no
+/// value or a 0, and its HDMI Forum block
+/// ([`display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz`]) is absent or says 0.
 // nouveau `nouveau_connector.c` (Linux 4dce97c6c265) 1126-1132, without SCDC scrambling;
-// NVIDIA `nvkms-hdmi.c` (open-gpu-kernel-modules a4b95f6a2db0) 2444-2458. Linux's DRM
-// helper and i915 set no limit for a sink that states 0.
-const ZERO_RATE_CEILING_MHZ: u16 = 340;
+// NVIDIA `nvkms-hdmi.c` (open-gpu-kernel-modules a4b95f6a2db0) 2444-2458; Rockchip
+// `dw_hdmi-rockchip.c` (rockchip-linux 1ba51b059f25) 2577-2579. Linux's DRM helper and
+// i915 set no limit for such a sink.
+const UNSTATED_TMDS_CEILING_MHZ: u16 = 340;
 
 /// Checks that the TMDS character rate does not exceed the ceiling for the link.
 pub struct TmdsClockCheck;
@@ -261,8 +262,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         // A sink may state its TMDS ceiling in the HDMI VSDB, the HDMI Forum block, or
         // both. The Forum block's rate is its limit where it states one (an HDMI 2.0 sink
         // commonly states 600 MHz there and 300 MHz in the VSDB), else the VSDB's. A 0 in
-        // either states no value, and a sink that states nothing but zeros is held to
-        // `ZERO_RATE_CEILING_MHZ`.
+        // either states no value, and an HDMI sink that states none is held to
+        // `UNSTATED_TMDS_CEILING_MHZ`. A sink with neither block gets no limit here.
         // Linux `drm_edid.c` (4dce97c6c265) 6352-6360 takes a Forum rate above 340 MHz;
         // Qualcomm `mdss_hdmi_edid.c` (msm8998 d152ec623891) 1453-1473 takes any stated
         // one; NVIDIA `nvt_edidext_861.c` (open-gpu-kernel-modules a4b95f6a2db0)
@@ -270,11 +271,12 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         let vsdb_mhz = sink.hdmi_vsdb.as_ref().and_then(|v| v.max_tmds_clock_mhz);
         let forum_mhz = sink.hdmi_forum.as_ref().map(|hf| hf.max_tmds_rate_mhz);
         let sink_limit = match (forum_mhz, vsdb_mhz) {
-            (Some(mhz @ 1..), _) | (_, Some(mhz @ 1..)) => Some(mhz),
-            (None, None) => None,
-            _ => Some(ZERO_RATE_CEILING_MHZ),
-        }
-        .map_or(u32::MAX, |mhz| u32::from(mhz) * 1000);
+            (Some(mhz @ 1..), _) | (_, Some(mhz @ 1..)) => u32::from(mhz) * 1000,
+            _ if sink.hdmi_vsdb.is_some() || sink.hdmi_forum.is_some() => {
+                u32::from(UNSTATED_TMDS_CEILING_MHZ) * 1000
+            }
+            _ => u32::MAX,
+        };
         let source_limit = if source.max_tmds_clock > 0 {
             source.max_tmds_clock
         } else {

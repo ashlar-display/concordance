@@ -19,8 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accepted mode larger than any accepted before also becomes the native size, which
   reorders the smaller ones.
 - **An HDMI VSDB maximum TMDS clock of 0 is not a limit of 0 MHz.** It was taken as one,
-  which refused every TMDS configuration. A sink that states no other TMDS limit is now held
-  to 340 MHz.
+  which refused every TMDS configuration. It now counts as no value.
+- **An HDMI sink that states no maximum TMDS rate is held to 340 MHz.** With no value in the
+  VSDB and no HDMI Forum block it had no limit, so higher rates were accepted; they are now
+  refused. A sink with neither block is treated as before.
 - **A compressed (DSC) configuration needs an FRL rate.** One over TMDS was accepted, and
   offered by the default pipeline where source and sink both declare DSC. It is now refused
   as `Violation::DscUnsupported`.

@@ -78,7 +78,7 @@ fn source_with_tmds_limit(max_khz: u32) -> SourceCapabilities {
 }
 
 /// Sink with an HF-SCDB carrying `max_tmds_rate_mhz` but no VSDB.
-/// Pass `0` to exercise the "≤ 340 MHz" sentinel HDMI 2.1a defines.
+/// Pass `0` for a Forum block that states no rate.
 fn sink_with_hf_tmds_limit(max_tmds_rate_mhz: u16) -> SinkCapabilities {
     SinkCapabilities {
         hdmi_forum: Some(HdmiForumSinkCap::new(
@@ -499,6 +499,25 @@ fn zero_vsdb_limit_leaves_the_forum_rate() {
         sink_verdict(&sink_with_both_tmds_limits(0, 100), &mode(60)),
         Some(Violation::TmdsClockExceeded { limit_mhz: 100, .. })
     ));
+}
+
+#[test]
+fn hdmi_sink_with_no_tmds_value_is_held_to_340mhz() {
+    let mut sink = sink_with_tmds_limit(0);
+    if let Some(vsdb) = sink.hdmi_vsdb.as_mut() {
+        vsdb.max_tmds_clock_mhz = None;
+    }
+    assert!(matches!(
+        sink_verdict(&sink, &uhd60()),
+        Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
+    ));
+    let uhd30 = VideoMode::new(3840, 2160, 30u32, false).with_pixel_clock(297_000);
+    assert!(sink_verdict(&sink, &uhd30).is_none());
+}
+
+#[test]
+fn sink_with_neither_hdmi_block_has_no_tmds_limit() {
+    assert!(sink_verdict(&SinkCapabilities::default(), &uhd60()).is_none());
 }
 
 #[test]
