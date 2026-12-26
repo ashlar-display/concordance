@@ -486,3 +486,76 @@ fn negotiate_dedup_removes_identical_candidates() {
         "identical candidates must be deduplicated"
     );
 }
+
+/// Source and sink both declare DSC, so the enumerator pairs it with every rate, TMDS
+/// included; the default pipeline offers it on FRL rates only.
+#[test]
+fn compressed_configurations_are_on_frl_only() {
+    use crate::types::source::DscCapabilities;
+    use display_types::cea861::{
+        HdmiDscMaxSlices, HdmiForumDsc, HdmiForumFrl, HdmiForumSinkCap, vic_to_mode,
+    };
+
+    let mode = vic_to_mode(16).unwrap(); // 1920x1080 at 60 Hz
+    let dsc = HdmiForumDsc::new(
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        HdmiForumFrl::Rate6Gbps4Lanes,
+        HdmiDscMaxSlices::Slices4,
+        0,
+    );
+    let mut sink = rgb8_sink();
+    sink.hdmi_forum = Some(HdmiForumSinkCap::new(
+        1,
+        0,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        HdmiForumFrl::Rate6Gbps4Lanes,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        None,
+        None,
+        Some(dsc),
+    ));
+    let source = SourceCapabilities::new(
+        0,
+        HdmiForumFrl::Rate6Gbps4Lanes,
+        Some(DscCapabilities {
+            dsc_1p2: true,
+            max_slices: 4,
+            max_bpp_x16: 128,
+        }),
+    );
+
+    let configs = NegotiatorBuilder::default()
+        .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
+        .negotiate(&sink, &source, &CableCapabilities::unconstrained());
+
+    let compressed: Vec<HdmiForumFrl> = configs
+        .iter()
+        .filter(|c| c.resolved.dsc_required)
+        .map(|c| c.resolved.frl_rate)
+        .collect();
+    assert!(!compressed.is_empty());
+    assert!(!compressed.contains(&HdmiForumFrl::NotSupported));
+}

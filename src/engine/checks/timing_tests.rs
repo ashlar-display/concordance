@@ -1,6 +1,6 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
-use crate::output::warning::Violation;
+use crate::output::warning::{Violation, Warning};
 use crate::types::{CableCapabilities, CandidateConfig, SourceCapabilities};
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags};
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
@@ -30,7 +30,7 @@ fn tmds_check(
     frl_rate: HdmiForumFrl,
 ) -> Option<Violation> {
     ConstraintRule::<Violation>::check(
-        &TmdsClockCheck,
+        &TmdsClockCheck::new(),
         sink,
         source,
         cable,
@@ -78,7 +78,7 @@ fn source_with_tmds_limit(max_khz: u32) -> SourceCapabilities {
 }
 
 /// Sink with an HF-SCDB carrying `max_tmds_rate_mhz` but no VSDB.
-/// Pass `0` to exercise the "≤ 340 MHz" sentinel HDMI 2.1a defines.
+/// Pass `0` for a Forum block that states no rate.
 fn sink_with_hf_tmds_limit(max_tmds_rate_mhz: u16) -> SinkCapabilities {
     SinkCapabilities {
         hdmi_forum: Some(HdmiForumSinkCap::new(
@@ -142,8 +142,8 @@ fn above_max_rejected() {
     assert!(matches!(
         check(&sink, &mode(144)),
         Some(Violation::RefreshRateOutOfRange {
-            min_hz: 24,
-            max_hz: 60,
+            min_hz: Some(24),
+            max_hz: Some(60),
             ..
         })
     ));
@@ -159,16 +159,295 @@ fn below_min_rejected() {
     assert!(matches!(
         check(&sink, &mode(24)),
         Some(Violation::RefreshRateOutOfRange {
-            min_hz: 48,
-            max_hz: 144,
+            min_hz: Some(48),
+            max_hz: Some(144),
             ..
         })
     ));
 }
 
+fn range_sink(min_v_rate: Option<u16>, max_v_rate: Option<u16>) -> SinkCapabilities {
+    SinkCapabilities {
+        min_v_rate,
+        max_v_rate,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_maximum_alone_is_enforced() {
+    let sink = range_sink(None, Some(75));
+    assert!(check(&sink, &mode(24)).is_none());
+    assert!(check(&sink, &mode(75)).is_none());
+    let violation = check(&sink, &mode(144)).expect("above the maximum");
+    assert!(matches!(
+        violation,
+        Violation::RefreshRateOutOfRange {
+            min_hz: None,
+            max_hz: Some(75),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_minimum_alone_is_enforced() {
+    let sink = range_sink(Some(48), None);
+    assert!(check(&sink, &mode(48)).is_none());
+    assert!(check(&sink, &mode(240)).is_none());
+    let violation = check(&sink, &mode(24)).expect("below the minimum");
+    assert!(matches!(
+        violation,
+        Violation::RefreshRateOutOfRange {
+            min_hz: Some(48),
+            max_hz: None,
+            ..
+        }
+    ));
+}
+
+/// A message written into a fixed buffer, so it can be read without `alloc`.
+struct Message {
+    bytes: [u8; 128],
+    len: usize,
+}
+
+impl core::fmt::Write for Message {
+    fn write_str(&mut self, text: &str) -> core::fmt::Result {
+        let end = self.len + text.len();
+        let space = self.bytes.get_mut(self.len..end).ok_or(core::fmt::Error)?;
+        space.copy_from_slice(text.as_bytes());
+        self.len = end;
+        Ok(())
+    }
+}
+
+fn assert_message(value: &dyn core::fmt::Display, expected: &str) {
+    let mut message = Message {
+        bytes: [0; 128],
+        len: 0,
+    };
+    core::fmt::Write::write_fmt(&mut message, format_args!("{value}")).expect("it fits");
+    assert_eq!(
+        core::str::from_utf8(&message.bytes[..message.len]),
+        Ok(expected)
+    );
+}
+
+#[test]
+fn the_message_says_which_end_is_not_declared() {
+    let violation =
+        |sink: &SinkCapabilities, hz: u16| check(sink, &mode(hz)).expect("out of range");
+    assert_message(
+        &violation(&range_sink(None, Some(75)), 144),
+        "refresh rate 144.000 Hz outside sink range [none, 75] Hz",
+    );
+    assert_message(
+        &violation(&range_sink(Some(48), None), 24),
+        "refresh rate 24.000 Hz outside sink range [48, none] Hz",
+    );
+    assert_message(
+        &violation(&range_sink(Some(48), Some(75)), 24),
+        "refresh rate 24.000 Hz outside sink range [48, 75] Hz",
+    );
+}
+
+/// How many inverted-range warnings the refresh check raises, and the range it reports.
+fn inverted_warnings(sink: &SinkCapabilities, source: &SourceCapabilities) -> (usize, u16, u16) {
+    let mut seen = (0, 0, 0);
+    ConstraintRule::<Violation>::warnings(
+        &RefreshRateCheck::new(),
+        sink,
+        source,
+        &CableCapabilities::default(),
+        &config(&mode(60)),
+        &mut |warning| {
+            if let Warning::RefreshRateRangeInverted { min_hz, max_hz } = warning {
+                seen = (seen.0 + 1, min_hz, max_hz);
+            }
+        },
+    );
+    seen
+}
+
+#[test]
+fn an_inverted_range_is_not_applied_and_is_reported() {
+    let sink = range_sink(Some(75), Some(50));
+    for hz in [24, 60, 144] {
+        assert!(check(&sink, &mode(hz)).is_none(), "{hz} Hz");
+    }
+    assert_eq!(
+        inverted_warnings(&sink, &SourceCapabilities::default()),
+        (1, 75, 50)
+    );
+}
+
+#[test]
+fn a_range_of_one_rate_is_not_inverted() {
+    let sink = range_sink(Some(60), Some(60));
+    assert!(check(&sink, &mode(60)).is_none());
+    assert!(check(&sink, &mode(50)).is_some());
+    assert_eq!(
+        inverted_warnings(&sink, &SourceCapabilities::default()).0,
+        0
+    );
+}
+
+#[test]
+fn a_source_that_ignores_the_range_is_not_told_it_is_inverted() {
+    let source = SourceCapabilities {
+        quirks: crate::types::source::QuirkFlags::IGNORE_REFRESH_RATE_RANGE,
+        ..Default::default()
+    };
+    let sink = range_sink(Some(75), Some(50));
+    assert_eq!(inverted_warnings(&sink, &source).0, 0);
+}
+
+#[test]
+fn an_inverted_range_can_be_compared_as_written() {
+    let sink = range_sink(Some(75), Some(50));
+    let strict = RefreshRateCheck::new().with_inverted_range(InvertedRange::AsWritten);
+    let verdict = |source: &SourceCapabilities, hz: u16| {
+        ConstraintRule::<Violation>::check(
+            &strict,
+            &sink,
+            source,
+            &CableCapabilities::default(),
+            &config(&mode(hz)),
+        )
+    };
+    let source = SourceCapabilities::default();
+    for hz in [24, 60, 144] {
+        assert!(matches!(
+            verdict(&source, hz),
+            Some(Violation::RefreshRateOutOfRange {
+                min_hz: Some(75),
+                max_hz: Some(50),
+                ..
+            })
+        ));
+    }
+    ConstraintRule::<Violation>::warnings(
+        &strict,
+        &sink,
+        &source,
+        &CableCapabilities::default(),
+        &config(&mode(60)),
+        &mut |warning| panic!("a range that is compared is not reported: {warning:?}"),
+    );
+
+    // Ignoring the range wins over comparing it.
+    let ignoring = SourceCapabilities {
+        quirks: crate::types::source::QuirkFlags::IGNORE_REFRESH_RATE_RANGE,
+        ..Default::default()
+    };
+    assert!(verdict(&ignoring, 60).is_none());
+}
+
+#[test]
+fn an_inverted_range_can_be_replaced_with_sixty_hertz() {
+    let sink = range_sink(Some(75), Some(50));
+    let fbdev = RefreshRateCheck::new().with_inverted_range(InvertedRange::SixtyHz);
+    let source = SourceCapabilities::default();
+    let verdict = |sink: &SinkCapabilities, hz: u16| {
+        ConstraintRule::<Violation>::check(
+            &fbdev,
+            sink,
+            &source,
+            &CableCapabilities::default(),
+            &config(&mode(hz)),
+        )
+    };
+    assert!(verdict(&sink, 60).is_none());
+    for hz in [59, 61] {
+        assert!(matches!(
+            verdict(&sink, hz),
+            Some(Violation::RefreshRateOutOfRange {
+                min_hz: Some(60),
+                max_hz: Some(60),
+                ..
+            })
+        ));
+    }
+    // A range that is not inverted is the sink's own.
+    assert!(verdict(&range_sink(Some(48), Some(75)), 50).is_none());
+    let mut reported = 0;
+    ConstraintRule::<Violation>::warnings(
+        &fbdev,
+        &sink,
+        &source,
+        &CableCapabilities::default(),
+        &config(&mode(60)),
+        &mut |_| reported += 1,
+    );
+    assert_eq!(reported, 1);
+}
+
+#[test]
+fn the_inverted_range_warning_names_both_limits() {
+    let warning = Warning::RefreshRateRangeInverted {
+        min_hz: 75,
+        max_hz: 50,
+    };
+    assert_message(
+        &warning,
+        "sink refresh range [75, 50] Hz is inverted; not applied",
+    );
+}
+
+/// The 1 % and truncating comparisons are exact at their bounds for rates that are not whole.
+#[test]
+fn fractional_rates_at_the_bounds() {
+    let within = |comparison: RangeRateComparison, millihertz, min, max| {
+        let rate = display_types::RefreshRate::fractional(millihertz, 1_000);
+        comparison.contains(rate, min, max)
+    };
+    let one_percent = RangeRateComparison::OnePercent;
+    // 99 % and 101 % of 100 Hz.
+    assert!(within(one_percent, 99_000, Some(100), None));
+    assert!(!within(one_percent, 98_999, Some(100), None));
+    assert!(within(one_percent, 101_000, None, Some(100)));
+    assert!(!within(one_percent, 101_001, None, Some(100)));
+
+    let truncated = RangeRateComparison::TruncatedHz;
+    assert!(within(truncated, 100_000, Some(100), None));
+    assert!(!within(truncated, 99_999, Some(100), None));
+    assert!(within(truncated, 100_999, None, Some(100)));
+    assert!(!within(truncated, 101_000, None, Some(100)));
+}
+
+#[test]
+fn an_accepted_configuration_carries_the_inverted_range() {
+    let mut sink = range_sink(Some(75), Some(50));
+    sink.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
+    let warnings = crate::is_config_viable(
+        &sink,
+        &source_with_tmds_limit(600_000),
+        &CableCapabilities::default(),
+        &config(&mode(60)),
+    )
+    .expect("an inverted range refuses nothing");
+    assert!(warnings.iter().any(|w| matches!(
+        w,
+        Warning::RefreshRateRangeInverted {
+            min_hz: 75,
+            max_hz: 50
+        }
+    )));
+}
+
 #[test]
 fn no_bounds_skips_check() {
     assert!(check(&SinkCapabilities::default(), &mode(240)).is_none());
+}
+
+#[test]
+fn an_undeclared_end_bounds_nothing_however_high_the_rate() {
+    let mut fast = mode(60);
+    fast.refresh_rate = Some(display_types::RefreshRate::integral(70_000));
+    assert!(check(&SinkCapabilities::default(), &fast).is_none());
+    assert!(check(&range_sink(Some(48), None), &fast).is_none());
+    assert!(check(&range_sink(None, Some(75)), &fast).is_some());
 }
 
 #[test]
@@ -437,61 +716,273 @@ fn hf_scdb_nonzero_rate_is_ceiling() {
     ));
 }
 
+// --- TmdsClockCheck: VSDB and HDMI Forum block together ---
+
+/// Both blocks, the Forum one declaring SCDC.
+fn sink_with_both_tmds_limits(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities {
+    let mut sink = sink_without_scdc(vsdb_mhz, forum_mhz);
+    if let Some(forum) = sink.hdmi_forum.as_mut() {
+        forum.scdc_present = true;
+    }
+    sink
+}
+
+fn sink_without_scdc(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities {
+    SinkCapabilities {
+        hdmi_vsdb: sink_with_tmds_limit(vsdb_mhz).hdmi_vsdb,
+        ..sink_with_hf_tmds_limit(forum_mhz)
+    }
+}
+
+/// The sink's verdict on an 8-bit RGB TMDS candidate, with no source or cable limit.
+fn sink_verdict(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violation> {
+    tmds_check(
+        sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::default(),
+        mode,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        HdmiForumFrl::NotSupported,
+    )
+}
+
+fn uhd60() -> VideoMode {
+    VideoMode::new(3840, 2160, 60u32, false).with_pixel_clock(594_000)
+}
+
 #[test]
-fn hf_scdb_ceiling_tighter_than_vsdb() {
-    // VSDB allows 600 MHz; HF-SCDB restricts to 100 MHz — HF-SCDB wins.
-    let sink = SinkCapabilities {
-        hdmi_vsdb: Some(HdmiVsdb::new(
-            0,
-            HdmiVsdbFlags::empty(),
-            Some(600),
-            None,
-            None,
-            None,
-            None,
-        )),
-        hdmi_forum: Some(HdmiForumSinkCap::new(
-            1,
-            100,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            HdmiForumFrl::Rate12Gbps4Lanes,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            None,
-            None,
-            None,
-        )),
-        ..Default::default()
-    };
-    let m = mode(60);
+fn forum_rate_above_vsdb_raises_the_limit() {
+    // An ordinary HDMI 2.0 television: the VSDB stops at 300, the Forum block says 600.
+    assert!(sink_verdict(&sink_with_both_tmds_limits(300, 600), &uhd60()).is_none());
+}
+
+#[test]
+fn forum_rate_below_vsdb_is_the_limit() {
     assert!(matches!(
-        tmds_check(
-            &sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-            &m,
-            ColorFormat::Rgb444,
-            ColorBitDepth::Depth8,
-            HdmiForumFrl::NotSupported,
-        ),
+        sink_verdict(&sink_with_both_tmds_limits(600, 350), &uhd60()),
+        Some(Violation::TmdsClockExceeded { limit_mhz: 350, .. })
+    ));
+}
+
+#[test]
+fn forum_rate_of_340mhz_or_less_below_vsdb_is_the_limit() {
+    assert!(matches!(
+        sink_verdict(&sink_with_both_tmds_limits(600, 300), &uhd60()),
+        Some(Violation::TmdsClockExceeded { limit_mhz: 300, .. })
+    ));
+}
+
+#[test]
+fn forum_rate_of_340mhz_or_less_raises_the_vsdb_limit() {
+    let uhd30 = VideoMode::new(3840, 2160, 30u32, false).with_pixel_clock(297_000);
+    assert!(sink_verdict(&sink_with_both_tmds_limits(165, 300), &uhd30).is_none());
+}
+
+#[test]
+fn zero_forum_rate_leaves_the_vsdb_value() {
+    assert!(sink_verdict(&sink_with_both_tmds_limits(600, 0), &uhd60()).is_none());
+    assert!(matches!(
+        sink_verdict(&sink_with_both_tmds_limits(165, 0), &uhd60()),
+        Some(Violation::TmdsClockExceeded { limit_mhz: 165, .. })
+    ));
+}
+
+#[test]
+fn forum_rate_counts_without_scdc_by_default() {
+    assert!(sink_verdict(&sink_without_scdc(300, 600), &uhd60()).is_none());
+    assert!(matches!(
+        sink_verdict(&sink_without_scdc(165, 300), &uhd60()),
+        Some(Violation::TmdsClockExceeded { limit_mhz: 300, .. })
+    ));
+}
+
+/// The verdict on 4K60 RGB of a check that requires SCDC above 340 MHz.
+fn scdc_verdict(sink: &SinkCapabilities) -> Option<Violation> {
+    let mode = uhd60();
+    ConstraintRule::<Violation>::check(
+        &TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz),
+        sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::default(),
+        &config(&mode),
+    )
+}
+
+#[test]
+fn required_scdc_holds_a_sink_that_cannot_be_scrambled_to_340mhz() {
+    for sink in [
+        sink_without_scdc(600, 600),
+        sink_without_scdc(300, 600),
+        // SCDC, but no rate above 340 MHz in the Forum block.
+        sink_with_both_tmds_limits(600, 0),
+        sink_with_tmds_limit(600),
+        SinkCapabilities::default(),
+    ] {
+        assert!(matches!(
+            scdc_verdict(&sink),
+            Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
+        ));
+    }
+}
+
+#[test]
+fn required_scdc_counts_any_forum_rate_as_scramblable() {
+    // As nouveau over Linux's parser: SCDC and a rate of 300 give scrambling support, and
+    // the parser keeps the VSDB's 600.
+    let check = TmdsClockCheck::new()
+        .with_scdc(ScdcRequirement::Above340Mhz)
+        .with_rate_choice(TmdsRateChoice::ForumAbove340Mhz);
+    assert_eq!(
+        sink_limit_mhz(check, &sink_with_both_tmds_limits(600, 300)),
+        Some(600)
+    );
+}
+
+#[test]
+fn required_scdc_leaves_other_limits() {
+    assert!(scdc_verdict(&sink_with_both_tmds_limits(300, 600)).is_none());
+    assert!(matches!(
+        scdc_verdict(&sink_without_scdc(165, 0)),
+        Some(Violation::TmdsClockExceeded { limit_mhz: 165, .. })
+    ));
+}
+
+/// The limit a check holds a sink to, in MHz, read from its refusal of a 2 GHz mode.
+fn sink_limit_mhz(check: TmdsClockCheck, sink: &SinkCapabilities) -> Option<u32> {
+    let mode = VideoMode::new(3840, 2160, 60u32, false).with_pixel_clock(2_000_000);
+    ConstraintRule::<Violation>::check(
+        &check,
+        sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::default(),
+        &config(&mode),
+    )
+    .map(|violation| match violation {
+        Violation::TmdsClockExceeded { limit_mhz, .. } => limit_mhz,
+        other => panic!("unexpected violation: {other}"),
+    })
+}
+
+#[test]
+fn a_sink_that_states_no_rate_is_held_as_set() {
+    let limit = |mhz, sink: &SinkCapabilities| {
+        sink_limit_mhz(TmdsClockCheck::new().with_unstated_hdmi_tmds_mhz(mhz), sink)
+    };
+    for sink in [sink_with_tmds_limit(0), sink_with_hf_tmds_limit(0)] {
+        assert_eq!(limit(Some(300), &sink), Some(300));
+        assert_eq!(limit(None, &sink), None);
+        assert_eq!(limit(Some(0), &sink), None);
+    }
+    // A stated rate is not touched, and a sink with neither block is not an HDMI sink.
+    assert_eq!(limit(Some(300), &sink_with_tmds_limit(600)), Some(600));
+    assert_eq!(limit(Some(300), &SinkCapabilities::default()), None);
+}
+
+#[test]
+fn each_rate_choice_reads_the_two_blocks_as_its_driver() {
+    use TmdsRateChoice::{ForumAbove340Mhz, ForumIncludingZero, ForumWhereStated, Nvidia};
+    let choices = [
+        ForumWhereStated,
+        ForumAbove340Mhz,
+        Nvidia,
+        ForumIncludingZero,
+    ];
+    // The limit in MHz under each choice, in that order.
+    for (sink, limits) in [
+        (sink_with_both_tmds_limits(300, 600), [600, 600, 600, 600]),
+        (sink_with_both_tmds_limits(600, 350), [350, 350, 600, 350]),
+        (sink_with_both_tmds_limits(600, 340), [340, 600, 600, 340]),
+        (sink_with_both_tmds_limits(165, 300), [300, 165, 340, 300]),
+        (sink_with_both_tmds_limits(600, 300), [300, 600, 600, 300]),
+        (sink_with_both_tmds_limits(600, 0), [600, 600, 600, 340]),
+        (sink_with_tmds_limit(600), [600, 600, 340, 600]),
+        (sink_with_tmds_limit(165), [165, 165, 340, 165]),
+        (sink_with_hf_tmds_limit(300), [300, 340, 340, 300]),
+    ] {
+        for (choice, limit) in choices.into_iter().zip(limits) {
+            let check = TmdsClockCheck::new().with_rate_choice(choice);
+            assert_eq!(
+                sink_limit_mhz(check, &sink),
+                Some(limit),
+                "{choice:?}: {sink:?}"
+            );
+        }
+    }
+    for choice in choices {
+        let check = TmdsClockCheck::new().with_rate_choice(choice);
+        assert_eq!(sink_limit_mhz(check, &SinkCapabilities::default()), None);
+    }
+}
+
+#[test]
+fn default_is_new() {
+    assert_eq!(TmdsClockCheck::default(), TmdsClockCheck::new());
+}
+
+#[test]
+fn zero_vsdb_limit_is_not_a_limit_of_zero() {
+    assert!(sink_verdict(&sink_with_tmds_limit(0), &mode(60)).is_none());
+}
+
+#[test]
+fn zero_vsdb_limit_leaves_the_forum_rate() {
+    assert!(matches!(
+        sink_verdict(&sink_with_both_tmds_limits(0, 100), &mode(60)),
         Some(Violation::TmdsClockExceeded { limit_mhz: 100, .. })
     ));
+}
+
+#[test]
+fn hdmi_sink_with_no_tmds_value_is_held_to_340mhz() {
+    let mut sink = sink_with_tmds_limit(0);
+    if let Some(vsdb) = sink.hdmi_vsdb.as_mut() {
+        vsdb.max_tmds_clock_mhz = None;
+    }
+    assert!(matches!(
+        sink_verdict(&sink, &uhd60()),
+        Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
+    ));
+    let uhd30 = VideoMode::new(3840, 2160, 30u32, false).with_pixel_clock(297_000);
+    assert!(sink_verdict(&sink, &uhd30).is_none());
+}
+
+#[test]
+fn sink_with_neither_hdmi_block_has_no_tmds_limit() {
+    assert!(sink_verdict(&SinkCapabilities::default(), &uhd60()).is_none());
+}
+
+#[test]
+fn zero_rates_alone_are_held_to_340mhz() {
+    for sink in [
+        sink_with_tmds_limit(0),
+        sink_with_hf_tmds_limit(0),
+        sink_with_both_tmds_limits(0, 0),
+    ] {
+        assert!(matches!(
+            sink_verdict(&sink, &uhd60()),
+            Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
+        ));
+    }
+}
+
+#[test]
+fn twelve_bits_cost_half_as_much_again() {
+    // 297 MHz at 12 bits per component is a TMDS rate of 445.5 MHz.
+    let uhd30 = VideoMode::new(3840, 2160, 30u32, false).with_pixel_clock(297_000);
+    let verdict = |max_mhz| {
+        tmds_check(
+            &sink_with_tmds_limit(max_mhz),
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &uhd30,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth12,
+            HdmiForumFrl::NotSupported,
+        )
+    };
+    assert!(verdict(445).is_some());
+    assert!(verdict(446).is_none());
 }
 
 // --- TmdsClockCheck: LimitSource field tests ---

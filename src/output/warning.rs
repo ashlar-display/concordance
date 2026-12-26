@@ -2,6 +2,18 @@
 
 use display_types::RefreshRate;
 
+/// An end of a sink's refresh range as a message shows it: `none` where undeclared.
+struct RangeEnd(Option<u16>);
+
+impl core::fmt::Display for RangeEnd {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.0 {
+            Some(hz) => write!(f, "{hz}"),
+            None => f.write_str("none"),
+        }
+    }
+}
+
 /// Identifies which party imposed the binding limit in a bandwidth violation.
 ///
 /// When a bandwidth check fails, this value tells the caller *which* end of the
@@ -17,7 +29,8 @@ use display_types::RefreshRate;
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LimitSource {
-    /// The sink's declared capability is the binding constraint.
+    /// The sink is the binding constraint: a limit it declares, or one assumed where it
+    /// declares none, as `TmdsClockCheck` does for the TMDS rate.
     Sink,
     /// The source's declared capability is the binding constraint.
     Source,
@@ -128,6 +141,17 @@ pub enum Warning {
         /// What is missing.
         reason: crate::frl::FrlUnverified,
     },
+
+    /// The sink's minimum refresh rate is above its maximum, so the range was not applied.
+    ///
+    /// Reported by [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck].
+    #[error("sink refresh range [{min_hz}, {max_hz}] Hz is inverted; not applied")]
+    RefreshRateRangeInverted {
+        /// Minimum declared by the sink in Hz.
+        min_hz: u16,
+        /// Maximum declared by the sink in Hz.
+        max_hz: u16,
+    },
 }
 
 /// A constraint violation produced when a candidate configuration is rejected.
@@ -190,19 +214,27 @@ pub enum Violation {
     #[error("bit depth not supported by sink")]
     BitDepthUnsupported,
 
-    /// DSC is required but not supported by all parties.
-    #[error("DSC required but not supported")]
+    /// The candidate is compressed, and the sink or the source does not declare DSC, or it
+    /// is not on an FRL link, which is the only one compression is used on.
+    #[error("DSC needs sink and source support and an FRL link")]
     DscUnsupported,
 
     /// The vertical refresh rate is outside the sink's declared range.
-    #[error("refresh rate {:.3} Hz outside sink range [{min_hz}, {max_hz}] Hz", rate_hz.as_f64())]
+    #[error(
+        "refresh rate {:.3} Hz outside sink range [{}, {}] Hz",
+        rate_hz.as_f64(),
+        RangeEnd(*min_hz),
+        RangeEnd(*max_hz)
+    )]
     RefreshRateOutOfRange {
         /// Refresh rate of the candidate.
         rate_hz: RefreshRate,
-        /// Minimum declared by the sink in Hz.
-        min_hz: u16,
-        /// Maximum declared by the sink in Hz.
-        max_hz: u16,
+        /// The minimum the rate was compared with, in Hz: the sink's, `None` if it declares
+        /// none. [`InvertedRange::SixtyHz`][crate::engine::checks::InvertedRange::SixtyHz]
+        /// replaces an inverted range.
+        min_hz: Option<u16>,
+        /// The maximum the rate was compared with, in Hz, likewise.
+        max_hz: Option<u16>,
     },
 
     /// The FRL rate cannot carry the timing under any reading of the public capacity
