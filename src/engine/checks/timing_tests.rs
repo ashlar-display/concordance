@@ -318,6 +318,45 @@ fn an_inverted_range_can_be_compared_as_written() {
     assert!(verdict(&ignoring, 60).is_none());
 }
 
+#[test]
+fn an_inverted_range_can_be_replaced_with_sixty_hertz() {
+    let sink = range_sink(Some(75), Some(50));
+    let fbdev = RefreshRateCheck::new().with_inverted_range(InvertedRange::SixtyHz);
+    let source = SourceCapabilities::default();
+    let verdict = |sink: &SinkCapabilities, hz: u16| {
+        ConstraintRule::<Violation>::check(
+            &fbdev,
+            sink,
+            &source,
+            &CableCapabilities::default(),
+            &config(&mode(hz)),
+        )
+    };
+    assert!(verdict(&sink, 60).is_none());
+    for hz in [59, 61] {
+        assert!(matches!(
+            verdict(&sink, hz),
+            Some(Violation::RefreshRateOutOfRange {
+                min_hz: Some(60),
+                max_hz: Some(60),
+                ..
+            })
+        ));
+    }
+    // A range that is not inverted is the sink's own.
+    assert!(verdict(&range_sink(Some(48), Some(75)), 50).is_none());
+    let mut reported = 0;
+    ConstraintRule::<Violation>::warnings(
+        &fbdev,
+        &sink,
+        &source,
+        &CableCapabilities::default(),
+        &config(&mode(60)),
+        &mut |_| reported += 1,
+    );
+    assert_eq!(reported, 1);
+}
+
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn the_inverted_range_warning_names_both_limits() {

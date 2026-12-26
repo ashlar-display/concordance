@@ -90,6 +90,19 @@ pub enum InvertedRange {
     /// (`hw/xfree86/modes/xf86Crtc.c:1806`) and Linux (`4dce97c6c265`,
     /// `drivers/gpu/drm/drm_edid.c:3676`–`:3691`) do it to the modes they add themselves.
     AsWritten,
+    /// The range is replaced with 60 Hz alone, as Linux's fbdev does when it validates a mode
+    /// (`4dce97c6c265`, `drivers/video/fbdev/core/fbmon.c:1448`–`:1455`). An accepted
+    /// configuration carries [`Warning::RefreshRateRangeInverted`][crate::output::warning::Warning::RefreshRateRangeInverted].
+    SixtyHz,
+}
+
+/// The rate fbdev takes as both limits in place of an inverted range (`fbmon.c:1454`).
+const FBDEV_FALLBACK_HZ: u16 = 60;
+
+/// The sink's range where its minimum is above its maximum.
+fn inverted_range_of(sink: &SinkCapabilities) -> Option<(u16, u16)> {
+    let range = (sink.min_v_rate?, sink.max_v_rate?);
+    (range.0 > range.1).then_some(range)
 }
 
 /// Checks that the requested refresh rate falls within the sink's supported range.
@@ -162,10 +175,18 @@ impl RefreshRateCheck {
         self
     }
 
-    /// The inverted range that the check leaves out, if `sink` declares one.
-    fn unapplied_range(&self, sink: &SinkCapabilities) -> Option<(u16, u16)> {
-        let range = (sink.min_v_rate?, sink.max_v_rate?);
-        (self.inverted_range == InvertedRange::NotApplied && range.0 > range.1).then_some(range)
+    /// The limits a rate is compared with: the sink's, or what
+    /// [`inverted_range`][Self::inverted_range] makes of an inverted range.
+    fn limits(&self, sink: &SinkCapabilities) -> (Option<u16>, Option<u16>) {
+        let declared = (sink.min_v_rate, sink.max_v_rate);
+        if inverted_range_of(sink).is_none() {
+            return declared;
+        }
+        match self.inverted_range {
+            InvertedRange::NotApplied => (None, None),
+            InvertedRange::AsWritten => declared,
+            InvertedRange::SixtyHz => (Some(FBDEV_FALLBACK_HZ), Some(FBDEV_FALLBACK_HZ)),
+        }
     }
 }
 
@@ -188,7 +209,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         {
             return;
         }
-        if let Some((min_hz, max_hz)) = self.unapplied_range(sink) {
+        if self.inverted_range == InvertedRange::AsWritten {
+            return;
+        }
+        if let Some((min_hz, max_hz)) = inverted_range_of(sink) {
             warn(Warning::RefreshRateRangeInverted { min_hz, max_hz });
         }
     }
@@ -203,11 +227,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
-            || self.unapplied_range(sink).is_some()
         {
             return None;
         }
-        let (min_hz, max_hz) = (sink.min_v_rate, sink.max_v_rate);
+        let (min_hz, max_hz) = self.limits(sink);
         let rate_hz = config.mode.refresh_rate?;
         if !self.comparison.contains(rate_hz, min_hz, max_hz) {
             Some(

@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   340 MHz).
 - `Warning::RefreshRateRangeInverted`.
 - **`InvertedRange`** chooses what `RefreshRateCheck` does with a range whose minimum is
-  above its maximum: `NotApplied` (the default) or `AsWritten`.
+  above its maximum: `NotApplied` (the default), `AsWritten` or `SixtyHz`.
 
 ### Fixed
 

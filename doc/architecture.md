@@ -193,8 +193,8 @@ Two checks have a setting for behaviour on which drivers differ:
   `comparison` says (`RangeRateComparison`: `RoundedHz` by default, `OnePercent`,
   `TruncatedHz`), each end by itself: a sink with only one is held to that one. A range whose
   minimum is above its maximum is not applied, and accepted configurations carry
-  `Warning::RefreshRateRangeInverted`; `InvertedRange::AsWritten` compares it as written
-  instead.
+  `Warning::RefreshRateRangeInverted`; `InvertedRange` can instead compare it as written or
+  replace it with 60 Hz.
 - The TMDS clock check takes the sink's stated rate with or without SCDC by default. With
   `ScdcRequirement::Above340Mhz`, a sink whose HDMI Forum block does not declare SCDC and a
   rate is held to 340 MHz, above which a link is scrambled.

@@ -229,9 +229,11 @@ pub enum Violation {
     RefreshRateOutOfRange {
         /// Refresh rate of the candidate.
         rate_hz: RefreshRate,
-        /// Minimum declared by the sink in Hz, if it declares one.
+        /// The minimum the rate was compared with, in Hz: the sink's, `None` if it declares
+        /// none. [`InvertedRange::SixtyHz`][crate::engine::checks::InvertedRange::SixtyHz]
+        /// replaces an inverted range.
         min_hz: Option<u16>,
-        /// Maximum declared by the sink in Hz, if it declares one.
+        /// The maximum the rate was compared with, in Hz, likewise.
         max_hz: Option<u16>,
     },
 
