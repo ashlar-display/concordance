@@ -207,7 +207,14 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
 // i915 set no limit for such a sink.
 const UNSTATED_TMDS_CEILING_MHZ: u16 = 340;
 
-/// Checks that the TMDS character rate does not exceed the ceiling for the link.
+/// Checks that the TMDS character rate does not exceed the ceiling for the link: the lowest
+/// of the sink's, the source's and the cable's.
+///
+/// The sink's ceiling is its HDMI Forum block's rate where that block states one and declares
+/// SCDC, else the smaller of what its HDMI VSDB and Forum block state, a Forum rate of 0
+/// meaning 340 MHz. An HDMI sink that states nothing is held to 340 MHz, which a
+/// [`Violation::TmdsClockExceeded`] then reports as the sink's limit. A sink with neither
+/// block has no ceiling of its own.
 pub struct TmdsClockCheck;
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {

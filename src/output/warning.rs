@@ -17,7 +17,8 @@ use display_types::RefreshRate;
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LimitSource {
-    /// The sink's declared capability is the binding constraint.
+    /// The sink is the binding constraint: a limit it declares, or one assumed where it
+    /// declares none, as `TmdsClockCheck` does for the TMDS rate.
     Sink,
     /// The source's declared capability is the binding constraint.
     Source,
