@@ -190,9 +190,9 @@ pub enum Violation {
     #[error("bit depth not supported by sink")]
     BitDepthUnsupported,
 
-    /// DSC is required but not supported by all parties, or the candidate is not on an FRL
-    /// link, which is the only one compression is used on.
-    #[error("DSC required but not supported")]
+    /// The candidate is compressed, and the sink or the source does not declare DSC, or it
+    /// is not on an FRL link, which is the only one compression is used on.
+    #[error("DSC needs sink and source support and an FRL link")]
     DscUnsupported,
 
     /// The vertical refresh rate is outside the sink's declared range.
