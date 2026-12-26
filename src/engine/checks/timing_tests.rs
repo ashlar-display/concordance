@@ -318,6 +318,19 @@ fn an_inverted_range_can_be_compared_as_written() {
     assert!(verdict(&ignoring, 60).is_none());
 }
 
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[test]
+fn the_inverted_range_warning_names_both_limits() {
+    let warning = Warning::RefreshRateRangeInverted {
+        min_hz: 75,
+        max_hz: 50,
+    };
+    assert_eq!(
+        alloc::string::ToString::to_string(&warning),
+        "sink refresh range [75, 50] Hz is inverted; not applied"
+    );
+}
+
 #[test]
 fn an_accepted_configuration_carries_the_inverted_range() {
     let mut sink = range_sink(Some(75), Some(50));
