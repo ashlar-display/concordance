@@ -126,7 +126,7 @@ impl<V: Diagnostic> DefaultConstraintEngine<V> {
     /// use concordance::engine::DefaultConstraintEngine;
     /// use concordance::output::warning::Violation;
     ///
-    /// static MY_CHECKS: CheckList<Violation> = &[&FrlCeilingCheck, &TmdsClockCheck];
+    /// static MY_CHECKS: CheckList<Violation> = &[&FrlCeilingCheck, &TmdsClockCheck::new()];
     ///
     /// let engine = DefaultConstraintEngine::with_checks(MY_CHECKS);
     /// ```

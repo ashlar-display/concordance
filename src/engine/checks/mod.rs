@@ -6,7 +6,9 @@ mod timing;
 pub use color::{BitDepthCheck, ColorEncodingCheck};
 pub use dsc::DscCheck;
 pub use frl::{FrlCapacityCheck, FrlCeilingCheck};
-pub use timing::{PixelClockCheck, RangeRateComparison, RefreshRateCheck, TmdsClockCheck};
+pub use timing::{
+    PixelClockCheck, RangeRateComparison, RefreshRateCheck, ScdcRequirement, TmdsClockCheck,
+};
 
 use crate::engine::rule::CheckList;
 use crate::output::warning::Violation;
@@ -19,7 +21,7 @@ pub static DEFAULT_CHECKS: CheckList<Violation> = &[
     &FrlCeilingCheck,
     &RefreshRateCheck::new(),
     &PixelClockCheck,
-    &TmdsClockCheck,
+    &TmdsClockCheck::new(),
     &ColorEncodingCheck,
     &BitDepthCheck,
     &DscCheck,

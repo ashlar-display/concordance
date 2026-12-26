@@ -187,39 +187,45 @@ and a candidate rejected for a more basic reason is reported for that reason). C
 replace it to add vendor-specific constraint rules (e.g. platform bandwidth caps, quirk
 overrides) without touching the rest of the pipeline.
 
-The refresh rate check compares a mode's rate with the sink's whole-hertz limits as its
-`comparison` says (`RangeRateComparison`: `RoundedHz` by default, `OnePercent`,
-`TruncatedHz`), each end by itself: a sink with only one is held to that one. A range whose minimum is above
-its maximum is not applied, and accepted configurations carry
-`Warning::RefreshRateRangeInverted`; the source quirk
-`ENFORCE_INVERTED_REFRESH_RATE_RANGE` compares it as written instead.
-`DEFAULT_CHECKS` uses the default; to choose another, build the check list
-with a `RefreshRateCheck` of your own and give it to `DefaultConstraintEngine::with_checks`:
+Two checks have a setting for behaviour on which drivers differ:
+
+- The refresh rate check compares a mode's rate with the sink's whole-hertz limits as its
+  `comparison` says (`RangeRateComparison`: `RoundedHz` by default, `OnePercent`,
+  `TruncatedHz`), each end by itself: a sink with only one is held to that one. A range whose
+  minimum is above its maximum is not applied, and accepted configurations carry
+  `Warning::RefreshRateRangeInverted`; the source quirk
+  `ENFORCE_INVERTED_REFRESH_RATE_RANGE` compares it as written instead.
+- The TMDS clock check takes the sink's stated rate with or without SCDC by default. With
+  `ScdcRequirement::Above340Mhz`, a sink whose HDMI Forum block does not declare SCDC and a
+  rate is held to 340 MHz, above which a link is scrambled.
+
+`DEFAULT_CHECKS` uses the defaults; to choose others, build the check list with checks of
+your own and give it to `DefaultConstraintEngine::with_checks`:
 
 ```rust
 use concordance::engine::checks::{
     BitDepthCheck, ColorEncodingCheck, DscCheck, FrlCapacityCheck, FrlCeilingCheck,
-    PixelClockCheck, RangeRateComparison, RefreshRateCheck, TmdsClockCheck,
+    PixelClockCheck, RangeRateComparison, RefreshRateCheck, ScdcRequirement, TmdsClockCheck,
 };
 use concordance::engine::rule::CheckList;
 use concordance::engine::DefaultConstraintEngine;
 use concordance::output::warning::Violation;
 
-static LENIENT_CHECKS: CheckList<Violation> = &[
+static MY_CHECKS: CheckList<Violation> = &[
     &FrlCeilingCheck,
     &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
     &PixelClockCheck,
-    &TmdsClockCheck,
+    &TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz),
     &ColorEncodingCheck,
     &BitDepthCheck,
     &DscCheck,
     &FrlCapacityCheck,
 ];
 
-let engine = DefaultConstraintEngine::with_checks(LENIENT_CHECKS);
+let engine = DefaultConstraintEngine::with_checks(MY_CHECKS);
 ```
 
-The list is the default one with one check replaced; it does not follow checks added to
+The list is the default one with two checks replaced; it does not follow checks added to
 `DEFAULT_CHECKS` later, so copy it again when upgrading.
 
 This is also exposed directly as the `no_std`-compatible binary probe:
