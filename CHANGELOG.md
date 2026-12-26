@@ -7,12 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **`TmdsClockCheck` is a struct with a setting**, not a unit struct. A check list that names
+  it writes `TmdsClockCheck::new()` (the default) or
+  `TmdsClockCheck::new().with_scdc(…)`.
+
+### Added
+
+- **`ScdcRequirement`** chooses whether `TmdsClockCheck` asks a sink for SCDC before allowing
+  it more than 340 MHz: `NotRequired` (the default: the rate the sink states is its limit) or
+  `Above340Mhz` (a sink whose HDMI Forum block does not declare SCDC and a rate is held to
+  340 MHz).
+
 ### Fixed
 
-- **A sink's TMDS limit is its HDMI Forum rate where that block states one and declares
-  SCDC**, not the smaller of it and the HDMI VSDB value. A television stating 300 MHz in the
-  VSDB and 600 MHz in the Forum block was refused 4K60 RGB. A Forum block without SCDC, or
-  with a rate of 0, is combined with the VSDB value as before.
+- **A sink's TMDS limit is its HDMI Forum rate where it states one, else its HDMI VSDB
+  value**, not the smaller of the two. A television stating 300 MHz in the VSDB and 600 MHz
+  in the Forum block was refused 4K60 RGB. This also raises the limit where the Forum block
+  declares no SCDC, and a Forum rate of 0 no longer holds a higher VSDB value to 340 MHz;
+  `ScdcRequirement::Above340Mhz` holds both to 340 MHz.
 
   Accepting more changes the ranked list, and its first entry need not be 4K60 RGB: the
   default ranker prefers bit depth to colour format and refresh rate, so a sink with Deep

@@ -30,7 +30,7 @@ fn tmds_check(
     frl_rate: HdmiForumFrl,
 ) -> Option<Violation> {
     ConstraintRule::<Violation>::check(
-        &TmdsClockCheck,
+        &TmdsClockCheck::new(),
         sink,
         source,
         cable,
@@ -501,25 +501,59 @@ fn forum_rate_of_340mhz_or_less_raises_the_vsdb_limit() {
 }
 
 #[test]
-fn zero_forum_rate_holds_the_vsdb_value_to_340mhz() {
-    for (vsdb, limit) in [(600, 340), (165, 165)] {
+fn zero_forum_rate_leaves_the_vsdb_value() {
+    assert!(sink_verdict(&sink_with_both_tmds_limits(600, 0), &uhd60()).is_none());
+    assert!(matches!(
+        sink_verdict(&sink_with_both_tmds_limits(165, 0), &uhd60()),
+        Some(Violation::TmdsClockExceeded { limit_mhz: 165, .. })
+    ));
+}
+
+#[test]
+fn forum_rate_counts_without_scdc_by_default() {
+    assert!(sink_verdict(&sink_without_scdc(300, 600), &uhd60()).is_none());
+    assert!(matches!(
+        sink_verdict(&sink_without_scdc(165, 300), &uhd60()),
+        Some(Violation::TmdsClockExceeded { limit_mhz: 300, .. })
+    ));
+}
+
+/// The verdict on 4K60 RGB of a check that requires SCDC above 340 MHz.
+fn scdc_verdict(sink: &SinkCapabilities) -> Option<Violation> {
+    let mode = uhd60();
+    ConstraintRule::<Violation>::check(
+        &TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz),
+        sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::default(),
+        &config(&mode),
+    )
+}
+
+#[test]
+fn required_scdc_holds_a_sink_that_cannot_be_scrambled_to_340mhz() {
+    for sink in [
+        sink_without_scdc(600, 600),
+        sink_without_scdc(300, 600),
+        // SCDC, but no rate above 340 MHz in the Forum block.
+        sink_with_both_tmds_limits(600, 0),
+        sink_with_tmds_limit(600),
+        SinkCapabilities::default(),
+    ] {
         assert!(matches!(
-            sink_verdict(&sink_with_both_tmds_limits(vsdb, 0), &uhd60()),
-            Some(Violation::TmdsClockExceeded { limit_mhz, .. }) if limit_mhz == limit
+            scdc_verdict(&sink),
+            Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
         ));
     }
 }
 
 #[test]
-fn forum_rate_without_scdc_does_not_raise_the_vsdb_value() {
-    for (vsdb, forum) in [(300, 600), (165, 300)] {
-        assert!(matches!(
-            sink_verdict(&sink_without_scdc(vsdb, forum), &uhd60()),
-            Some(Violation::TmdsClockExceeded { limit_mhz, .. }) if limit_mhz == u32::from(vsdb)
-        ));
-    }
-    // With no VSDB value beside it, the Forum rate stands, as it did before.
-    assert!(sink_verdict(&sink_with_hf_tmds_limit(600), &uhd60()).is_none());
+fn required_scdc_leaves_other_limits() {
+    assert!(scdc_verdict(&sink_with_both_tmds_limits(300, 600)).is_none());
+    assert!(matches!(
+        scdc_verdict(&sink_without_scdc(165, 0)),
+        Some(Violation::TmdsClockExceeded { limit_mhz: 165, .. })
+    ));
 }
 
 #[test]
