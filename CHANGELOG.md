@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A sink's TMDS limit is the larger of its HDMI VSDB and HDMI Forum values**, not the
-  smaller. A television stating 300 MHz in the one and 600 MHz in the other was refused
-  4K60 RGB.
+- **A sink's TMDS limit is its HDMI Forum rate where it states one, else its HDMI VSDB
+  value**, not the smaller of the two. A television stating 300 MHz in the VSDB and
+  600 MHz in the Forum block was refused 4K60 RGB.
 - **An HDMI VSDB maximum TMDS clock of 0 is not a limit of 0 MHz.** It was taken as one,
   which refused every TMDS configuration. A sink that states no other TMDS limit is now held
   to 340 MHz.

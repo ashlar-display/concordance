@@ -470,9 +470,22 @@ fn forum_rate_above_vsdb_raises_the_limit() {
 }
 
 #[test]
-fn forum_rate_below_vsdb_keeps_the_vsdb_limit() {
-    // 1080p60 is above the Forum's 100 MHz and below the VSDB's 165 MHz.
-    assert!(sink_verdict(&sink_with_both_tmds_limits(165, 100), &mode(60)).is_none());
+fn forum_rate_below_vsdb_is_the_limit() {
+    assert!(matches!(
+        sink_verdict(&sink_with_both_tmds_limits(600, 350), &uhd60()),
+        Some(Violation::TmdsClockExceeded { limit_mhz: 350, .. })
+    ));
+}
+
+#[test]
+fn forum_rate_of_340mhz_or_less_raises_the_vsdb_limit() {
+    let uhd30 = VideoMode::new(3840, 2160, 30u32, false).with_pixel_clock(297_000);
+    assert!(sink_verdict(&sink_with_both_tmds_limits(165, 300), &uhd30).is_none());
+}
+
+#[test]
+fn zero_forum_rate_leaves_the_vsdb_limit() {
+    assert!(sink_verdict(&sink_with_both_tmds_limits(600, 0), &uhd60()).is_none());
 }
 
 #[test]

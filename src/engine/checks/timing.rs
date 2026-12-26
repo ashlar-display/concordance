@@ -259,14 +259,20 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
 
         // Find the binding ceiling across sink, source, and cable.
         // A sink may state its TMDS ceiling in the HDMI VSDB, the HDMI Forum block, or
-        // both; the larger is its limit. An HDMI 2.0 sink commonly states 300 MHz in the
-        // first and 600 MHz in the second. A 0 in either states no value, and a sink
-        // that states nothing but zeros is held to `ZERO_RATE_CEILING_MHZ`.
+        // both. The Forum block's rate is its limit where it states one (an HDMI 2.0 sink
+        // commonly states 600 MHz there and 300 MHz in the VSDB), else the VSDB's. A 0 in
+        // either states no value, and a sink that states nothing but zeros is held to
+        // `ZERO_RATE_CEILING_MHZ`.
+        // Linux `drm_edid.c` (4dce97c6c265) 6352-6360 takes a Forum rate above 340 MHz;
+        // Qualcomm `mdss_hdmi_edid.c` (msm8998 d152ec623891) 1453-1473 takes any stated
+        // one; NVIDIA `nvt_edidext_861.c` (open-gpu-kernel-modules a4b95f6a2db0)
+        // 1488-1508 takes the larger of the two.
         let vsdb_mhz = sink.hdmi_vsdb.as_ref().and_then(|v| v.max_tmds_clock_mhz);
         let forum_mhz = sink.hdmi_forum.as_ref().map(|hf| hf.max_tmds_rate_mhz);
-        let sink_limit = match vsdb_mhz.max(forum_mhz) {
-            Some(0) => Some(ZERO_RATE_CEILING_MHZ),
-            stated => stated,
+        let sink_limit = match (forum_mhz, vsdb_mhz) {
+            (Some(mhz @ 1..), _) | (_, Some(mhz @ 1..)) => Some(mhz),
+            (None, None) => None,
+            _ => Some(ZERO_RATE_CEILING_MHZ),
         }
         .map_or(u32::MAX, |mhz| u32::from(mhz) * 1000);
         let source_limit = if source.max_tmds_clock > 0 {
