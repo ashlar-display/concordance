@@ -437,61 +437,65 @@ fn hf_scdb_nonzero_rate_is_ceiling() {
     ));
 }
 
+// --- TmdsClockCheck: VSDB and HDMI Forum block together ---
+
+fn sink_with_both_tmds_limits(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities {
+    SinkCapabilities {
+        hdmi_vsdb: sink_with_tmds_limit(vsdb_mhz).hdmi_vsdb,
+        ..sink_with_hf_tmds_limit(forum_mhz)
+    }
+}
+
+/// The sink's verdict on an 8-bit RGB TMDS candidate, with no source or cable limit.
+fn sink_verdict(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violation> {
+    tmds_check(
+        sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::default(),
+        mode,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        HdmiForumFrl::NotSupported,
+    )
+}
+
+fn uhd60() -> VideoMode {
+    VideoMode::new(3840, 2160, 60u32, false).with_pixel_clock(594_000)
+}
+
 #[test]
-fn hf_scdb_ceiling_tighter_than_vsdb() {
-    // VSDB allows 600 MHz; HF-SCDB restricts to 100 MHz — HF-SCDB wins.
-    let sink = SinkCapabilities {
-        hdmi_vsdb: Some(HdmiVsdb::new(
-            0,
-            HdmiVsdbFlags::empty(),
-            Some(600),
-            None,
-            None,
-            None,
-            None,
-        )),
-        hdmi_forum: Some(HdmiForumSinkCap::new(
-            1,
-            100,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            HdmiForumFrl::Rate12Gbps4Lanes,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            None,
-            None,
-            None,
-        )),
-        ..Default::default()
-    };
-    let m = mode(60);
+fn forum_rate_above_vsdb_raises_the_limit() {
+    // An ordinary HDMI 2.0 television: the VSDB stops at 300, the Forum block says 600.
+    assert!(sink_verdict(&sink_with_both_tmds_limits(300, 600), &uhd60()).is_none());
+}
+
+#[test]
+fn forum_rate_below_vsdb_keeps_the_vsdb_limit() {
+    // 1080p60 is above the Forum's 100 MHz and below the VSDB's 165 MHz.
+    assert!(sink_verdict(&sink_with_both_tmds_limits(165, 100), &mode(60)).is_none());
+}
+
+#[test]
+fn zero_vsdb_limit_states_no_limit() {
+    assert!(sink_verdict(&sink_with_tmds_limit(0), &mode(60)).is_none());
+}
+
+#[test]
+fn zero_vsdb_limit_leaves_the_forum_rate() {
     assert!(matches!(
-        tmds_check(
-            &sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-            &m,
-            ColorFormat::Rgb444,
-            ColorBitDepth::Depth8,
-            HdmiForumFrl::NotSupported,
-        ),
+        sink_verdict(&sink_with_both_tmds_limits(0, 100), &mode(60)),
         Some(Violation::TmdsClockExceeded { limit_mhz: 100, .. })
     ));
+}
+
+#[test]
+fn zero_forum_rate_alone_stays_at_340mhz() {
+    for sink in [sink_with_hf_tmds_limit(0), sink_with_both_tmds_limits(0, 0)] {
+        assert!(matches!(
+            sink_verdict(&sink, &uhd60()),
+            Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
+        ));
+    }
 }
 
 // --- TmdsClockCheck: LimitSource field tests ---

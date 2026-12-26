@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A sink's TMDS limit is the larger of its HDMI VSDB and HDMI Forum values**, not the
+  smaller. A television stating 300 MHz in the one and 600 MHz in the other was refused
+  4K60 RGB.
+- **A HDMI VSDB maximum TMDS clock of 0 states no limit.** It was taken as 0 MHz, which
+  refused every TMDS configuration.
+
 ### Internal
 
 - Mutation testing (cargo-mutants) runs the shared workflow in `ashlar-display/.github`: on
