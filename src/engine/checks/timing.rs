@@ -198,10 +198,13 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
     }
 }
 
-/// The ceiling of a sink whose HDMI Forum block states a maximum TMDS rate of 0, which
-/// means no more than this ([`display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz`]),
-/// and whose HDMI VSDB states none.
-const FORUM_ZERO_RATE_CEILING_MHZ: u16 = 340;
+/// The ceiling of a sink that states only zeros: a maximum TMDS rate of 0 in the HDMI
+/// Forum block ([`display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz`]), the
+/// HDMI VSDB or both, and no other value.
+// nouveau `nouveau_connector.c` (Linux 4dce97c6c265) 1126-1132, without SCDC scrambling;
+// NVIDIA `nvkms-hdmi.c` (open-gpu-kernel-modules a4b95f6a2db0) 2444-2458. Linux's DRM
+// helper and i915 set no limit for a sink that states 0.
+const ZERO_RATE_CEILING_MHZ: u16 = 340;
 
 /// Checks that the TMDS character rate does not exceed the ceiling for the link.
 pub struct TmdsClockCheck;
@@ -257,16 +260,13 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         // Find the binding ceiling across sink, source, and cable.
         // A sink may state its TMDS ceiling in the HDMI VSDB, the HDMI Forum block, or
         // both; the larger is its limit. An HDMI 2.0 sink commonly states 300 MHz in the
-        // first and 600 MHz in the second. A VSDB value of 0 states no limit.
-        let vsdb_mhz = sink
-            .hdmi_vsdb
-            .as_ref()
-            .and_then(|v| v.max_tmds_clock_mhz)
-            .filter(|&mhz| mhz > 0);
+        // first and 600 MHz in the second. A 0 in either states no value, and a sink
+        // that states nothing but zeros is held to `ZERO_RATE_CEILING_MHZ`.
+        let vsdb_mhz = sink.hdmi_vsdb.as_ref().and_then(|v| v.max_tmds_clock_mhz);
         let forum_mhz = sink.hdmi_forum.as_ref().map(|hf| hf.max_tmds_rate_mhz);
-        let sink_limit = match (vsdb_mhz, forum_mhz) {
-            (None, Some(0)) => Some(FORUM_ZERO_RATE_CEILING_MHZ),
-            (vsdb, forum) => vsdb.max(forum),
+        let sink_limit = match vsdb_mhz.max(forum_mhz) {
+            Some(0) => Some(ZERO_RATE_CEILING_MHZ),
+            stated => stated,
         }
         .map_or(u32::MAX, |mhz| u32::from(mhz) * 1000);
         let source_limit = if source.max_tmds_clock > 0 {

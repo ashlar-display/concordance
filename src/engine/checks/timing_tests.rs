@@ -476,7 +476,7 @@ fn forum_rate_below_vsdb_keeps_the_vsdb_limit() {
 }
 
 #[test]
-fn zero_vsdb_limit_states_no_limit() {
+fn zero_vsdb_limit_is_not_a_limit_of_zero() {
     assert!(sink_verdict(&sink_with_tmds_limit(0), &mode(60)).is_none());
 }
 
@@ -489,8 +489,12 @@ fn zero_vsdb_limit_leaves_the_forum_rate() {
 }
 
 #[test]
-fn zero_forum_rate_alone_stays_at_340mhz() {
-    for sink in [sink_with_hf_tmds_limit(0), sink_with_both_tmds_limits(0, 0)] {
+fn zero_rates_alone_are_held_to_340mhz() {
+    for sink in [
+        sink_with_tmds_limit(0),
+        sink_with_hf_tmds_limit(0),
+        sink_with_both_tmds_limits(0, 0),
+    ] {
         assert!(matches!(
             sink_verdict(&sink, &uhd60()),
             Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
