@@ -201,6 +201,8 @@ Two checks have a setting for behaviour on which drivers differ:
   the ceiling of an HDMI sink that states no rate: 340 MHz by default, or `None` for none.
   Its `rate_choice` says which of the HDMI VSDB's and the HDMI Forum block's rates is the
   limit (`TmdsRateChoice`: by default the Forum's where it states one, else the VSDB's).
+  `is_config_viable` uses the default checks; a caller with other settings uses an engine
+  built as below.
 
 `DEFAULT_CHECKS` uses the defaults; to choose others, build the check list with checks of
 your own and give it to `DefaultConstraintEngine::with_checks`:
