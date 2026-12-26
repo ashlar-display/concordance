@@ -587,6 +587,44 @@ fn a_sink_that_states_no_rate_is_held_as_set() {
 }
 
 #[test]
+fn each_rate_choice_reads_the_two_blocks_as_its_driver() {
+    use TmdsRateChoice::{
+        ForumAbove340Mhz, ForumIncludingZero, ForumWhereStated, LargerElse340Mhz,
+    };
+    let choices = [
+        ForumWhereStated,
+        ForumAbove340Mhz,
+        LargerElse340Mhz,
+        ForumIncludingZero,
+    ];
+    // The limit in MHz under each choice, in that order.
+    for (sink, limits) in [
+        (sink_with_both_tmds_limits(300, 600), [600, 600, 600, 600]),
+        (sink_with_both_tmds_limits(600, 350), [350, 350, 600, 350]),
+        (sink_with_both_tmds_limits(600, 340), [340, 600, 600, 340]),
+        (sink_with_both_tmds_limits(165, 300), [300, 165, 340, 300]),
+        (sink_with_both_tmds_limits(600, 300), [300, 600, 600, 300]),
+        (sink_with_both_tmds_limits(600, 0), [600, 600, 600, 340]),
+        (sink_with_tmds_limit(600), [600, 600, 340, 600]),
+        (sink_with_tmds_limit(165), [165, 165, 340, 165]),
+        (sink_with_hf_tmds_limit(300), [300, 340, 340, 300]),
+    ] {
+        for (choice, limit) in choices.into_iter().zip(limits) {
+            let check = TmdsClockCheck::new().with_rate_choice(choice);
+            assert_eq!(
+                sink_limit_mhz(check, &sink),
+                Some(limit),
+                "{choice:?}: {sink:?}"
+            );
+        }
+    }
+    for choice in choices {
+        let check = TmdsClockCheck::new().with_rate_choice(choice);
+        assert_eq!(sink_limit_mhz(check, &SinkCapabilities::default()), None);
+    }
+}
+
+#[test]
 fn default_is_new() {
     assert_eq!(TmdsClockCheck::default(), TmdsClockCheck::new());
 }
