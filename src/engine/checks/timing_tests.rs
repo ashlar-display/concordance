@@ -439,7 +439,16 @@ fn hf_scdb_nonzero_rate_is_ceiling() {
 
 // --- TmdsClockCheck: VSDB and HDMI Forum block together ---
 
+/// Both blocks, the Forum one declaring SCDC.
 fn sink_with_both_tmds_limits(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities {
+    let mut sink = sink_without_scdc(vsdb_mhz, forum_mhz);
+    if let Some(forum) = sink.hdmi_forum.as_mut() {
+        forum.scdc_present = true;
+    }
+    sink
+}
+
+fn sink_without_scdc(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities {
     SinkCapabilities {
         hdmi_vsdb: sink_with_tmds_limit(vsdb_mhz).hdmi_vsdb,
         ..sink_with_hf_tmds_limit(forum_mhz)
@@ -484,8 +493,25 @@ fn forum_rate_of_340mhz_or_less_raises_the_vsdb_limit() {
 }
 
 #[test]
-fn zero_forum_rate_leaves_the_vsdb_limit() {
-    assert!(sink_verdict(&sink_with_both_tmds_limits(600, 0), &uhd60()).is_none());
+fn zero_forum_rate_holds_the_vsdb_value_to_340mhz() {
+    for (vsdb, limit) in [(600, 340), (165, 165)] {
+        assert!(matches!(
+            sink_verdict(&sink_with_both_tmds_limits(vsdb, 0), &uhd60()),
+            Some(Violation::TmdsClockExceeded { limit_mhz, .. }) if limit_mhz == limit
+        ));
+    }
+}
+
+#[test]
+fn forum_rate_without_scdc_does_not_raise_the_vsdb_value() {
+    for (vsdb, forum) in [(300, 600), (165, 300)] {
+        assert!(matches!(
+            sink_verdict(&sink_without_scdc(vsdb, forum), &uhd60()),
+            Some(Violation::TmdsClockExceeded { limit_mhz, .. }) if limit_mhz == u32::from(vsdb)
+        ));
+    }
+    // With no VSDB value beside it, the Forum rate stands, as it did before.
+    assert!(sink_verdict(&sink_with_hf_tmds_limit(600), &uhd60()).is_none());
 }
 
 #[test]

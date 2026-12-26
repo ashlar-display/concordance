@@ -260,23 +260,36 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
 
         // Find the binding ceiling across sink, source, and cable.
         // A sink may state its TMDS ceiling in the HDMI VSDB, the HDMI Forum block, or
-        // both. The Forum block's rate is its limit where it states one (an HDMI 2.0 sink
-        // commonly states 600 MHz there and 300 MHz in the VSDB), else the VSDB's. A 0 in
-        // either states no value, and an HDMI sink that states none is held to
-        // `UNSTATED_TMDS_CEILING_MHZ`. A sink with neither block gets no limit here.
+        // both. A Forum block that states a rate and declares SCDC, which scrambling needs,
+        // gives the limit: an HDMI 2.0 sink commonly states 600 MHz there and 300 MHz in
+        // the VSDB. Any other Forum block only lowers the VSDB's value, a rate of 0 meaning
+        // no more than 340 MHz. A VSDB value of 0 is no value, and an HDMI sink that states
+        // none is held to `UNSTATED_TMDS_CEILING_MHZ`. A sink with neither block gets no
+        // limit here.
         // Linux `drm_edid.c` (4dce97c6c265) 6352-6360 takes a Forum rate above 340 MHz;
         // Qualcomm `mdss_hdmi_edid.c` (msm8998 d152ec623891) 1453-1473 takes any stated
         // one; NVIDIA `nvt_edidext_861.c` (open-gpu-kernel-modules a4b95f6a2db0)
         // 1488-1508 takes the larger of the two.
-        let vsdb_mhz = sink.hdmi_vsdb.as_ref().and_then(|v| v.max_tmds_clock_mhz);
-        let forum_mhz = sink.hdmi_forum.as_ref().map(|hf| hf.max_tmds_rate_mhz);
-        let sink_limit = match (forum_mhz, vsdb_mhz) {
-            (Some(mhz @ 1..), _) | (_, Some(mhz @ 1..)) => u32::from(mhz) * 1000,
-            _ if sink.hdmi_vsdb.is_some() || sink.hdmi_forum.is_some() => {
-                u32::from(UNSTATED_TMDS_CEILING_MHZ) * 1000
+        let vsdb_mhz = sink
+            .hdmi_vsdb
+            .as_ref()
+            .and_then(|v| v.max_tmds_clock_mhz)
+            .filter(|&mhz| mhz > 0);
+        let sink_mhz = match sink.hdmi_forum.as_ref() {
+            Some(hf) if hf.scdc_present && hf.max_tmds_rate_mhz > 0 => Some(hf.max_tmds_rate_mhz),
+            Some(hf) => {
+                let forum_mhz = match hf.max_tmds_rate_mhz {
+                    0 => UNSTATED_TMDS_CEILING_MHZ,
+                    mhz => mhz,
+                };
+                Some(vsdb_mhz.map_or(forum_mhz, |mhz| mhz.min(forum_mhz)))
             }
-            _ => u32::MAX,
+            None => vsdb_mhz.or(sink
+                .hdmi_vsdb
+                .is_some()
+                .then_some(UNSTATED_TMDS_CEILING_MHZ)),
         };
+        let sink_limit = sink_mhz.map_or(u32::MAX, |mhz| u32::from(mhz) * 1000);
         let source_limit = if source.max_tmds_clock > 0 {
             source.max_tmds_clock
         } else {
