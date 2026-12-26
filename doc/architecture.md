@@ -191,7 +191,8 @@ The refresh rate check compares a mode's rate with the sink's whole-hertz limits
 `comparison` says (`RangeRateComparison`: `RoundedHz` by default, `OnePercent`,
 `TruncatedHz`), each end by itself: a sink with only one is held to that one. A range whose minimum is above
 its maximum is not applied, and accepted configurations carry
-`Warning::RefreshRateRangeInverted`.
+`Warning::RefreshRateRangeInverted`; the source quirk
+`ENFORCE_INVERTED_REFRESH_RATE_RANGE` compares it as written instead.
 `DEFAULT_CHECKS` uses the default; to choose another, build the check list
 with a `RefreshRateCheck` of your own and give it to `DefaultConstraintEngine::with_checks`:
 

@@ -36,10 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A refresh range with its minimum above its maximum is not applied.** Every mode with a
   refresh rate was refused, or all but those within the comparison's tolerance. An accepted
   configuration now carries `Warning::RefreshRateRangeInverted`.
+  `QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE` compares the two as written, as before.
 
 ### Added
 
 - `Warning::RefreshRateRangeInverted`.
+- `QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE`.
 
 ### Internal
 

@@ -278,6 +278,45 @@ fn a_source_that_ignores_the_range_is_not_told_it_is_inverted() {
 }
 
 #[test]
+fn an_inverted_range_can_be_enforced_as_written() {
+    use crate::types::source::QuirkFlags;
+    let sink = range_sink(Some(75), Some(50));
+    let enforcing = SourceCapabilities {
+        quirks: QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE,
+        ..Default::default()
+    };
+    let verdict = |source: &SourceCapabilities, hz: u16| {
+        ConstraintRule::<Violation>::check(
+            &RefreshRateCheck::new(),
+            &sink,
+            source,
+            &CableCapabilities::default(),
+            &config(&mode(hz)),
+        )
+    };
+    for hz in [24, 60, 144] {
+        assert!(matches!(
+            verdict(&enforcing, hz),
+            Some(Violation::RefreshRateOutOfRange {
+                min_hz: 75,
+                max_hz: 50,
+                ..
+            })
+        ));
+    }
+    assert_eq!(inverted_warnings(&sink, &enforcing).0, 0);
+
+    // Ignoring the range wins over enforcing it.
+    let ignoring = SourceCapabilities {
+        quirks: QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE
+            | QuirkFlags::IGNORE_REFRESH_RATE_RANGE,
+        ..Default::default()
+    };
+    assert!(verdict(&ignoring, 60).is_none());
+    assert_eq!(inverted_warnings(&sink, &ignoring).0, 0);
+}
+
+#[test]
 fn an_accepted_configuration_carries_the_inverted_range() {
     let mut sink = range_sink(Some(75), Some(50));
     sink.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;

@@ -63,8 +63,10 @@ impl RangeRateComparison {
 /// (`4dce97c6c265`, `drivers/gpu/drm/i915/display/intel_vrr.c:85`–`:87`) and fbdev replaces
 /// every limit (`drivers/video/fbdev/core/fbmon.c:1236`–`:1243`), while the X server
 /// (`3e446104fe60`, `hw/xfree86/modes/xf86Modes.c:473`–`:495`) and Linux's inferred modes
-/// (`drivers/gpu/drm/drm_edid.c:3676`–`:3691`) compare the limits as written.
+/// (`drivers/gpu/drm/drm_edid.c:3676`–`:3691`) compare the limits as written, which
+/// [`QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE`] does here.
 ///
+/// [`QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE`]: crate::types::source::QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE
 /// [`Warning::RefreshRateRangeInverted`]: crate::output::warning::Warning::RefreshRateRangeInverted
 ///
 /// The rate is compared with the limits as [`comparison`][Self::comparison] says; the default
@@ -116,8 +118,17 @@ impl RefreshRateCheck {
     }
 }
 
-/// The sink's range where its minimum is above its maximum.
-fn inverted_refresh_range(sink: &SinkCapabilities) -> Option<(u16, u16)> {
+/// The inverted range (minimum above maximum) that `source` has the check leave out.
+fn unapplied_inverted_range(
+    sink: &SinkCapabilities,
+    source: &SourceCapabilities,
+) -> Option<(u16, u16)> {
+    if source
+        .quirks
+        .contains(QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE)
+    {
+        return None;
+    }
     let range = (sink.min_v_rate?, sink.max_v_rate?);
     (range.0 > range.1).then_some(range)
 }
@@ -141,7 +152,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         {
             return;
         }
-        if let Some((min_hz, max_hz)) = inverted_refresh_range(sink) {
+        if let Some((min_hz, max_hz)) = unapplied_inverted_range(sink, source) {
             warn(Warning::RefreshRateRangeInverted { min_hz, max_hz });
         }
     }
@@ -156,7 +167,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
-            || inverted_refresh_range(sink).is_some()
+            || unapplied_inverted_range(sink, source).is_some()
         {
             return None;
         }
