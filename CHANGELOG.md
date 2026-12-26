@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Warning::RefreshRateRangeInverted`.
 - **`InvertedRange`** chooses what `RefreshRateCheck` does with a range whose minimum is
   above its maximum: `NotApplied` (the default), `AsWritten` or `SixtyHz`.
+- **`TmdsClockCheck::unstated_hdmi_tmds_mhz`** is the ceiling of an HDMI sink that states no
+  maximum TMDS rate: `Some(340)` by default, `Some(300)` or `None` for no ceiling.
+- **`TmdsRateChoice`** chooses which of a sink's two TMDS rates is its limit, the HDMI
+  VSDB's or the HDMI Forum block's: `ForumWhereStated` (the default), `ForumAbove340Mhz`,
+  `LargerElse340Mhz` or `ForumIncludingZero`, each as a driver reads them.
 
 ### Fixed
 

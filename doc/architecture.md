@@ -197,7 +197,10 @@ Two checks have a setting for behaviour on which drivers differ:
   replace it with 60 Hz.
 - The TMDS clock check takes the sink's stated rate with or without SCDC by default. With
   `ScdcRequirement::Above340Mhz`, a sink whose HDMI Forum block does not declare SCDC and a
-  rate is held to 340 MHz, above which a link is scrambled.
+  rate is held to 340 MHz, above which a link is scrambled. Its `unstated_hdmi_tmds_mhz` is
+  the ceiling of an HDMI sink that states no rate: 340 MHz by default, or `None` for none.
+  Its `rate_choice` says which of the HDMI VSDB's and the HDMI Forum block's rates is the
+  limit (`TmdsRateChoice`: by default the Forum's where it states one, else the VSDB's).
 
 `DEFAULT_CHECKS` uses the defaults; to choose others, build the check list with checks of
 your own and give it to `DefaultConstraintEngine::with_checks`:

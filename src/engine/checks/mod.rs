@@ -8,7 +8,7 @@ pub use dsc::DscCheck;
 pub use frl::{FrlCapacityCheck, FrlCeilingCheck};
 pub use timing::{
     InvertedRange, PixelClockCheck, RangeRateComparison, RefreshRateCheck, ScdcRequirement,
-    TmdsClockCheck,
+    TmdsClockCheck, TmdsRateChoice,
 };
 
 use crate::engine::rule::CheckList;

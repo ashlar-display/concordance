@@ -835,6 +835,79 @@ fn required_scdc_leaves_other_limits() {
     ));
 }
 
+/// The limit a check holds a sink to, in MHz, read from its refusal of a 2 GHz mode.
+fn sink_limit_mhz(check: TmdsClockCheck, sink: &SinkCapabilities) -> Option<u32> {
+    let mode = VideoMode::new(3840, 2160, 60u32, false).with_pixel_clock(2_000_000);
+    ConstraintRule::<Violation>::check(
+        &check,
+        sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::default(),
+        &config(&mode),
+    )
+    .map(|violation| match violation {
+        Violation::TmdsClockExceeded { limit_mhz, .. } => limit_mhz,
+        other => panic!("unexpected violation: {other}"),
+    })
+}
+
+#[test]
+fn a_sink_that_states_no_rate_is_held_as_set() {
+    let limit = |mhz, sink: &SinkCapabilities| {
+        sink_limit_mhz(TmdsClockCheck::new().with_unstated_hdmi_tmds_mhz(mhz), sink)
+    };
+    for sink in [sink_with_tmds_limit(0), sink_with_hf_tmds_limit(0)] {
+        assert_eq!(limit(Some(300), &sink), Some(300));
+        assert_eq!(limit(None, &sink), None);
+    }
+    // A stated rate is not touched, and a sink with neither block is not an HDMI sink.
+    assert_eq!(limit(Some(300), &sink_with_tmds_limit(600)), Some(600));
+    assert_eq!(limit(Some(300), &SinkCapabilities::default()), None);
+}
+
+#[test]
+fn each_rate_choice_reads_the_two_blocks_as_its_driver() {
+    use TmdsRateChoice::{
+        ForumAbove340Mhz, ForumIncludingZero, ForumWhereStated, LargerElse340Mhz,
+    };
+    let choices = [
+        ForumWhereStated,
+        ForumAbove340Mhz,
+        LargerElse340Mhz,
+        ForumIncludingZero,
+    ];
+    // The limit in MHz under each choice, in that order.
+    for (sink, limits) in [
+        (sink_with_both_tmds_limits(300, 600), [600, 600, 600, 600]),
+        (sink_with_both_tmds_limits(600, 350), [350, 350, 600, 350]),
+        (sink_with_both_tmds_limits(600, 340), [340, 600, 600, 340]),
+        (sink_with_both_tmds_limits(165, 300), [300, 165, 340, 300]),
+        (sink_with_both_tmds_limits(600, 300), [300, 600, 600, 300]),
+        (sink_with_both_tmds_limits(600, 0), [600, 600, 600, 340]),
+        (sink_with_tmds_limit(600), [600, 600, 340, 600]),
+        (sink_with_tmds_limit(165), [165, 165, 340, 165]),
+        (sink_with_hf_tmds_limit(300), [300, 340, 340, 300]),
+    ] {
+        for (choice, limit) in choices.into_iter().zip(limits) {
+            let check = TmdsClockCheck::new().with_rate_choice(choice);
+            assert_eq!(
+                sink_limit_mhz(check, &sink),
+                Some(limit),
+                "{choice:?}: {sink:?}"
+            );
+        }
+    }
+    for choice in choices {
+        let check = TmdsClockCheck::new().with_rate_choice(choice);
+        assert_eq!(sink_limit_mhz(check, &SinkCapabilities::default()), None);
+    }
+}
+
+#[test]
+fn default_is_new() {
+    assert_eq!(TmdsClockCheck::default(), TmdsClockCheck::new());
+}
+
 #[test]
 fn zero_vsdb_limit_is_not_a_limit_of_zero() {
     assert!(sink_verdict(&sink_with_tmds_limit(0), &mode(60)).is_none());
