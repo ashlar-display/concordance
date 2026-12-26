@@ -266,7 +266,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         let forum_mhz = sink.hdmi_forum.as_ref().map(|hf| hf.max_tmds_rate_mhz);
         let sink_limit = match (vsdb_mhz, forum_mhz) {
             (None, Some(0)) => Some(FORUM_ZERO_RATE_CEILING_MHZ),
-            (vsdb, forum) => vsdb.max(forum.filter(|&mhz| mhz > 0)),
+            (vsdb, forum) => vsdb.max(forum),
         }
         .map_or(u32::MAX, |mhz| u32::from(mhz) * 1000);
         let source_limit = if source.max_tmds_clock > 0 {
