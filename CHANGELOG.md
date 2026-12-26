@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Violation::RefreshRateOutOfRange` the missing end is 0 or `u16::MAX`, and the message
   says `none`. piaf releases that read a rate of 0 as no value report one end alone for
   such a sink.
+- **A refresh range with its minimum above its maximum is not applied.** Every mode with a
+  refresh rate was refused, or all but those within the comparison's tolerance. An accepted
+  configuration now carries `Warning::RefreshRateRangeInverted`.
+
+### Added
+
+- `Warning::RefreshRateRangeInverted`.
 
 ### Internal
 

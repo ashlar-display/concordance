@@ -1,6 +1,7 @@
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
-use crate::output::warning::{NO_MAX_HZ, NO_MIN_HZ, Violation};
+use crate::output::warning::{NO_MAX_HZ, NO_MIN_HZ, Violation, Warning};
+use crate::types::source::QuirkFlags;
 use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
 use display_types::pixel_clock_khz;
 
@@ -56,6 +57,16 @@ impl RangeRateComparison {
 /// Each end of the range is checked by itself: a sink that declares a maximum and no
 /// minimum is held to the maximum, and the other way round.
 ///
+/// A range whose minimum is above its maximum is read as no range, and an accepted
+/// configuration carries [`Warning::RefreshRateRangeInverted`]. The implementations differ,
+/// so this is a choice: Linux's i915 takes such a range as unusable for variable refresh
+/// (`4dce97c6c265`, `drivers/gpu/drm/i915/display/intel_vrr.c:85`–`:87`) and fbdev replaces
+/// every limit (`drivers/video/fbdev/core/fbmon.c:1236`–`:1243`), while the X server
+/// (`3e446104fe60`, `hw/xfree86/modes/xf86Modes.c:473`–`:495`) and Linux's inferred modes
+/// (`drivers/gpu/drm/drm_edid.c:3676`–`:3691`) compare the limits as written.
+///
+/// [`Warning::RefreshRateRangeInverted`]: crate::output::warning::Warning::RefreshRateRangeInverted
+///
 /// The rate is compared with the limits as [`comparison`][Self::comparison] says; the default
 /// rounds it to the nearest hertz.
 ///
@@ -105,6 +116,12 @@ impl RefreshRateCheck {
     }
 }
 
+/// The sink's range where its minimum is above its maximum.
+fn inverted_refresh_range(sink: &SinkCapabilities) -> Option<(u16, u16)> {
+    let range = (sink.min_v_rate?, sink.max_v_rate?);
+    (range.0 > range.1).then_some(range)
+}
+
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
     fn display_name(&self) -> &'static str {
         "refresh_rate_range"
@@ -112,12 +129,21 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
-        _: &crate::types::CandidateConfig<'_>,
-        _: &mut dyn FnMut(crate::output::warning::Warning),
+        sink: &SinkCapabilities,
+        source: &SourceCapabilities,
+        _: &CableCapabilities,
+        _: &CandidateConfig<'_>,
+        warn: &mut dyn FnMut(Warning),
     ) {
+        if source
+            .quirks
+            .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
+        {
+            return;
+        }
+        if let Some((min_hz, max_hz)) = inverted_refresh_range(sink) {
+            warn(Warning::RefreshRateRangeInverted { min_hz, max_hz });
+        }
     }
 
     fn check(
@@ -127,10 +153,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         _cable: &CableCapabilities,
         config: &CandidateConfig<'_>,
     ) -> Option<V> {
-        use crate::types::source::QuirkFlags;
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
+            || inverted_refresh_range(sink).is_some()
         {
             return None;
         }

@@ -125,6 +125,17 @@ pub enum Warning {
     #[error("cable bandwidth marginal for selected mode")]
     CableBandwidthMarginal,
 
+    /// The sink's minimum refresh rate is above its maximum, so the range was not applied.
+    ///
+    /// Reported by [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck].
+    #[error("sink refresh range [{min_hz}, {max_hz}] Hz is inverted; not applied")]
+    RefreshRateRangeInverted {
+        /// Minimum declared by the sink in Hz.
+        min_hz: u16,
+        /// Maximum declared by the sink in Hz.
+        max_hz: u16,
+    },
+
     /// The FRL rate carries the timing under some readings of the public capacity
     /// computation and not under others; `deciding` names the assumptions that decide.
     ///

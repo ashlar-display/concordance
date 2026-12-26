@@ -1,6 +1,6 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
-use crate::output::warning::Violation;
+use crate::output::warning::{Violation, Warning};
 use crate::types::{CableCapabilities, CandidateConfig, SourceCapabilities};
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags};
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
@@ -224,6 +224,77 @@ fn the_message_says_which_end_is_not_declared() {
         message(&range_sink(Some(48), Some(75)), 24),
         "refresh rate 24.000 Hz outside sink range [48, 75] Hz"
     );
+}
+
+/// How many inverted-range warnings the refresh check raises, and the range it reports.
+fn inverted_warnings(sink: &SinkCapabilities, source: &SourceCapabilities) -> (usize, u16, u16) {
+    let mut seen = (0, 0, 0);
+    ConstraintRule::<Violation>::warnings(
+        &RefreshRateCheck::new(),
+        sink,
+        source,
+        &CableCapabilities::default(),
+        &config(&mode(60)),
+        &mut |warning| {
+            if let Warning::RefreshRateRangeInverted { min_hz, max_hz } = warning {
+                seen = (seen.0 + 1, min_hz, max_hz);
+            }
+        },
+    );
+    seen
+}
+
+#[test]
+fn an_inverted_range_is_not_applied_and_is_reported() {
+    let sink = range_sink(Some(75), Some(50));
+    for hz in [24, 60, 144] {
+        assert!(check(&sink, &mode(hz)).is_none(), "{hz} Hz");
+    }
+    assert_eq!(
+        inverted_warnings(&sink, &SourceCapabilities::default()),
+        (1, 75, 50)
+    );
+}
+
+#[test]
+fn a_range_of_one_rate_is_not_inverted() {
+    let sink = range_sink(Some(60), Some(60));
+    assert!(check(&sink, &mode(60)).is_none());
+    assert!(check(&sink, &mode(50)).is_some());
+    assert_eq!(
+        inverted_warnings(&sink, &SourceCapabilities::default()).0,
+        0
+    );
+}
+
+#[test]
+fn a_source_that_ignores_the_range_is_not_told_it_is_inverted() {
+    let source = SourceCapabilities {
+        quirks: crate::types::source::QuirkFlags::IGNORE_REFRESH_RATE_RANGE,
+        ..Default::default()
+    };
+    let sink = range_sink(Some(75), Some(50));
+    assert_eq!(inverted_warnings(&sink, &source).0, 0);
+}
+
+#[test]
+fn an_accepted_configuration_carries_the_inverted_range() {
+    let mut sink = range_sink(Some(75), Some(50));
+    sink.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
+    let warnings = crate::is_config_viable(
+        &sink,
+        &source_with_tmds_limit(600_000),
+        &CableCapabilities::default(),
+        &config(&mode(60)),
+    )
+    .expect("an inverted range refuses nothing");
+    assert!(warnings.iter().any(|w| matches!(
+        w,
+        Warning::RefreshRateRangeInverted {
+            min_hz: 75,
+            max_hz: 50
+        }
+    )));
 }
 
 #[test]
