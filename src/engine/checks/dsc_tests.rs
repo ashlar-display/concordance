@@ -129,6 +129,31 @@ fn dsc_without_an_frl_rate_rejected() {
 }
 
 #[test]
+fn dsc_accepted_on_every_frl_rate() {
+    let m = mode();
+    for frl_rate in [
+        HdmiForumFrl::Rate3Gbps3Lanes,
+        HdmiForumFrl::Rate6Gbps3Lanes,
+        HdmiForumFrl::Rate6Gbps4Lanes,
+        HdmiForumFrl::Rate8Gbps4Lanes,
+        HdmiForumFrl::Rate10Gbps4Lanes,
+        HdmiForumFrl::Rate12Gbps4Lanes,
+    ] {
+        let config = CandidateConfig {
+            frl_rate,
+            ..config_dsc(&m, true)
+        };
+        let violation: Option<Violation> = DscCheck.check(
+            &dsc_sink(),
+            &dsc_source(),
+            &CableCapabilities::default(),
+            &config,
+        );
+        assert!(violation.is_none(), "{frl_rate:?}");
+    }
+}
+
+#[test]
 fn dsc_enabled_source_missing_rejected() {
     assert!(matches!(
         check(&dsc_sink(), &SourceCapabilities::default(), true),
