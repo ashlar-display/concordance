@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A sink's TMDS limit is its HDMI Forum rate where it states one, else its HDMI VSDB
   value**, not the smaller of the two. A television stating 300 MHz in the VSDB and
   600 MHz in the Forum block was refused 4K60 RGB.
+
+  Accepting more changes the ranked list, and its first entry need not be 4K60 RGB: the
+  default ranker prefers bit depth to colour format and refresh rate, so a sink with Deep
+  Color can get 4K30 RGB at 12 bits, or 4K60 4:2:0 at 12 bits, first, at 445.5 MHz. A newly
+  accepted mode larger than any accepted before also becomes the native size, which
+  reorders the smaller ones.
 - **An HDMI VSDB maximum TMDS clock of 0 is not a limit of 0 MHz.** It was taken as one,
   which refused every TMDS configuration. A sink that states no other TMDS limit is now held
   to 340 MHz.
