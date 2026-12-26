@@ -66,16 +66,29 @@ impl RangeRateComparison {
 
 /// What [`RefreshRateCheck`] does with a range whose minimum is above its maximum.
 ///
-/// Implementations differ on it, so it is a setting of the check.
+/// Implementations differ, so it is a setting of the check, and the default is a choice.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InvertedRange {
     /// The range is not applied, and an accepted configuration carries
     /// [`Warning::RefreshRateRangeInverted`][crate::output::warning::Warning::RefreshRateRangeInverted].
+    ///
+    /// For a mode the sink lists, this is what libdisplay-info leads to, by dropping the
+    /// descriptor (`548330bca9bd`, `edid.c:555`–`:561`); what NVIDIA's open modules do with a
+    /// mode the EDID's range would exclude (`a4b95f6a2db0`,
+    /// `src/nvidia-modeset/src/nvkms-modepool.c:1521`–`:1535`); and what the X server's RandR
+    /// mode list does, which holds the sink's modes to a configured range only (`3e446104fe60`,
+    /// `hw/xfree86/modes/xf86Crtc.c:1796`–`:1806`).
     #[default]
     NotApplied,
     /// The two limits are compared as the sink states them, so no rate passes, or only one
     /// within the comparison's tolerance.
+    ///
+    /// The X server's older mode validation does this to the modes it takes from the EDID
+    /// (`3e446104fe60`, `hw/xfree86/common/xf86Mode.c:743`–`:755`, with the range from
+    /// `hw/xfree86/modes/xf86EdidModes.c:1144`–`:1153`). Its RandR mode list
+    /// (`hw/xfree86/modes/xf86Crtc.c:1806`) and Linux (`4dce97c6c265`,
+    /// `drivers/gpu/drm/drm_edid.c:3676`–`:3691`) do it to the modes they add themselves.
     AsWritten,
 }
 
@@ -84,14 +97,9 @@ pub enum InvertedRange {
 /// Each end of the range is checked by itself: a sink that declares a maximum and no
 /// minimum is held to the maximum, and the other way round.
 ///
-/// A range whose minimum is above its maximum is read as no range, and an accepted
-/// configuration carries [`Warning::RefreshRateRangeInverted`]. The implementations differ,
-/// so this is a choice: Linux's i915 takes such a range as unusable for variable refresh
-/// (`4dce97c6c265`, `drivers/gpu/drm/i915/display/intel_vrr.c:85`–`:87`) and fbdev replaces
-/// every limit (`drivers/video/fbdev/core/fbmon.c:1236`–`:1243`), while the X server
-/// (`3e446104fe60`, `hw/xfree86/modes/xf86Modes.c:473`–`:495`) and Linux's inferred modes
-/// (`drivers/gpu/drm/drm_edid.c:3676`–`:3691`) compare the limits as written, which
-/// [`InvertedRange::AsWritten`] does here.
+/// A range whose minimum is above its maximum is by default not applied, and an accepted
+/// configuration carries [`Warning::RefreshRateRangeInverted`]. [`InvertedRange`] says what
+/// implementations do with one, and sets it.
 ///
 /// [`Warning::RefreshRateRangeInverted`]: crate::output::warning::Warning::RefreshRateRangeInverted
 ///
