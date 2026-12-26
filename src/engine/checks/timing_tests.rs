@@ -278,25 +278,22 @@ fn a_source_that_ignores_the_range_is_not_told_it_is_inverted() {
 }
 
 #[test]
-fn an_inverted_range_can_be_enforced_as_written() {
-    use crate::types::source::QuirkFlags;
+fn an_inverted_range_can_be_compared_as_written() {
     let sink = range_sink(Some(75), Some(50));
-    let enforcing = SourceCapabilities {
-        quirks: QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE,
-        ..Default::default()
-    };
+    let strict = RefreshRateCheck::new().with_inverted_range(InvertedRange::AsWritten);
     let verdict = |source: &SourceCapabilities, hz: u16| {
         ConstraintRule::<Violation>::check(
-            &RefreshRateCheck::new(),
+            &strict,
             &sink,
             source,
             &CableCapabilities::default(),
             &config(&mode(hz)),
         )
     };
+    let source = SourceCapabilities::default();
     for hz in [24, 60, 144] {
         assert!(matches!(
-            verdict(&enforcing, hz),
+            verdict(&source, hz),
             Some(Violation::RefreshRateOutOfRange {
                 min_hz: Some(75),
                 max_hz: Some(50),
@@ -304,16 +301,21 @@ fn an_inverted_range_can_be_enforced_as_written() {
             })
         ));
     }
-    assert_eq!(inverted_warnings(&sink, &enforcing).0, 0);
+    ConstraintRule::<Violation>::warnings(
+        &strict,
+        &sink,
+        &source,
+        &CableCapabilities::default(),
+        &config(&mode(60)),
+        &mut |warning| panic!("a range that is compared is not reported: {warning:?}"),
+    );
 
-    // Ignoring the range wins over enforcing it.
+    // Ignoring the range wins over comparing it.
     let ignoring = SourceCapabilities {
-        quirks: QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE
-            | QuirkFlags::IGNORE_REFRESH_RATE_RANGE,
+        quirks: crate::types::source::QuirkFlags::IGNORE_REFRESH_RATE_RANGE,
         ..Default::default()
     };
     assert!(verdict(&ignoring, 60).is_none());
-    assert_eq!(inverted_warnings(&sink, &ignoring).0, 0);
 }
 
 #[test]

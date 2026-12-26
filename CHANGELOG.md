@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TmdsClockCheck::new().with_scdc(…)`.
 - **The limits in `Violation::RefreshRateOutOfRange` are `Option<u16>`**, `None` for an end
   the sink does not declare, and `RangeRateComparison::contains` takes them the same way.
+- **`RefreshRateCheck` has a second setting**, `inverted_range`, and is `#[non_exhaustive]`.
+  A check list that wrote it as a struct literal writes `RefreshRateCheck::new()` with
+  `with_comparison`.
 
 ### Added
 
@@ -22,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Above340Mhz` (a sink whose HDMI Forum block does not declare SCDC and a rate is held to
   340 MHz).
 - `Warning::RefreshRateRangeInverted`.
-- `QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE`.
+- **`InvertedRange`** chooses what `RefreshRateCheck` does with a range whose minimum is
+  above its maximum: `NotApplied` (the default) or `AsWritten`.
 
 ### Fixed
 
@@ -53,7 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A refresh range with its minimum above its maximum is not applied.** Every mode with a
   refresh rate was refused, or all but those within the comparison's tolerance. An accepted
   configuration now carries `Warning::RefreshRateRangeInverted`.
-  `QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE` compares the two as written, as before.
+  `InvertedRange::AsWritten` compares the two as written, as before.
 
 ### Internal
 

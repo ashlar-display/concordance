@@ -3,7 +3,7 @@
 use display_types::cea861::HdmiForumFrl;
 
 bitflags::bitflags! {
-    /// Source quirk flags that change what specific constraint checks do.
+    /// Source quirk flags that relax specific constraint checks.
     ///
     /// Flags are defined by concordance and correspond to known cases where a
     /// source or its driver diverges from HDMI in a predictable
@@ -23,15 +23,6 @@ bitflags::bitflags! {
         /// [`Violation::RefreshRateOutOfRange`][crate::output::warning::Violation::RefreshRateOutOfRange]
         /// so that modes outside the declared range are still considered.
         const IGNORE_REFRESH_RATE_RANGE = 1 << 0;
-
-        /// Compare a refresh rate with an inverted range as written.
-        ///
-        /// A sink whose minimum is above its maximum is by default not held to either (see
-        /// [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck]). With this flag the
-        /// two are compared as the sink states them, so no mode passes, or only one within
-        /// the comparison's tolerance, as the X server and Linux's inferred modes do.
-        /// [`IGNORE_REFRESH_RATE_RANGE`][Self::IGNORE_REFRESH_RATE_RANGE] wins over it.
-        const ENFORCE_INVERTED_REFRESH_RATE_RANGE = 1 << 1;
     }
 }
 

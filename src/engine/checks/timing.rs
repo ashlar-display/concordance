@@ -64,6 +64,21 @@ impl RangeRateComparison {
     }
 }
 
+/// What [`RefreshRateCheck`] does with a range whose minimum is above its maximum.
+///
+/// Implementations differ on it, so it is a setting of the check.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InvertedRange {
+    /// The range is not applied, and an accepted configuration carries
+    /// [`Warning::RefreshRateRangeInverted`][crate::output::warning::Warning::RefreshRateRangeInverted].
+    #[default]
+    NotApplied,
+    /// The two limits are compared as the sink states them, so no rate passes, or only one
+    /// within the comparison's tolerance.
+    AsWritten,
+}
+
 /// Checks that the requested refresh rate falls within the sink's supported range.
 ///
 /// Each end of the range is checked by itself: a sink that declares a maximum and no
@@ -76,9 +91,8 @@ impl RangeRateComparison {
 /// every limit (`drivers/video/fbdev/core/fbmon.c:1236`–`:1243`), while the X server
 /// (`3e446104fe60`, `hw/xfree86/modes/xf86Modes.c:473`–`:495`) and Linux's inferred modes
 /// (`drivers/gpu/drm/drm_edid.c:3676`–`:3691`) compare the limits as written, which
-/// [`QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE`] does here.
+/// [`InvertedRange::AsWritten`] does here.
 ///
-/// [`QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE`]: crate::types::source::QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE
 /// [`Warning::RefreshRateRangeInverted`]: crate::output::warning::Warning::RefreshRateRangeInverted
 ///
 /// The rate is compared with the limits as [`comparison`][Self::comparison] says; the default
@@ -109,17 +123,22 @@ impl RangeRateComparison {
 ///
 /// let engine = DefaultConstraintEngine::with_checks(LENIENT_CHECKS);
 /// ```
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RefreshRateCheck {
     /// How the rate is compared with the limits.
     pub comparison: RangeRateComparison,
+    /// What is done with a range whose minimum is above its maximum.
+    pub inverted_range: InvertedRange,
 }
 
 impl RefreshRateCheck {
-    /// The check with the default comparison, [`RangeRateComparison::RoundedHz`].
+    /// The check with the default comparison, [`RangeRateComparison::RoundedHz`], and the
+    /// default for an inverted range, [`InvertedRange::NotApplied`].
     pub const fn new() -> Self {
         Self {
             comparison: RangeRateComparison::RoundedHz,
+            inverted_range: InvertedRange::NotApplied,
         }
     }
 
@@ -128,21 +147,18 @@ impl RefreshRateCheck {
         self.comparison = comparison;
         self
     }
-}
 
-/// The inverted range (minimum above maximum) that `source` has the check leave out.
-fn unapplied_inverted_range(
-    sink: &SinkCapabilities,
-    source: &SourceCapabilities,
-) -> Option<(u16, u16)> {
-    if source
-        .quirks
-        .contains(QuirkFlags::ENFORCE_INVERTED_REFRESH_RATE_RANGE)
-    {
-        return None;
+    /// Sets what is done with an inverted range, returning the updated check.
+    pub const fn with_inverted_range(mut self, inverted_range: InvertedRange) -> Self {
+        self.inverted_range = inverted_range;
+        self
     }
-    let range = (sink.min_v_rate?, sink.max_v_rate?);
-    (range.0 > range.1).then_some(range)
+
+    /// The inverted range that the check leaves out, if `sink` declares one.
+    fn unapplied_range(&self, sink: &SinkCapabilities) -> Option<(u16, u16)> {
+        let range = (sink.min_v_rate?, sink.max_v_rate?);
+        (self.inverted_range == InvertedRange::NotApplied && range.0 > range.1).then_some(range)
+    }
 }
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
@@ -164,7 +180,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         {
             return;
         }
-        if let Some((min_hz, max_hz)) = unapplied_inverted_range(sink, source) {
+        if let Some((min_hz, max_hz)) = self.unapplied_range(sink) {
             warn(Warning::RefreshRateRangeInverted { min_hz, max_hz });
         }
     }
@@ -179,7 +195,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
-            || unapplied_inverted_range(sink, source).is_some()
+            || self.unapplied_range(sink).is_some()
         {
             return None;
         }
