@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`RefreshRateCheck` has a second setting**, `inverted_range`, and is `#[non_exhaustive]`.
   A check list that wrote it as a struct literal writes `RefreshRateCheck::new()` with
   `with_comparison`.
+- **A sink that declares only one end of its refresh range is held to that end.** The refresh
+  rate check needed both, so a maximum with no minimum, or a minimum with no maximum, was not
+  checked at all. Modes outside it, ones the sink lists among them, are now refused. piaf
+  0.11 reports one end alone for a DisplayID 2.x range block (tag 25h) with a 0 for the
+  other, and a piaf that reads a rate of 0 in the base block as no value does so there too.
+  The message says `none` for the missing end.
 
 ### Added
 
@@ -49,11 +55,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A compressed (DSC) configuration needs an FRL rate.** One over TMDS was accepted, and
   offered by the default pipeline where source and sink both declare DSC. It is now refused
   as `Violation::DscUnsupported`.
-- **A sink that declares only one end of its refresh range is held to that end.** The
-  refresh rate check needed both, so a maximum with no minimum, or a minimum with no maximum,
-  was not checked at all, and a mode outside it is now refused. The message says `none` for
-  the missing end. piaf releases that read a rate of 0 as no value report one end alone for
-  such a sink.
 - **A refresh range with its minimum above its maximum is not applied.** Every mode with a
   refresh rate was refused, or all but those within the comparison's tolerance. An accepted
   configuration now carries `Warning::RefreshRateRangeInverted`.
