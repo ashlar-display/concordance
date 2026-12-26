@@ -198,13 +198,15 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
     }
 }
 
-/// The ceiling of an HDMI sink that states no maximum TMDS rate: its HDMI VSDB has no
-/// value or a 0, and its HDMI Forum block
-/// ([`display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz`]) is absent or says 0.
-// nouveau `nouveau_connector.c` (Linux 4dce97c6c265) 1126-1132, without SCDC scrambling;
-// NVIDIA `nvkms-hdmi.c` (open-gpu-kernel-modules a4b95f6a2db0) 2444-2458; Rockchip
-// `dw_hdmi-rockchip.c` (rockchip-linux 1ba51b059f25) 2577-2579. Linux's DRM helper and
-// i915 set no limit for such a sink.
+/// The ceiling assumed where a sink states no maximum TMDS rate above it: its HDMI Forum
+/// block ([`display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz`]) says 0, or it is
+/// an HDMI sink with no value in either block.
+// Chosen: implementations do not agree. nouveau `nouveau_connector.c` (Linux 4dce97c6c265)
+// 1126-1132, without scrambling support, NVIDIA `nvkms-hdmi.c` (open-gpu-kernel-modules
+// a4b95f6a2db0) 2444-2458 and Rockchip `dw_hdmi-rockchip.c` (rockchip-linux 1ba51b059f25)
+// 1968-1976 hold a sink that states none to 340 MHz, HiSilicon `drv_hdmi_intf.c`
+// (1ee91262fff0) 653-658 to 300. i915, amdgpu, meson, Linux's DRM helper and Qualcomm set
+// no limit for it.
 const UNSTATED_TMDS_CEILING_MHZ: u16 = 340;
 
 /// Checks that the TMDS character rate does not exceed the ceiling for the link: the lowest
@@ -273,10 +275,13 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         // no more than 340 MHz. A VSDB value of 0 is no value, and an HDMI sink that states
         // none is held to `UNSTATED_TMDS_CEILING_MHZ`. A sink with neither block gets no
         // limit here.
-        // Linux `drm_edid.c` (4dce97c6c265) 6352-6360 takes a Forum rate above 340 MHz;
-        // Qualcomm `mdss_hdmi_edid.c` (msm8998 d152ec623891) 1453-1473 takes any stated
-        // one; NVIDIA `nvt_edidext_861.c` (open-gpu-kernel-modules a4b95f6a2db0)
-        // 1488-1508 takes the larger of the two.
+        // The Forum rate: Linux `drm_edid.c` (4dce97c6c265) 6352-6360 takes one above
+        // 340 MHz; Qualcomm `mdss_hdmi_edid.c` (msm8998 d152ec623891) 1453-1473 any stated
+        // one; NVIDIA `nvt_edidext_861.c` (open-gpu-kernel-modules a4b95f6a2db0) 1488-1508
+        // the larger of an HF-VSDB's and the VSDB's, and an HF-SCDB's alone. nouveau
+        // `nouveau_connector.c` 1126-1132 holds a sink it cannot scramble to 340 MHz. A
+        // VSDB value of 0: i915 `intel_hdmi.c` 1875-1878 and NVIDIA `nvt_edidext_861.c`
+        // 1506-1508 do not take it as a limit of 0.
         let vsdb_mhz = sink
             .hdmi_vsdb
             .as_ref()
