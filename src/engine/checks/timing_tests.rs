@@ -206,23 +206,49 @@ fn a_minimum_alone_is_enforced() {
     ));
 }
 
-#[cfg(any(feature = "alloc", feature = "std"))]
+/// A message written into a fixed buffer, so it can be read without `alloc`.
+struct Message {
+    bytes: [u8; 128],
+    len: usize,
+}
+
+impl core::fmt::Write for Message {
+    fn write_str(&mut self, text: &str) -> core::fmt::Result {
+        let end = self.len + text.len();
+        let space = self.bytes.get_mut(self.len..end).ok_or(core::fmt::Error)?;
+        space.copy_from_slice(text.as_bytes());
+        self.len = end;
+        Ok(())
+    }
+}
+
+fn assert_message(value: &dyn core::fmt::Display, expected: &str) {
+    let mut message = Message {
+        bytes: [0; 128],
+        len: 0,
+    };
+    core::fmt::Write::write_fmt(&mut message, format_args!("{value}")).expect("it fits");
+    assert_eq!(
+        core::str::from_utf8(&message.bytes[..message.len]),
+        Ok(expected)
+    );
+}
+
 #[test]
 fn the_message_says_which_end_is_not_declared() {
-    let message = |sink: &SinkCapabilities, hz: u16| {
-        alloc::string::ToString::to_string(&check(sink, &mode(hz)).expect("out of range"))
-    };
-    assert_eq!(
-        message(&range_sink(None, Some(75)), 144),
-        "refresh rate 144.000 Hz outside sink range [none, 75] Hz"
+    let violation =
+        |sink: &SinkCapabilities, hz: u16| check(sink, &mode(hz)).expect("out of range");
+    assert_message(
+        &violation(&range_sink(None, Some(75)), 144),
+        "refresh rate 144.000 Hz outside sink range [none, 75] Hz",
     );
-    assert_eq!(
-        message(&range_sink(Some(48), None), 24),
-        "refresh rate 24.000 Hz outside sink range [48, none] Hz"
+    assert_message(
+        &violation(&range_sink(Some(48), None), 24),
+        "refresh rate 24.000 Hz outside sink range [48, none] Hz",
     );
-    assert_eq!(
-        message(&range_sink(Some(48), Some(75)), 24),
-        "refresh rate 24.000 Hz outside sink range [48, 75] Hz"
+    assert_message(
+        &violation(&range_sink(Some(48), Some(75)), 24),
+        "refresh rate 24.000 Hz outside sink range [48, 75] Hz",
     );
 }
 
@@ -357,17 +383,37 @@ fn an_inverted_range_can_be_replaced_with_sixty_hertz() {
     assert_eq!(reported, 1);
 }
 
-#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn the_inverted_range_warning_names_both_limits() {
     let warning = Warning::RefreshRateRangeInverted {
         min_hz: 75,
         max_hz: 50,
     };
-    assert_eq!(
-        alloc::string::ToString::to_string(&warning),
-        "sink refresh range [75, 50] Hz is inverted; not applied"
+    assert_message(
+        &warning,
+        "sink refresh range [75, 50] Hz is inverted; not applied",
     );
+}
+
+/// The 1 % and truncating comparisons are exact at their bounds for rates that are not whole.
+#[test]
+fn fractional_rates_at_the_bounds() {
+    let within = |comparison: RangeRateComparison, millihertz, min, max| {
+        let rate = display_types::RefreshRate::fractional(millihertz, 1_000);
+        comparison.contains(rate, min, max)
+    };
+    let one_percent = RangeRateComparison::OnePercent;
+    // 99 % and 101 % of 100 Hz.
+    assert!(within(one_percent, 99_000, Some(100), None));
+    assert!(!within(one_percent, 98_999, Some(100), None));
+    assert!(within(one_percent, 101_000, None, Some(100)));
+    assert!(!within(one_percent, 101_001, None, Some(100)));
+
+    let truncated = RangeRateComparison::TruncatedHz;
+    assert!(within(truncated, 100_000, Some(100), None));
+    assert!(!within(truncated, 99_999, Some(100), None));
+    assert!(within(truncated, 100_999, None, Some(100)));
+    assert!(!within(truncated, 101_000, None, Some(100)));
 }
 
 #[test]
