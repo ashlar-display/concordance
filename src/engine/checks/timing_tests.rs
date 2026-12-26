@@ -568,6 +568,25 @@ fn zero_rates_alone_are_held_to_340mhz() {
     }
 }
 
+#[test]
+fn twelve_bits_cost_half_as_much_again() {
+    // 297 MHz at 12 bits per component is a TMDS rate of 445.5 MHz.
+    let uhd30 = VideoMode::new(3840, 2160, 30u32, false).with_pixel_clock(297_000);
+    let verdict = |max_mhz| {
+        tmds_check(
+            &sink_with_tmds_limit(max_mhz),
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &uhd30,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth12,
+            HdmiForumFrl::NotSupported,
+        )
+    };
+    assert!(verdict(445).is_some());
+    assert!(verdict(446).is_none());
+}
+
 // --- TmdsClockCheck: LimitSource field tests ---
 
 #[test]
