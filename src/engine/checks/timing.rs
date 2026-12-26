@@ -232,17 +232,24 @@ pub enum ScdcRequirement {
 pub enum TmdsRateChoice {
     /// The Forum block's rate where it states one, else the VSDB's, as Qualcomm does
     /// (msm8998 `d152ec623891`, `drivers/video/fbdev/msm/mdss_hdmi_edid.c:1453`–`:1473`).
+    /// Without an HDMI VSDB Qualcomm reads no Forum block (`:1449`); this takes its rate.
     #[default]
     ForumWhereStated,
     /// The Forum block's rate where it is above 340 MHz, else the VSDB's, as Linux's EDID
-    /// parser does (`4dce97c6c265`, `drivers/gpu/drm/drm_edid.c:6352`–`:6360`).
+    /// parser does where the Forum block follows the VSDB (`4dce97c6c265`,
+    /// `drivers/gpu/drm/drm_edid.c:6352`–`:6360` and `:6478`–`:6479`). Linux lets the later
+    /// block win, and [`SinkCapabilities`] does not record their order.
     ForumAbove340Mhz,
     /// With a Forum block, the larger of the two and at least 340 MHz; without one, 340 MHz
-    /// whatever the VSDB states. NVIDIA does this (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// whatever the VSDB states, so
+    /// [`unstated_hdmi_tmds_mhz`][TmdsClockCheck::unstated_hdmi_tmds_mhz] never applies.
+    ///
+    /// NVIDIA does this (open-gpu-kernel-modules `a4b95f6a2db0`,
     /// `src/common/modeset/timing/nvt_edidext_861.c:1488`–`:1508` and
-    /// `src/nvidia-modeset/src/nvkms-hdmi.c:2447`–`:2457`), except that it takes an
-    /// HF-SCDB's rate alone, which [`SinkCapabilities`] does not tell from an HF-VSDB's.
-    LargerElse340Mhz,
+    /// `src/nvidia-modeset/src/nvkms-hdmi.c:2447`–`:2457`), with two differences that
+    /// [`SinkCapabilities`] cannot express: it takes an HF-SCDB's rate alone, and gives an
+    /// HF-VSDB without an HDMI VSDB 340 MHz, where this takes its rate.
+    Nvidia,
     /// The Forum block's value wherever there is a Forum block, so that a 0 there leaves no
     /// rate stated, else the VSDB's. HiSilicon does this where the Forum block follows the
     /// VSDB (`1ee91262fff0`, `drv_hdmi_edid.c:989`–`:991` and `:1187`–`:1189`).
@@ -254,7 +261,8 @@ pub enum TmdsRateChoice {
 ///
 /// The sink's ceiling is taken from its HDMI VSDB and HDMI Forum block as
 /// [`rate_choice`][Self::rate_choice] says. An HDMI sink that states none is held to
-/// [`unstated_hdmi_tmds_mhz`][Self::unstated_hdmi_tmds_mhz], and with
+/// [`unstated_hdmi_tmds_mhz`][Self::unstated_hdmi_tmds_mhz] (except under
+/// [`TmdsRateChoice::Nvidia`]), and with
 /// [`ScdcRequirement::Above340Mhz`] a sink that cannot be scrambled is held to 340 MHz. Both
 /// are reported by [`Violation::TmdsClockExceeded`] as the sink's limit. A sink with neither
 /// block has no ceiling of its own unless SCDC is required.
@@ -262,6 +270,9 @@ pub enum TmdsRateChoice {
 /// [`DEFAULT_CHECKS`][super::DEFAULT_CHECKS] uses [`new`][Self::new]. To set it otherwise,
 /// replace the check in a copy of the list, as [`RefreshRateCheck`] shows, with one such as
 /// `TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz)`.
+/// [`is_config_viable`][crate::is_config_viable] always uses the default checks: for other
+/// settings, call [`check`][crate::engine::ConstraintEngine::check] on an engine built from
+/// that list.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TmdsClockCheck {
@@ -270,7 +281,12 @@ pub struct TmdsClockCheck {
     /// The ceiling of an HDMI sink that states no maximum TMDS rate: its HDMI VSDB has no
     /// value or a 0, and its HDMI Forum block
     /// ([`HdmiForumSinkCap::max_tmds_rate_mhz`][display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz])
-    /// is absent or says 0. `None` sets no ceiling.
+    /// is absent or says 0. `None` sets no ceiling, and so does `Some(0)`: 0 states no value,
+    /// as in the EDID.
+    ///
+    /// [`TmdsRateChoice::Nvidia`] leaves no such sink, so this has no effect under it. Under
+    /// [`ScdcRequirement::Above340Mhz`] such a sink cannot be scrambled and is held to at
+    /// most 340 MHz, whatever is set here.
     ///
     /// Implementations do not agree, and `Some(340)` is chosen: nouveau (Linux
     /// `4dce97c6c265`, `drivers/gpu/drm/nouveau/nouveau_connector.c:1126`–`:1132`, without
@@ -391,17 +407,15 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
                 .filter(|&mhz| mhz > SCRAMBLED_ABOVE_MHZ)
                 .or(vsdb_mhz),
             // `None` orders below every rate, so `max` keeps whichever rates are stated.
-            TmdsRateChoice::LargerElse340Mhz if forum.is_some() => {
+            TmdsRateChoice::Nvidia if forum.is_some() => {
                 forum_mhz.max(vsdb_mhz).max(Some(SCRAMBLED_ABOVE_MHZ))
             }
-            TmdsRateChoice::LargerElse340Mhz => {
-                sink.hdmi_vsdb.is_some().then_some(SCRAMBLED_ABOVE_MHZ)
-            }
+            TmdsRateChoice::Nvidia => sink.hdmi_vsdb.is_some().then_some(SCRAMBLED_ABOVE_MHZ),
             TmdsRateChoice::ForumIncludingZero if forum.is_some() => forum_mhz,
             TmdsRateChoice::ForumIncludingZero => vsdb_mhz,
         };
         let stated_mhz = chosen_mhz.or(if hdmi_sink {
-            self.unstated_hdmi_tmds_mhz
+            self.unstated_hdmi_tmds_mhz.filter(|&mhz| mhz > 0)
         } else {
             None
         });

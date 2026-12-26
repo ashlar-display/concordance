@@ -548,6 +548,19 @@ fn required_scdc_holds_a_sink_that_cannot_be_scrambled_to_340mhz() {
 }
 
 #[test]
+fn required_scdc_counts_any_forum_rate_as_scramblable() {
+    // As nouveau over Linux's parser: SCDC and a rate of 300 give scrambling support, and
+    // the parser keeps the VSDB's 600.
+    let check = TmdsClockCheck::new()
+        .with_scdc(ScdcRequirement::Above340Mhz)
+        .with_rate_choice(TmdsRateChoice::ForumAbove340Mhz);
+    assert_eq!(
+        sink_limit_mhz(check, &sink_with_both_tmds_limits(600, 300)),
+        Some(600)
+    );
+}
+
+#[test]
 fn required_scdc_leaves_other_limits() {
     assert!(scdc_verdict(&sink_with_both_tmds_limits(300, 600)).is_none());
     assert!(matches!(
@@ -580,6 +593,7 @@ fn a_sink_that_states_no_rate_is_held_as_set() {
     for sink in [sink_with_tmds_limit(0), sink_with_hf_tmds_limit(0)] {
         assert_eq!(limit(Some(300), &sink), Some(300));
         assert_eq!(limit(None, &sink), None);
+        assert_eq!(limit(Some(0), &sink), None);
     }
     // A stated rate is not touched, and a sink with neither block is not an HDMI sink.
     assert_eq!(limit(Some(300), &sink_with_tmds_limit(600)), Some(600));
@@ -588,13 +602,11 @@ fn a_sink_that_states_no_rate_is_held_as_set() {
 
 #[test]
 fn each_rate_choice_reads_the_two_blocks_as_its_driver() {
-    use TmdsRateChoice::{
-        ForumAbove340Mhz, ForumIncludingZero, ForumWhereStated, LargerElse340Mhz,
-    };
+    use TmdsRateChoice::{ForumAbove340Mhz, ForumIncludingZero, ForumWhereStated, Nvidia};
     let choices = [
         ForumWhereStated,
         ForumAbove340Mhz,
-        LargerElse340Mhz,
+        Nvidia,
         ForumIncludingZero,
     ];
     // The limit in MHz under each choice, in that order.
