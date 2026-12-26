@@ -33,7 +33,7 @@ The following are out of scope:
   override belongs in the integration layer.
 - **Link training** — determining whether a negotiated FRL tier is achievable on real hardware.
 - **InfoFrame encoding** — signaling the negotiated configuration to the sink.
-- **HDCP** — out of scope for the entire stack.
+- **HDCP** — content protection is not part of mode negotiation.
 
 ## Inputs and Output
 
