@@ -2,8 +2,10 @@ use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
 use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+use display_types::cea861::HdmiForumFrl;
 
-/// Checks DSC consistency: if DSC is enabled, both sink and source must declare support.
+/// Checks DSC consistency: if DSC is enabled, the candidate must be on an FRL link, and
+/// both sink and source must declare support.
 pub struct DscCheck;
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for DscCheck {
@@ -39,7 +41,13 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for DscCheck {
             .and_then(|f| f.dsc.as_ref())
             .is_some_and(|d| d.dsc_1p2);
 
-        if source_ok && sink_ok {
+        // Compression is used on an FRL link only: a TMDS candidate is never compressed.
+        // NVIDIA `nvhdmipkt_C671.c` (open-gpu-kernel-modules a4b95f6a2db0) 1005-1026 decides
+        // it inside the FRL query; Amlogic `hdmitx_common.c` (44c281f03228) 1053-1063 returns
+        // for a mode that fits TMDS before considering it.
+        let on_frl = config.frl_rate != HdmiForumFrl::NotSupported;
+
+        if on_frl && source_ok && sink_ok {
             None
         } else {
             Some(Violation::DscUnsupported.into())

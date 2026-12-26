@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **`TmdsClockCheck` is a struct with a setting**, not a unit struct. A check list that names
+  it writes `TmdsClockCheck::new()` (the default) or
+  `TmdsClockCheck::new().with_scdc(…)`.
+
+### Added
+
+- **`ScdcRequirement`** chooses whether `TmdsClockCheck` asks a sink for SCDC before allowing
+  it more than 340 MHz: `NotRequired` (the default: the rate the sink states is its limit) or
+  `Above340Mhz` (a sink whose HDMI Forum block does not declare SCDC and a rate is held to
+  340 MHz).
+- **`TmdsClockCheck::unstated_hdmi_tmds_mhz`** is the ceiling of an HDMI sink that states no
+  maximum TMDS rate: `Some(340)` by default, `Some(300)` or `None` for no ceiling.
+- **`TmdsRateChoice`** chooses which of a sink's two TMDS rates is its limit, the HDMI
+  VSDB's or the HDMI Forum block's: `ForumWhereStated` (the default), `ForumAbove340Mhz`,
+  `Nvidia` or `ForumIncludingZero`, each as a driver reads them.
+
+### Fixed
+
+- **A sink's TMDS limit is its HDMI Forum rate where it states one, else its HDMI VSDB
+  value**, not the smaller of the two. A television stating 300 MHz in the VSDB and 600 MHz
+  in the Forum block was refused 4K60 RGB. This also raises the limit where the Forum block
+  declares no SCDC, and a Forum rate of 0 no longer holds a higher VSDB value to 340 MHz;
+  `ScdcRequirement::Above340Mhz` holds both to 340 MHz.
+
+  Accepting more changes the ranked list, and its first entry need not be 4K60 RGB: the
+  default ranker prefers bit depth to colour format and refresh rate, so a sink with Deep
+  Color can get 4K30 RGB at 12 bits, or 4K60 4:2:0 at 12 bits, first, at 445.5 MHz. A newly
+  accepted mode larger than any accepted before also becomes the native size, which
+  reorders the smaller ones.
+- **An HDMI VSDB maximum TMDS clock of 0 is not a limit of 0 MHz.** It was taken as one,
+  which refused every TMDS configuration. It now counts as no value.
+- **An HDMI sink that states no maximum TMDS rate is held to 340 MHz.** With no value in the
+  VSDB and no HDMI Forum block it had no limit, so higher rates were accepted; they are now
+  refused. A sink with neither block is treated as before.
+- **A compressed (DSC) configuration needs an FRL rate.** One over TMDS was accepted, and
+  offered by the default pipeline where source and sink both declare DSC. It is now refused
+  as `Violation::DscUnsupported`.
+
 ### Internal
 
 - Mutation testing (cargo-mutants) runs the shared workflow in `ashlar-display/.github`: on
