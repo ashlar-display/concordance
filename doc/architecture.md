@@ -189,7 +189,8 @@ overrides) without touching the rest of the pipeline.
 
 The refresh rate check compares a mode's rate with the sink's whole-hertz limits as its
 `comparison` says (`RangeRateComparison`: `RoundedHz` by default, `OnePercent`,
-`TruncatedHz`). `DEFAULT_CHECKS` uses the default; to choose another, build the check list
+`TruncatedHz`), each end by itself: a sink with only one is held to that one.
+`DEFAULT_CHECKS` uses the default; to choose another, build the check list
 with a `RefreshRateCheck` of your own and give it to `DefaultConstraintEngine::with_checks`:
 
 ```rust

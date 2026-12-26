@@ -2,6 +2,28 @@
 
 use display_types::RefreshRate;
 
+/// The minimum that stands for none declared: every rate meets it.
+pub(crate) const NO_MIN_HZ: u16 = 0;
+
+/// The maximum that stands for none declared: no display mode reaches it.
+pub(crate) const NO_MAX_HZ: u16 = u16::MAX;
+
+/// An end of a sink's refresh range as a message shows it: `none` where it is `absent`.
+struct RangeEnd {
+    hz: u16,
+    absent: u16,
+}
+
+impl core::fmt::Display for RangeEnd {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        if self.hz == self.absent {
+            f.write_str("none")
+        } else {
+            write!(f, "{}", self.hz)
+        }
+    }
+}
+
 /// Identifies which party imposed the binding limit in a bandwidth violation.
 ///
 /// When a bandwidth check fails, this value tells the caller *which* end of the
@@ -197,13 +219,18 @@ pub enum Violation {
     DscUnsupported,
 
     /// The vertical refresh rate is outside the sink's declared range.
-    #[error("refresh rate {:.3} Hz outside sink range [{min_hz}, {max_hz}] Hz", rate_hz.as_f64())]
+    #[error(
+        "refresh rate {:.3} Hz outside sink range [{}, {}] Hz",
+        rate_hz.as_f64(),
+        RangeEnd { hz: *min_hz, absent: NO_MIN_HZ },
+        RangeEnd { hz: *max_hz, absent: NO_MAX_HZ }
+    )]
     RefreshRateOutOfRange {
         /// Refresh rate of the candidate.
         rate_hz: RefreshRate,
-        /// Minimum declared by the sink in Hz.
+        /// Minimum declared by the sink in Hz; 0 where it declares none.
         min_hz: u16,
-        /// Maximum declared by the sink in Hz.
+        /// Maximum declared by the sink in Hz; `u16::MAX` where it declares none.
         max_hz: u16,
     },
 

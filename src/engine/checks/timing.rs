@@ -1,6 +1,6 @@
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
-use crate::output::warning::Violation;
+use crate::output::warning::{NO_MAX_HZ, NO_MIN_HZ, Violation};
 use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
 use display_types::pixel_clock_khz;
 
@@ -52,6 +52,9 @@ impl RangeRateComparison {
 }
 
 /// Checks that the requested refresh rate falls within the sink's supported range.
+///
+/// Each end of the range is checked by itself: a sink that declares a maximum and no
+/// minimum is held to the maximum, and the other way round.
 ///
 /// The rate is compared with the limits as [`comparison`][Self::comparison] says; the default
 /// rounds it to the nearest hertz.
@@ -131,8 +134,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         {
             return None;
         }
-        let min_hz = sink.min_v_rate?;
-        let max_hz = sink.max_v_rate?;
+        let min_hz = sink.min_v_rate.unwrap_or(NO_MIN_HZ);
+        let max_hz = sink.max_v_rate.unwrap_or(NO_MAX_HZ);
         let rate_hz = config.mode.refresh_rate?;
         if !self.comparison.contains(rate_hz, min_hz, max_hz) {
             Some(

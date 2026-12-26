@@ -166,6 +166,66 @@ fn below_min_rejected() {
     ));
 }
 
+fn range_sink(min_v_rate: Option<u16>, max_v_rate: Option<u16>) -> SinkCapabilities {
+    SinkCapabilities {
+        min_v_rate,
+        max_v_rate,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_maximum_alone_is_enforced() {
+    let sink = range_sink(None, Some(75));
+    assert!(check(&sink, &mode(24)).is_none());
+    assert!(check(&sink, &mode(75)).is_none());
+    let violation = check(&sink, &mode(144)).expect("above the maximum");
+    assert!(matches!(
+        violation,
+        Violation::RefreshRateOutOfRange {
+            min_hz: 0,
+            max_hz: 75,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_minimum_alone_is_enforced() {
+    let sink = range_sink(Some(48), None);
+    assert!(check(&sink, &mode(48)).is_none());
+    assert!(check(&sink, &mode(240)).is_none());
+    let violation = check(&sink, &mode(24)).expect("below the minimum");
+    assert!(matches!(
+        violation,
+        Violation::RefreshRateOutOfRange {
+            min_hz: 48,
+            max_hz: u16::MAX,
+            ..
+        }
+    ));
+}
+
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[test]
+fn the_message_says_which_end_is_not_declared() {
+    let message = |sink: &SinkCapabilities, hz: u16| {
+        alloc::string::ToString::to_string(&check(sink, &mode(hz)).expect("out of range"))
+    };
+    assert_eq!(
+        message(&range_sink(None, Some(75)), 144),
+        "refresh rate 144.000 Hz outside sink range [none, 75] Hz"
+    );
+    assert_eq!(
+        message(&range_sink(Some(48), None), 24),
+        "refresh rate 24.000 Hz outside sink range [48, none] Hz"
+    );
+    assert_eq!(
+        message(&range_sink(Some(48), Some(75)), 24),
+        "refresh rate 24.000 Hz outside sink range [48, 75] Hz"
+    );
+}
+
 #[test]
 fn no_bounds_skips_check() {
     assert!(check(&SinkCapabilities::default(), &mode(240)).is_none());

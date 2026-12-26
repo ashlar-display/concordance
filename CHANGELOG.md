@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A compressed (DSC) configuration needs an FRL rate.** One over TMDS was accepted, and
   offered by the default pipeline where source and sink both declare DSC. It is now refused
   as `Violation::DscUnsupported`.
+- **A sink that declares only one end of its refresh range is held to that end.** The
+  refresh rate check needed both, so a maximum with no minimum, or a minimum with no maximum,
+  was not checked at all, and a mode outside it is now refused. In
+  `Violation::RefreshRateOutOfRange` the missing end is 0 or `u16::MAX`, and the message
+  says `none`. piaf releases that read a rate of 0 as no value report one end alone for
+  such a sink.
 
 ### Internal
 
