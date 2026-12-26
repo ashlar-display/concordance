@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it more than 340 MHz: `NotRequired` (the default: the rate the sink states is its limit) or
   `Above340Mhz` (a sink whose HDMI Forum block does not declare SCDC and a rate is held to
   340 MHz).
+- **`TmdsClockCheck::unstated_hdmi_tmds_mhz`** is the ceiling of an HDMI sink that states no
+  maximum TMDS rate: `Some(340)` by default, `Some(300)` or `None` for no ceiling.
 
 ### Fixed
 

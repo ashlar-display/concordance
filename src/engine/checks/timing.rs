@@ -198,17 +198,6 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
     }
 }
 
-/// The ceiling assumed for an HDMI sink that states no maximum TMDS rate: its HDMI VSDB has
-/// no value or a 0, and its HDMI Forum block
-/// ([`display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz`]) is absent or says 0.
-// Chosen: implementations do not agree. nouveau `nouveau_connector.c` (Linux 4dce97c6c265)
-// 1126-1132, without scrambling support, NVIDIA `nvkms-hdmi.c` (open-gpu-kernel-modules
-// a4b95f6a2db0) 2444-2458 and Rockchip `dw_hdmi-rockchip.c` (rockchip-linux 1ba51b059f25)
-// 1968-1976 hold a sink that states none to 340 MHz, HiSilicon `drv_hdmi_intf.c`
-// (1ee91262fff0) 653-658 to 300. i915, amdgpu, meson, Linux's DRM helper and Qualcomm set
-// no limit for it.
-const UNSTATED_TMDS_CEILING_MHZ: u16 = 340;
-
 /// The TMDS rate above which a link is scrambled, which a sink is told over SCDC.
 // Linux `intel_hdmi.c` (4dce97c6c265) 2437 and `nouveau_connector.c` 1126-1132.
 const SCRAMBLED_ABOVE_MHZ: u16 = 340;
@@ -221,10 +210,10 @@ const SCRAMBLED_ABOVE_MHZ: u16 = 340;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ScdcRequirement {
     /// The rate the sink states is its limit, with or without SCDC, as Linux's EDID parser
-    /// (`4dce97c6c265`, `drivers/gpu/drm/drm_edid.c:6352`–`:6360`), Qualcomm (msm8998
-    /// `d152ec623891`, `drivers/video/fbdev/msm/mdss_hdmi_edid.c:1453`–`:1473`) and NVIDIA
-    /// (open-gpu-kernel-modules `a4b95f6a2db0`,
-    /// `src/common/modeset/timing/nvt_edidext_861.c:1488`–`:1508`) take it.
+    /// (`4dce97c6c265`, `drivers/gpu/drm/drm_edid.c:6352`–`:6360`) and Qualcomm (msm8998
+    /// `d152ec623891`, `drivers/video/fbdev/msm/mdss_hdmi_edid.c:1453`–`:1473`) take it, and
+    /// NVIDIA where there is an HDMI Forum block (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/common/modeset/timing/nvt_edidext_861.c:1488`–`:1508`).
     #[default]
     NotRequired,
     /// A sink is held to 340 MHz unless its HDMI Forum block declares SCDC and states a
@@ -237,32 +226,60 @@ pub enum ScdcRequirement {
 /// of the sink's, the source's and the cable's.
 ///
 /// The sink's ceiling is its HDMI Forum block's rate where that block states one, else its
-/// HDMI VSDB's. An HDMI sink that states neither is held to 340 MHz, and so is, with
-/// [`ScdcRequirement::Above340Mhz`], a sink that cannot be scrambled. Both are reported by
-/// [`Violation::TmdsClockExceeded`] as the sink's limit. A sink with neither block has no
-/// ceiling of its own unless SCDC is required.
+/// HDMI VSDB's. An HDMI sink that states neither is held to
+/// [`unstated_hdmi_tmds_mhz`][Self::unstated_hdmi_tmds_mhz], and with
+/// [`ScdcRequirement::Above340Mhz`] a sink that cannot be scrambled is held to 340 MHz. Both
+/// are reported by [`Violation::TmdsClockExceeded`] as the sink's limit. A sink with neither
+/// block has no ceiling of its own unless SCDC is required.
 ///
-/// [`DEFAULT_CHECKS`][super::DEFAULT_CHECKS] does not require SCDC. To require it, replace
-/// the check in a copy of the list, as [`RefreshRateCheck`] shows, with
+/// [`DEFAULT_CHECKS`][super::DEFAULT_CHECKS] uses [`new`][Self::new]. To set it otherwise,
+/// replace the check in a copy of the list, as [`RefreshRateCheck`] shows, with one such as
 /// `TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz)`.
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TmdsClockCheck {
     /// Whether a rate above 340 MHz needs the sink's SCDC.
     pub scdc: ScdcRequirement,
+    /// The ceiling of an HDMI sink that states no maximum TMDS rate: its HDMI VSDB has no
+    /// value or a 0, and its HDMI Forum block
+    /// ([`HdmiForumSinkCap::max_tmds_rate_mhz`][display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz])
+    /// is absent or says 0. `None` sets no ceiling.
+    ///
+    /// Implementations do not agree, and `Some(340)` is chosen: nouveau (Linux
+    /// `4dce97c6c265`, `drivers/gpu/drm/nouveau/nouveau_connector.c:1126`–`:1132`, without
+    /// scrambling support), NVIDIA (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/nvidia-modeset/src/nvkms-hdmi.c:2444`–`:2458`) and Rockchip (rockchip-linux
+    /// `1ba51b059f25`, `drivers/gpu/drm/rockchip/dw_hdmi-rockchip.c:1968`–`:1976`) hold such
+    /// a sink to 340 MHz, HiSilicon (`1ee91262fff0`, `drv_hdmi_intf.c:653`–`:658`) to 300,
+    /// and i915, amdgpu, meson, Linux's DRM helper and Qualcomm set no limit.
+    pub unstated_hdmi_tmds_mhz: Option<u16>,
+}
+
+impl Default for TmdsClockCheck {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl TmdsClockCheck {
-    /// The check with the default requirement, [`ScdcRequirement::NotRequired`].
+    /// The check with the defaults: [`ScdcRequirement::NotRequired`], and 340 MHz for an HDMI
+    /// sink that states no rate.
     pub const fn new() -> Self {
         Self {
             scdc: ScdcRequirement::NotRequired,
+            unstated_hdmi_tmds_mhz: Some(SCRAMBLED_ABOVE_MHZ),
         }
     }
 
     /// Sets the SCDC requirement, returning the updated check.
     pub const fn with_scdc(mut self, scdc: ScdcRequirement) -> Self {
         self.scdc = scdc;
+        self
+    }
+
+    /// Sets the ceiling of an HDMI sink that states none, returning the updated check.
+    pub const fn with_unstated_hdmi_tmds_mhz(mut self, mhz: Option<u16>) -> Self {
+        self.unstated_hdmi_tmds_mhz = mhz;
         self
     }
 }
@@ -320,7 +337,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         // both. The Forum block's rate is its limit where it states one (an HDMI 2.0 sink
         // commonly states 600 MHz there and 300 MHz in the VSDB), else the VSDB's. A 0 in
         // either states no value, and an HDMI sink that states none is held to
-        // `UNSTATED_TMDS_CEILING_MHZ`. A sink with neither block gets no limit from them.
+        // `unstated_hdmi_tmds_mhz`. A sink with neither block gets no limit from them.
         // The Forum rate: Linux `drm_edid.c` (4dce97c6c265) 6352-6360 takes one above
         // 340 MHz; Qualcomm `mdss_hdmi_edid.c` (msm8998 d152ec623891) 1453-1473 any stated
         // one; NVIDIA `nvt_edidext_861.c` (open-gpu-kernel-modules a4b95f6a2db0) 1488-1508
@@ -335,9 +352,11 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             .and_then(|v| v.max_tmds_clock_mhz)
             .filter(|&mhz| mhz > 0);
         let hdmi_sink = sink.hdmi_vsdb.is_some() || forum.is_some();
-        let stated_mhz = forum_mhz
-            .or(vsdb_mhz)
-            .or(hdmi_sink.then_some(UNSTATED_TMDS_CEILING_MHZ));
+        let stated_mhz = forum_mhz.or(vsdb_mhz).or(if hdmi_sink {
+            self.unstated_hdmi_tmds_mhz
+        } else {
+            None
+        });
         let can_be_scrambled = forum_mhz.is_some() && forum.is_some_and(|hf| hf.scdc_present);
         let sink_mhz = match self.scdc {
             ScdcRequirement::Above340Mhz if !can_be_scrambled => {
