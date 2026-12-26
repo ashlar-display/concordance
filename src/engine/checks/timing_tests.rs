@@ -487,6 +487,14 @@ fn forum_rate_below_vsdb_is_the_limit() {
 }
 
 #[test]
+fn forum_rate_of_340mhz_or_less_below_vsdb_is_the_limit() {
+    assert!(matches!(
+        sink_verdict(&sink_with_both_tmds_limits(600, 300), &uhd60()),
+        Some(Violation::TmdsClockExceeded { limit_mhz: 300, .. })
+    ));
+}
+
+#[test]
 fn forum_rate_of_340mhz_or_less_raises_the_vsdb_limit() {
     let uhd30 = VideoMode::new(3840, 2160, 30u32, false).with_pixel_clock(297_000);
     assert!(sink_verdict(&sink_with_both_tmds_limits(165, 300), &uhd30).is_none());
