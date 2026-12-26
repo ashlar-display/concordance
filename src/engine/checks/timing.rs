@@ -1,6 +1,7 @@
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
-use crate::output::warning::Violation;
+use crate::output::warning::{Violation, Warning};
+use crate::types::source::QuirkFlags;
 use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
 use display_types::pixel_clock_khz;
 
@@ -32,26 +33,88 @@ pub enum RangeRateComparison {
 }
 
 impl RangeRateComparison {
-    /// Whether `rate` lies within `min_hz..=max_hz` under this comparison.
-    pub fn contains(self, rate: display_types::RefreshRate, min_hz: u16, max_hz: u16) -> bool {
+    /// Whether `rate` lies within `min_hz..=max_hz` under this comparison. An end that is
+    /// `None` bounds nothing.
+    pub fn contains(
+        self,
+        rate: display_types::RefreshRate,
+        min_hz: Option<u16>,
+        max_hz: Option<u16>,
+    ) -> bool {
         let (numer, denom) = (u64::from(rate.numer()), u64::from(rate.denom()));
-        let (min, max) = (u64::from(min_hz), u64::from(max_hz));
-        match self {
-            Self::RoundedHz => {
-                let hz = u64::from(rate.rounded_hz());
-                min <= hz && hz <= max
+        let meets_min = |min: u16| {
+            let min = u64::from(min);
+            match self {
+                Self::RoundedHz => min <= u64::from(rate.rounded_hz()),
+                // Exact, in integers: 100 × rate ≥ 99 × min.
+                Self::OnePercent => 100 * numer >= 99 * min * denom,
+                Self::TruncatedHz => min <= numer / denom,
             }
-            // Exact, in integers: 100 × rate ≥ 99 × min and 100 × rate ≤ 101 × max.
-            Self::OnePercent => 100 * numer >= 99 * min * denom && 100 * numer <= 101 * max * denom,
-            Self::TruncatedHz => {
-                let hz = numer / denom;
-                min <= hz && hz <= max
+        };
+        let meets_max = |max: u16| {
+            let max = u64::from(max);
+            match self {
+                Self::RoundedHz => u64::from(rate.rounded_hz()) <= max,
+                // Exact, in integers: 100 × rate ≤ 101 × max.
+                Self::OnePercent => 100 * numer <= 101 * max * denom,
+                Self::TruncatedHz => numer / denom <= max,
             }
-        }
+        };
+        min_hz.is_none_or(meets_min) && max_hz.is_none_or(meets_max)
     }
 }
 
+/// What [`RefreshRateCheck`] does with a range whose minimum is above its maximum.
+///
+/// Implementations differ, so it is a setting of the check, and the default is a choice.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InvertedRange {
+    /// The range is not applied, and an accepted configuration carries
+    /// [`Warning::RefreshRateRangeInverted`][crate::output::warning::Warning::RefreshRateRangeInverted].
+    ///
+    /// For a mode the sink lists, this is what libdisplay-info leads to, by dropping the
+    /// descriptor (`548330bca9bd`, `edid.c:555`–`:561`); what NVIDIA's open modules do with a
+    /// mode the EDID's range would exclude (`a4b95f6a2db0`,
+    /// `src/nvidia-modeset/src/nvkms-modepool.c:1521`–`:1535`); and what the X server's RandR
+    /// mode list does, which holds the sink's modes to a configured range only (`3e446104fe60`,
+    /// `hw/xfree86/modes/xf86Crtc.c:1796`–`:1806`).
+    #[default]
+    NotApplied,
+    /// The two limits are compared as the sink states them, so no rate passes, or only one
+    /// within the comparison's tolerance.
+    ///
+    /// The X server's older mode validation does this to the modes it takes from the EDID
+    /// (`3e446104fe60`, `hw/xfree86/common/xf86Mode.c:743`–`:755`, with the range from
+    /// `hw/xfree86/modes/xf86EdidModes.c:1144`–`:1153`). Its RandR mode list
+    /// (`hw/xfree86/modes/xf86Crtc.c:1806`) and Linux (`4dce97c6c265`,
+    /// `drivers/gpu/drm/drm_edid.c:3676`–`:3691`) do it to the modes they add themselves.
+    AsWritten,
+    /// The range is replaced with 60 Hz alone, as Linux's fbdev does when it validates a mode
+    /// (`4dce97c6c265`, `drivers/video/fbdev/core/fbmon.c:1448`–`:1455`). An accepted
+    /// configuration carries [`Warning::RefreshRateRangeInverted`][crate::output::warning::Warning::RefreshRateRangeInverted].
+    SixtyHz,
+}
+
+/// The rate fbdev takes as both limits in place of an inverted range (`fbmon.c:1454`).
+const FBDEV_FALLBACK_HZ: u16 = 60;
+
+/// The sink's range where its minimum is above its maximum.
+fn inverted_range_of(sink: &SinkCapabilities) -> Option<(u16, u16)> {
+    let range = (sink.min_v_rate?, sink.max_v_rate?);
+    (range.0 > range.1).then_some(range)
+}
+
 /// Checks that the requested refresh rate falls within the sink's supported range.
+///
+/// Each end of the range is checked by itself: a sink that declares a maximum and no
+/// minimum is held to the maximum, and the other way round.
+///
+/// A range whose minimum is above its maximum is by default not applied, and an accepted
+/// configuration carries [`Warning::RefreshRateRangeInverted`]. [`InvertedRange`] says what
+/// implementations do with one, and sets it.
+///
+/// [`Warning::RefreshRateRangeInverted`]: crate::output::warning::Warning::RefreshRateRangeInverted
 ///
 /// The rate is compared with the limits as [`comparison`][Self::comparison] says; the default
 /// rounds it to the nearest hertz.
@@ -81,17 +144,22 @@ impl RangeRateComparison {
 ///
 /// let engine = DefaultConstraintEngine::with_checks(LENIENT_CHECKS);
 /// ```
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RefreshRateCheck {
     /// How the rate is compared with the limits.
     pub comparison: RangeRateComparison,
+    /// What is done with a range whose minimum is above its maximum.
+    pub inverted_range: InvertedRange,
 }
 
 impl RefreshRateCheck {
-    /// The check with the default comparison, [`RangeRateComparison::RoundedHz`].
+    /// The check with the default comparison, [`RangeRateComparison::RoundedHz`], and the
+    /// default for an inverted range, [`InvertedRange::NotApplied`].
     pub const fn new() -> Self {
         Self {
             comparison: RangeRateComparison::RoundedHz,
+            inverted_range: InvertedRange::NotApplied,
         }
     }
 
@@ -99,6 +167,26 @@ impl RefreshRateCheck {
     pub const fn with_comparison(mut self, comparison: RangeRateComparison) -> Self {
         self.comparison = comparison;
         self
+    }
+
+    /// Sets what is done with an inverted range, returning the updated check.
+    pub const fn with_inverted_range(mut self, inverted_range: InvertedRange) -> Self {
+        self.inverted_range = inverted_range;
+        self
+    }
+
+    /// The limits a rate is compared with: the sink's, or what
+    /// [`inverted_range`][Self::inverted_range] makes of an inverted range.
+    fn limits(&self, sink: &SinkCapabilities) -> (Option<u16>, Option<u16>) {
+        let declared = (sink.min_v_rate, sink.max_v_rate);
+        if inverted_range_of(sink).is_none() {
+            return declared;
+        }
+        match self.inverted_range {
+            InvertedRange::NotApplied => (None, None),
+            InvertedRange::AsWritten => declared,
+            InvertedRange::SixtyHz => (Some(FBDEV_FALLBACK_HZ), Some(FBDEV_FALLBACK_HZ)),
+        }
     }
 }
 
@@ -109,12 +197,24 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
-        _: &crate::types::CandidateConfig<'_>,
-        _: &mut dyn FnMut(crate::output::warning::Warning),
+        sink: &SinkCapabilities,
+        source: &SourceCapabilities,
+        _: &CableCapabilities,
+        _: &CandidateConfig<'_>,
+        warn: &mut dyn FnMut(Warning),
     ) {
+        if source
+            .quirks
+            .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
+        {
+            return;
+        }
+        if self.inverted_range == InvertedRange::AsWritten {
+            return;
+        }
+        if let Some((min_hz, max_hz)) = inverted_range_of(sink) {
+            warn(Warning::RefreshRateRangeInverted { min_hz, max_hz });
+        }
     }
 
     fn check(
@@ -124,15 +224,13 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         _cable: &CableCapabilities,
         config: &CandidateConfig<'_>,
     ) -> Option<V> {
-        use crate::types::source::QuirkFlags;
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
         {
             return None;
         }
-        let min_hz = sink.min_v_rate?;
-        let max_hz = sink.max_v_rate?;
+        let (min_hz, max_hz) = self.limits(sink);
         let rate_hz = config.mode.refresh_rate?;
         if !self.comparison.contains(rate_hz, min_hz, max_hz) {
             Some(

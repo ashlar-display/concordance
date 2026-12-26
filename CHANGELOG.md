@@ -12,6 +12,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`TmdsClockCheck` is a struct with a setting**, not a unit struct. A check list that names
   it writes `TmdsClockCheck::new()` (the default) or
   `TmdsClockCheck::new().with_scdc(…)`.
+- **The limits in `Violation::RefreshRateOutOfRange` are `Option<u16>`**, `None` for an end
+  the sink does not declare, and `RangeRateComparison::contains` takes them the same way.
+- **`RefreshRateCheck` has a second setting**, `inverted_range`, and is `#[non_exhaustive]`.
+  A check list that wrote it as a struct literal writes `RefreshRateCheck::new()` with
+  `with_comparison`.
+- **A sink that declares only one end of its refresh range is held to that end.** The refresh
+  rate check needed both, so a maximum with no minimum, or a minimum with no maximum, was not
+  checked at all. Modes outside it, ones the sink lists among them, are now refused. piaf
+  0.11 reports one end alone for a DisplayID 2.x range block (tag 25h) with a 0 for the
+  other, and a piaf that reads a rate of 0 in the base block as no value does so there too.
+  The message says `none` for the missing end.
 
 ### Added
 
@@ -19,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it more than 340 MHz: `NotRequired` (the default: the rate the sink states is its limit) or
   `Above340Mhz` (a sink whose HDMI Forum block does not declare SCDC and a rate is held to
   340 MHz).
+- `Warning::RefreshRateRangeInverted`.
+- **`InvertedRange`** chooses what `RefreshRateCheck` does with a range whose minimum is
+  above its maximum: `NotApplied` (the default), `AsWritten` or `SixtyHz`.
 - **`TmdsClockCheck::unstated_hdmi_tmds_mhz`** is the ceiling of an HDMI sink that states no
   maximum TMDS rate: `Some(340)` by default, `Some(300)` or `None` for no ceiling.
 - **`TmdsRateChoice`** chooses which of a sink's two TMDS rates is its limit, the HDMI
@@ -46,6 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A compressed (DSC) configuration needs an FRL rate.** One over TMDS was accepted, and
   offered by the default pipeline where source and sink both declare DSC. It is now refused
   as `Violation::DscUnsupported`.
+- **A refresh range with its minimum above its maximum is not applied.** Every mode with a
+  refresh rate was refused, or all but those within the comparison's tolerance. An accepted
+  configuration now carries `Warning::RefreshRateRangeInverted`.
+  `InvertedRange::AsWritten` compares the two as written, as before.
 
 ### Internal
 

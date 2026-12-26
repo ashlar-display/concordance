@@ -7,8 +7,8 @@ pub use color::{BitDepthCheck, ColorEncodingCheck};
 pub use dsc::DscCheck;
 pub use frl::{FrlCapacityCheck, FrlCeilingCheck};
 pub use timing::{
-    PixelClockCheck, RangeRateComparison, RefreshRateCheck, ScdcRequirement, TmdsClockCheck,
-    TmdsRateChoice,
+    InvertedRange, PixelClockCheck, RangeRateComparison, RefreshRateCheck, ScdcRequirement,
+    TmdsClockCheck, TmdsRateChoice,
 };
 
 use crate::engine::rule::CheckList;
