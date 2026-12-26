@@ -1,6 +1,6 @@
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
-use crate::output::warning::{NO_MAX_HZ, NO_MIN_HZ, Violation, Warning};
+use crate::output::warning::{Violation, Warning};
 use crate::types::source::QuirkFlags;
 use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
 use display_types::pixel_clock_khz;
@@ -33,22 +33,34 @@ pub enum RangeRateComparison {
 }
 
 impl RangeRateComparison {
-    /// Whether `rate` lies within `min_hz..=max_hz` under this comparison.
-    pub fn contains(self, rate: display_types::RefreshRate, min_hz: u16, max_hz: u16) -> bool {
+    /// Whether `rate` lies within `min_hz..=max_hz` under this comparison. An end that is
+    /// `None` bounds nothing.
+    pub fn contains(
+        self,
+        rate: display_types::RefreshRate,
+        min_hz: Option<u16>,
+        max_hz: Option<u16>,
+    ) -> bool {
         let (numer, denom) = (u64::from(rate.numer()), u64::from(rate.denom()));
-        let (min, max) = (u64::from(min_hz), u64::from(max_hz));
-        match self {
-            Self::RoundedHz => {
-                let hz = u64::from(rate.rounded_hz());
-                min <= hz && hz <= max
+        let meets_min = |min: u16| {
+            let min = u64::from(min);
+            match self {
+                Self::RoundedHz => min <= u64::from(rate.rounded_hz()),
+                // Exact, in integers: 100 × rate ≥ 99 × min.
+                Self::OnePercent => 100 * numer >= 99 * min * denom,
+                Self::TruncatedHz => min <= numer / denom,
             }
-            // Exact, in integers: 100 × rate ≥ 99 × min and 100 × rate ≤ 101 × max.
-            Self::OnePercent => 100 * numer >= 99 * min * denom && 100 * numer <= 101 * max * denom,
-            Self::TruncatedHz => {
-                let hz = numer / denom;
-                min <= hz && hz <= max
+        };
+        let meets_max = |max: u16| {
+            let max = u64::from(max);
+            match self {
+                Self::RoundedHz => u64::from(rate.rounded_hz()) <= max,
+                // Exact, in integers: 100 × rate ≤ 101 × max.
+                Self::OnePercent => 100 * numer <= 101 * max * denom,
+                Self::TruncatedHz => numer / denom <= max,
             }
-        }
+        };
+        min_hz.is_none_or(meets_min) && max_hz.is_none_or(meets_max)
     }
 }
 
@@ -171,8 +183,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         {
             return None;
         }
-        let min_hz = sink.min_v_rate.unwrap_or(NO_MIN_HZ);
-        let max_hz = sink.max_v_rate.unwrap_or(NO_MAX_HZ);
+        let (min_hz, max_hz) = (sink.min_v_rate, sink.max_v_rate);
         let rate_hz = config.mode.refresh_rate?;
         if !self.comparison.contains(rate_hz, min_hz, max_hz) {
             Some(

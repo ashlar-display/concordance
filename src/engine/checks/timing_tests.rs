@@ -142,8 +142,8 @@ fn above_max_rejected() {
     assert!(matches!(
         check(&sink, &mode(144)),
         Some(Violation::RefreshRateOutOfRange {
-            min_hz: 24,
-            max_hz: 60,
+            min_hz: Some(24),
+            max_hz: Some(60),
             ..
         })
     ));
@@ -159,8 +159,8 @@ fn below_min_rejected() {
     assert!(matches!(
         check(&sink, &mode(24)),
         Some(Violation::RefreshRateOutOfRange {
-            min_hz: 48,
-            max_hz: 144,
+            min_hz: Some(48),
+            max_hz: Some(144),
             ..
         })
     ));
@@ -183,8 +183,8 @@ fn a_maximum_alone_is_enforced() {
     assert!(matches!(
         violation,
         Violation::RefreshRateOutOfRange {
-            min_hz: 0,
-            max_hz: 75,
+            min_hz: None,
+            max_hz: Some(75),
             ..
         }
     ));
@@ -199,8 +199,8 @@ fn a_minimum_alone_is_enforced() {
     assert!(matches!(
         violation,
         Violation::RefreshRateOutOfRange {
-            min_hz: 48,
-            max_hz: u16::MAX,
+            min_hz: Some(48),
+            max_hz: None,
             ..
         }
     ));
@@ -298,8 +298,8 @@ fn an_inverted_range_can_be_enforced_as_written() {
         assert!(matches!(
             verdict(&enforcing, hz),
             Some(Violation::RefreshRateOutOfRange {
-                min_hz: 75,
-                max_hz: 50,
+                min_hz: Some(75),
+                max_hz: Some(50),
                 ..
             })
         ));
@@ -339,6 +339,15 @@ fn an_accepted_configuration_carries_the_inverted_range() {
 #[test]
 fn no_bounds_skips_check() {
     assert!(check(&SinkCapabilities::default(), &mode(240)).is_none());
+}
+
+#[test]
+fn an_undeclared_end_bounds_nothing_however_high_the_rate() {
+    let mut fast = mode(60);
+    fast.refresh_rate = Some(display_types::RefreshRate::integral(70_000));
+    assert!(check(&SinkCapabilities::default(), &fast).is_none());
+    assert!(check(&range_sink(Some(48), None), &fast).is_none());
+    assert!(check(&range_sink(None, Some(75)), &fast).is_some());
 }
 
 #[test]
