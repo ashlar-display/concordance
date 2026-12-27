@@ -70,8 +70,9 @@ pub struct NegotiationPolicy {
     /// It is a threshold, not "the preferred mode first": a 144 Hz monitor preferring 60 Hz
     /// still gets 144. It needs the sink, so it does nothing through
     /// [`ConfigRanker::rank`][crate::ranker::ConfigRanker::rank].
-    /// Deserializing data without it gives the default policy's value.
-    #[cfg_attr(feature = "serde", serde(default = "default_prefer_preferred_refresh"))]
+    /// Deserializing data without it gives `false`: it was saved by a release that had no
+    /// such preference, and two of the three presets leave it off.
+    #[cfg_attr(feature = "serde", serde(default))]
     pub prefer_preferred_refresh: bool,
 
     /// The order within [`prefer_color_fidelity`][Self::prefer_color_fidelity].
@@ -126,11 +127,6 @@ pub enum NativeSize {
     /// The size of the sink's preferred mode if an accepted configuration has it, else the
     /// largest accepted size.
     Preferred,
-}
-
-#[cfg(feature = "serde")]
-fn default_prefer_preferred_refresh() -> bool {
-    true
 }
 
 #[cfg(feature = "serde")]
