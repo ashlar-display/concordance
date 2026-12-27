@@ -57,8 +57,9 @@ pub struct NegotiationPolicy {
 
     /// Which size counts as the sink's native one for
     /// [`prefer_native_resolution`][Self::prefer_native_resolution].
-    /// Deserializing data without it gives [`NativeSize::Derived`].
-    #[cfg_attr(feature = "serde", serde(default))]
+    /// Deserializing data without it gives [`NativeSize::LargestAccepted`]: a policy saved by
+    /// an earlier release keeps that release's order.
+    #[cfg_attr(feature = "serde", serde(default = "earlier_native_size"))]
     pub native_size: NativeSize,
 
     /// Put configurations at least as fast as the sink's preferred mode, by refresh rate in
@@ -70,14 +71,15 @@ pub struct NegotiationPolicy {
     /// It is a threshold, not "the preferred mode first": a 144 Hz monitor preferring 60 Hz
     /// still gets 144. It needs the sink, so it does nothing through
     /// [`ConfigRanker::rank`][crate::ranker::ConfigRanker::rank].
-    /// Deserializing data without it gives `false`: it was saved by a release that had no
-    /// such preference, and two of the three presets leave it off.
+    /// Deserializing data without it gives `false`, as an earlier release had no such
+    /// preference.
     #[cfg_attr(feature = "serde", serde(default))]
     pub prefer_preferred_refresh: bool,
 
     /// The order within [`prefer_color_fidelity`][Self::prefer_color_fidelity].
-    /// Deserializing data without it gives [`FidelityOrder::Desktop`].
-    #[cfg_attr(feature = "serde", serde(default))]
+    /// Deserializing data without it gives [`FidelityOrder::DepthFirst`], as an earlier release
+    /// ordered.
+    #[cfg_attr(feature = "serde", serde(default = "earlier_fidelity_order"))]
     pub fidelity_order: FidelityOrder,
 }
 
@@ -139,6 +141,16 @@ fn default_frl_marginal() -> FrlCandidateHandling {
 #[cfg(feature = "serde")]
 fn default_frl_unverified() -> FrlCandidateHandling {
     NegotiationPolicy::BEST_QUALITY.frl_unverified
+}
+
+#[cfg(feature = "serde")]
+fn earlier_native_size() -> NativeSize {
+    NativeSize::LargestAccepted
+}
+
+#[cfg(feature = "serde")]
+fn earlier_fidelity_order() -> FidelityOrder {
+    FidelityOrder::DepthFirst
 }
 
 /// How the ranker treats an FRL candidate carrying a capacity warning.

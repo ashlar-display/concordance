@@ -17,9 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   change too, through the native size and the taller sizes. For the previous order set `native_size` to
   `NativeSize::LargestAccepted`, `fidelity_order` to `FidelityOrder::DepthFirst` and
   `prefer_preferred_refresh` to `false`.
-- **A serialized `NegotiationPolicy` without the new fields** takes `NativeSize::Derived` and
-  `FidelityOrder::Desktop`, so it gets the new order, with `prefer_preferred_refresh` off
-  whichever preset it was saved from.
+- **A `NegotiationPolicy` serialized by an earlier release keeps that release's order**:
+  without the new fields it takes `NativeSize::LargestAccepted`, `FidelityOrder::DepthFirst`
+  and `prefer_preferred_refresh` off. Save it again from a preset to get the new order.
 - **`SinkCapabilities` and `NegotiationPolicy` have new fields**, which a positional format
   (postcard) does not read from data saved by an earlier release.
 - **display-types 0.8.1 or later** is required.
