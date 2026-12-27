@@ -1727,3 +1727,21 @@ fn no_size_is_traced_as_moved_back_when_native_resolution_is_not_preferred() {
         })
     }));
 }
+
+#[test]
+fn a_displayid_preferred_mode_must_have_more_pixels_than_what_it_replaces() {
+    // Against a rejected preferred mode of the same pixel count.
+    let mut sink = stating(Some((1920, 1440)), None);
+    sink.displayid_preferred_modes = vec![mode(2560, 1080)];
+    assert_eq!(
+        native_of(&[(2560, 1080), UHD], NativeSize::Derived, &sink),
+        (UHD, NativeFrom::Largest)
+    );
+    // Against the larger CE format, of the same pixel count as 4608x1800.
+    let mut sink = stating(Some(HD), None);
+    sink.displayid_preferred_modes = vec![mode(4608, 1800)];
+    assert_eq!(
+        native_of(&[HD, UHD, (4608, 1800)], NativeSize::Derived, &sink),
+        (UHD, NativeFrom::LargerCeFormat)
+    );
+}
