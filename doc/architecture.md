@@ -113,7 +113,10 @@ on the link. So they apply to every declaration of a mode, not only the one that
 VIC. A declaration's VIC is the one its source names; without one, the lowest VIC the sink
 lists (in a declaration or in either 4:2:0 list) that has the declaration's timing (59.94 Hz
 counts as 60, and sync polarities are ignored; a declaration without a timing matches by
-size, scan and rate). A declaration whose `VideoMode::y420` is set takes YCbCr 4:2:0 too. A
+size, scan and rate). A declaration whose `VideoMode::y420` is set takes YCbCr 4:2:0 too. When no
+list or declaration names a mode, `sink_capabilities_from_display` offers no 4:2:0 at all,
+whatever depths the sink declares, and warns; capabilities built by hand that name none apply
+their 4:2:0 depths to every mode. A
 candidate offers a color format if any of its deciding declarations permits it: all of
 them, except that when the driven mode has a timing, a declaration without one decides
 nothing, since it could be any timing of that size and rate. It is still named in

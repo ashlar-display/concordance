@@ -236,11 +236,12 @@ fn y420_vics_adds_baseline_ycbcr420() {
     );
 }
 
-/// A non-empty `y420_capability_map` also triggers the baseline YCbCr 4:2:0 addition.
+/// A `y420_capability_map` that names a VIC also triggers the baseline addition.
 #[test]
 fn y420_capability_map_adds_baseline_ycbcr420() {
     let mut caps = DisplayCapabilities::default();
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = alloc::vec![(97, false)];
     cea.y420_capability_map = Some(alloc::vec![0xFF]);
     with_cea(&mut caps, cea);
     let (sink, _) = sink_capabilities_from_display(&caps);
@@ -250,6 +251,52 @@ fn y420_capability_map_adds_baseline_ycbcr420() {
             .supports(ColorBitDepth::Depth8),
         "y420_capability_map must add YCbCr 4:2:0 8 bpc baseline"
     );
+}
+
+/// Deep color flags with no list and no map that names a mode give no 4:2:0 at all, and say
+/// so: offered at display level it would apply to every mode.
+#[test]
+fn y420_depths_without_a_listed_mode_are_dropped_with_a_warning() {
+    use display_types::ColorBitDepths;
+    for map in [None, Some(alloc::vec![0x00])] {
+        let mut caps = DisplayCapabilities::default();
+        let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+        let mut forum = hf_sink(600);
+        forum.dc_30bit_420 = true;
+        cea.hf_vsdb = Some(forum);
+        cea.vics = alloc::vec![(97, false)];
+        cea.y420_capability_map = map;
+        with_cea(&mut caps, cea);
+        let (sink, warnings) = sink_capabilities_from_display(&caps);
+        assert_eq!(sink.color_capabilities.ycbcr420, ColorBitDepths::NONE);
+        assert_eq!(
+            warnings,
+            [SinkBuildWarning::Ycbcr420DepthsWithoutModes(
+                ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10)
+            )]
+        );
+    }
+}
+
+/// A mode that marks itself as taking 4:2:0 is listed enough for the depths to stay.
+#[test]
+fn a_mode_marked_420_keeps_the_depths() {
+    use display_types::ColorBitDepths;
+    let mut caps = DisplayCapabilities::default();
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    let mut forum = hf_sink(600);
+    forum.dc_30bit_420 = true;
+    cea.hf_vsdb = Some(forum);
+    with_cea(&mut caps, cea);
+    let mut mode = VideoMode::new(3840, 2160, 60u16, false);
+    mode.y420 = true;
+    caps.supported_modes = alloc::vec![mode];
+    let (sink, warnings) = sink_capabilities_from_display(&caps);
+    assert_eq!(
+        sink.color_capabilities.ycbcr420,
+        ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10)
+    );
+    assert!(warnings.is_empty());
 }
 
 /// Entries that are not VICs (reserved bytes, and 129 where a parser gave it no VIC) take

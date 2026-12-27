@@ -72,6 +72,12 @@ pub enum SinkBuildWarning {
     /// how many marks it did not keep.
     #[error("{0} DisplayID preferred mark(s) not kept")]
     DisplayIdPreferredDropped(u16),
+    /// The sink declares YCbCr 4:2:0 deep color and nothing says which modes take 4:2:0, so
+    /// [`ColorCapabilities::ycbcr420`](display_types::ColorCapabilities) is left empty. The
+    /// depths are those declared. A caller that knows a mode takes it lists the mode's VIC
+    /// in [`SinkCapabilities::ycbcr420_capable_vics`] and sets the depths.
+    #[error("4:2:0 deep color declared, but no mode takes 4:2:0; not offered")]
+    Ycbcr420DepthsWithoutModes(display_types::ColorBitDepths),
 }
 
 /// Capabilities of the connected display.
@@ -230,7 +236,7 @@ pub fn sink_capabilities_from_display(
     caps: &display_types::DisplayCapabilities,
 ) -> (SinkCapabilities, Vec<SinkBuildWarning>) {
     use display_types::cea861::Cea861Capabilities;
-    use display_types::{ColorBitDepth, color_capabilities_from_edid};
+    use display_types::{ColorBitDepth, ColorBitDepths, color_capabilities_from_edid};
 
     let cea = caps.get_extension_data::<Cea861Capabilities>(0x02);
 
@@ -245,18 +251,8 @@ pub fn sink_capabilities_from_display(
         hdmi_forum,
     );
 
-    // If the YCbCr 4:2:0 Video Data Block or Capability Map Data Block is present, or a
-    // declaration says its timing takes 4:2:0, at least one mode supports YCbCr 4:2:0 at
-    // 8 bpc — add baseline support.
-    let has_y420 = cea.is_some_and(|c| {
-        c.y420_vics.iter().any(|&vic| is_vic(vic)) || c.y420_capability_map.is_some()
-    }) || caps.supported_modes.iter().any(|mode| mode.y420);
-    if has_y420 {
-        color_capabilities.ycbcr420 = color_capabilities.ycbcr420.with(ColorBitDepth::Depth8);
-    }
-
     // VICs that take *only* YCbCr 4:2:0: the Y420 VDB's.
-    let ycbcr420_only_vics = cea
+    let ycbcr420_only_vics: Vec<Vic> = cea
         .map(|c| {
             c.y420_vics
                 .iter()
@@ -268,7 +264,7 @@ pub fn sink_capabilities_from_display(
 
     // VICs that *also* take YCbCr 4:2:0: bitmap × SVD list from the Y420 CMB.
     // Bit N of the bitmap corresponds to vics[N]; a map without a bitmap names every SVD.
-    let ycbcr420_capable_vics = cea
+    let ycbcr420_capable_vics: Vec<Vic> = cea
         .and_then(|c| {
             let map = c.y420_capability_map.as_ref()?;
             let named = |i: usize| {
@@ -289,6 +285,20 @@ pub fn sink_capabilities_from_display(
         })
         .unwrap_or_default();
 
+    // YCbCr 4:2:0 is offered only where something says which modes take it: a VIC in either
+    // list, or a declaration's own mark. A listed mode takes 8 bpc at least. With nothing
+    // listed the display-level depths would apply to every mode, so they are dropped.
+    let lists_y420 = !ycbcr420_only_vics.is_empty()
+        || !ycbcr420_capable_vics.is_empty()
+        || caps.supported_modes.iter().any(|mode| mode.y420);
+    let mut unlisted_y420_depths = None;
+    if lists_y420 {
+        color_capabilities.ycbcr420 = color_capabilities.ycbcr420.with(ColorBitDepth::Depth8);
+    } else if color_capabilities.ycbcr420 != ColorBitDepths::NONE {
+        unlisted_y420_depths = Some(color_capabilities.ycbcr420);
+        color_capabilities.ycbcr420 = ColorBitDepths::NONE;
+    }
+
     let (supported_modes, duplicates) = SupportedModes::from_vec(caps.supported_modes.clone());
     let displayid_preferred_modes = supported_modes
         .as_slice()
@@ -304,6 +314,9 @@ pub fn sink_capabilities_from_display(
         warnings.push(SinkBuildWarning::DisplayIdPreferredDropped(
             caps.displayid_preferred.dropped(),
         ));
+    }
+    if let Some(depths) = unlisted_y420_depths {
+        warnings.push(SinkBuildWarning::Ycbcr420DepthsWithoutModes(depths));
     }
     if !duplicates.is_empty() {
         warnings.push(SinkBuildWarning::DuplicateModes(duplicates));
