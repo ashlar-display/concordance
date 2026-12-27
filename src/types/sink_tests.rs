@@ -116,6 +116,28 @@ fn displayid_preferred_modes_are_the_marked_ones() {
     assert_eq!(sink.displayid_preferred_modes, vec![marked]);
 }
 
+/// Marks the parser had no room for are reported.
+#[test]
+fn dropped_displayid_preferred_marks_are_warned_about() {
+    use display_types::{DisplayIdContainer, DisplayIdTiming, ModeSource};
+    let mut caps = DisplayCapabilities::default();
+    let marks = display_types::DISPLAYID_PREFERRED_CAPACITY as u16 + 2;
+    for index in 0..marks {
+        caps.displayid_preferred.push(ModeSource::DisplayId {
+            block: 1,
+            container: DisplayIdContainer::Section,
+            timing: DisplayIdTiming::TypeI,
+            index: index.try_into().unwrap(),
+            code: None,
+        });
+    }
+    let (_, warnings) = sink_capabilities_from_display(&caps);
+    assert_eq!(
+        warnings,
+        vec![SinkBuildWarning::DisplayIdPreferredDropped(2)]
+    );
+}
+
 /// Unique modes are accepted without any warning.
 #[test]
 fn unique_modes_produce_no_warning() {

@@ -67,6 +67,11 @@ pub enum SinkBuildWarning {
     /// taken as 4:2:0-only.
     #[error("VIC {} is declared both 4:2:0-only and unrestricted; taken as 4:2:0-only", .0.get())]
     ContradictoryYcbcr420(Vic),
+    /// The parser kept only some of the DisplayID timings marked preferred, so
+    /// [`SinkCapabilities::displayid_preferred_modes`] may lack a larger one. The number is
+    /// how many marks it did not keep.
+    #[error("{0} DisplayID preferred mark(s) not kept")]
+    DisplayIdPreferredDropped(u16),
 }
 
 /// Capabilities of the connected display.
@@ -295,6 +300,11 @@ pub fn sink_capabilities_from_display(
         .cloned()
         .collect();
     let mut warnings = Vec::new();
+    if caps.displayid_preferred.dropped() > 0 {
+        warnings.push(SinkBuildWarning::DisplayIdPreferredDropped(
+            caps.displayid_preferred.dropped(),
+        ));
+    }
     if !duplicates.is_empty() {
         warnings.push(SinkBuildWarning::DuplicateModes(duplicates));
     }

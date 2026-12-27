@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `SinkCapabilities::preferred_mode`, `displayid_preferred_modes` and `native_pixels`, which
   `sink_capabilities_from_display` fills.
+- `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the
+  DisplayID timings marked preferred.
 - `ConfigRanker::rank_for_sink`, which the builder calls, so that a ranker reads what the sink
   states. By default it calls `rank`. **A ranker that wraps `DefaultRanker` must forward
   it**: through `rank` alone the sink's preferred refresh rate is unknown, and a 4K
