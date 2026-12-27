@@ -2,17 +2,20 @@
 
 pub mod policy;
 
+use alloc::format;
 use alloc::vec::Vec;
 
 use core::cmp::Ordering;
 
-use display_types::{ColorFormat, VideoMode};
+use display_types::cea861::{mode_to_vic, vic_to_mode};
+use display_types::{ColorFormat, PictureAspect, VideoMode};
 
 use crate::diagnostic::Diagnostic;
 use crate::output::config::NegotiatedConfig;
 use crate::output::trace::DecisionStep;
 use crate::output::warning::Warning;
-use crate::ranker::policy::{FrlCandidateHandling, NegotiationPolicy};
+use crate::ranker::policy::{FrlCandidateHandling, NativeSize, NegotiationPolicy};
+use crate::types::SinkCapabilities;
 
 pub use policy::NegotiationPolicy as Policy;
 
@@ -34,6 +37,19 @@ pub trait ConfigRanker {
         configs: Vec<NegotiatedConfig<Self::Warning, V>>,
         policy: &NegotiationPolicy,
     ) -> Vec<NegotiatedConfig<Self::Warning, V>>;
+
+    /// [`rank`][Self::rank] with the sink the configurations were validated for, which is
+    /// what [`NegotiatorBuilder`][crate::NegotiatorBuilder] calls. The default ignores the
+    /// sink.
+    fn rank_for_sink<V>(
+        &self,
+        configs: Vec<NegotiatedConfig<Self::Warning, V>>,
+        policy: &NegotiationPolicy,
+        sink: &SinkCapabilities,
+    ) -> Vec<NegotiatedConfig<Self::Warning, V>> {
+        let _ = sink;
+        self.rank(configs, policy)
+    }
 }
 
 /// Default configuration ranker.
@@ -50,6 +66,93 @@ pub struct DefaultRanker;
 /// area in the accepted set is treated as native.
 fn pixel_area(mode: &VideoMode) -> u32 {
     mode.width as u32 * mode.height as u32
+}
+
+fn size(mode: &VideoMode) -> (u16, u16) {
+    (mode.width, mode.height)
+}
+
+/// Which rule of [`NativeSize`] gave the native size, for the trace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NativeFrom {
+    Stated,
+    Preferred,
+    LargerCeFormat,
+    Largest,
+}
+
+impl NativeFrom {
+    fn describe(self) -> &'static str {
+        match self {
+            Self::Stated => "the sink's stated native size",
+            Self::Preferred => "the sink's preferred mode",
+            Self::LargerCeFormat => "a larger CE format than the sink's preferred mode",
+            Self::Largest => "the largest accepted",
+        }
+    }
+}
+
+/// The picture aspect of the CE format `mode` is, or `None` if it has no VIC.
+fn ce_aspect(mode: &VideoMode) -> Option<PictureAspect> {
+    vic_to_mode(mode_to_vic(mode).ok()?.vic)?.picture_aspect
+}
+
+/// The native size among the accepted `configs`, as `policy.native_size` says.
+fn native_size<V>(
+    configs: &[NegotiatedConfig<Warning, V>],
+    policy: &NegotiationPolicy,
+    sink: Option<&SinkCapabilities>,
+) -> ((u16, u16), NativeFrom) {
+    let modes = || configs.iter().map(|c| &c.resolved.mode);
+    let accepted = |wanted: (u16, u16)| modes().any(|mode| size(mode) == wanted);
+    let largest = || {
+        let mode = modes().max_by_key(|mode| pixel_area(mode));
+        (mode.map_or((0, 0), size), NativeFrom::Largest)
+    };
+    let Some(sink) = sink else { return largest() };
+    let preferred = sink.preferred_mode.as_ref();
+    let preferred_accepted = preferred.filter(|mode| accepted(size(mode)));
+
+    match policy.native_size {
+        NativeSize::LargestAccepted => largest(),
+        NativeSize::Preferred => {
+            preferred_accepted.map_or_else(largest, |mode| (size(mode), NativeFrom::Preferred))
+        }
+        NativeSize::Derived => {
+            if let Some(stated) = sink.native_pixels.filter(|&stated| accepted(stated)) {
+                return (stated, NativeFrom::Stated);
+            }
+            let Some(preferred) = preferred_accepted else {
+                return largest();
+            };
+            let larger = ce_aspect(preferred).and_then(|aspect| {
+                modes()
+                    .filter(|mode| pixel_area(mode) > pixel_area(preferred))
+                    .filter(|mode| ce_aspect(mode) == Some(aspect))
+                    .max_by_key(|mode| pixel_area(mode))
+            });
+            match larger {
+                Some(mode) => (size(mode), NativeFrom::LargerCeFormat),
+                None => (size(preferred), NativeFrom::Preferred),
+            }
+        }
+    }
+}
+
+/// Orders `configs`, with what the sink states where there is one.
+fn order<V>(
+    mut configs: Vec<NegotiatedConfig<Warning, V>>,
+    policy: &NegotiationPolicy,
+    sink: Option<&SinkCapabilities>,
+) -> Vec<NegotiatedConfig<Warning, V>> {
+    let (native, from) = native_size(&configs, policy, sink);
+    configs.sort_by(|a, b| compare_configs(a, b, policy, native));
+
+    for config in &mut configs {
+        record_preferences(config, policy, native, from);
+    }
+
+    configs
 }
 
 /// Returns a quality rank for a color encoding format (higher = better fidelity).
@@ -77,7 +180,7 @@ fn compare_configs<V>(
     a: &NegotiatedConfig<Warning, V>,
     b: &NegotiatedConfig<Warning, V>,
     policy: &NegotiationPolicy,
-    native_pixels: u32,
+    native: (u16, u16),
 ) -> Ordering {
     // 1. DSC penalty: non-DSC (false) sorts before DSC (true).
     if policy.penalize_dsc {
@@ -95,8 +198,8 @@ fn compare_configs<V>(
 
     // 2. Native resolution: native sorts before non-native.
     if policy.prefer_native_resolution {
-        let a_native = pixel_area(&a.resolved.mode) == native_pixels;
-        let b_native = pixel_area(&b.resolved.mode) == native_pixels;
+        let a_native = size(&a.resolved.mode) == native;
+        let b_native = size(&b.resolved.mode) == native;
         // true > false, so reverse (b, a) to put native (true) first.
         let ord = b_native.cmp(&a_native);
         if ord != Ordering::Equal {
@@ -218,7 +321,8 @@ fn frl_deprioritized<V>(config: &NegotiatedConfig<Warning, V>, policy: &Negotiat
 fn record_preferences<V>(
     config: &mut NegotiatedConfig<Warning, V>,
     policy: &NegotiationPolicy,
-    native_pixels: u32,
+    native: (u16, u16),
+    from: NativeFrom,
 ) {
     if policy.penalize_dsc && config.resolved.dsc_required {
         config.trace.steps.push(DecisionStep::PreferenceApplied {
@@ -232,9 +336,12 @@ fn record_preferences<V>(
         });
     }
 
-    if policy.prefer_native_resolution && pixel_area(&config.resolved.mode) == native_pixels {
+    if policy.prefer_native_resolution && size(&config.resolved.mode) == native {
         config.trace.steps.push(DecisionStep::PreferenceApplied {
             rule: "native resolution preferred".into(),
+        });
+        config.trace.steps.push(DecisionStep::PreferenceApplied {
+            rule: format!("native size {}x{}: {}", native.0, native.1, from.describe()),
         });
     }
 
@@ -261,22 +368,19 @@ impl ConfigRanker for DefaultRanker {
 
     fn rank<V>(
         &self,
-        mut configs: Vec<NegotiatedConfig<Self::Warning, V>>,
+        configs: Vec<NegotiatedConfig<Self::Warning, V>>,
         policy: &NegotiationPolicy,
     ) -> Vec<NegotiatedConfig<Self::Warning, V>> {
-        let native_pixels = configs
-            .iter()
-            .map(|c| pixel_area(&c.resolved.mode))
-            .max()
-            .unwrap_or(0);
+        order(configs, policy, None)
+    }
 
-        configs.sort_by(|a, b| compare_configs(a, b, policy, native_pixels));
-
-        for config in &mut configs {
-            record_preferences(config, policy, native_pixels);
-        }
-
-        configs
+    fn rank_for_sink<V>(
+        &self,
+        configs: Vec<NegotiatedConfig<Self::Warning, V>>,
+        policy: &NegotiationPolicy,
+        sink: &SinkCapabilities,
+    ) -> Vec<NegotiatedConfig<Self::Warning, V>> {
+        order(configs, policy, Some(sink))
     }
 }
 

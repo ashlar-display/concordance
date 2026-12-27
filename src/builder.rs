@@ -259,7 +259,8 @@ where
             }
         }
 
-        (self.ranker.rank(accepted, &self.policy), rejected)
+        let ranked = self.ranker.rank_for_sink(accepted, &self.policy, sink);
+        (ranked, rejected)
     }
 }
 

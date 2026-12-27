@@ -50,6 +50,41 @@ pub struct NegotiationPolicy {
     /// Deserializing data without it gives the default policy's value.
     #[cfg_attr(feature = "serde", serde(default = "default_frl_unverified"))]
     pub frl_unverified: FrlCandidateHandling,
+
+    /// Which size counts as the sink's native one for
+    /// [`prefer_native_resolution`][Self::prefer_native_resolution].
+    /// Deserializing data without it gives [`NativeSize::Derived`].
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub native_size: NativeSize,
+}
+
+/// Which size the ranker takes as the sink's native one.
+///
+/// The ranker learns what the sink states through
+/// [`ConfigRanker::rank_for_sink`][crate::ranker::ConfigRanker::rank_for_sink]; through
+/// [`rank`][crate::ranker::ConfigRanker::rank] it has only the configurations, and every
+/// choice here is the largest accepted size.
+#[non_exhaustive]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NativeSize {
+    /// The first of these that some accepted configuration has:
+    ///
+    /// 1. the sink's stated [`native_pixels`][crate::types::SinkCapabilities::native_pixels];
+    /// 2. the size of its [`preferred_mode`][crate::types::SinkCapabilities::preferred_mode].
+    ///    Where that mode is a CE format
+    ///    (`mode_to_vic` gives it a VIC, which needs a
+    ///    detailed timing or a carried VIC) and a larger CE format of the same
+    ///    picture aspect is accepted, the largest of those instead, so a 4K television
+    ///    preferring 1920×1080 counts 4K;
+    /// 3. the largest accepted size.
+    #[default]
+    Derived,
+    /// The largest accepted size.
+    LargestAccepted,
+    /// The size of the sink's preferred mode if an accepted configuration has it, else the
+    /// largest accepted size.
+    Preferred,
 }
 
 #[cfg(feature = "serde")]
@@ -91,6 +126,7 @@ impl NegotiationPolicy {
         penalize_dsc: true,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
+        native_size: NativeSize::Derived,
     };
 
     /// Prefer maximum performance: native resolution, max refresh rate, then color fidelity.
@@ -101,6 +137,7 @@ impl NegotiationPolicy {
         penalize_dsc: false,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
+        native_size: NativeSize::Derived,
     };
 
     /// Prefer power saving: lower refresh rates and simpler configurations are ranked higher.
@@ -116,6 +153,7 @@ impl NegotiationPolicy {
         penalize_dsc: true,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
+        native_size: NativeSize::Derived,
     };
 }
 
