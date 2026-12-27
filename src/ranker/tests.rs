@@ -1661,3 +1661,14 @@ fn a_displayid_preferred_mode_no_larger_does_not_replace_the_preferred_one() {
         ((1920, 1440), NativeFrom::Preferred)
     );
 }
+
+#[test]
+fn a_smaller_displayid_preferred_mode_does_not_replace_a_rejected_preferred_one() {
+    // The preferred 4K is not accepted, as on a slow source; a marked 1440p is smaller.
+    let mut sink = stating(Some(UHD), None);
+    sink.displayid_preferred_modes = vec![mode(1280, 720)];
+    assert_eq!(
+        native_of(&[(1280, 720), HD], NativeSize::Derived, &sink),
+        (HD, NativeFrom::Largest)
+    );
+}

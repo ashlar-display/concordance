@@ -517,7 +517,8 @@ configs. Higher-ranked configs appear earlier in the output.
 
 - `Derived` (default): the first of these that some accepted candidate has: the sink's stated
   `native_pixels`; the size of its `preferred_mode`, or of a larger one of its
-  `displayid_preferred_modes`; where the `preferred_mode` is a CE
+  `displayid_preferred_modes` (larger than the preferred mode whether or not that is accepted;
+  a sink without a preferred mode has its marked modes in that place); where the `preferred_mode` is a CE
   format (`mode_to_vic` gives it a VIC) and a larger CE format of the same picture aspect is
   accepted, the largest of those counts; the largest accepted. So a 4K television that
   prefers 1920×1080 counts 3840×2160, one that also lists 4096×2160 (another aspect) still

@@ -193,8 +193,13 @@ fn native_size<V>(
                 .iter()
                 .filter(|mode| accepted(size(mode)))
                 .max_by_key(|mode| pixel_area(mode));
+            // Larger than the preferred mode whether or not that one is accepted: a small
+            // marked mode must not take the place of a larger preference the source
+            // cannot drive.
             let larger_displayid = displayid.filter(|mode| {
-                stated_preference.is_none_or(|(other, _)| pixel_area(mode) > pixel_area(other))
+                preferred.is_none_or(|other| pixel_area(mode) > pixel_area(other))
+                    && stated_preference
+                        .is_none_or(|(other, _)| pixel_area(mode) > pixel_area(other))
             });
             larger_displayid
                 .map(|mode| (mode, NativeFrom::DisplayIdPreferred))
