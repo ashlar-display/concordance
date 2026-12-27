@@ -1672,3 +1672,58 @@ fn a_smaller_displayid_preferred_mode_does_not_replace_a_rejected_preferred_one(
         (HD, NativeFrom::Largest)
     );
 }
+
+#[test]
+fn the_largest_accepted_displayid_preferred_mode_counts() {
+    let mut sink = stating(Some(HD), None);
+    sink.displayid_preferred_modes = vec![mode(2560, 1440), mode(3440, 1440), mode(3200, 1800)];
+    assert_eq!(
+        native_of(
+            &[HD, QHD, (3440, 1440), (3200, 1800)],
+            NativeSize::Derived,
+            &sink
+        ),
+        ((3200, 1800), NativeFrom::DisplayIdPreferred)
+    );
+}
+
+#[test]
+fn a_stated_native_size_wins_over_a_displayid_preferred_mode() {
+    let mut sink = stating(Some(HD), Some(QHD));
+    sink.displayid_preferred_modes = vec![timed(UHD)];
+    assert_eq!(
+        native_of(&[HD, QHD, UHD], NativeSize::Derived, &sink),
+        (QHD, NativeFrom::Stated)
+    );
+}
+
+#[test]
+fn a_displayid_preferred_mode_must_exceed_the_larger_ce_format() {
+    // The preferred 1080p already counts 4K, which a marked 1440p does not exceed.
+    let mut sink = stating(Some(HD), None);
+    sink.displayid_preferred_modes = vec![mode(2560, 1440)];
+    assert_eq!(
+        native_of(&[HD, QHD, UHD], NativeSize::Derived, &sink),
+        (UHD, NativeFrom::LargerCeFormat)
+    );
+}
+
+#[test]
+fn no_size_is_traced_as_moved_back_when_native_resolution_is_not_preferred() {
+    let policy = NegotiationPolicy {
+        prefer_native_resolution: false,
+        ..NegotiationPolicy::BEST_QUALITY
+    };
+    // 2160p is taller than the native 1440p.
+    let ranked = DefaultRanker.rank_for_sink(
+        vec![rgb8(UHD, 60), rgb8(QHD, 60)],
+        &policy,
+        &preferring(QHD, 60),
+    );
+    assert!(ranked.iter().all(|c| {
+        !c.trace.steps.iter().any(|step| {
+            matches!(step, DecisionStep::PreferenceApplied { rule }
+                if rule.starts_with("moved back"))
+        })
+    }));
+}
