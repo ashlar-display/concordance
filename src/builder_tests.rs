@@ -196,6 +196,29 @@ fn with_ranker_replaces_ordering() {
     assert_eq!(configs[1].resolved.mode.width, 3840);
 }
 
+/// The builder gives the ranker the sink: a sink preferring a mode that is no CE format
+/// counts its size as the native one, ahead of a larger accepted size.
+#[test]
+fn the_ranker_reads_the_sink_it_negotiates_for() {
+    let modes = [
+        VideoMode::new(3840, 2160, 60u16, false),
+        VideoMode::new(2560, 1440, 60u16, false),
+    ];
+    let mut sink = rgb8_sink();
+    sink.preferred_mode = Some(modes[1].clone());
+
+    let configs = NegotiatorBuilder::default()
+        .with_enumerator(SliceEnumerator::new(&modes))
+        .with_engine(AcceptAllEngine)
+        .negotiate(
+            &sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::unconstrained(),
+        );
+
+    assert_eq!(configs[0].resolved.mode.width, 2560);
+}
+
 /// `with_extra_rule` appends a constraint on top of the default engine;
 /// a rule that always rejects eliminates all candidates.
 #[test]

@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **The default order changed**, so the first entry differs for many sinks. The native size
+  is now what the sink states, not the largest accepted; sizes taller than it follow the
+  others; `BEST_QUALITY` puts modes at least as fast as the sink's preferred one first; and
+  color format and refresh rate come before bit depth. In the high-refresh mode progressive
+  now comes right after the refresh rate. `BEST_PERFORMANCE` and `POWER_SAVING` picks
+  change too, through the native size and the taller sizes. For the previous order set `native_size` to
+  `NativeSize::LargestAccepted`, `fidelity_order` to `FidelityOrder::DepthFirst` and
+  `prefer_preferred_refresh` to `false`.
+- **A `NegotiationPolicy` serialized by an earlier release keeps that release's order**:
+  without the new fields it takes `NativeSize::LargestAccepted`, `FidelityOrder::DepthFirst`
+  and `prefer_preferred_refresh` off. Save it again from a preset to get the new order.
+- **`SinkCapabilities` and `NegotiationPolicy` have new fields**, which a positional format
+  (postcard) does not read from data saved by an earlier release.
+- **display-types 0.8.1 or later** is required.
+
+### Added
+
+- `SinkCapabilities::preferred_mode`, `displayid_preferred_modes` and `native_pixels`, which
+  `sink_capabilities_from_display` fills.
+- `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the
+  DisplayID timings marked preferred.
+- `ConfigRanker::rank_for_sink`, which the builder calls, so that a ranker reads what the sink
+  states. By default it calls `rank`. **A ranker that wraps `DefaultRanker` must forward
+  it**: through `rank` alone the sink's preferred refresh rate is unknown, and a 4K
+  television on a 340 MHz link gets RGB at 30 Hz rather than 4:2:0 at 60.
+- `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
+  `fidelity_order` (`FidelityOrder`).
+
 ## [0.6.0] - 2026-12-26
 
 ### Breaking changes

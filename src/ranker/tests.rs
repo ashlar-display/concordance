@@ -1,17 +1,22 @@
+use alloc::vec;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
 
-use display_types::cea861::HdmiForumFrl;
-use display_types::{ColorBitDepth, ColorFormat, ResolvedDisplayConfig, VideoMode};
+use display_types::cea861::{HdmiForumFrl, vic_to_mode};
+use display_types::{ColorBitDepth, ColorFormat, RefreshRate, ResolvedDisplayConfig, VideoMode};
 
 use crate::output::{config::NegotiatedConfig, trace::ReasoningTrace, warning::Warning};
-use crate::ranker::policy::NegotiationPolicy;
+use crate::ranker::policy::{FidelityOrder, NativeSize, NegotiationPolicy};
+use crate::types::SinkCapabilities;
 
 use crate::output::trace::DecisionStep;
 use crate::ranker::DefaultRanker;
 
 use super::ConfigRanker;
-use super::{color_format_quality, compare_configs, pixel_area, record_preferences};
+use super::{
+    Context, NativeFrom, color_format_quality, compare_configs, native_size, pixel_area,
+    record_preferences, size,
+};
 
 fn mode(width: u16, height: u16) -> VideoMode {
     VideoMode::new(width, height, 60u16, false)
@@ -104,7 +109,16 @@ fn pixel_area_does_not_overflow_u32() {
 
 // --- compare_configs ---
 
-const NATIVE: u32 = 1920 * 1080;
+const NATIVE: Context = native((1920, 1080));
+
+/// The context of a list whose native size is `size`, for a sink preferring nothing.
+const fn native(size: (u16, u16)) -> Context {
+    Context {
+        native: size,
+        from: NativeFrom::Largest,
+        preferred: None,
+    }
+}
 
 #[test]
 fn dsc_penalized_ranks_lower() {
@@ -122,11 +136,11 @@ fn dsc_penalized_ranks_lower() {
     let policy = NegotiationPolicy::BEST_QUALITY; // penalize_dsc = true
 
     assert_eq!(
-        compare_configs(&no_dsc, &with_dsc, &policy, NATIVE),
+        compare_configs(&no_dsc, &with_dsc, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&with_dsc, &no_dsc, &policy, NATIVE),
+        compare_configs(&with_dsc, &no_dsc, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -150,7 +164,7 @@ fn dsc_not_penalized_under_performance() {
 
     // DSC config has higher refresh — it should rank first since DSC is not penalized.
     assert_eq!(
-        compare_configs(&with_dsc, &no_dsc, &policy, NATIVE),
+        compare_configs(&with_dsc, &no_dsc, &policy, &NATIVE),
         Ordering::Less
     );
 }
@@ -168,15 +182,15 @@ fn native_resolution_ranked_first() {
         false,
     );
     let fhd = base();
-    let native_pixels = pixel_area(&uhd.resolved.mode); // 4K is native
+    let native_pixels = native(size(&uhd.resolved.mode)); // 4K is native
     let policy = NegotiationPolicy::BEST_QUALITY;
 
     assert_eq!(
-        compare_configs(&uhd, &fhd, &policy, native_pixels),
+        compare_configs(&uhd, &fhd, &policy, &native_pixels),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&fhd, &uhd, &policy, native_pixels),
+        compare_configs(&fhd, &uhd, &policy, &native_pixels),
         Ordering::Greater
     );
 }
@@ -201,11 +215,11 @@ fn native_resolution_equal_area_falls_through_to_next_criterion() {
     let native_pixels = NATIVE; // both configs match
 
     assert_eq!(
-        compare_configs(&depth10, &depth8, &policy, native_pixels),
+        compare_configs(&depth10, &depth8, &policy, &native_pixels),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&depth8, &depth10, &policy, native_pixels),
+        compare_configs(&depth8, &depth10, &policy, &native_pixels),
         Ordering::Greater
     );
 }
@@ -226,11 +240,11 @@ fn color_fidelity_prefers_higher_depth() {
     let policy = NegotiationPolicy::BEST_QUALITY;
 
     assert_eq!(
-        compare_configs(&depth10, &depth8, &policy, NATIVE),
+        compare_configs(&depth10, &depth8, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&depth8, &depth10, &policy, NATIVE),
+        compare_configs(&depth8, &depth10, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -251,11 +265,11 @@ fn color_fidelity_prefers_rgb_over_ycbcr444() {
     let policy = NegotiationPolicy::BEST_QUALITY;
 
     assert_eq!(
-        compare_configs(&rgb, &ycbcr, &policy, NATIVE),
+        compare_configs(&rgb, &ycbcr, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&ycbcr, &rgb, &policy, NATIVE),
+        compare_configs(&ycbcr, &rgb, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -277,11 +291,11 @@ fn color_fidelity_equal_depth_falls_through_to_format() {
     let policy = NegotiationPolicy::BEST_QUALITY;
 
     assert_eq!(
-        compare_configs(&rgb, &ycbcr, &policy, NATIVE),
+        compare_configs(&rgb, &ycbcr, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&ycbcr, &rgb, &policy, NATIVE),
+        compare_configs(&ycbcr, &rgb, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -303,11 +317,11 @@ fn color_fidelity_equal_depth_equal_format_falls_through_to_refresh() {
     let policy = NegotiationPolicy::BEST_QUALITY;
 
     assert_eq!(
-        compare_configs(&hz120, &hz60, &policy, NATIVE),
+        compare_configs(&hz120, &hz60, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&hz60, &hz120, &policy, NATIVE),
+        compare_configs(&hz60, &hz120, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -329,7 +343,7 @@ fn color_fidelity_prefers_higher_refresh_as_tiebreak() {
     let policy = NegotiationPolicy::BEST_QUALITY;
 
     assert_eq!(
-        compare_configs(&hz120, &hz60, &policy, NATIVE),
+        compare_configs(&hz120, &hz60, &policy, &NATIVE),
         Ordering::Less
     );
 }
@@ -362,11 +376,11 @@ fn performance_prefers_high_refresh_over_depth() {
     let _ = hz120_8bit;
 
     assert_eq!(
-        compare_configs(&hz120, &hz60_10bit, &policy, NATIVE),
+        compare_configs(&hz120, &hz60_10bit, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&hz60_10bit, &hz120, &policy, NATIVE),
+        compare_configs(&hz60_10bit, &hz120, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -388,11 +402,11 @@ fn performance_equal_refresh_falls_through_to_depth() {
     let policy = NegotiationPolicy::BEST_PERFORMANCE;
 
     assert_eq!(
-        compare_configs(&depth10, &depth8, &policy, NATIVE),
+        compare_configs(&depth10, &depth8, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&depth8, &depth10, &policy, NATIVE),
+        compare_configs(&depth8, &depth10, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -414,11 +428,11 @@ fn performance_equal_refresh_equal_depth_falls_through_to_format() {
     let policy = NegotiationPolicy::BEST_PERFORMANCE;
 
     assert_eq!(
-        compare_configs(&rgb, &ycbcr, &policy, NATIVE),
+        compare_configs(&rgb, &ycbcr, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&ycbcr, &rgb, &policy, NATIVE),
+        compare_configs(&ycbcr, &rgb, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -439,11 +453,11 @@ fn power_saving_prefers_low_refresh() {
     let policy = NegotiationPolicy::POWER_SAVING;
 
     assert_eq!(
-        compare_configs(&hz60, &hz120, &policy, NATIVE),
+        compare_configs(&hz60, &hz120, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&hz120, &hz60, &policy, NATIVE),
+        compare_configs(&hz120, &hz60, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -464,11 +478,11 @@ fn power_saving_prefers_low_depth() {
     let policy = NegotiationPolicy::POWER_SAVING;
 
     assert_eq!(
-        compare_configs(&depth8, &depth10, &policy, NATIVE),
+        compare_configs(&depth8, &depth10, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&depth10, &depth8, &policy, NATIVE),
+        compare_configs(&depth10, &depth8, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -490,11 +504,11 @@ fn power_saving_equal_refresh_falls_through_to_depth() {
     let policy = NegotiationPolicy::POWER_SAVING;
 
     assert_eq!(
-        compare_configs(&depth8, &depth10, &policy, NATIVE),
+        compare_configs(&depth8, &depth10, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&depth10, &depth8, &policy, NATIVE),
+        compare_configs(&depth10, &depth8, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -516,11 +530,11 @@ fn power_saving_equal_refresh_equal_depth_falls_through_to_format() {
     let policy = NegotiationPolicy::POWER_SAVING;
 
     assert_eq!(
-        compare_configs(&y420, &rgb, &policy, NATIVE),
+        compare_configs(&y420, &rgb, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&rgb, &y420, &policy, NATIVE),
+        compare_configs(&rgb, &y420, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -541,11 +555,11 @@ fn power_saving_prefers_simpler_format() {
     let policy = NegotiationPolicy::POWER_SAVING;
 
     assert_eq!(
-        compare_configs(&y420, &rgb, &policy, NATIVE),
+        compare_configs(&y420, &rgb, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&rgb, &y420, &policy, NATIVE),
+        compare_configs(&rgb, &y420, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -566,11 +580,11 @@ fn progressive_before_interlaced() {
     let policy = NegotiationPolicy::BEST_QUALITY;
 
     assert_eq!(
-        compare_configs(&progressive, &interlaced, &policy, NATIVE),
+        compare_configs(&progressive, &interlaced, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&interlaced, &progressive, &policy, NATIVE),
+        compare_configs(&interlaced, &progressive, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -600,11 +614,11 @@ fn lower_frl_rate_tiebreak() {
     let policy = NegotiationPolicy::BEST_QUALITY;
 
     assert_eq!(
-        compare_configs(&low_frl, &high_frl, &policy, NATIVE),
+        compare_configs(&low_frl, &high_frl, &policy, &NATIVE),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&high_frl, &low_frl, &policy, NATIVE),
+        compare_configs(&high_frl, &low_frl, &policy, &NATIVE),
         Ordering::Greater
     );
 }
@@ -623,15 +637,15 @@ fn resolution_area_tiebreak() {
         false,
     );
     let narrower = base();
-    let native_pixels = pixel_area(&VideoMode::new(3840, 2160, 60u16, false)); // 4K is native
+    let native_pixels = native((3840, 2160)); // 4K is native
     let policy = NegotiationPolicy::BEST_QUALITY;
 
     assert_eq!(
-        compare_configs(&wider, &narrower, &policy, native_pixels),
+        compare_configs(&wider, &narrower, &policy, &native_pixels),
         Ordering::Less
     );
     assert_eq!(
-        compare_configs(&narrower, &wider, &policy, native_pixels),
+        compare_configs(&narrower, &wider, &policy, &native_pixels),
         Ordering::Greater
     );
 }
@@ -658,7 +672,7 @@ fn trace_records_dsc_penalty() {
         HdmiForumFrl::NotSupported,
         true,
     );
-    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, NATIVE);
+    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, &NATIVE);
     assert!(has_preference(&c, "DSC penalized"));
 }
 
@@ -674,29 +688,32 @@ fn trace_no_dsc_penalty_when_not_penalized() {
         HdmiForumFrl::NotSupported,
         true,
     );
-    record_preferences(&mut c, &NegotiationPolicy::BEST_PERFORMANCE, NATIVE); // penalize_dsc=false
+    record_preferences(&mut c, &NegotiationPolicy::BEST_PERFORMANCE, &NATIVE); // penalize_dsc=false
     assert!(!has_preference(&c, "DSC penalized"));
 }
 
 #[test]
 fn trace_no_dsc_penalty_when_not_required() {
     let mut c = base(); // dsc_required=false
-    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, NATIVE);
+    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, &NATIVE);
     assert!(!has_preference(&c, "DSC penalized"));
 }
 
 #[test]
 fn trace_records_native_resolution() {
     let mut c = base();
-    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, NATIVE); // pixel_area matches
+    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, &NATIVE); // pixel_area matches
     assert!(has_preference(&c, "native resolution preferred"));
 }
 
 #[test]
 fn trace_no_native_resolution_when_not_native() {
     let mut c = base();
-    let other_native = pixel_area(&VideoMode::new(3840, 2160, 60u16, false));
-    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, other_native);
+    record_preferences(
+        &mut c,
+        &NegotiationPolicy::BEST_QUALITY,
+        &native((3840, 2160)),
+    );
     assert!(!has_preference(&c, "native resolution preferred"));
 }
 
@@ -707,35 +724,35 @@ fn trace_no_native_resolution_when_not_preferred() {
         prefer_native_resolution: false,
         ..NegotiationPolicy::BEST_QUALITY
     };
-    record_preferences(&mut c, &policy, NATIVE);
+    record_preferences(&mut c, &policy, &NATIVE);
     assert!(!has_preference(&c, "native resolution preferred"));
 }
 
 #[test]
 fn trace_records_color_fidelity_preferred() {
     let mut c = base();
-    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, NATIVE);
+    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, &NATIVE);
     assert!(has_preference(&c, "color fidelity preferred"));
 }
 
 #[test]
 fn trace_records_high_refresh_preferred() {
     let mut c = base();
-    record_preferences(&mut c, &NegotiationPolicy::BEST_PERFORMANCE, NATIVE);
+    record_preferences(&mut c, &NegotiationPolicy::BEST_PERFORMANCE, &NATIVE);
     assert!(has_preference(&c, "high refresh rate preferred"));
 }
 
 #[test]
 fn trace_records_power_saving_ordering() {
     let mut c = base();
-    record_preferences(&mut c, &NegotiationPolicy::POWER_SAVING, NATIVE);
+    record_preferences(&mut c, &NegotiationPolicy::POWER_SAVING, &NATIVE);
     assert!(has_preference(&c, "power saving ordering applied"));
 }
 
 #[test]
 fn trace_records_progressive_mode() {
     let mut c = base(); // interlaced=false
-    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, NATIVE);
+    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, &NATIVE);
     assert!(has_preference(&c, "progressive mode preferred"));
 }
 
@@ -751,7 +768,7 @@ fn trace_no_progressive_step_for_interlaced() {
         HdmiForumFrl::NotSupported,
         false,
     );
-    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, NATIVE);
+    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, &NATIVE);
     assert!(!has_preference(&c, "progressive mode preferred"));
 }
 
@@ -761,7 +778,7 @@ fn equal_configs_returns_equal() {
     let b = base();
     let policy = NegotiationPolicy::BEST_QUALITY;
 
-    assert_eq!(compare_configs(&a, &b, &policy, NATIVE), Ordering::Equal);
+    assert_eq!(compare_configs(&a, &b, &policy, &NATIVE), Ordering::Equal);
 }
 
 // --- DefaultRanker::rank() integration ---
@@ -930,7 +947,7 @@ fn marginal_frl_ranks_after_a_sure_config() {
     let sure = frl(ColorBitDepth::Depth10, HdmiForumFrl::Rate6Gbps4Lanes);
     let policy = NegotiationPolicy::BEST_QUALITY;
     assert_eq!(
-        compare_configs(&sure, &deep, &policy, NATIVE),
+        compare_configs(&sure, &deep, &policy, &NATIVE),
         Ordering::Less
     );
 
@@ -954,7 +971,7 @@ fn kept_warnings_rank_as_usual() {
     deep.warnings.push(marginal());
     let sure = frl(ColorBitDepth::Depth10, HdmiForumFrl::Rate6Gbps4Lanes);
     assert_eq!(
-        compare_configs(&deep, &sure, &policy, NATIVE),
+        compare_configs(&deep, &sure, &policy, &NATIVE),
         Ordering::Less
     );
 }
@@ -966,12 +983,12 @@ fn unverified_is_kept_by_default_and_can_be_deprioritized() {
     let sure = frl(ColorBitDepth::Depth10, HdmiForumFrl::Rate6Gbps4Lanes);
     let mut policy = NegotiationPolicy::BEST_QUALITY;
     assert_eq!(
-        compare_configs(&deep, &sure, &policy, NATIVE),
+        compare_configs(&deep, &sure, &policy, &NATIVE),
         Ordering::Less
     );
     policy.frl_unverified = crate::ranker::policy::FrlCandidateHandling::Deprioritize;
     assert_eq!(
-        compare_configs(&sure, &deep, &policy, NATIVE),
+        compare_configs(&sure, &deep, &policy, &NATIVE),
         Ordering::Less
     );
 }
@@ -985,7 +1002,7 @@ fn dsc_penalty_comes_before_the_frl_criterion() {
     dsc.resolved.dsc_required = true;
     let policy = NegotiationPolicy::BEST_QUALITY;
     assert_eq!(
-        compare_configs(&marginal_frl, &dsc, &policy, NATIVE),
+        compare_configs(&marginal_frl, &dsc, &policy, &NATIVE),
         Ordering::Less
     );
 }
@@ -1007,7 +1024,7 @@ fn performance_equal_quality_falls_through_to_progressive() {
     );
     let policy = NegotiationPolicy::BEST_PERFORMANCE;
     assert_eq!(
-        compare_configs(&progressive, &interlaced, &policy, NATIVE),
+        compare_configs(&progressive, &interlaced, &policy, &NATIVE),
         Ordering::Less
     );
 }
@@ -1028,7 +1045,7 @@ fn power_saving_equal_quality_falls_through_to_progressive() {
     );
     let policy = NegotiationPolicy::POWER_SAVING;
     assert_eq!(
-        compare_configs(&progressive, &interlaced, &policy, NATIVE),
+        compare_configs(&progressive, &interlaced, &policy, &NATIVE),
         Ordering::Less
     );
 }
@@ -1042,4 +1059,689 @@ fn a_warning_other_than_frl_capacity_does_not_deprioritize() {
     policy.frl_marginal = Deprioritize;
     policy.frl_unverified = Deprioritize;
     assert!(!super::frl_deprioritized(&cfg, &policy));
+}
+
+// ── native size ───────────────────────────────────────────────────────────
+
+const HD: (u16, u16) = (1920, 1080);
+const QHD: (u16, u16) = (2560, 1440);
+const UHD: (u16, u16) = (3840, 2160);
+const DCI: (u16, u16) = (4096, 2160);
+
+/// The 60 Hz mode of a size, with its full timing where the size is a CE format's, as a
+/// parser gives it: the VIC lookup needs the blanking.
+fn timed(size: (u16, u16)) -> VideoMode {
+    let vic = match size {
+        HD => 16,
+        UHD => 97,
+        DCI => 102,
+        (width, height) => return mode(width, height),
+    };
+    vic_to_mode(vic).unwrap()
+}
+
+/// Accepted configurations at 60 Hz, one per size.
+fn accepted(sizes: &[(u16, u16)]) -> Vec<NegotiatedConfig<Warning>> {
+    sizes
+        .iter()
+        .map(|&(width, height)| {
+            let mut c = base();
+            c.resolved.mode = timed((width, height));
+            c
+        })
+        .collect()
+}
+
+/// A sink that states `preferred` and `stated` of its native size.
+fn stating(preferred: Option<(u16, u16)>, stated: Option<(u16, u16)>) -> SinkCapabilities {
+    SinkCapabilities {
+        preferred_mode: preferred.map(timed),
+        native_pixels: stated,
+        ..Default::default()
+    }
+}
+
+fn native_of(
+    sizes: &[(u16, u16)],
+    setting: NativeSize,
+    sink: &SinkCapabilities,
+) -> ((u16, u16), NativeFrom) {
+    let mut policy = NegotiationPolicy::BEST_QUALITY;
+    policy.native_size = setting;
+    native_size(&accepted(sizes), &policy, Some(sink))
+}
+
+#[test]
+fn derived_native_size_is_the_stated_one_where_accepted() {
+    let sink = stating(Some(UHD), Some(QHD));
+    assert_eq!(
+        native_of(&[HD, QHD, UHD], NativeSize::Derived, &sink),
+        (QHD, NativeFrom::Stated)
+    );
+    assert_eq!(
+        native_of(&[HD, UHD], NativeSize::Derived, &sink),
+        (UHD, NativeFrom::Preferred)
+    );
+}
+
+#[test]
+fn derived_native_size_follows_the_preferred_mode() {
+    // A 1440p monitor that also takes 2160p; 1440p is no CE format.
+    assert_eq!(
+        native_of(
+            &[HD, QHD, UHD],
+            NativeSize::Derived,
+            &stating(Some(QHD), None)
+        ),
+        (QHD, NativeFrom::Preferred)
+    );
+    // A 3840-wide panel that also takes 4096, which is of another picture aspect.
+    assert_eq!(
+        native_of(
+            &[HD, UHD, DCI],
+            NativeSize::Derived,
+            &stating(Some(UHD), None)
+        ),
+        (UHD, NativeFrom::Preferred)
+    );
+}
+
+#[test]
+fn derived_native_size_counts_a_larger_ce_format_of_the_same_aspect() {
+    // A 4K television whose preferred mode is 1080p.
+    assert_eq!(
+        native_of(
+            &[HD, UHD, DCI],
+            NativeSize::Derived,
+            &stating(Some(HD), None)
+        ),
+        (UHD, NativeFrom::LargerCeFormat)
+    );
+}
+
+#[test]
+fn derived_native_size_is_the_largest_without_an_accepted_statement() {
+    for sink in [stating(None, None), stating(Some(UHD), Some(UHD))] {
+        assert_eq!(
+            native_of(&[HD, QHD], NativeSize::Derived, &sink),
+            (QHD, NativeFrom::Largest)
+        );
+    }
+}
+
+#[test]
+fn native_size_settings() {
+    let sink = stating(Some(HD), Some(QHD));
+    assert_eq!(
+        native_of(&[HD, QHD, UHD], NativeSize::LargestAccepted, &sink),
+        (UHD, NativeFrom::Largest)
+    );
+    assert_eq!(
+        native_of(&[HD, QHD, UHD], NativeSize::Preferred, &sink),
+        (HD, NativeFrom::Preferred)
+    );
+    assert_eq!(
+        native_of(&[QHD, UHD], NativeSize::Preferred, &sink),
+        (UHD, NativeFrom::Largest)
+    );
+}
+
+#[test]
+fn only_rank_for_sink_reads_the_sink() {
+    let sink = stating(Some(QHD), None);
+    let policy = NegotiationPolicy::BEST_QUALITY;
+    let first = |ranked: Vec<NegotiatedConfig<Warning>>| ranked[0].resolved.mode.width;
+    let configs = || accepted(&[HD, QHD, UHD]);
+    assert_eq!(first(DefaultRanker.rank(configs(), &policy)), UHD.0);
+    assert_eq!(
+        first(DefaultRanker.rank_for_sink(configs(), &policy, &sink)),
+        QHD.0
+    );
+}
+
+// ── default order ─────────────────────────────────────────────────────────
+
+/// An accepted configuration of a progressive or interlaced mode, uncompressed, on TMDS.
+fn entry(
+    (width, height): (u16, u16),
+    hz: u16,
+    interlaced: bool,
+    encoding: ColorFormat,
+    depth: ColorBitDepth,
+) -> NegotiatedConfig<Warning> {
+    config(
+        width,
+        height,
+        hz,
+        interlaced,
+        encoding,
+        depth,
+        HdmiForumFrl::NotSupported,
+        false,
+    )
+}
+
+fn rgb8(size: (u16, u16), hz: u16) -> NegotiatedConfig<Warning> {
+    entry(size, hz, false, ColorFormat::Rgb444, ColorBitDepth::Depth8)
+}
+
+/// A sink preferring the progressive mode of `size` at `hz`, stating its native size.
+fn preferring(size: (u16, u16), hz: u16) -> SinkCapabilities {
+    SinkCapabilities {
+        preferred_mode: Some(VideoMode::new(size.0, size.1, hz, false)),
+        native_pixels: Some(size),
+        ..Default::default()
+    }
+}
+
+/// Size, refresh rate, scan, encoding and depth of an entry.
+type Entry = ((u16, u16), u32, bool, ColorFormat, ColorBitDepth);
+
+/// The entries in ranked order.
+fn ranked(
+    configs: Vec<NegotiatedConfig<Warning>>,
+    policy: &NegotiationPolicy,
+    sink: &SinkCapabilities,
+) -> Vec<Entry> {
+    DefaultRanker
+        .rank_for_sink(configs, policy, sink)
+        .iter()
+        .map(|c| {
+            let mode = &c.resolved.mode;
+            (
+                size(mode),
+                mode.refresh_rate.unwrap().rounded_hz(),
+                mode.is_interlaced(),
+                c.resolved.color_encoding,
+                c.resolved.bit_depth,
+            )
+        })
+        .collect()
+}
+
+/// The sizes and rates only.
+fn timings(
+    configs: Vec<NegotiatedConfig<Warning>>,
+    sink: &SinkCapabilities,
+) -> Vec<((u16, u16), u32)> {
+    ranked(configs, &NegotiationPolicy::BEST_QUALITY, sink)
+        .into_iter()
+        .map(|(size, hz, ..)| (size, hz))
+        .collect()
+}
+
+/// Today's order, by the three settings that keep it.
+fn earlier() -> NegotiationPolicy {
+    NegotiationPolicy {
+        native_size: NativeSize::LargestAccepted,
+        prefer_preferred_refresh: false,
+        fidelity_order: FidelityOrder::DepthFirst,
+        ..NegotiationPolicy::BEST_QUALITY
+    }
+}
+
+#[test]
+fn taller_sizes_follow_the_others_smallest_first() {
+    let configs = [(5120, 2880), HD, (3840, 2160), QHD, (1280, 720)].map(|s| rgb8(s, 60));
+    assert_eq!(
+        timings(configs.into(), &preferring(QHD, 60)),
+        [
+            (QHD, 60),
+            (HD, 60),
+            ((1280, 720), 60),
+            (UHD, 60),
+            ((5120, 2880), 60)
+        ]
+    );
+}
+
+#[test]
+fn the_preferred_refresh_rate_orders_within_a_size_class() {
+    // A 4096x2160 listed at 24 Hz only stays behind the native size, and 640x480 at 75 Hz
+    // behind 1080p at 60.
+    let configs = vec![
+        rgb8((640, 480), 75),
+        rgb8(HD, 60),
+        rgb8(DCI, 24),
+        rgb8(UHD, 30),
+        rgb8(UHD, 60),
+    ];
+    assert_eq!(
+        timings(configs, &preferring(UHD, 60)),
+        [(UHD, 60), (UHD, 30), (HD, 60), ((640, 480), 75), (DCI, 24)]
+    );
+}
+
+#[test]
+fn the_preferred_refresh_rate_is_a_threshold() {
+    let configs = vec![rgb8(QHD, 60), rgb8(QHD, 50), rgb8(QHD, 144)];
+    assert_eq!(
+        timings(configs, &preferring(QHD, 60)),
+        [(QHD, 144), (QHD, 60), (QHD, 50)]
+    );
+}
+
+#[test]
+fn an_interlaced_mode_does_not_meet_a_progressive_preference() {
+    let configs = vec![
+        entry(HD, 60, true, ColorFormat::Rgb444, ColorBitDepth::Depth8),
+        rgb8(HD, 50),
+    ];
+    assert_eq!(
+        ranked(
+            configs,
+            &NegotiationPolicy::BEST_QUALITY,
+            &preferring(HD, 60)
+        )
+        .first()
+        .map(|c| (c.1, c.2)),
+        Some((50, false))
+    );
+}
+
+#[test]
+fn a_larger_size_no_taller_leads_a_faster_smaller_one() {
+    let configs = vec![rgb8((1280, 720), 120), rgb8((1600, 900), 60), rgb8(HD, 60)];
+    assert_eq!(
+        timings(configs, &preferring(HD, 60)),
+        [(HD, 60), ((1600, 900), 60), ((1280, 720), 120)]
+    );
+}
+
+#[test]
+fn desktop_fidelity_puts_format_and_rate_before_depth() {
+    use ColorBitDepth::{Depth8, Depth12};
+    use ColorFormat::{Rgb444, YCbCr422};
+    let configs = || {
+        vec![
+            entry(UHD, 60, false, YCbCr422, Depth12),
+            entry(UHD, 30, false, Rgb444, Depth12),
+            entry(UHD, 60, false, Rgb444, Depth8),
+        ]
+    };
+    let order = |policy: &NegotiationPolicy| -> Vec<(u32, ColorFormat)> {
+        ranked(configs(), policy, &preferring(UHD, 60))
+            .into_iter()
+            .map(|c| (c.1, c.3))
+            .collect()
+    };
+    assert_eq!(
+        order(&NegotiationPolicy::BEST_QUALITY),
+        [(60, Rgb444), (60, YCbCr422), (30, Rgb444)]
+    );
+    assert_eq!(
+        order(&earlier()),
+        [(30, Rgb444), (60, YCbCr422), (60, Rgb444)]
+    );
+}
+
+#[test]
+fn high_refresh_takes_progressive_right_after_the_rate() {
+    let configs = || {
+        vec![
+            entry(HD, 60, true, ColorFormat::Rgb444, ColorBitDepth::Depth12),
+            rgb8(HD, 60),
+        ]
+    };
+    let interlaced_first =
+        |policy: &NegotiationPolicy| ranked(configs(), policy, &SinkCapabilities::default())[0].2;
+    let mut policy = NegotiationPolicy::BEST_PERFORMANCE;
+    assert!(!interlaced_first(&policy));
+    policy.fidelity_order = FidelityOrder::DepthFirst;
+    assert!(interlaced_first(&policy));
+}
+
+#[test]
+fn the_earlier_settings_keep_a_taller_size_among_the_others() {
+    // 5120x1440 has the largest area, so it is the largest accepted; 1920x2160 is taller
+    // and has fewer pixels.
+    let configs = || {
+        vec![
+            rgb8((1920, 2160), 60),
+            rgb8(QHD, 60),
+            rgb8((5120, 1440), 60),
+        ]
+    };
+    let sink = preferring((5120, 1440), 60);
+    let sizes = |policy: &NegotiationPolicy| -> Vec<(u16, u16)> {
+        ranked(configs(), policy, &sink)
+            .into_iter()
+            .map(|c| c.0)
+            .collect()
+    };
+    assert_eq!(
+        sizes(&NegotiationPolicy::BEST_QUALITY),
+        [(5120, 1440), QHD, (1920, 2160)]
+    );
+    // All three tie on everything but size under the earlier settings.
+    assert_eq!(sizes(&earlier()), [(5120, 1440), (1920, 2160), QHD]);
+}
+
+#[test]
+fn every_size_of_the_largest_pixel_count_is_native() {
+    // 1920x1440 and 2560x1080 are both 2,764,800 pixels.
+    let configs = || vec![rgb8((2560, 1080), 50), rgb8((1920, 1440), 60)];
+    for policy in [NegotiationPolicy::BEST_QUALITY, earlier()] {
+        assert_eq!(
+            ranked(configs(), &policy, &SinkCapabilities::default())
+                .iter()
+                .map(|c| c.0)
+                .collect::<Vec<_>>(),
+            [(1920, 1440), (2560, 1080)]
+        );
+    }
+}
+
+#[test]
+fn the_trace_says_where_the_native_size_came_from() {
+    let sink = preferring(HD, 60);
+    let mut stating = sink.clone();
+    stating.native_pixels = Some(HD);
+    let mut preferred_only = sink.clone();
+    preferred_only.native_pixels = None;
+    let larger_ce = SinkCapabilities {
+        preferred_mode: Some(timed(HD)),
+        ..Default::default()
+    };
+    let displayid = SinkCapabilities {
+        displayid_preferred_modes: vec![timed(UHD)],
+        ..preferring(QHD, 60)
+    };
+    let mut displayid_only = displayid.clone();
+    displayid_only.native_pixels = None;
+
+    for (sink, size, expected) in [
+        (
+            &stating,
+            HD,
+            "native size 1920x1080: the sink's stated native size",
+        ),
+        (
+            &preferred_only,
+            HD,
+            "native size 1920x1080: the sink's preferred mode",
+        ),
+        (
+            &larger_ce,
+            UHD,
+            "native size 3840x2160: a larger CE format than the sink's preferred mode",
+        ),
+        (
+            &displayid_only,
+            UHD,
+            "native size 3840x2160: a mode the sink's DisplayID marks preferred",
+        ),
+        (
+            &SinkCapabilities::default(),
+            UHD,
+            "native size 3840x2160: the largest accepted",
+        ),
+    ] {
+        let configs = vec![rgb8(HD, 60), {
+            let mut c = base();
+            c.resolved.mode = timed(UHD);
+            c
+        }];
+        let ranked = DefaultRanker.rank_for_sink(configs, &NegotiationPolicy::BEST_QUALITY, sink);
+        assert_eq!(size_of(&ranked[0]), size);
+        assert!(has_preference(&ranked[0], expected), "{expected}");
+    }
+}
+
+fn size_of(c: &NegotiatedConfig<Warning>) -> (u16, u16) {
+    size(&c.resolved.mode)
+}
+
+#[test]
+fn a_stated_native_size_is_one_size_not_its_pixel_count() {
+    // 1920x1440 and 2560x1080 are both 2,764,800 pixels.
+    let sink = SinkCapabilities {
+        native_pixels: Some((2560, 1080)),
+        ..Default::default()
+    };
+    assert_eq!(
+        timings(vec![rgb8((1920, 1440), 60), rgb8((2560, 1080), 50)], &sink),
+        [((2560, 1080), 50), ((1920, 1440), 60)]
+    );
+}
+
+#[test]
+fn without_native_resolution_preferred_size_does_not_order_other_sizes() {
+    let policy = NegotiationPolicy {
+        prefer_native_resolution: false,
+        ..NegotiationPolicy::BEST_QUALITY
+    };
+    let configs = vec![rgb8(HD, 60), rgb8((1280, 720), 120), rgb8(UHD, 60)];
+    let order: Vec<_> = ranked(configs, &policy, &preferring(UHD, 60))
+        .into_iter()
+        .map(|c| c.0)
+        .collect();
+    assert_eq!(order, [(1280, 720), UHD, HD]);
+}
+
+#[test]
+fn the_preferred_refresh_is_not_traced_when_not_preferred() {
+    let policy = NegotiationPolicy::BEST_PERFORMANCE;
+    let ranked = DefaultRanker.rank_for_sink(vec![rgb8(HD, 60)], &policy, &preferring(HD, 60));
+    assert!(!has_preference(
+        &ranked[0],
+        "at least the preferred refresh rate"
+    ));
+}
+
+#[test]
+fn a_larger_displayid_preferred_mode_sets_the_native_size() {
+    // A 4K television whose base block states 1440p, which is no CE format.
+    let mut sink = stating(Some(QHD), None);
+    sink.displayid_preferred_modes = vec![timed(UHD)];
+    let derived =
+        |sizes: &[(u16, u16)], sink: &SinkCapabilities| native_of(sizes, NativeSize::Derived, sink);
+    assert_eq!(
+        derived(&[HD, QHD, UHD], &sink),
+        (UHD, NativeFrom::DisplayIdPreferred)
+    );
+    // Not accepted: the base block's.
+    assert_eq!(derived(&[HD, QHD], &sink), (QHD, NativeFrom::Preferred));
+    // A smaller one does not shrink the size, and one alone is enough.
+    sink.displayid_preferred_modes = vec![timed(HD)];
+    assert_eq!(
+        derived(&[HD, QHD, UHD], &sink),
+        (QHD, NativeFrom::Preferred)
+    );
+    sink.preferred_mode = None;
+    assert_eq!(
+        derived(&[HD, QHD, UHD], &sink),
+        (HD, NativeFrom::DisplayIdPreferred)
+    );
+}
+
+#[test]
+fn a_taller_size_says_why_it_was_moved_back() {
+    let rule = "moved back as taller than the native size 2560x1440: the sink's stated native size";
+    let ranked = DefaultRanker.rank_for_sink(
+        vec![rgb8(UHD, 60), rgb8(QHD, 60), rgb8(HD, 60)],
+        &NegotiationPolicy::BEST_QUALITY,
+        &preferring(QHD, 60),
+    );
+    let said: Vec<_> = ranked
+        .iter()
+        .map(|c| (size_of(c), has_preference(c, rule)))
+        .collect();
+    assert_eq!(said, [(QHD, false), (HD, false), (UHD, true)]);
+}
+
+#[test]
+fn the_preferred_refresh_rate_is_compared_in_whole_hertz() {
+    // A sink preferring 59.94 Hz: a candidate at 59.94 meets it, one at 59 does not. Each
+    // has the better format in turn, so that only the threshold puts it first.
+    let near_60 = || VideoMode::new(1920, 1080, RefreshRate::fractional(60_000, 1001), false);
+    let sink = SinkCapabilities {
+        preferred_mode: Some(near_60()),
+        ..Default::default()
+    };
+    let mut fast = entry(HD, 60, false, ColorFormat::YCbCr422, ColorBitDepth::Depth8);
+    fast.resolved.mode = near_60();
+    let slow = rgb8(HD, 59);
+    let ranked =
+        DefaultRanker.rank_for_sink(vec![slow, fast], &NegotiationPolicy::BEST_QUALITY, &sink);
+    assert_eq!(ranked[0].resolved.color_encoding, ColorFormat::YCbCr422);
+}
+
+#[test]
+fn derived_native_size_is_the_largest_of_the_larger_ce_formats() {
+    let sink = SinkCapabilities {
+        preferred_mode: Some(vic_to_mode(4).unwrap()),
+        ..Default::default()
+    };
+    let mut configs = accepted(&[HD, UHD]);
+    let mut preferred = base();
+    preferred.resolved.mode = vic_to_mode(4).unwrap();
+    configs.push(preferred);
+    assert_eq!(
+        native_size(&configs, &NegotiationPolicy::BEST_QUALITY, Some(&sink)),
+        (UHD, NativeFrom::LargerCeFormat)
+    );
+}
+
+#[test]
+fn of_two_largest_sizes_the_taller_one_says_what_is_taller() {
+    // 1920x1440 and 2560x1080 share a pixel count. 1600x1200 is no taller than the former.
+    let configs = vec![
+        rgb8((800, 600), 60),
+        rgb8((1600, 1200), 60),
+        rgb8((1920, 1440), 60),
+        rgb8((2560, 1080), 60),
+    ];
+    let order = timings(configs, &SinkCapabilities::default());
+    assert_eq!(
+        order[2..],
+        [((1600, 1200), 60), ((800, 600), 60)],
+        "{order:?}"
+    );
+}
+
+#[test]
+fn without_a_preferred_rate_sizes_are_not_ordered_before_quality() {
+    let sink = SinkCapabilities {
+        native_pixels: Some(UHD),
+        ..Default::default()
+    };
+    let configs = vec![rgb8(UHD, 60), rgb8(HD, 60), rgb8((1280, 720), 120)];
+    assert_eq!(
+        timings(configs, &sink),
+        [(UHD, 60), ((1280, 720), 120), (HD, 60)]
+    );
+}
+
+#[test]
+fn the_size_order_does_not_apply_within_the_native_size() {
+    // An interlaced preference, which either scan meets.
+    let sink = SinkCapabilities {
+        preferred_mode: Some(VideoMode::new(1920, 1080, 60u16, true)),
+        ..Default::default()
+    };
+    let policy = NegotiationPolicy {
+        fidelity_order: FidelityOrder::DepthFirst,
+        ..NegotiationPolicy::BEST_QUALITY
+    };
+    let configs = vec![
+        rgb8(HD, 60),
+        entry(HD, 60, true, ColorFormat::Rgb444, ColorBitDepth::Depth12),
+    ];
+    assert!(ranked(configs, &policy, &sink)[0].2, "depth before scan");
+}
+
+#[test]
+fn a_displayid_preferred_mode_no_larger_does_not_replace_the_preferred_one() {
+    // 1920x1440 and 2560x1080 share a pixel count.
+    let mut sink = stating(Some((1920, 1440)), None);
+    sink.displayid_preferred_modes = vec![mode(2560, 1080)];
+    assert_eq!(
+        native_of(&[(1920, 1440), (2560, 1080)], NativeSize::Derived, &sink),
+        ((1920, 1440), NativeFrom::Preferred)
+    );
+}
+
+#[test]
+fn a_smaller_displayid_preferred_mode_does_not_replace_a_rejected_preferred_one() {
+    // The preferred 4K is not accepted, as on a slow source; a marked 720p is smaller.
+    let mut sink = stating(Some(UHD), None);
+    sink.displayid_preferred_modes = vec![mode(1280, 720)];
+    assert_eq!(
+        native_of(&[(1280, 720), HD], NativeSize::Derived, &sink),
+        (HD, NativeFrom::Largest)
+    );
+}
+
+#[test]
+fn the_largest_accepted_displayid_preferred_mode_counts() {
+    let mut sink = stating(Some(HD), None);
+    sink.displayid_preferred_modes = vec![mode(2560, 1440), mode(3440, 1440), mode(3200, 1800)];
+    assert_eq!(
+        native_of(
+            &[HD, QHD, (3440, 1440), (3200, 1800)],
+            NativeSize::Derived,
+            &sink
+        ),
+        ((3200, 1800), NativeFrom::DisplayIdPreferred)
+    );
+}
+
+#[test]
+fn a_stated_native_size_wins_over_a_displayid_preferred_mode() {
+    let mut sink = stating(Some(HD), Some(QHD));
+    sink.displayid_preferred_modes = vec![timed(UHD)];
+    assert_eq!(
+        native_of(&[HD, QHD, UHD], NativeSize::Derived, &sink),
+        (QHD, NativeFrom::Stated)
+    );
+}
+
+#[test]
+fn a_displayid_preferred_mode_must_exceed_the_larger_ce_format() {
+    // The preferred 1080p already counts 4K, which a marked 1440p does not exceed.
+    let mut sink = stating(Some(HD), None);
+    sink.displayid_preferred_modes = vec![mode(2560, 1440)];
+    assert_eq!(
+        native_of(&[HD, QHD, UHD], NativeSize::Derived, &sink),
+        (UHD, NativeFrom::LargerCeFormat)
+    );
+}
+
+#[test]
+fn no_size_is_traced_as_moved_back_when_native_resolution_is_not_preferred() {
+    let policy = NegotiationPolicy {
+        prefer_native_resolution: false,
+        ..NegotiationPolicy::BEST_QUALITY
+    };
+    // 2160p is taller than the native 1440p.
+    let ranked = DefaultRanker.rank_for_sink(
+        vec![rgb8(UHD, 60), rgb8(QHD, 60)],
+        &policy,
+        &preferring(QHD, 60),
+    );
+    assert!(ranked.iter().all(|c| {
+        !c.trace.steps.iter().any(|step| {
+            matches!(step, DecisionStep::PreferenceApplied { rule }
+                if rule.starts_with("moved back"))
+        })
+    }));
+}
+
+#[test]
+fn a_displayid_preferred_mode_must_have_more_pixels_than_what_it_replaces() {
+    // Against a rejected preferred mode of the same pixel count.
+    let mut sink = stating(Some((1920, 1440)), None);
+    sink.displayid_preferred_modes = vec![mode(2560, 1080)];
+    assert_eq!(
+        native_of(&[(2560, 1080), UHD], NativeSize::Derived, &sink),
+        (UHD, NativeFrom::Largest)
+    );
+    // Against the larger CE format, of the same pixel count as 4608x1800.
+    let mut sink = stating(Some(HD), None);
+    sink.displayid_preferred_modes = vec![mode(4608, 1800)];
+    assert_eq!(
+        native_of(&[HD, UHD, (4608, 1800)], NativeSize::Derived, &sink),
+        (UHD, NativeFrom::LargerCeFormat)
+    );
 }

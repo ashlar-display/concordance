@@ -67,6 +67,11 @@ pub enum SinkBuildWarning {
     /// taken as 4:2:0-only.
     #[error("VIC {} is declared both 4:2:0-only and unrestricted; taken as 4:2:0-only", .0.get())]
     ContradictoryYcbcr420(Vic),
+    /// The parser kept only some of the DisplayID timings marked preferred, so
+    /// [`SinkCapabilities::displayid_preferred_modes`] may lack a larger one. The number is
+    /// how many marks it did not keep.
+    #[error("{0} DisplayID preferred mark(s) not kept")]
+    DisplayIdPreferredDropped(u16),
 }
 
 /// Capabilities of the connected display.
@@ -167,6 +172,26 @@ pub struct SinkCapabilities {
     #[cfg(any(feature = "alloc", feature = "std"))]
     #[cfg_attr(feature = "serde", serde(default))]
     pub unmodelled_audio: Vec<crate::frl::UnmodelledAudio>,
+
+    /// The mode the sink states it prefers: the EDID base block's preferred timing.
+    ///
+    /// It is one timing, chosen by the maker, and need not be of the panel's size: a 4K
+    /// television may state a 1920×1080 one.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub preferred_mode: Option<display_types::VideoMode>,
+
+    /// The modes the sink's DisplayID data marks preferred, in the order of
+    /// [`supported_modes`][Self::supported_modes]. They can differ from
+    /// [`preferred_mode`][Self::preferred_mode]: a 4K television may state a 2560×1440 mode
+    /// there and mark a 3840×2160 one here. Absent in bare `no_std` builds.
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub displayid_preferred_modes: Vec<VideoMode>,
+
+    /// The panel's native size `(width, height)` in pixels, where the sink states one
+    /// (DisplayID's display device data). Most sinks state none.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub native_pixels: Option<(u16, u16)>,
 }
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -265,7 +290,21 @@ pub fn sink_capabilities_from_display(
         .unwrap_or_default();
 
     let (supported_modes, duplicates) = SupportedModes::from_vec(caps.supported_modes.clone());
+    let displayid_preferred_modes = supported_modes
+        .as_slice()
+        .iter()
+        .filter(|mode| {
+            mode.source
+                .is_some_and(|source| caps.displayid_preferred.contains(&source))
+        })
+        .cloned()
+        .collect();
     let mut warnings = Vec::new();
+    if caps.displayid_preferred.dropped() > 0 {
+        warnings.push(SinkBuildWarning::DisplayIdPreferredDropped(
+            caps.displayid_preferred.dropped(),
+        ));
+    }
     if !duplicates.is_empty() {
         warnings.push(SinkBuildWarning::DuplicateModes(duplicates));
     }
@@ -342,6 +381,9 @@ pub fn sink_capabilities_from_display(
             colorimetry: cea.and_then(|c| c.colorimetry),
             audio_loads: Some(audio_loads),
             unmodelled_audio,
+            preferred_mode: caps.preferred_timing.clone(),
+            displayid_preferred_modes,
+            native_pixels: caps.native_pixels,
         },
         warnings,
     )

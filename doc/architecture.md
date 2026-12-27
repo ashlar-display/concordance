@@ -91,6 +91,13 @@ pub struct SinkCapabilities {
     pub audio_loads: Option<Vec<AudioLoad>>,
     #[cfg(any(feature = "alloc", feature = "std"))]
     pub unmodelled_audio: Vec<UnmodelledAudio>,
+
+    // What the ranker reads: the base block's preferred timing, and the panel's size
+    // where the sink states one (DisplayID)
+    pub preferred_mode: Option<VideoMode>,
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub displayid_preferred_modes: Vec<VideoMode>,
+    pub native_pixels: Option<(u16, u16)>,
 }
 ```
 
@@ -491,8 +498,10 @@ dimensions, pre-filtering optimisation, and iterator implementation.
 ### 3. Ranker
 
 Orders the validated candidates according to a `NegotiationPolicy`. The default policy
-encodes a sensible preference (native resolution, max color fidelity, then refresh rate,
-then fallback formats), but the caller can supply an override.
+encodes a sensible preference (the native size, the sink's preferred refresh rate, then full
+color before refresh rate before bit depth), but the caller can supply an override. The
+builder calls `ConfigRanker::rank_for_sink`, whose default calls `rank`; a ranker that reads
+what the sink states overrides it.
 
 Named policy presets (`BestQuality`, `BestPerformance`, `PowerSaving`) are a thin layer on
 top of the same ranked iterator. Custom `NegotiationPolicy` implementations can encode
@@ -504,11 +513,22 @@ platform-specific priorities (e.g. always prefer a specific refresh rate, or pen
 criteria in priority order; the first non-equal result determines the relative order of two
 configs. Higher-ranked configs appear earlier in the output.
 
-**Native resolution detection.** The `rank` signature does not receive capabilities, so
-native resolution is inferred from the accepted set: the mode with the greatest pixel area
-(`width × height`) is treated as the native resolution. This is the correct heuristic —
-the display's native resolution is its highest declared mode, and any such mode in the
-accepted set has already passed the constraint engine.
+**Native size.** `NegotiationPolicy::native_size` says which size is the native one:
+
+- `Derived` (default): the first of these that some accepted candidate has: the sink's stated
+  `native_pixels`; the size of its `preferred_mode`, or of a larger one of its
+  `displayid_preferred_modes` (larger than the preferred mode whether or not that is accepted;
+  a sink without a preferred mode has its marked modes in that place); where the `preferred_mode` is a CE
+  format (`mode_to_vic` gives it a VIC) and a larger CE format of the same picture aspect is
+  accepted, the largest of those counts; the largest accepted. So a 4K television that
+  prefers 1920×1080 counts 3840×2160, one that also lists 4096×2160 (another aspect) still
+  counts 3840×2160, and a 1440p monitor that takes 2160p counts 2560×1440.
+- `Preferred`: the preferred mode's size if accepted, else the largest accepted.
+- `LargestAccepted`: the largest accepted pixel count.
+
+The largest accepted is a pixel count, so two sizes that share it are both native. `rank`
+receives no sink, so through it every setting takes the largest accepted size as the native
+one; only `LargestAccepted` also leaves taller sizes where they are.
 
 **Sort criteria, in order:**
 
@@ -516,23 +536,44 @@ accepted set has already passed the constraint engine.
 |---|-------------------------------|-------------------|------------------------------------------------|
 | 1 | DSC required                  | `false` first     | `penalize_dsc`                                 |
 | 1b | FRL capacity warning         | without first     | `frl_marginal`, `frl_unverified`               |
-| 2 | Native resolution             | native first      | `prefer_native_resolution`                     |
-| 3 | Quality/performance dimension | see below         | `prefer_color_fidelity`, `prefer_high_refresh` |
+| 2 | Size class                    | native, then no taller, then taller (smaller area first) | `prefer_native_resolution`, `native_size` |
+| 2b | Preferred refresh rate       | at least it first | `prefer_preferred_refresh`                     |
+| 2c | Other sizes no taller        | progressive, then larger area | `prefer_preferred_refresh` with `prefer_native_resolution` |
+| 3 | Quality/performance dimension | see below         | `prefer_color_fidelity`, `prefer_high_refresh`, `fidelity_order` |
 | 4 | Interlaced                    | progressive first | always                                         |
 | 5 | FRL rate                      | lower first       | always                                         |
 | 6 | Resolution area               | larger first      | always (tiebreaker)                            |
 
-**Quality/performance dimension (criterion 3).** The two policy flags jointly determine
-which sub-criteria are applied and in what order:
+**Size class (criterion 2).** A size taller than the native one has the source render more for
+the sink to scale down, so it follows the others. Height decides, because a native size can
+be narrower than the panel. Under `LargestAccepted` nothing is moved back.
 
-- `prefer_color_fidelity = true` — bit depth (desc), color format quality (desc), refresh
-  rate (desc). Color fidelity is the primary driver; refresh rate breaks ties within the
-  same quality level.
-- `prefer_high_refresh = true`, `prefer_color_fidelity = false` — refresh rate (desc), bit
-  depth (desc), color format quality (desc). Refresh rate is the primary driver.
-- Both false (power saving) — refresh rate (asc), bit depth (asc), color format quality
-  (asc, simpler first). Lower bandwidth and lower power draw are preferred; the direction
-  of all three sub-criteria is reversed.
+**Preferred refresh rate (criteria 2b and 2c).** A candidate meets it at the preferred mode's
+rate or faster, compared in whole hertz; an interlaced one does not meet a progressive
+preference. It is a threshold, not "the preferred mode first": a 144 Hz monitor that prefers
+60 Hz still gets 144. It keeps a slow mode of another size, or 4K RGB at 30 Hz on a
+television preferring 60, from leading on fidelity. Criterion 2c keeps a small mode with a
+high refresh rate, 640×480 at 75 Hz say, behind the larger sizes. Both need the sink and a
+preferred mode with a rate. `BEST_QUALITY` sets `prefer_preferred_refresh`; the other two
+presets do not.
+
+**Quality/performance dimension (criterion 3).** The two policy flags jointly determine
+which sub-criteria are applied and in what order, and `fidelity_order` which order they take:
+
+| Flags | `FidelityOrder::Desktop` (default) | `FidelityOrder::DepthFirst` |
+|---|---|---|
+| `prefer_color_fidelity` | progressive, color format, refresh rate, bit depth | bit depth, color format, refresh rate |
+| `prefer_high_refresh` only | refresh rate, progressive, bit depth, color format | refresh rate, bit depth, color format |
+
+All descending. With both flags false (power saving): refresh rate, bit depth, color format
+quality, all ascending (the simpler format first), whatever `fidelity_order` says. Lower
+bandwidth and power draw are preferred.
+
+`DepthFirst` puts 4:2:0 at 12 bits above RGB at 8 bits, and RGB 12-bit at 60 Hz above RGB
+8-bit at 144 Hz. These are preferences, not behaviour a standard or a sink depends on.
+
+**The order of earlier releases** is `native_size = LargestAccepted`, `fidelity_order =
+DepthFirst` and `prefer_preferred_refresh = false`.
 
 **Color format quality.** Ranked 3 → 0: `Rgb444` (3), `YCbCr444` (2), `YCbCr422` (1),
 `YCbCr420` (0). RGB ranks above YCbCr444 at the same chroma resolution because it requires
@@ -561,7 +602,9 @@ and power; there is no reason to prefer a higher tier when a lower one suffices.
 
 **ReasoningTrace.** After sorting, `DefaultRanker` appends a `PreferenceApplied` step to
 each config describing the criteria that apply to that specific config (e.g.
-`"DSC penalized"`, `"native resolution preferred"`, `"progressive mode preferred"`). These
+`"DSC penalized"`, `"native resolution preferred"`, `"at least the preferred refresh rate"`,
+`"progressive mode preferred"`); a native one also says which size counts as native and why, and one moved back for being
+taller says the same. These
 are per-config facts, not relative comparisons — they give a diagnostic tool enough context
 to explain why a config has the characteristics it does without requiring knowledge of the
 full ranked list.

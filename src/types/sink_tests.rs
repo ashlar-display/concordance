@@ -1,4 +1,5 @@
 use super::*;
+use alloc::vec;
 use display_types::DisplayCapabilities;
 use display_types::cea861::{
     Cea861Capabilities, Cea861Flags, HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags,
@@ -74,6 +75,67 @@ fn scalar_fields_are_copied() {
     assert_eq!(sink.max_pixel_clock_mhz, Some(300));
     assert_eq!(sink.min_v_rate, Some(24));
     assert_eq!(sink.max_v_rate, Some(144));
+}
+
+/// The preferred timing and the stated native size are copied, and are absent where the
+/// display states none.
+#[test]
+fn preferred_mode_and_native_pixels_are_copied() {
+    let mut caps = DisplayCapabilities::default();
+    let (sink, _) = sink_capabilities_from_display(&caps);
+    assert_eq!(sink.preferred_mode, None);
+    assert_eq!(sink.native_pixels, None);
+
+    let preferred = VideoMode::new(1920, 1080, 60u32, false);
+    caps.preferred_timing = Some(preferred.clone());
+    caps.native_pixels = Some((3840, 2160));
+    let (sink, _) = sink_capabilities_from_display(&caps);
+    assert_eq!(sink.preferred_mode, Some(preferred));
+    assert_eq!(sink.native_pixels, Some((3840, 2160)));
+}
+
+/// The modes whose source the DisplayID data marks preferred are copied, and no others.
+#[test]
+fn displayid_preferred_modes_are_the_marked_ones() {
+    use display_types::{DisplayIdContainer, DisplayIdTiming, ModeSource};
+    let source = |index| ModeSource::DisplayId {
+        block: 1,
+        container: DisplayIdContainer::Section,
+        timing: DisplayIdTiming::TypeI,
+        index,
+        code: None,
+    };
+    let mut marked = VideoMode::new(3840, 2160, 144u32, false);
+    marked.source = Some(source(0));
+    let mut other = VideoMode::new(1920, 1080, 60u32, false);
+    other.source = Some(source(1));
+    let mut caps = DisplayCapabilities::default();
+    caps.supported_modes = vec![other, marked.clone()];
+    caps.displayid_preferred.push(source(0));
+    let (sink, _) = sink_capabilities_from_display(&caps);
+    assert_eq!(sink.displayid_preferred_modes, vec![marked]);
+}
+
+/// Marks the parser had no room for are reported.
+#[test]
+fn dropped_displayid_preferred_marks_are_warned_about() {
+    use display_types::{DisplayIdContainer, DisplayIdTiming, ModeSource};
+    let mut caps = DisplayCapabilities::default();
+    let marks = display_types::DISPLAYID_PREFERRED_CAPACITY as u16 + 2;
+    for index in 0..marks {
+        caps.displayid_preferred.push(ModeSource::DisplayId {
+            block: 1,
+            container: DisplayIdContainer::Section,
+            timing: DisplayIdTiming::TypeI,
+            index: index.try_into().unwrap(),
+            code: None,
+        });
+    }
+    let (_, warnings) = sink_capabilities_from_display(&caps);
+    assert_eq!(
+        warnings,
+        vec![SinkBuildWarning::DisplayIdPreferredDropped(2)]
+    );
 }
 
 /// Unique modes are accepted without any warning.

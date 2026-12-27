@@ -2,25 +2,27 @@
 
 pub mod policy;
 
+use alloc::format;
 use alloc::vec::Vec;
 
 use core::cmp::Ordering;
 
-use display_types::{ColorFormat, VideoMode};
+use display_types::cea861::{mode_to_vic, vic_to_mode};
+use display_types::{ColorFormat, PictureAspect, VideoMode};
 
 use crate::diagnostic::Diagnostic;
 use crate::output::config::NegotiatedConfig;
 use crate::output::trace::DecisionStep;
 use crate::output::warning::Warning;
-use crate::ranker::policy::{FrlCandidateHandling, NegotiationPolicy};
+use crate::ranker::policy::{FidelityOrder, FrlCandidateHandling, NativeSize, NegotiationPolicy};
+use crate::types::SinkCapabilities;
 
 pub use policy::NegotiationPolicy as Policy;
 
 /// Orders validated configurations according to a [`NegotiationPolicy`].
 ///
-/// The default policy encodes a sensible preference (native resolution, max color
-/// fidelity, then refresh rate, then fallback formats), but the caller can supply
-/// an override via [`NegotiatorBuilder`][crate::NegotiatorBuilder].
+/// The default policy encodes a sensible preference (see [`DefaultRanker`]), but the
+/// caller can supply an override via [`NegotiatorBuilder`][crate::NegotiatorBuilder].
 pub trait ConfigRanker {
     /// Non-fatal diagnostic type attached to ranked configurations.
     type Warning: Diagnostic;
@@ -34,22 +36,201 @@ pub trait ConfigRanker {
         configs: Vec<NegotiatedConfig<Self::Warning, V>>,
         policy: &NegotiationPolicy,
     ) -> Vec<NegotiatedConfig<Self::Warning, V>>;
+
+    /// [`rank`][Self::rank] with the sink the configurations were validated for, which is
+    /// what [`NegotiatorBuilder`][crate::NegotiatorBuilder] calls. The default ignores the
+    /// sink.
+    ///
+    /// A ranker that wraps another must forward this method, not only `rank`. Through `rank`
+    /// alone [`DefaultRanker`] has no preferred refresh rate, so color format comes before
+    /// refresh rate unchecked: a 4K television on a 340 MHz link then gets RGB at 30 Hz
+    /// rather than 4:2:0 at 60.
+    fn rank_for_sink<V>(
+        &self,
+        configs: Vec<NegotiatedConfig<Self::Warning, V>>,
+        policy: &NegotiationPolicy,
+        sink: &SinkCapabilities,
+    ) -> Vec<NegotiatedConfig<Self::Warning, V>> {
+        let _ = sink;
+        self.rank(configs, policy)
+    }
 }
 
 /// Default configuration ranker.
 ///
-/// Implements the built-in preference ordering: native resolution, maximum color
-/// fidelity, highest refresh rate, then fallback formats. DSC configurations are
-/// ranked lower by default.
+/// Orders by, first difference deciding:
+///
+/// 1. uncompressed before DSC ([`penalize_dsc`][NegotiationPolicy::penalize_dsc]);
+/// 2. no deprioritized FRL capacity warning;
+/// 3. the native size ([`NativeSize`]), then the sizes no taller than it, then the taller
+///    ones, the smaller area first
+///    ([`prefer_native_resolution`][NegotiationPolicy::prefer_native_resolution]);
+/// 4. at least the sink's preferred refresh rate, then, for sizes no taller than the native
+///    one other than it, progressive and the larger area
+///    ([`prefer_preferred_refresh`][NegotiationPolicy::prefer_preferred_refresh]);
+/// 5. the quality or performance dimension (see [`NegotiationPolicy`]);
+/// 6. progressive, the lower FRL rate, the larger area.
 #[derive(Debug, Default)]
 pub struct DefaultRanker;
 
 /// Returns the pixel area of a video mode (`width × height`).
-///
-/// Used to identify the native resolution of a display: the mode with the greatest pixel
-/// area in the accepted set is treated as native.
 fn pixel_area(mode: &VideoMode) -> u32 {
     mode.width as u32 * mode.height as u32
+}
+
+fn size(mode: &VideoMode) -> (u16, u16) {
+    (mode.width, mode.height)
+}
+
+/// Which rule of [`NativeSize`] gave the native size, for the trace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NativeFrom {
+    Stated,
+    Preferred,
+    LargerCeFormat,
+    DisplayIdPreferred,
+    Largest,
+}
+
+impl NativeFrom {
+    fn describe(self) -> &'static str {
+        match self {
+            Self::Stated => "the sink's stated native size",
+            Self::Preferred => "the sink's preferred mode",
+            Self::LargerCeFormat => "a larger CE format than the sink's preferred mode",
+            Self::DisplayIdPreferred => "a mode the sink's DisplayID marks preferred",
+            Self::Largest => "the largest accepted",
+        }
+    }
+}
+
+/// The picture aspect of the CE format `mode` is, or `None` if it has no VIC.
+fn ce_aspect(mode: &VideoMode) -> Option<PictureAspect> {
+    vic_to_mode(mode_to_vic(mode).ok()?.vic)?.picture_aspect
+}
+
+/// What the order takes from the whole list and the sink.
+#[derive(Debug, Clone, Copy)]
+struct Context {
+    native: (u16, u16),
+    from: NativeFrom,
+    /// The sink's preferred mode's refresh rate in whole hertz, and whether it is
+    /// interlaced.
+    preferred: Option<(u32, bool)>,
+}
+
+impl Context {
+    /// Where `mode`'s size stands: the native one (0), no taller than it (1), or taller (2).
+    fn size_class(&self, mode: &VideoMode, policy: &NegotiationPolicy) -> u8 {
+        if self.is_native(mode) {
+            0
+        } else if mode.height <= self.native.1 || policy.native_size == NativeSize::LargestAccepted
+        {
+            1
+        } else {
+            2
+        }
+    }
+
+    /// Whether `mode` is of the native size. The largest accepted is a pixel count, which
+    /// sizes such as 1920×1440 and 2560×1080 share.
+    fn is_native(&self, mode: &VideoMode) -> bool {
+        if self.from == NativeFrom::Largest {
+            pixel_area(mode) == u32::from(self.native.0) * u32::from(self.native.1)
+        } else {
+            size(mode) == self.native
+        }
+    }
+
+    fn meets_preferred_refresh(&self, mode: &VideoMode) -> bool {
+        self.preferred.is_some_and(|(hz, interlaced)| {
+            (interlaced || !mode.is_interlaced())
+                && mode.refresh_rate.is_some_and(|r| r.rounded_hz() >= hz)
+        })
+    }
+}
+
+/// The native size among the accepted `configs`, as `policy.native_size` says.
+fn native_size<V>(
+    configs: &[NegotiatedConfig<Warning, V>],
+    policy: &NegotiationPolicy,
+    sink: Option<&SinkCapabilities>,
+) -> ((u16, u16), NativeFrom) {
+    let modes = || configs.iter().map(|c| &c.resolved.mode);
+    let accepted = |wanted: (u16, u16)| modes().any(|mode| size(mode) == wanted);
+    let largest = || {
+        // Of equal pixel counts, the taller: no size of them is then "taller than native".
+        let mode = modes().max_by_key(|mode| (pixel_area(mode), mode.height));
+        (mode.map_or((0, 0), size), NativeFrom::Largest)
+    };
+    let Some(sink) = sink else { return largest() };
+    let preferred = sink.preferred_mode.as_ref();
+    let preferred_accepted = preferred.filter(|mode| accepted(size(mode)));
+
+    match policy.native_size {
+        NativeSize::LargestAccepted => largest(),
+        NativeSize::Preferred => {
+            preferred_accepted.map_or_else(largest, |mode| (size(mode), NativeFrom::Preferred))
+        }
+        NativeSize::Derived => {
+            if let Some(stated) = sink.native_pixels.filter(|&stated| accepted(stated)) {
+                return (stated, NativeFrom::Stated);
+            }
+            let stated_preference = preferred_accepted.map(|preferred| {
+                let larger = ce_aspect(preferred).and_then(|aspect| {
+                    modes()
+                        .filter(|mode| pixel_area(mode) > pixel_area(preferred))
+                        .filter(|mode| ce_aspect(mode) == Some(aspect))
+                        .max_by_key(|mode| pixel_area(mode))
+                });
+                match larger {
+                    Some(mode) => (mode, NativeFrom::LargerCeFormat),
+                    None => (preferred, NativeFrom::Preferred),
+                }
+            });
+            let displayid = sink
+                .displayid_preferred_modes
+                .iter()
+                .filter(|mode| accepted(size(mode)))
+                .max_by_key(|mode| pixel_area(mode));
+            // Larger than the preferred mode whether or not that one is accepted: a small
+            // marked mode must not take the place of a larger preference the source
+            // cannot drive.
+            let larger_displayid = displayid.filter(|mode| {
+                preferred.is_none_or(|other| pixel_area(mode) > pixel_area(other))
+                    && stated_preference
+                        .is_none_or(|(other, _)| pixel_area(mode) > pixel_area(other))
+            });
+            larger_displayid
+                .map(|mode| (mode, NativeFrom::DisplayIdPreferred))
+                .or(stated_preference)
+                .map_or_else(largest, |(mode, from)| (size(mode), from))
+        }
+    }
+}
+
+/// Orders `configs`, with what the sink states where there is one.
+fn order<V>(
+    mut configs: Vec<NegotiatedConfig<Warning, V>>,
+    policy: &NegotiationPolicy,
+    sink: Option<&SinkCapabilities>,
+) -> Vec<NegotiatedConfig<Warning, V>> {
+    let (native, from) = native_size(&configs, policy, sink);
+    let preferred = sink
+        .and_then(|sink| sink.preferred_mode.as_ref())
+        .and_then(|mode| Some((mode.refresh_rate?.rounded_hz(), mode.is_interlaced())));
+    let context = Context {
+        native,
+        from,
+        preferred,
+    };
+    configs.sort_by(|a, b| compare_configs(a, b, policy, &context));
+
+    for config in &mut configs {
+        record_preferences(config, policy, &context);
+    }
+
+    configs
 }
 
 /// Returns a quality rank for a color encoding format (higher = better fidelity).
@@ -77,7 +258,7 @@ fn compare_configs<V>(
     a: &NegotiatedConfig<Warning, V>,
     b: &NegotiatedConfig<Warning, V>,
     policy: &NegotiationPolicy,
-    native_pixels: u32,
+    context: &Context,
 ) -> Ordering {
     // 1. DSC penalty: non-DSC (false) sorts before DSC (true).
     if policy.penalize_dsc {
@@ -93,61 +274,67 @@ fn compare_configs<V>(
         return ord;
     }
 
-    // 2. Native resolution: native sorts before non-native.
+    // 2. Size: the native one, then the sizes no taller, then the taller ones, the smaller
+    //    of those first.
+    let (a_mode, b_mode) = (&a.resolved.mode, &b.resolved.mode);
+    let a_class = context.size_class(a_mode, policy);
+    let b_class = context.size_class(b_mode, policy);
     if policy.prefer_native_resolution {
-        let a_native = pixel_area(&a.resolved.mode) == native_pixels;
-        let b_native = pixel_area(&b.resolved.mode) == native_pixels;
-        // true > false, so reverse (b, a) to put native (true) first.
-        let ord = b_native.cmp(&a_native);
+        let ord = a_class.cmp(&b_class).then_with(|| {
+            if a_class == 2 {
+                pixel_area(a_mode).cmp(&pixel_area(b_mode))
+            } else {
+                Ordering::Equal
+            }
+        });
         if ord != Ordering::Equal {
             return ord;
         }
     }
 
+    // 2b. The preferred refresh rate, and the order of the sizes no taller than the native.
+    if policy.prefer_preferred_refresh && context.preferred.is_some() {
+        let ord = context
+            .meets_preferred_refresh(b_mode)
+            .cmp(&context.meets_preferred_refresh(a_mode));
+        if ord != Ordering::Equal {
+            return ord;
+        }
+        if policy.prefer_native_resolution && a_class == 1 && b_class == 1 {
+            let ord = a_mode
+                .is_interlaced()
+                .cmp(&b_mode.is_interlaced())
+                .then_with(|| pixel_area(b_mode).cmp(&pixel_area(a_mode)));
+            if ord != Ordering::Equal {
+                return ord;
+            }
+        }
+    }
+
     // 3. Quality/performance dimension.
+    let depth = b
+        .resolved
+        .bit_depth
+        .bits_per_primary()
+        .cmp(&a.resolved.bit_depth.bits_per_primary());
+    let format = color_format_quality(b.resolved.color_encoding)
+        .cmp(&color_format_quality(a.resolved.color_encoding));
+    let refresh = b_mode.refresh_rate.cmp(&a_mode.refresh_rate);
+    let progressive = a_mode.is_interlaced().cmp(&b_mode.is_interlaced());
+
     if policy.prefer_color_fidelity {
-        // Bit depth descending, then color format quality descending, then refresh rate descending.
-        let ord = b
-            .resolved
-            .bit_depth
-            .bits_per_primary()
-            .cmp(&a.resolved.bit_depth.bits_per_primary());
-        if ord != Ordering::Equal {
-            return ord;
-        }
-        let ord = color_format_quality(b.resolved.color_encoding)
-            .cmp(&color_format_quality(a.resolved.color_encoding));
-        if ord != Ordering::Equal {
-            return ord;
-        }
-        let ord = b
-            .resolved
-            .mode
-            .refresh_rate
-            .cmp(&a.resolved.mode.refresh_rate);
+        let ord = match policy.fidelity_order {
+            FidelityOrder::Desktop => progressive.then(format).then(refresh).then(depth),
+            FidelityOrder::DepthFirst => depth.then(format).then(refresh),
+        };
         if ord != Ordering::Equal {
             return ord;
         }
     } else if policy.prefer_high_refresh {
-        // Refresh rate descending, then bit depth descending, then color format quality descending.
-        let ord = b
-            .resolved
-            .mode
-            .refresh_rate
-            .cmp(&a.resolved.mode.refresh_rate);
-        if ord != Ordering::Equal {
-            return ord;
-        }
-        let ord = b
-            .resolved
-            .bit_depth
-            .bits_per_primary()
-            .cmp(&a.resolved.bit_depth.bits_per_primary());
-        if ord != Ordering::Equal {
-            return ord;
-        }
-        let ord = color_format_quality(b.resolved.color_encoding)
-            .cmp(&color_format_quality(a.resolved.color_encoding));
+        let ord = match policy.fidelity_order {
+            FidelityOrder::Desktop => refresh.then(progressive).then(depth).then(format),
+            FidelityOrder::DepthFirst => refresh.then(depth).then(format),
+        };
         if ord != Ordering::Equal {
             return ord;
         }
@@ -218,8 +405,9 @@ fn frl_deprioritized<V>(config: &NegotiatedConfig<Warning, V>, policy: &Negotiat
 fn record_preferences<V>(
     config: &mut NegotiatedConfig<Warning, V>,
     policy: &NegotiationPolicy,
-    native_pixels: u32,
+    context: &Context,
 ) {
+    let (native, from) = (context.native, context.from);
     if policy.penalize_dsc && config.resolved.dsc_required {
         config.trace.steps.push(DecisionStep::PreferenceApplied {
             rule: "DSC penalized".into(),
@@ -232,9 +420,29 @@ fn record_preferences<V>(
         });
     }
 
-    if policy.prefer_native_resolution && pixel_area(&config.resolved.mode) == native_pixels {
+    if policy.prefer_native_resolution && context.is_native(&config.resolved.mode) {
         config.trace.steps.push(DecisionStep::PreferenceApplied {
             rule: "native resolution preferred".into(),
+        });
+        config.trace.steps.push(DecisionStep::PreferenceApplied {
+            rule: format!("native size {}x{}: {}", native.0, native.1, from.describe()),
+        });
+    }
+
+    if policy.prefer_preferred_refresh && context.meets_preferred_refresh(&config.resolved.mode) {
+        config.trace.steps.push(DecisionStep::PreferenceApplied {
+            rule: "at least the preferred refresh rate".into(),
+        });
+    }
+
+    if policy.prefer_native_resolution && context.size_class(&config.resolved.mode, policy) == 2 {
+        config.trace.steps.push(DecisionStep::PreferenceApplied {
+            rule: format!(
+                "moved back as taller than the native size {}x{}: {}",
+                native.0,
+                native.1,
+                from.describe()
+            ),
         });
     }
 
@@ -261,22 +469,19 @@ impl ConfigRanker for DefaultRanker {
 
     fn rank<V>(
         &self,
-        mut configs: Vec<NegotiatedConfig<Self::Warning, V>>,
+        configs: Vec<NegotiatedConfig<Self::Warning, V>>,
         policy: &NegotiationPolicy,
     ) -> Vec<NegotiatedConfig<Self::Warning, V>> {
-        let native_pixels = configs
-            .iter()
-            .map(|c| pixel_area(&c.resolved.mode))
-            .max()
-            .unwrap_or(0);
+        order(configs, policy, None)
+    }
 
-        configs.sort_by(|a, b| compare_configs(a, b, policy, native_pixels));
-
-        for config in &mut configs {
-            record_preferences(config, policy, native_pixels);
-        }
-
-        configs
+    fn rank_for_sink<V>(
+        &self,
+        configs: Vec<NegotiatedConfig<Self::Warning, V>>,
+        policy: &NegotiationPolicy,
+        sink: &SinkCapabilities,
+    ) -> Vec<NegotiatedConfig<Self::Warning, V>> {
+        order(configs, policy, Some(sink))
     }
 }
 
