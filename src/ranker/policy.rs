@@ -29,7 +29,8 @@ pub struct NegotiationPolicy {
     /// Prefer native resolution over non-native resolutions.
     pub prefer_native_resolution: bool,
 
-    /// Prefer higher color fidelity (bit depth, color encoding) over higher refresh rate.
+    /// Order by color fidelity, weighing encoding, bit depth and refresh rate as
+    /// [`fidelity_order`][Self::fidelity_order] says.
     pub prefer_color_fidelity: bool,
 
     /// Prefer higher refresh rate over other factors after color fidelity.
@@ -99,7 +100,8 @@ pub enum FidelityOrder {
 /// The ranker learns what the sink states through
 /// [`ConfigRanker::rank_for_sink`][crate::ranker::ConfigRanker::rank_for_sink]; through
 /// [`rank`][crate::ranker::ConfigRanker::rank] it has only the configurations, and every
-/// choice here is the largest accepted size.
+/// choice here takes the largest accepted size as the native one. Sizes taller than it are
+/// still moved back, except under [`LargestAccepted`][Self::LargestAccepted].
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

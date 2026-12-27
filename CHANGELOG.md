@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is now what the sink states, not the largest accepted; sizes taller than it follow the
   others; `BEST_QUALITY` puts modes at least as fast as the sink's preferred one first; and
   color format and refresh rate come before bit depth. In the high-refresh mode progressive
-  now comes right after the refresh rate. For the previous order set `native_size` to
+  now comes right after the refresh rate. `BEST_PERFORMANCE` and `POWER_SAVING` picks
+  change too, through the native size and the taller sizes. For the previous order set `native_size` to
   `NativeSize::LargestAccepted`, `fidelity_order` to `FidelityOrder::DepthFirst` and
   `prefer_preferred_refresh` to `false`.
 - **A serialized `NegotiationPolicy` without the new fields takes `BEST_QUALITY`'s values**,

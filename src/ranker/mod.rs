@@ -21,9 +21,8 @@ pub use policy::NegotiationPolicy as Policy;
 
 /// Orders validated configurations according to a [`NegotiationPolicy`].
 ///
-/// The default policy encodes a sensible preference (native resolution, max color
-/// fidelity, then refresh rate, then fallback formats), but the caller can supply
-/// an override via [`NegotiatorBuilder`][crate::NegotiatorBuilder].
+/// The default policy encodes a sensible preference (see [`DefaultRanker`]), but the
+/// caller can supply an override via [`NegotiatorBuilder`][crate::NegotiatorBuilder].
 pub trait ConfigRanker {
     /// Non-fatal diagnostic type attached to ranked configurations.
     type Warning: Diagnostic;
@@ -75,9 +74,6 @@ pub trait ConfigRanker {
 pub struct DefaultRanker;
 
 /// Returns the pixel area of a video mode (`width × height`).
-///
-/// Used to identify the native resolution of a display: the mode with the greatest pixel
-/// area in the accepted set is treated as native.
 fn pixel_area(mode: &VideoMode) -> u32 {
     mode.width as u32 * mode.height as u32
 }

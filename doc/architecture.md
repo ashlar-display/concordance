@@ -526,7 +526,8 @@ configs. Higher-ranked configs appear earlier in the output.
 - `LargestAccepted`: the largest accepted pixel count.
 
 The largest accepted is a pixel count, so two sizes that share it are both native. `rank`
-receives no sink, so through it every setting is the largest accepted.
+receives no sink, so through it every setting takes the largest accepted size as the native
+one; only `LargestAccepted` also leaves taller sizes where they are.
 
 **Sort criteria, in order:**
 
