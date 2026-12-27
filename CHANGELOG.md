@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **The default order changed**, so the first entry differs for many sinks. The native size
+  is now what the sink states, not the largest accepted; sizes taller than it follow the
+  others; `BEST_QUALITY` puts modes at least as fast as the sink's preferred one first; and
+  color format and refresh rate come before bit depth. In the high-refresh mode progressive
+  now comes right after the refresh rate. For the previous order set `native_size` to
+  `NativeSize::LargestAccepted`, `fidelity_order` to `FidelityOrder::DepthFirst` and
+  `prefer_preferred_refresh` to `false`.
+- **A serialized `NegotiationPolicy` without the new fields takes `BEST_QUALITY`'s values**,
+  whichever preset it was saved from, so it gets the new order, preferred refresh rate
+  included.
+- **`SinkCapabilities` and `NegotiationPolicy` have new fields**, which a positional format
+  (postcard) does not read from data saved by an earlier release.
+- **display-types 0.8.1 or later** is required.
+
+### Added
+
+- `SinkCapabilities::preferred_mode` and `native_pixels`, which
+  `sink_capabilities_from_display` fills.
+- `ConfigRanker::rank_for_sink`, which the builder calls, so that a ranker reads what the sink
+  states. By default it calls `rank`.
+- `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
+  `fidelity_order` (`FidelityOrder`).
+
 ## [0.6.0] - 2026-12-26
 
 ### Breaking changes
