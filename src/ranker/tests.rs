@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use core::cmp::Ordering;
 
 use display_types::cea861::{HdmiForumFrl, vic_to_mode};
-use display_types::{ColorBitDepth, ColorFormat, ResolvedDisplayConfig, VideoMode};
+use display_types::{ColorBitDepth, ColorFormat, RefreshRate, ResolvedDisplayConfig, VideoMode};
 
 use crate::output::{config::NegotiatedConfig, trace::ReasoningTrace, warning::Warning};
 use crate::ranker::policy::{FidelityOrder, NativeSize, NegotiationPolicy};
@@ -1557,4 +1557,85 @@ fn a_taller_size_says_why_it_was_moved_back() {
         .map(|c| (size_of(c), has_preference(c, rule)))
         .collect();
     assert_eq!(said, [(QHD, false), (HD, false), (UHD, true)]);
+}
+
+#[test]
+fn the_preferred_refresh_rate_is_compared_in_whole_hertz() {
+    // A sink preferring 59.94 Hz: a candidate at 59.94 meets it, one at 59 does not. Each
+    // has the better format in turn, so that only the threshold puts it first.
+    let near_60 = || VideoMode::new(1920, 1080, RefreshRate::fractional(60_000, 1001), false);
+    let sink = SinkCapabilities {
+        preferred_mode: Some(near_60()),
+        ..Default::default()
+    };
+    let mut fast = entry(HD, 60, false, ColorFormat::YCbCr422, ColorBitDepth::Depth8);
+    fast.resolved.mode = near_60();
+    let slow = rgb8(HD, 59);
+    let ranked =
+        DefaultRanker.rank_for_sink(vec![slow, fast], &NegotiationPolicy::BEST_QUALITY, &sink);
+    assert_eq!(ranked[0].resolved.color_encoding, ColorFormat::YCbCr422);
+}
+
+#[test]
+fn derived_native_size_is_the_largest_of_the_larger_ce_formats() {
+    let sink = SinkCapabilities {
+        preferred_mode: Some(vic_to_mode(4).unwrap()),
+        ..Default::default()
+    };
+    let mut configs = accepted(&[HD, UHD]);
+    let mut preferred = base();
+    preferred.resolved.mode = vic_to_mode(4).unwrap();
+    configs.push(preferred);
+    assert_eq!(
+        native_size(&configs, &NegotiationPolicy::BEST_QUALITY, Some(&sink)),
+        (UHD, NativeFrom::LargerCeFormat)
+    );
+}
+
+#[test]
+fn of_two_largest_sizes_the_taller_one_says_what_is_taller() {
+    // 1920x1440 and 2560x1080 share a pixel count. 1600x1200 is no taller than the former.
+    let configs = vec![
+        rgb8((800, 600), 60),
+        rgb8((1600, 1200), 60),
+        rgb8((1920, 1440), 60),
+        rgb8((2560, 1080), 60),
+    ];
+    let order = timings(configs, &SinkCapabilities::default());
+    assert_eq!(
+        order[2..],
+        [((1600, 1200), 60), ((800, 600), 60)],
+        "{order:?}"
+    );
+}
+
+#[test]
+fn without_a_preferred_rate_sizes_are_not_ordered_before_quality() {
+    let sink = SinkCapabilities {
+        native_pixels: Some(UHD),
+        ..Default::default()
+    };
+    let configs = vec![rgb8(UHD, 60), rgb8(HD, 60), rgb8((1280, 720), 120)];
+    assert_eq!(
+        timings(configs, &sink),
+        [(UHD, 60), ((1280, 720), 120), (HD, 60)]
+    );
+}
+
+#[test]
+fn the_size_order_does_not_apply_within_the_native_size() {
+    // An interlaced preference, which either scan meets.
+    let sink = SinkCapabilities {
+        preferred_mode: Some(VideoMode::new(1920, 1080, 60u16, true)),
+        ..Default::default()
+    };
+    let policy = NegotiationPolicy {
+        fidelity_order: FidelityOrder::DepthFirst,
+        ..NegotiationPolicy::BEST_QUALITY
+    };
+    let configs = vec![
+        rgb8(HD, 60),
+        entry(HD, 60, true, ColorFormat::Rgb444, ColorBitDepth::Depth12),
+    ];
+    assert!(ranked(configs, &policy, &sink)[0].2, "depth before scan");
 }
