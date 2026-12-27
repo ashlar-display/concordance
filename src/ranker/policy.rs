@@ -117,7 +117,7 @@ pub enum NativeSize {
     ///    [`displayid_preferred_modes`][crate::types::SinkCapabilities::displayid_preferred_modes]
     ///    (larger than the preferred mode itself, accepted or not; a sink with no preferred
     ///    mode has its marked modes in that place).
-    ///    Where that mode is a CE format
+    ///    Where the preferred mode itself is a CE format
     ///    (`mode_to_vic` gives it a VIC, which needs a
     ///    detailed timing or a carried VIC) and a larger CE format of the same
     ///    picture aspect is accepted, the largest of those instead, so a 4K television
