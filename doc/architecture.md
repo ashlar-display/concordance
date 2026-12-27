@@ -601,7 +601,8 @@ and power; there is no reason to prefer a higher tier when a lower one suffices.
 **ReasoningTrace.** After sorting, `DefaultRanker` appends a `PreferenceApplied` step to
 each config describing the criteria that apply to that specific config (e.g.
 `"DSC penalized"`, `"native resolution preferred"`, `"at least the preferred refresh rate"`,
-`"progressive mode preferred"`); a native one also says which size counts as native and why. These
+`"progressive mode preferred"`); a native one also says which size counts as native and why, and one moved back for being
+taller says the same. These
 are per-config facts, not relative comparisons — they give a diagnostic tool enough context
 to explain why a config has the characteristics it does without requiring knowledge of the
 full ranked list.

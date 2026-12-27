@@ -434,6 +434,17 @@ fn record_preferences<V>(
         });
     }
 
+    if policy.prefer_native_resolution && context.size_class(&config.resolved.mode, policy) == 2 {
+        config.trace.steps.push(DecisionStep::PreferenceApplied {
+            rule: format!(
+                "moved back as taller than the native size {}x{}: {}",
+                native.0,
+                native.1,
+                from.describe()
+            ),
+        });
+    }
+
     let quality_rule = if policy.prefer_color_fidelity {
         "color fidelity preferred"
     } else if policy.prefer_high_refresh {

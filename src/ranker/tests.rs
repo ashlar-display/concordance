@@ -1543,3 +1543,18 @@ fn a_larger_displayid_preferred_mode_sets_the_native_size() {
         (HD, NativeFrom::DisplayIdPreferred)
     );
 }
+
+#[test]
+fn a_taller_size_says_why_it_was_moved_back() {
+    let rule = "moved back as taller than the native size 2560x1440: the sink's stated native size";
+    let ranked = DefaultRanker.rank_for_sink(
+        vec![rgb8(UHD, 60), rgb8(QHD, 60), rgb8(HD, 60)],
+        &NegotiationPolicy::BEST_QUALITY,
+        &preferring(QHD, 60),
+    );
+    let said: Vec<_> = ranked
+        .iter()
+        .map(|c| (size_of(c), has_preference(c, rule)))
+        .collect();
+    assert_eq!(said, [(QHD, false), (HD, false), (UHD, true)]);
+}
