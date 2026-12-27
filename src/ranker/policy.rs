@@ -7,18 +7,21 @@
 ///
 /// # Policy matrix
 ///
-/// The two flags [`prefer_color_fidelity`] and [`prefer_high_refresh`] are independent
-/// and together select one of four ranking modes for the quality/performance dimension:
+/// Size and the preferred refresh rate come first (see [`DefaultRanker`]'s order). The two
+/// flags [`prefer_color_fidelity`] and [`prefer_high_refresh`] are independent and together
+/// select one of four ranking modes for the quality/performance dimension that follows:
 ///
 /// | `prefer_color_fidelity` | `prefer_high_refresh` | Ranking mode |
 /// |:-----------------------:|:---------------------:|--------------|
-/// | `true`                  | `false`               | **Color fidelity** — bit depth → color format → refresh rate (descending) |
-/// | `false`                 | `true`                | **High refresh** — refresh rate → bit depth → color format (descending) |
+/// | `true`                  | `false`               | **Color fidelity** — as [`fidelity_order`] says |
+/// | `false`                 | `true`                | **High refresh** — refresh rate → progressive → bit depth → color format (descending) |
 /// | `true`                  | `true`                | **Color fidelity** — same as color-fidelity mode; fidelity takes precedence |
 /// | `false`                 | `false`               | **Power saving** — all three criteria reversed (ascending), minimising bandwidth |
 ///
 /// [`prefer_color_fidelity`]: NegotiationPolicy::prefer_color_fidelity
 /// [`prefer_high_refresh`]: NegotiationPolicy::prefer_high_refresh
+/// [`fidelity_order`]: NegotiationPolicy::fidelity_order
+/// [`DefaultRanker`]: crate::ranker::DefaultRanker
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +59,39 @@ pub struct NegotiationPolicy {
     /// Deserializing data without it gives [`NativeSize::Derived`].
     #[cfg_attr(feature = "serde", serde(default))]
     pub native_size: NativeSize,
+
+    /// Put configurations at least as fast as the sink's preferred mode, by refresh rate in
+    /// whole hertz, ahead of slower ones of the same size class; an interlaced one does not
+    /// meet a progressive preference. Among the sizes no taller than the native one, other
+    /// than it, progressive and then larger ones then come before the quality dimension, so
+    /// that a small mode with a high refresh rate does not lead them.
+    ///
+    /// It is a threshold, not "the preferred mode first": a 144 Hz monitor preferring 60 Hz
+    /// still gets 144. It needs the sink, so it does nothing through
+    /// [`ConfigRanker::rank`][crate::ranker::ConfigRanker::rank].
+    /// Deserializing data without it gives the default policy's value.
+    #[cfg_attr(feature = "serde", serde(default = "default_prefer_preferred_refresh"))]
+    pub prefer_preferred_refresh: bool,
+
+    /// The order within [`prefer_color_fidelity`][Self::prefer_color_fidelity].
+    /// Deserializing data without it gives [`FidelityOrder::Desktop`].
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub fidelity_order: FidelityOrder,
+}
+
+/// How colour fidelity is weighed against refresh rate.
+#[non_exhaustive]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FidelityOrder {
+    /// Progressive, color format, refresh rate, bit depth: full color before a deeper
+    /// subsampled one, and a faster RGB 8-bit before a slower RGB 12-bit.
+    #[default]
+    Desktop,
+    /// Bit depth, color format, refresh rate, the order of earlier releases. It also keeps
+    /// their place for progressive in the high-refresh mode: after bit depth and color
+    /// format, not right after the refresh rate.
+    DepthFirst,
 }
 
 /// Which size the ranker takes as the sink's native one.
@@ -80,11 +116,17 @@ pub enum NativeSize {
     /// 3. the largest accepted size.
     #[default]
     Derived,
-    /// The largest accepted size.
+    /// The largest accepted pixel count, as earlier releases took it. Sizes taller than it are not
+    /// moved behind the others under this choice.
     LargestAccepted,
     /// The size of the sink's preferred mode if an accepted configuration has it, else the
     /// largest accepted size.
     Preferred,
+}
+
+#[cfg(feature = "serde")]
+fn default_prefer_preferred_refresh() -> bool {
+    NegotiationPolicy::BEST_QUALITY.prefer_preferred_refresh
 }
 
 #[cfg(feature = "serde")]
@@ -127,6 +169,8 @@ impl NegotiationPolicy {
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,
+        prefer_preferred_refresh: true,
+        fidelity_order: FidelityOrder::Desktop,
     };
 
     /// Prefer maximum performance: native resolution, max refresh rate, then color fidelity.
@@ -138,6 +182,8 @@ impl NegotiationPolicy {
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,
+        prefer_preferred_refresh: false,
+        fidelity_order: FidelityOrder::Desktop,
     };
 
     /// Prefer power saving: lower refresh rates and simpler configurations are ranked higher.
@@ -154,6 +200,8 @@ impl NegotiationPolicy {
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,
+        prefer_preferred_refresh: false,
+        fidelity_order: FidelityOrder::Desktop,
     };
 }
 
