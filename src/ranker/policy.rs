@@ -126,7 +126,7 @@ pub enum NativeSize {
 
 #[cfg(feature = "serde")]
 fn default_prefer_preferred_refresh() -> bool {
-    NegotiationPolicy::BEST_QUALITY.prefer_preferred_refresh
+    true
 }
 
 #[cfg(feature = "serde")]

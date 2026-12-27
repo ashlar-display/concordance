@@ -10,3 +10,14 @@ fn policy_without_frl_fields_deserializes_with_defaults() {
     assert_eq!(p.frl_marginal, FrlCandidateHandling::Deprioritize);
     assert_eq!(p.frl_unverified, FrlCandidateHandling::Keep);
 }
+
+/// A policy serialized before the ordering settings existed gets the default policy's
+/// values, whichever preset it was.
+#[test]
+fn policy_without_ordering_settings_deserializes_with_defaults() {
+    let json = r#"{"prefer_native_resolution":true,"prefer_color_fidelity":false,"prefer_high_refresh":true,"penalize_dsc":false}"#;
+    let p: NegotiationPolicy = serde_json::from_str(json).unwrap();
+    assert_eq!(p.native_size, NativeSize::Derived);
+    assert_eq!(p.fidelity_order, FidelityOrder::Desktop);
+    assert!(p.prefer_preferred_refresh);
+}

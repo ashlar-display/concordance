@@ -1431,3 +1431,89 @@ fn every_size_of_the_largest_pixel_count_is_native() {
         );
     }
 }
+
+#[test]
+fn the_trace_says_where_the_native_size_came_from() {
+    let sink = preferring(HD, 60);
+    let mut stating = sink.clone();
+    stating.native_pixels = Some(HD);
+    let mut preferred_only = sink.clone();
+    preferred_only.native_pixels = None;
+    let larger_ce = SinkCapabilities {
+        preferred_mode: Some(timed(HD)),
+        ..Default::default()
+    };
+
+    for (sink, size, expected) in [
+        (
+            &stating,
+            HD,
+            "native size 1920x1080: the sink's stated native size",
+        ),
+        (
+            &preferred_only,
+            HD,
+            "native size 1920x1080: the sink's preferred mode",
+        ),
+        (
+            &larger_ce,
+            UHD,
+            "native size 3840x2160: a larger CE format than the sink's preferred mode",
+        ),
+        (
+            &SinkCapabilities::default(),
+            UHD,
+            "native size 3840x2160: the largest accepted",
+        ),
+    ] {
+        let configs = vec![rgb8(HD, 60), {
+            let mut c = base();
+            c.resolved.mode = timed(UHD);
+            c
+        }];
+        let ranked = DefaultRanker.rank_for_sink(configs, &NegotiationPolicy::BEST_QUALITY, sink);
+        assert_eq!(size_of(&ranked[0]), size);
+        assert!(has_preference(&ranked[0], expected), "{expected}");
+    }
+}
+
+fn size_of(c: &NegotiatedConfig<Warning>) -> (u16, u16) {
+    size(&c.resolved.mode)
+}
+
+#[test]
+fn a_stated_native_size_is_one_size_not_its_pixel_count() {
+    // 1920x1440 and 2560x1080 are both 2,764,800 pixels.
+    let sink = SinkCapabilities {
+        native_pixels: Some((2560, 1080)),
+        ..Default::default()
+    };
+    assert_eq!(
+        timings(vec![rgb8((1920, 1440), 60), rgb8((2560, 1080), 50)], &sink),
+        [((2560, 1080), 50), ((1920, 1440), 60)]
+    );
+}
+
+#[test]
+fn without_native_resolution_preferred_size_does_not_order_other_sizes() {
+    let policy = NegotiationPolicy {
+        prefer_native_resolution: false,
+        ..NegotiationPolicy::BEST_QUALITY
+    };
+    let configs = vec![rgb8(HD, 60), rgb8((1280, 720), 120), rgb8(UHD, 60)];
+    let order: Vec<_> = ranked(configs, &policy, &preferring(UHD, 60))
+        .into_iter()
+        .map(|c| c.0)
+        .collect();
+    assert_eq!(order, [(1280, 720), UHD, HD]);
+}
+
+#[test]
+fn the_preferred_refresh_is_not_traced_when_not_preferred() {
+    let policy = NegotiationPolicy::BEST_PERFORMANCE;
+    let ranked = DefaultRanker.rank_for_sink(vec![rgb8(HD, 60)], &policy, &preferring(HD, 60));
+    assert!(!has_preference(
+        &ranked[0],
+        "at least the preferred refresh rate"
+    ));
+}
