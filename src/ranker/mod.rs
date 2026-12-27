@@ -41,6 +41,11 @@ pub trait ConfigRanker {
     /// [`rank`][Self::rank] with the sink the configurations were validated for, which is
     /// what [`NegotiatorBuilder`][crate::NegotiatorBuilder] calls. The default ignores the
     /// sink.
+    ///
+    /// A ranker that wraps another must forward this method, not only `rank`. Through `rank`
+    /// alone [`DefaultRanker`] has no preferred refresh rate, so color format comes before
+    /// refresh rate unchecked: a 4K television on a 340 MHz link then gets RGB at 30 Hz
+    /// rather than 4:2:0 at 60.
     fn rank_for_sink<V>(
         &self,
         configs: Vec<NegotiatedConfig<Self::Warning, V>>,

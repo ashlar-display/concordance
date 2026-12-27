@@ -28,7 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SinkCapabilities::preferred_mode`, `displayid_preferred_modes` and `native_pixels`, which
   `sink_capabilities_from_display` fills.
 - `ConfigRanker::rank_for_sink`, which the builder calls, so that a ranker reads what the sink
-  states. By default it calls `rank`.
+  states. By default it calls `rank`. **A ranker that wraps `DefaultRanker` must forward
+  it**: through `rank` alone the sink's preferred refresh rate is unknown, and a 4K
+  television on a 340 MHz link gets RGB at 30 Hz rather than 4:2:0 at 60.
 - `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
   `fidelity_order` (`FidelityOrder`).
 
