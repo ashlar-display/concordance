@@ -107,7 +107,9 @@ pub enum NativeSize {
     /// The first of these that some accepted configuration has:
     ///
     /// 1. the sink's stated [`native_pixels`][crate::types::SinkCapabilities::native_pixels];
-    /// 2. the size of its [`preferred_mode`][crate::types::SinkCapabilities::preferred_mode].
+    /// 2. the size of its [`preferred_mode`][crate::types::SinkCapabilities::preferred_mode],
+    ///    or of a larger one among its
+    ///    [`displayid_preferred_modes`][crate::types::SinkCapabilities::displayid_preferred_modes].
     ///    Where that mode is a CE format
     ///    (`mode_to_vic` gives it a VIC, which needs a
     ///    detailed timing or a carried VIC) and a larger CE format of the same

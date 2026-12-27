@@ -1,4 +1,5 @@
 use super::*;
+use alloc::vec;
 use display_types::DisplayCapabilities;
 use display_types::cea861::{
     Cea861Capabilities, Cea861Flags, HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags,
@@ -91,6 +92,28 @@ fn preferred_mode_and_native_pixels_are_copied() {
     let (sink, _) = sink_capabilities_from_display(&caps);
     assert_eq!(sink.preferred_mode, Some(preferred));
     assert_eq!(sink.native_pixels, Some((3840, 2160)));
+}
+
+/// The modes whose source the DisplayID data marks preferred are copied, and no others.
+#[test]
+fn displayid_preferred_modes_are_the_marked_ones() {
+    use display_types::{DisplayIdContainer, DisplayIdTiming, ModeSource};
+    let source = |index| ModeSource::DisplayId {
+        block: 1,
+        container: DisplayIdContainer::Section,
+        timing: DisplayIdTiming::TypeI,
+        index,
+        code: None,
+    };
+    let mut marked = VideoMode::new(3840, 2160, 144u32, false);
+    marked.source = Some(source(0));
+    let mut other = VideoMode::new(1920, 1080, 60u32, false);
+    other.source = Some(source(1));
+    let mut caps = DisplayCapabilities::default();
+    caps.supported_modes = vec![other, marked.clone()];
+    caps.displayid_preferred.push(source(0));
+    let (sink, _) = sink_capabilities_from_display(&caps);
+    assert_eq!(sink.displayid_preferred_modes, vec![marked]);
 }
 
 /// Unique modes are accepted without any warning.

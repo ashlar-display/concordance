@@ -87,6 +87,7 @@ enum NativeFrom {
     Stated,
     Preferred,
     LargerCeFormat,
+    DisplayIdPreferred,
     Largest,
 }
 
@@ -96,6 +97,7 @@ impl NativeFrom {
             Self::Stated => "the sink's stated native size",
             Self::Preferred => "the sink's preferred mode",
             Self::LargerCeFormat => "a larger CE format than the sink's preferred mode",
+            Self::DisplayIdPreferred => "a mode the sink's DisplayID marks preferred",
             Self::Largest => "the largest accepted",
         }
     }
@@ -173,19 +175,30 @@ fn native_size<V>(
             if let Some(stated) = sink.native_pixels.filter(|&stated| accepted(stated)) {
                 return (stated, NativeFrom::Stated);
             }
-            let Some(preferred) = preferred_accepted else {
-                return largest();
-            };
-            let larger = ce_aspect(preferred).and_then(|aspect| {
-                modes()
-                    .filter(|mode| pixel_area(mode) > pixel_area(preferred))
-                    .filter(|mode| ce_aspect(mode) == Some(aspect))
-                    .max_by_key(|mode| pixel_area(mode))
+            let stated_preference = preferred_accepted.map(|preferred| {
+                let larger = ce_aspect(preferred).and_then(|aspect| {
+                    modes()
+                        .filter(|mode| pixel_area(mode) > pixel_area(preferred))
+                        .filter(|mode| ce_aspect(mode) == Some(aspect))
+                        .max_by_key(|mode| pixel_area(mode))
+                });
+                match larger {
+                    Some(mode) => (mode, NativeFrom::LargerCeFormat),
+                    None => (preferred, NativeFrom::Preferred),
+                }
             });
-            match larger {
-                Some(mode) => (size(mode), NativeFrom::LargerCeFormat),
-                None => (size(preferred), NativeFrom::Preferred),
-            }
+            let displayid = sink
+                .displayid_preferred_modes
+                .iter()
+                .filter(|mode| accepted(size(mode)))
+                .max_by_key(|mode| pixel_area(mode));
+            let larger_displayid = displayid.filter(|mode| {
+                stated_preference.is_none_or(|(other, _)| pixel_area(mode) > pixel_area(other))
+            });
+            larger_displayid
+                .map(|mode| (mode, NativeFrom::DisplayIdPreferred))
+                .or(stated_preference)
+                .map_or_else(largest, |(mode, from)| (size(mode), from))
         }
     }
 }

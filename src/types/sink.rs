@@ -175,6 +175,14 @@ pub struct SinkCapabilities {
     #[cfg_attr(feature = "serde", serde(default))]
     pub preferred_mode: Option<display_types::VideoMode>,
 
+    /// The modes the sink's DisplayID data marks preferred, in the order of
+    /// [`supported_modes`][Self::supported_modes]. They can differ from
+    /// [`preferred_mode`][Self::preferred_mode]: a 4K television may state a 2560×1440 mode
+    /// there and mark a 3840×2160 one here. Absent in bare `no_std` builds.
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub displayid_preferred_modes: Vec<VideoMode>,
+
     /// The panel's native size `(width, height)` in pixels, where the sink states one
     /// (DisplayID's display device data). Most sinks state none.
     #[cfg_attr(feature = "serde", serde(default))]
@@ -277,6 +285,15 @@ pub fn sink_capabilities_from_display(
         .unwrap_or_default();
 
     let (supported_modes, duplicates) = SupportedModes::from_vec(caps.supported_modes.clone());
+    let displayid_preferred_modes = supported_modes
+        .as_slice()
+        .iter()
+        .filter(|mode| {
+            mode.source
+                .is_some_and(|source| caps.displayid_preferred.contains(&source))
+        })
+        .cloned()
+        .collect();
     let mut warnings = Vec::new();
     if !duplicates.is_empty() {
         warnings.push(SinkBuildWarning::DuplicateModes(duplicates));
@@ -355,6 +372,7 @@ pub fn sink_capabilities_from_display(
             audio_loads: Some(audio_loads),
             unmodelled_audio,
             preferred_mode: caps.preferred_timing.clone(),
+            displayid_preferred_modes,
             native_pixels: caps.native_pixels,
         },
         warnings,

@@ -95,6 +95,8 @@ pub struct SinkCapabilities {
     // What the ranker reads: the base block's preferred timing, and the panel's size
     // where the sink states one (DisplayID)
     pub preferred_mode: Option<VideoMode>,
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub displayid_preferred_modes: Vec<VideoMode>,
     pub native_pixels: Option<(u16, u16)>,
 }
 ```
@@ -514,7 +516,8 @@ configs. Higher-ranked configs appear earlier in the output.
 **Native size.** `NegotiationPolicy::native_size` says which size is the native one:
 
 - `Derived` (default): the first of these that some accepted candidate has: the sink's stated
-  `native_pixels`; the size of its `preferred_mode`, except that where that mode is a CE
+  `native_pixels`; the size of its `preferred_mode`, or of a larger one of its
+  `displayid_preferred_modes`; where the `preferred_mode` is a CE
   format (`mode_to_vic` gives it a VIC) and a larger CE format of the same picture aspect is
   accepted, the largest of those counts; the largest accepted. So a 4K television that
   prefers 1920×1080 counts 3840×2160, one that also lists 4096×2160 (another aspect) still

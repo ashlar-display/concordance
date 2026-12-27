@@ -1517,3 +1517,29 @@ fn the_preferred_refresh_is_not_traced_when_not_preferred() {
         "at least the preferred refresh rate"
     ));
 }
+
+#[test]
+fn a_larger_displayid_preferred_mode_sets_the_native_size() {
+    // A 4K television whose base block states 1440p, which is no CE format.
+    let mut sink = stating(Some(QHD), None);
+    sink.displayid_preferred_modes = vec![timed(UHD)];
+    let derived =
+        |sizes: &[(u16, u16)], sink: &SinkCapabilities| native_of(sizes, NativeSize::Derived, sink);
+    assert_eq!(
+        derived(&[HD, QHD, UHD], &sink),
+        (UHD, NativeFrom::DisplayIdPreferred)
+    );
+    // Not accepted: the base block's.
+    assert_eq!(derived(&[HD, QHD], &sink), (QHD, NativeFrom::Preferred));
+    // A smaller one does not shrink the size, and one alone is enough.
+    sink.displayid_preferred_modes = vec![timed(HD)];
+    assert_eq!(
+        derived(&[HD, QHD, UHD], &sink),
+        (QHD, NativeFrom::Preferred)
+    );
+    sink.preferred_mode = None;
+    assert_eq!(
+        derived(&[HD, QHD, UHD], &sink),
+        (HD, NativeFrom::DisplayIdPreferred)
+    );
+}

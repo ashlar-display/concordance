@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `SinkCapabilities::preferred_mode` and `native_pixels`, which
+- `SinkCapabilities::preferred_mode`, `displayid_preferred_modes` and `native_pixels`, which
   `sink_capabilities_from_display` fills.
 - `ConfigRanker::rank_for_sink`, which the builder calls, so that a ranker reads what the sink
   states. By default it calls `rank`.
