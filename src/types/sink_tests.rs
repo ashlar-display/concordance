@@ -76,6 +76,23 @@ fn scalar_fields_are_copied() {
     assert_eq!(sink.max_v_rate, Some(144));
 }
 
+/// The preferred timing and the stated native size are copied, and are absent where the
+/// display states none.
+#[test]
+fn preferred_mode_and_native_pixels_are_copied() {
+    let mut caps = DisplayCapabilities::default();
+    let (sink, _) = sink_capabilities_from_display(&caps);
+    assert_eq!(sink.preferred_mode, None);
+    assert_eq!(sink.native_pixels, None);
+
+    let preferred = VideoMode::new(1920, 1080, 60u32, false);
+    caps.preferred_timing = Some(preferred.clone());
+    caps.native_pixels = Some((3840, 2160));
+    let (sink, _) = sink_capabilities_from_display(&caps);
+    assert_eq!(sink.preferred_mode, Some(preferred));
+    assert_eq!(sink.native_pixels, Some((3840, 2160)));
+}
+
 /// Unique modes are accepted without any warning.
 #[test]
 fn unique_modes_produce_no_warning() {

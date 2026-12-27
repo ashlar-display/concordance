@@ -167,6 +167,18 @@ pub struct SinkCapabilities {
     #[cfg(any(feature = "alloc", feature = "std"))]
     #[cfg_attr(feature = "serde", serde(default))]
     pub unmodelled_audio: Vec<crate::frl::UnmodelledAudio>,
+
+    /// The mode the sink states it prefers: the EDID base block's preferred timing.
+    ///
+    /// It is one timing, chosen by the maker, and need not be of the panel's size: a 4K
+    /// television may state a 1920×1080 one.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub preferred_mode: Option<display_types::VideoMode>,
+
+    /// The panel's native size `(width, height)` in pixels, where the sink states one
+    /// (DisplayID's display device data). Most sinks state none.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub native_pixels: Option<(u16, u16)>,
 }
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -342,6 +354,8 @@ pub fn sink_capabilities_from_display(
             colorimetry: cea.and_then(|c| c.colorimetry),
             audio_loads: Some(audio_loads),
             unmodelled_audio,
+            preferred_mode: caps.preferred_timing.clone(),
+            native_pixels: caps.native_pixels,
         },
         warnings,
     )
