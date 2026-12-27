@@ -1443,6 +1443,12 @@ fn the_trace_says_where_the_native_size_came_from() {
         preferred_mode: Some(timed(HD)),
         ..Default::default()
     };
+    let displayid = SinkCapabilities {
+        displayid_preferred_modes: vec![timed(UHD)],
+        ..preferring(QHD, 60)
+    };
+    let mut displayid_only = displayid.clone();
+    displayid_only.native_pixels = None;
 
     for (sink, size, expected) in [
         (
@@ -1459,6 +1465,11 @@ fn the_trace_says_where_the_native_size_came_from() {
             &larger_ce,
             UHD,
             "native size 3840x2160: a larger CE format than the sink's preferred mode",
+        ),
+        (
+            &displayid_only,
+            UHD,
+            "native size 3840x2160: a mode the sink's DisplayID marks preferred",
         ),
         (
             &SinkCapabilities::default(),
@@ -1638,4 +1649,15 @@ fn the_size_order_does_not_apply_within_the_native_size() {
         entry(HD, 60, true, ColorFormat::Rgb444, ColorBitDepth::Depth12),
     ];
     assert!(ranked(configs, &policy, &sink)[0].2, "depth before scan");
+}
+
+#[test]
+fn a_displayid_preferred_mode_no_larger_does_not_replace_the_preferred_one() {
+    // 1920x1440 and 2560x1080 share a pixel count.
+    let mut sink = stating(Some((1920, 1440)), None);
+    sink.displayid_preferred_modes = vec![mode(2560, 1080)];
+    assert_eq!(
+        native_of(&[(1920, 1440), (2560, 1080)], NativeSize::Derived, &sink),
+        ((1920, 1440), NativeFrom::Preferred)
+    );
 }
