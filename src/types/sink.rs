@@ -141,8 +141,21 @@ pub struct SinkCapabilities {
     ///
     /// Derived from the EDID base block color encoding field, the Deep Color flags
     /// in the HDMI VSDB and HF-SCDB, and the CEA/CTA extension YCbCr 4:2:0 blocks.
-    /// The integration layer is responsible for assembling this from those sources.
+    /// The integration layer is responsible for assembling this from those sources. The
+    /// depths under `ycbcr422` say only that 4:2:2 is taken: how deep,
+    /// [`BitDepthCheck`][crate::engine::checks::BitDepthCheck] reads from
+    /// [`edid_version`][Self::edid_version], [`base_depth`][Self::base_depth] and the RGB
+    /// depths.
     pub color_capabilities: ColorCapabilities,
+
+    /// The EDID's version, or `None` where it is unknown. It decides how deep the sink takes
+    /// YCbCr 4:2:2, with [`base_depth`][Self::base_depth].
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub edid_version: Option<display_types::EdidVersion>,
+
+    /// The colour depth the EDID base block states, or `None` where it states none.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub base_depth: Option<display_types::ColorBitDepth>,
 
     /// HDMI 1.x capabilities (from HDMI VSDB; `None` if not present).
     pub hdmi_vsdb: Option<HdmiVsdb>,
@@ -255,10 +268,6 @@ pub fn sink_capabilities_from_display(
         hdmi_vsdb,
         hdmi_forum.map_or(ColorBitDepths::NONE, |forum| forum.dc_420()),
     );
-    // 4:2:2 stays at 8 bits until the engine narrows the deeper ones.
-    if color_capabilities.ycbcr422 != ColorBitDepths::NONE {
-        color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
-    }
 
     // VICs that take *only* YCbCr 4:2:0: the Y420 VDB's.
     let ycbcr420_only_vics: Vec<Vic> = cea
@@ -397,6 +406,8 @@ pub fn sink_capabilities_from_display(
             min_v_rate: caps.min_v_rate,
             max_v_rate: caps.max_v_rate,
             color_capabilities,
+            edid_version: caps.edid_version,
+            base_depth: caps.color_bit_depth,
             hdmi_vsdb: cea.and_then(|c| c.hdmi_vsdb.clone()),
             hdmi_forum: cea.and_then(|c| c.hf_scdb.clone().or_else(|| c.hf_vsdb.clone())),
             hdr_static: cea.and_then(|c| c.hdr_static_metadata.clone()),

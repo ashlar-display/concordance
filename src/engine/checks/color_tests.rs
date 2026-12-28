@@ -242,12 +242,89 @@ fn unsupported_depth_rejected() {
 
 #[test]
 fn depth_checked_per_format() {
-    let sink = deep_color_sink();
-    // 10 bpc is supported for RGB and YCbCr 4:4:4 but not 4:2:2.
+    let mut sink = deep_color_sink();
+    sink.color_capabilities.ycbcr444 = ColorBitDepths::BPC_8;
     assert!(check_depth(&sink, ColorFormat::Rgb444, ColorBitDepth::Depth10).is_none());
-    assert!(check_depth(&sink, ColorFormat::YCbCr444, ColorBitDepth::Depth10).is_none());
     assert!(matches!(
-        check_depth(&sink, ColorFormat::YCbCr422, ColorBitDepth::Depth10),
+        check_depth(&sink, ColorFormat::YCbCr444, ColorBitDepth::Depth10),
         Some(Violation::BitDepthUnsupported)
     ));
+}
+
+/// The depths of 8 to 16 at which `sink` takes YCbCr 4:2:2.
+fn ycbcr422_depths(sink: &SinkCapabilities) -> [bool; 4] {
+    [
+        ColorBitDepth::Depth8,
+        ColorBitDepth::Depth10,
+        ColorBitDepth::Depth12,
+        ColorBitDepth::Depth16,
+    ]
+    .map(|depth| check_depth(sink, ColorFormat::YCbCr422, depth).is_none())
+}
+
+/// A sink that takes 4:2:2 and RGB at 8, 10, 12 and 16 bits as `rgb` says.
+fn ycbcr422_sink(rgb: ColorBitDepths) -> SinkCapabilities {
+    let mut sink = SinkCapabilities::default();
+    sink.color_capabilities.rgb444 = rgb;
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    sink
+}
+
+#[test]
+fn ycbcr422_without_edid_1_4_goes_as_deep_as_rgb_up_to_12() {
+    let eight = ColorBitDepths::BPC_8;
+    assert_eq!(
+        ycbcr422_depths(&ycbcr422_sink(eight)),
+        [true, false, false, false]
+    );
+    assert_eq!(
+        ycbcr422_depths(&ycbcr422_sink(eight.with(ColorBitDepth::Depth10))),
+        [true, true, false, false]
+    );
+    // A deeper RGB depth takes the shallower ones with it.
+    assert_eq!(
+        ycbcr422_depths(&ycbcr422_sink(eight.with(ColorBitDepth::Depth16))),
+        [true, true, true, false]
+    );
+    // An older EDID's stated depth does not count.
+    let mut older = ycbcr422_sink(eight);
+    older.edid_version = Some(display_types::EdidVersion {
+        version: 1,
+        revision: 3,
+    });
+    older.base_depth = Some(ColorBitDepth::Depth12);
+    assert_eq!(ycbcr422_depths(&older), [true, false, false, false]);
+}
+
+#[test]
+fn ycbcr422_on_edid_1_4_is_bounded_by_the_base_depth() {
+    let deep = ColorBitDepths::BPC_8
+        .with(ColorBitDepth::Depth10)
+        .with(ColorBitDepth::Depth12);
+    let on_1_4 = |base_depth, rgb| {
+        let mut sink = ycbcr422_sink(rgb);
+        sink.edid_version = Some(display_types::EdidVersion {
+            version: 1,
+            revision: 4,
+        });
+        sink.base_depth = base_depth;
+        ycbcr422_depths(&sink)
+    };
+    assert_eq!(on_1_4(None, deep), [true, false, false, false]);
+    assert_eq!(
+        on_1_4(Some(ColorBitDepth::Depth10), deep),
+        [true, true, false, false]
+    );
+    // Whatever RGB takes, and never above 12.
+    assert_eq!(
+        on_1_4(Some(ColorBitDepth::Depth16), ColorBitDepths::BPC_8),
+        [true, true, true, false]
+    );
+}
+
+#[test]
+fn ycbcr422_the_sink_does_not_take_has_no_depth() {
+    let mut sink = ycbcr422_sink(ColorBitDepths::BPC_8);
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::NONE;
+    assert_eq!(ycbcr422_depths(&sink), [false; 4]);
 }

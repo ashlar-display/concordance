@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   flags** as well as the base block, so an ordinary HDMI television now yields them, and the
   list holds those configurations. `POWER_SAVING`, which prefers the simpler format, can now
   put one first.
+- **YCbCr 4:2:2 is offered above 8 bits**, up to 12: on EDID 1.4 up to the base block's depth,
+  otherwise as deep as RGB. `BitDepthCheck` reads this from the new
+  `SinkCapabilities::edid_version` and `base_depth`; `color_capabilities.ycbcr422` now says
+  only whether 4:2:2 is taken, so a hand-built sink's own 4:2:2 depths no longer limit it, and
+  the default enumerator offers 8, 10 and 12.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
   longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size

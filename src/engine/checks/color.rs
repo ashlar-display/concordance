@@ -3,6 +3,8 @@ use display_types::cea861::vic_to_mode;
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::{Vic, VideoMode};
 
+use display_types::{ColorBitDepth, ColorFormat};
+
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
@@ -157,7 +159,44 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
     }
 }
 
+/// Whether a sink that takes YCbCr 4:2:2 takes it at `depth`: at most 12 bits, and on EDID 1.4
+/// no deeper than the base block's depth, 8 where it states none; on an older or unknown
+/// version no deeper than it takes RGB. 8 bits always. The sources, and the drivers that take
+/// more, are under "YCbCr 4:2:2 depths" at
+/// [`color_capabilities_from_edid`][display_types::color_capabilities_from_edid].
+fn takes_ycbcr422_at(sink: &SinkCapabilities, depth: ColorBitDepth) -> bool {
+    use ColorBitDepth::{Depth8, Depth10, Depth12, Depth14, Depth16};
+
+    let edid_1_4 = sink
+        .edid_version
+        .is_some_and(|v| (v.version, v.revision) >= (1, 4));
+    let reaches = |needed: ColorBitDepth| {
+        if edid_1_4 {
+            sink.base_depth
+                .is_some_and(|base| base.bits_per_primary() >= needed.bits_per_primary())
+        } else {
+            let rgb = sink.color_capabilities.rgb444;
+            [Depth10, Depth12, Depth14, Depth16]
+                .into_iter()
+                .any(|deep| {
+                    rgb.supports(deep) && deep.bits_per_primary() >= needed.bits_per_primary()
+                })
+        }
+    };
+    match depth {
+        Depth8 => true,
+        Depth10 | Depth12 => reaches(depth),
+        _ => false,
+    }
+}
+
 /// Checks that the requested bit depth is supported by the sink for the requested color encoding.
+///
+/// For YCbCr 4:2:2, [`ColorCapabilities::ycbcr422`](display_types::ColorCapabilities) says only
+/// whether the sink takes it. How deep is read from
+/// [`edid_version`][SinkCapabilities::edid_version]: on EDID 1.4, no deeper than
+/// [`base_depth`][SinkCapabilities::base_depth], 8 where that is `None`; otherwise no deeper
+/// than it takes RGB. Never above 12 bits.
 ///
 /// Note: `BitDepthCheck` does not gate on encoding support. Run [`ColorEncodingCheck`] first
 /// so that an unsupported format is rejected before the depth check runs.
@@ -185,11 +224,13 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for BitDepthCheck {
         _cable: &CableCapabilities,
         config: &CandidateConfig<'_>,
     ) -> Option<V> {
-        if !sink
-            .color_capabilities
-            .for_format(config.color_encoding)
-            .supports(config.bit_depth)
-        {
+        let depths = sink.color_capabilities.for_format(config.color_encoding);
+        let supported = if config.color_encoding == ColorFormat::YCbCr422 {
+            !depths.is_empty() && takes_ycbcr422_at(sink, config.bit_depth)
+        } else {
+            depths.supports(config.bit_depth)
+        };
+        if !supported {
             Some(Violation::BitDepthUnsupported.into())
         } else {
             None

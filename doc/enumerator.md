@@ -128,7 +128,9 @@ This is stricter than a plain `is_nonempty()` check: an encoding that only decla
 with an empty depth array.
 
 **Bit depths** — for each color encoding, include only the depths the sink declares for
-that encoding (`sink.color_capabilities.for_format(enc).depths()`). This is stored as
+that encoding (`sink.color_capabilities.for_format(enc).depths()`), except for YCbCr 4:2:2,
+which gets 8, 10 and 12 wherever the sink takes it: how deep it takes it is the engine's to
+say (`BitDepthCheck`). This is stored as
 a per-encoding array in the iterator; the depth bound changes when the encoding index
 advances.
 

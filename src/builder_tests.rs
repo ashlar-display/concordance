@@ -664,3 +664,35 @@ impl CandidateEnumerator for OneCandidate {
         .into_iter()
     }
 }
+
+/// 4:2:2 is listed as deep as the sink takes it, though its own depth list only says that it
+/// does.
+#[test]
+fn deep_ycbcr422_is_listed() {
+    use display_types::{ColorBitDepth, ColorFormat};
+
+    let mode = VideoMode::new(1920, 1080, 60u16, false);
+    let mut sink = rgb8_sink();
+    sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth12);
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    let mut depths: Vec<ColorBitDepth> = NegotiatorBuilder::default()
+        .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
+        .negotiate(
+            &sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::unconstrained(),
+        )
+        .iter()
+        .filter(|c| c.resolved.color_encoding == ColorFormat::YCbCr422)
+        .map(|c| c.resolved.bit_depth)
+        .collect();
+    depths.sort_by_key(|depth| depth.bits_per_primary());
+    assert_eq!(
+        depths,
+        [
+            ColorBitDepth::Depth8,
+            ColorBitDepth::Depth10,
+            ColorBitDepth::Depth12
+        ]
+    );
+}

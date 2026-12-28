@@ -548,3 +548,19 @@ fn the_cta_flags_declare_ycbcr_444_and_422() {
     assert_eq!(sink.color_capabilities.ycbcr444, eight);
     assert_eq!(sink.color_capabilities.ycbcr422, eight);
 }
+
+#[test]
+fn the_edid_version_and_base_depth_are_copied() {
+    let version = display_types::EdidVersion {
+        version: 1,
+        revision: 4,
+    };
+    let mut caps = DisplayCapabilities::default();
+    caps.edid_version = Some(version);
+    caps.color_bit_depth = Some(ColorBitDepth::Depth10);
+
+    let (sink, _) = sink_capabilities_from_display(&caps);
+
+    assert_eq!(sink.edid_version, Some(version));
+    assert_eq!(sink.base_depth, Some(ColorBitDepth::Depth10));
+}

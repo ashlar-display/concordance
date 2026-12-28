@@ -4,7 +4,7 @@
 use alloc::{sync::Arc, vec, vec::Vec};
 
 use display_types::cea861::HdmiForumFrl;
-use display_types::{ColorBitDepth, ColorFormat, VideoMode};
+use display_types::{ColorBitDepth, ColorBitDepths, ColorFormat, VideoMode};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::{
     DetailOrder, ExactTiming, GroupSlot, MatchKind, ModeMatch, ModeOrder, OrderKind, group_modes,
@@ -218,7 +218,15 @@ fn build_iter<'a>(
     let mut depths = [[ColorBitDepth::Depth8; 4]; 4];
     let mut dep_lens = [0usize; 4];
     for i in 0..enc_len {
-        let supported = sink.color_capabilities.for_format(encodings[i]);
+        // How deep a sink takes 4:2:2 is for the engine to say: every depth it can have is
+        // offered.
+        let supported = if encodings[i] == ColorFormat::YCbCr422 {
+            ColorBitDepths::BPC_8
+                .with(ColorBitDepth::Depth10)
+                .with(ColorBitDepth::Depth12)
+        } else {
+            sink.color_capabilities.for_format(encodings[i])
+        };
         let mut d = 0usize;
         for &depth in &ALL_DEPTHS {
             if supported.supports(depth) {
