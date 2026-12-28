@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   included.
 - **`PixelClockCheck` has a field**, `scope`. A check list that wrote `&PixelClockCheck` writes
   `&PixelClockCheck::new()`.
+- **YCbCr 4:2:2 is counted at the 8-bit TMDS rate**, which is what is sent, not multiplied by
+  the depth. `with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth)` holds the sink's limit
+  against the multiplied rate, as before. 16 bits is counted as before.
 - **display-types 0.8.1 or later** is required.
 
 ### Added
@@ -47,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   television on a 340 MHz link gets RGB at 30 Hz rather than 4:2:0 at 60.
 - `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
   `fidelity_order` (`FidelityOrder`).
+- `TmdsClockCheck::ycbcr422_sink_rate` (`Ycbcr422SinkRate`) and `with_ycbcr422_sink_rate`.
 - `RangeLimitScope`, and `scope` and `with_scope` on `RefreshRateCheck` and `PixelClockCheck`.
 
 ### Fixed

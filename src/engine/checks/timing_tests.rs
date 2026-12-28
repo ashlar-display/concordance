@@ -1374,3 +1374,75 @@ fn the_pixel_clock_maximum_bounds_a_listed_mode_only_when_asked() {
     );
     assert!(violation.is_some());
 }
+
+/// A 148.5 MHz mode at 4:2:2 12-bit: sent at 148.5 MHz, and 222.75 MHz multiplied by the depth.
+fn ycbcr422_at_12_bits(
+    rule: TmdsClockCheck,
+    sink_mhz: u16,
+    source_khz: u32,
+    depth: ColorBitDepth,
+) -> Option<(u32, u32, crate::output::warning::LimitSource)> {
+    let mut driven = mode(60);
+    driven.pixel_clock_khz = Some(148_500);
+    let mut candidate = config(&driven);
+    candidate.color_encoding = ColorFormat::YCbCr422;
+    candidate.bit_depth = depth;
+    ConstraintRule::<Violation>::check(
+        &rule,
+        &sink_with_tmds_limit(sink_mhz),
+        &source_with_tmds_limit(source_khz),
+        &CableCapabilities::default(),
+        &candidate,
+    )
+    .map(|violation| match violation {
+        Violation::TmdsClockExceeded {
+            required_mhz,
+            limit_mhz,
+            limit_source,
+        } => (required_mhz, limit_mhz, limit_source),
+        other => panic!("{other:?}"),
+    })
+}
+
+#[test]
+fn ycbcr422_is_held_to_the_limits_at_the_8_bit_rate() {
+    use crate::output::warning::LimitSource::{Sink, Source};
+    let rule = TmdsClockCheck::new();
+    let twelve = ColorBitDepth::Depth12;
+    assert_eq!(ycbcr422_at_12_bits(rule, 165, 165_000, twelve), None);
+    assert_eq!(
+        ycbcr422_at_12_bits(rule, 140, 600_000, twelve),
+        Some((148, 140, Sink))
+    );
+    assert_eq!(
+        ycbcr422_at_12_bits(rule, 165, 140_000, twelve),
+        Some((148, 140, Source))
+    );
+}
+
+#[test]
+fn the_sink_limit_on_ycbcr422_can_count_the_depth() {
+    use crate::output::warning::LimitSource::{Sink, Source};
+    let rule = TmdsClockCheck::new().with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth);
+    let twelve = ColorBitDepth::Depth12;
+    assert_eq!(
+        ycbcr422_at_12_bits(rule, 165, 600_000, twelve),
+        Some((222, 165, Sink))
+    );
+    // The source sends the 8-bit rate, so its limit does not count the depth.
+    assert_eq!(ycbcr422_at_12_bits(rule, 225, 165_000, twelve), None);
+    // Of two limits exceeded the lower is named, with the rate compared with it.
+    assert_eq!(
+        ycbcr422_at_12_bits(rule, 165, 140_000, twelve),
+        Some((148, 140, Source))
+    );
+}
+
+#[test]
+fn ycbcr422_at_16_bits_counts_the_depth() {
+    use crate::output::warning::LimitSource::Sink;
+    assert_eq!(
+        ycbcr422_at_12_bits(TmdsClockCheck::new(), 165, 600_000, ColorBitDepth::Depth16),
+        Some((297, 165, Sink))
+    );
+}

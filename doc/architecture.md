@@ -218,6 +218,9 @@ Three checks have a setting for behaviour on which drivers differ:
   the ceiling of an HDMI sink that states no rate: 340 MHz by default, or `None` for none.
   Its `rate_choice` says which of the HDMI VSDB's and the HDMI Forum block's rates is the
   limit (`TmdsRateChoice`: by default the Forum's where it states one, else the VSDB's).
+  YCbCr 4:2:2 up to 12 bits is sent at the 8-bit rate and held to the limits at it;
+  `Ycbcr422SinkRate::ByDepth` holds the sink's limit against the rate multiplied by the depth
+  instead.
   `is_config_viable` uses the default checks; a caller with other settings uses an engine
   built as below.
 
