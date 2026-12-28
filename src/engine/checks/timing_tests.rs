@@ -1446,3 +1446,9 @@ fn ycbcr422_at_16_bits_counts_the_depth() {
         Some((297, 165, Sink))
     );
 }
+
+#[test]
+fn a_tmds_rate_exactly_at_the_limit_passes() {
+    let at = ycbcr422_at_12_bits(TmdsClockCheck::new(), 600, 148_500, ColorBitDepth::Depth12);
+    assert_eq!(at, None);
+}
