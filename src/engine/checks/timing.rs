@@ -487,8 +487,32 @@ pub enum TmdsRateChoice {
     ForumIncludingZero,
 }
 
+/// The rate [`TmdsClockCheck`] holds against the sink's limit for YCbCr 4:2:2.
+///
+/// 4:2:2 is sent at the 8-bit character rate whatever its depth, up to 12 bits (Linux
+/// `4dce97c6c265`, `drivers/gpu/drm/display/drm_hdmi_helper.c:235`–`:259`; amdgpu
+/// `drivers/gpu/drm/amd/display/dc/core/dc_resource.c:4064`–`:4094`), and the source's and
+/// cable's limits are compared with that rate. Drivers differ on the sink's limit, so that is
+/// a setting of the check. At 16 bits, which has no 4:2:2 rate and which no EDID yields, the
+/// rate is multiplied by the depth under either setting.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Ycbcr422SinkRate {
+    /// The rate sent: the 8-bit one.
+    #[default]
+    AsSent,
+    /// The rate multiplied by the depth, as amdgpu's mode validation does
+    /// (`4dce97c6c265`, `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c:846`–`:871`,
+    /// `:985`–`:986`), which lowers the depth a sink near its limit is given.
+    ByDepth,
+}
+
 /// Checks that the TMDS character rate does not exceed the ceiling for the link: the lowest
 /// of the sink's, the source's and the cable's.
+///
+/// [`ycbcr422_sink_rate`][Self::ycbcr422_sink_rate] says which rate the sink's ceiling is
+/// held against for YCbCr 4:2:2. The 340 MHz of a sink that cannot be scrambled is always
+/// held against the rate sent, since scrambling is a matter of that rate.
 ///
 /// The sink's ceiling is taken from its HDMI VSDB and HDMI Forum block as
 /// [`rate_choice`][Self::rate_choice] says. An HDMI sink that states none is held to
@@ -516,8 +540,9 @@ pub struct TmdsClockCheck {
     /// as in the EDID.
     ///
     /// [`TmdsRateChoice::Nvidia`] leaves no such sink, so this has no effect under it. Under
-    /// [`ScdcRequirement::Above340Mhz`] such a sink cannot be scrambled and is held to at
-    /// most 340 MHz, whatever is set here.
+    /// [`ScdcRequirement::Above340Mhz`] such a sink cannot be scrambled and is sent at most
+    /// 340 MHz, whatever is set here. Under [`Ycbcr422SinkRate::ByDepth`] the value set here
+    /// is still held against the multiplied rate.
     ///
     /// Implementations do not agree, and `Some(340)` is chosen: nouveau (Linux
     /// `4dce97c6c265`, `drivers/gpu/drm/nouveau/nouveau_connector.c:1126`–`:1132`, without
@@ -529,6 +554,8 @@ pub struct TmdsClockCheck {
     pub unstated_hdmi_tmds_mhz: Option<u16>,
     /// Which of the HDMI VSDB's and the HDMI Forum block's rates is the sink's limit.
     pub rate_choice: TmdsRateChoice,
+    /// The rate held against the sink's limit for YCbCr 4:2:2.
+    pub ycbcr422_sink_rate: Ycbcr422SinkRate,
 }
 
 impl Default for TmdsClockCheck {
@@ -539,13 +566,22 @@ impl Default for TmdsClockCheck {
 
 impl TmdsClockCheck {
     /// The check with the defaults: [`ScdcRequirement::NotRequired`],
-    /// [`TmdsRateChoice::ForumWhereStated`], and 340 MHz for an HDMI sink that states no rate.
+    /// [`TmdsRateChoice::ForumWhereStated`], [`Ycbcr422SinkRate::AsSent`], and 340 MHz for an
+    /// HDMI sink that states no rate.
     pub const fn new() -> Self {
         Self {
             scdc: ScdcRequirement::NotRequired,
             unstated_hdmi_tmds_mhz: Some(SCRAMBLED_ABOVE_MHZ),
             rate_choice: TmdsRateChoice::ForumWhereStated,
+            ycbcr422_sink_rate: Ycbcr422SinkRate::AsSent,
         }
+    }
+
+    /// Sets the rate held against the sink's limit for YCbCr 4:2:2, returning the updated
+    /// check.
+    pub const fn with_ycbcr422_sink_rate(mut self, rate: Ycbcr422SinkRate) -> Self {
+        self.ycbcr422_sink_rate = rate;
+        self
     }
 
     /// Sets which of the sink's two rates is its limit, returning the updated check.
@@ -612,8 +648,21 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         // tmds_clock = pixel_clock × depth_numer / (4 × encoding_denom)
         // Computed in u64: the pixel clock comes from sink-supplied EDID data and can be
         // anywhere in u32 range, so the deep-color multiply would overflow u32.
-        let tmds_khz =
+        let by_depth_khz =
             u64::from(pixel_clock_khz) * u64::from(depth_numer) / u64::from(4 * encoding_denom);
+        // 4:2:2 up to 12 bits is sent at the 8-bit rate.
+        let tmds_khz = if config.color_encoding == display_types::ColorFormat::YCbCr422
+            && config.bit_depth != display_types::ColorBitDepth::Depth16
+        {
+            u64::from(pixel_clock_khz)
+        } else {
+            by_depth_khz
+        };
+        let sink_tmds_khz = match self.ycbcr422_sink_rate {
+            Ycbcr422SinkRate::AsSent => tmds_khz,
+            // Only 4:2:2 is sent at another rate than the depth gives.
+            Ycbcr422SinkRate::ByDepth => by_depth_khz,
+        };
 
         // Find the binding ceiling across sink, source, and cable.
         // A sink may state its TMDS ceiling in the HDMI VSDB, the HDMI Forum block, or
@@ -651,13 +700,14 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             None
         });
         let can_be_scrambled = forum_mhz.is_some() && forum.is_some_and(|hf| hf.scdc_present);
-        let sink_mhz = match self.scdc {
+        // Scrambling is a matter of the rate sent, so this cap is apart from the sink's ceiling.
+        let unscrambled_limit = match self.scdc {
             ScdcRequirement::Above340Mhz if !can_be_scrambled => {
-                Some(stated_mhz.map_or(SCRAMBLED_ABOVE_MHZ, |mhz| mhz.min(SCRAMBLED_ABOVE_MHZ)))
+                u32::from(SCRAMBLED_ABOVE_MHZ) * 1000
             }
-            _ => stated_mhz,
+            _ => u32::MAX,
         };
-        let sink_limit = sink_mhz.map_or(u32::MAX, |mhz| u32::from(mhz) * 1000);
+        let sink_limit = stated_mhz.map_or(u32::MAX, |mhz| u32::from(mhz) * 1000);
         let source_limit = if source.max_tmds_clock > 0 {
             source.max_tmds_clock
         } else {
@@ -668,30 +718,29 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         } else {
             u32::MAX
         };
-        let limit_khz = sink_limit.min(source_limit).min(cable_limit);
-
-        if limit_khz == u32::MAX || tmds_khz <= u64::from(limit_khz) {
-            None
-        } else {
-            use crate::output::warning::LimitSource;
-            // Cable takes priority over source over sink when multiple parties share
-            // the binding limit — cable replacement is the most actionable fix.
-            let limit_source = if cable_limit == limit_khz {
-                LimitSource::Cable
-            } else if source_limit == limit_khz {
-                LimitSource::Source
-            } else {
-                LimitSource::Sink
-            };
-            Some(
-                Violation::TmdsClockExceeded {
-                    required_mhz: u32::try_from(tmds_khz / 1000).unwrap_or(u32::MAX),
-                    limit_mhz: limit_khz / 1000,
-                    limit_source,
-                }
-                .into(),
-            )
-        }
+        // Each limit the rate compared with it exceeds; the lowest of them is reported. Cable
+        // takes priority over source over sink where they share it: cable replacement is the
+        // most actionable fix.
+        use crate::output::warning::LimitSource;
+        [
+            (cable_limit, tmds_khz, LimitSource::Cable),
+            (source_limit, tmds_khz, LimitSource::Source),
+            (unscrambled_limit, tmds_khz, LimitSource::Sink),
+            (sink_limit, sink_tmds_khz, LimitSource::Sink),
+        ]
+        .into_iter()
+        .filter(|&(limit_khz, required_khz, _)| {
+            limit_khz != u32::MAX && required_khz > u64::from(limit_khz)
+        })
+        .min_by_key(|&(limit_khz, ..)| limit_khz)
+        .map(|(limit_khz, required_khz, limit_source)| {
+            Violation::TmdsClockExceeded {
+                required_mhz: u32::try_from(required_khz / 1000).unwrap_or(u32::MAX),
+                limit_mhz: limit_khz / 1000,
+                limit_source,
+            }
+            .into()
+        })
     }
 }
 

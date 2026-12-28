@@ -1374,3 +1374,204 @@ fn the_pixel_clock_maximum_bounds_a_listed_mode_only_when_asked() {
     );
     assert!(violation.is_some());
 }
+
+/// A 148.5 MHz mode at 4:2:2 12-bit: sent at 148.5 MHz, and 222.75 MHz multiplied by the depth.
+fn ycbcr422_at_12_bits(
+    rule: TmdsClockCheck,
+    sink_mhz: u16,
+    source_khz: u32,
+    depth: ColorBitDepth,
+) -> Option<(u32, u32, crate::output::warning::LimitSource)> {
+    ycbcr422_with_cable(rule, sink_mhz, source_khz, 0, depth)
+}
+
+/// [`ycbcr422_at_12_bits`] with a cable limit too, 0 for none.
+fn ycbcr422_with_cable(
+    rule: TmdsClockCheck,
+    sink_mhz: u16,
+    source_khz: u32,
+    cable_khz: u32,
+    depth: ColorBitDepth,
+) -> Option<(u32, u32, crate::output::warning::LimitSource)> {
+    let mut driven = mode(60);
+    driven.pixel_clock_khz = Some(148_500);
+    let mut candidate = config(&driven);
+    candidate.color_encoding = ColorFormat::YCbCr422;
+    candidate.bit_depth = depth;
+    ConstraintRule::<Violation>::check(
+        &rule,
+        &sink_with_tmds_limit(sink_mhz),
+        &source_with_tmds_limit(source_khz),
+        &CableCapabilities {
+            max_tmds_clock: cable_khz,
+            ..CableCapabilities::default()
+        },
+        &candidate,
+    )
+    .map(|violation| match violation {
+        Violation::TmdsClockExceeded {
+            required_mhz,
+            limit_mhz,
+            limit_source,
+        } => (required_mhz, limit_mhz, limit_source),
+        other => panic!("{other:?}"),
+    })
+}
+
+#[test]
+fn ycbcr422_is_held_to_the_limits_at_the_8_bit_rate() {
+    use crate::output::warning::LimitSource::{Sink, Source};
+    let rule = TmdsClockCheck::new();
+    let twelve = ColorBitDepth::Depth12;
+    assert_eq!(ycbcr422_at_12_bits(rule, 165, 165_000, twelve), None);
+    assert_eq!(
+        ycbcr422_at_12_bits(rule, 140, 600_000, twelve),
+        Some((148, 140, Sink))
+    );
+    assert_eq!(
+        ycbcr422_at_12_bits(rule, 165, 140_000, twelve),
+        Some((148, 140, Source))
+    );
+}
+
+#[test]
+fn the_sink_limit_on_ycbcr422_can_count_the_depth() {
+    use crate::output::warning::LimitSource::{Sink, Source};
+    let rule = TmdsClockCheck::new().with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth);
+    let twelve = ColorBitDepth::Depth12;
+    assert_eq!(
+        ycbcr422_at_12_bits(rule, 165, 600_000, twelve),
+        Some((222, 165, Sink))
+    );
+    // The source sends the 8-bit rate, so its limit does not count the depth.
+    assert_eq!(ycbcr422_at_12_bits(rule, 225, 165_000, twelve), None);
+    // Of two limits exceeded the lower is named, with the rate compared with it.
+    assert_eq!(
+        ycbcr422_at_12_bits(rule, 165, 140_000, twelve),
+        Some((148, 140, Source))
+    );
+}
+
+#[test]
+fn ycbcr422_at_16_bits_counts_the_depth() {
+    use crate::output::warning::LimitSource::Sink;
+    assert_eq!(
+        ycbcr422_at_12_bits(TmdsClockCheck::new(), 165, 600_000, ColorBitDepth::Depth16),
+        Some((297, 165, Sink))
+    );
+}
+
+#[test]
+fn a_tmds_rate_exactly_at_the_limit_passes() {
+    let at = ycbcr422_at_12_bits(TmdsClockCheck::new(), 600, 148_500, ColorBitDepth::Depth12);
+    assert_eq!(at, None);
+}
+
+/// The refusal of 4:2:2 at 12 bits by `ByDepth` with SCDC required, from a sink that states
+/// `sink_mhz` without SCDC and so cannot be scrambled.
+fn unscrambled_ycbcr422(
+    sink_mhz: u16,
+    source_khz: u32,
+    cable_khz: u32,
+    clock_khz: u32,
+) -> Option<(u32, u32, crate::output::warning::LimitSource)> {
+    let rule = TmdsClockCheck::new()
+        .with_scdc(ScdcRequirement::Above340Mhz)
+        .with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth);
+    let mut driven = mode(60);
+    driven.pixel_clock_khz = Some(clock_khz);
+    let mut candidate = config(&driven);
+    candidate.color_encoding = ColorFormat::YCbCr422;
+    candidate.bit_depth = ColorBitDepth::Depth12;
+    ConstraintRule::<Violation>::check(
+        &rule,
+        &sink_with_hf_tmds_limit(sink_mhz),
+        &source_with_tmds_limit(source_khz),
+        &CableCapabilities {
+            max_tmds_clock: cable_khz,
+            ..CableCapabilities::default()
+        },
+        &candidate,
+    )
+    .map(|violation| match violation {
+        Violation::TmdsClockExceeded {
+            required_mhz,
+            limit_mhz,
+            limit_source,
+        } => (required_mhz, limit_mhz, limit_source),
+        other => panic!("{other:?}"),
+    })
+}
+
+#[test]
+fn the_scrambling_cap_counts_the_rate_sent() {
+    use crate::output::warning::LimitSource::Sink;
+    // 297 MHz is sent, though 445.5 MHz multiplied by the depth.
+    assert_eq!(unscrambled_ycbcr422(600, 600_000, 0, 297_000), None);
+    assert_eq!(unscrambled_ycbcr422(600, 600_000, 0, 340_000), None);
+    assert_eq!(
+        unscrambled_ycbcr422(600, 600_000, 0, 340_001),
+        Some((340, 340, Sink))
+    );
+}
+
+#[test]
+fn of_limits_equal_to_the_scrambling_cap_the_cable_then_the_source_is_named() {
+    use crate::output::warning::LimitSource::{Cable, Sink, Source};
+    assert_eq!(
+        unscrambled_ycbcr422(600, 600_000, 340_000, 371_250),
+        Some((371, 340, Cable))
+    );
+    assert_eq!(
+        unscrambled_ycbcr422(600, 340_000, 0, 371_250),
+        Some((371, 340, Source))
+    );
+    // The sink's own 340 MHz ties too, and the rate sent is named, not the one by depth.
+    assert_eq!(
+        unscrambled_ycbcr422(340, 600_000, 0, 371_250),
+        Some((371, 340, Sink))
+    );
+}
+
+#[test]
+fn the_cable_limit_counts_the_rate_sent() {
+    use crate::output::warning::LimitSource::Cable;
+    let rule = TmdsClockCheck::new().with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth);
+    let twelve = ColorBitDepth::Depth12;
+    assert_eq!(
+        ycbcr422_with_cable(rule, 600, 600_000, 165_000, twelve),
+        None
+    );
+    assert_eq!(
+        ycbcr422_with_cable(rule, 600, 600_000, 140_000, twelve),
+        Some((148, 140, Cable))
+    );
+}
+
+#[test]
+fn ycbcr422_at_10_bits_is_sent_at_the_8_bit_rate() {
+    use crate::output::warning::LimitSource::Sink;
+    let ten = ColorBitDepth::Depth10;
+    let rule = TmdsClockCheck::new();
+    assert_eq!(ycbcr422_at_12_bits(rule, 165, 600_000, ten), None);
+    let by_depth = rule.with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth);
+    assert_eq!(
+        ycbcr422_at_12_bits(by_depth, 165, 600_000, ten),
+        Some((185, 165, Sink))
+    );
+}
+
+#[test]
+fn of_equal_tmds_limits_the_cable_is_named_then_the_source() {
+    use crate::output::warning::LimitSource::{Cable, Source};
+    let rule = TmdsClockCheck::new();
+    let twelve = ColorBitDepth::Depth12;
+    assert_eq!(
+        ycbcr422_with_cable(rule, 140, 140_000, 140_000, twelve),
+        Some((148, 140, Cable))
+    );
+    assert_eq!(
+        ycbcr422_with_cable(rule, 140, 140_000, 0, twelve),
+        Some((148, 140, Source))
+    );
+}
