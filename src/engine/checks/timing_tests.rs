@@ -1467,37 +1467,70 @@ fn a_tmds_rate_exactly_at_the_limit_passes() {
     assert_eq!(at, None);
 }
 
-#[test]
-fn the_scrambling_cap_counts_the_rate_sent() {
-    // A Forum rate of 600 MHz from a sink without SCDC, so it cannot be scrambled.
-    let sink = sink_with_hf_tmds_limit(600);
+/// The refusal of 4:2:2 at 12 bits by `ByDepth` with SCDC required, from a sink that states
+/// `sink_mhz` without SCDC and so cannot be scrambled.
+fn unscrambled_ycbcr422(
+    sink_mhz: u16,
+    source_khz: u32,
+    cable_khz: u32,
+    clock_khz: u32,
+) -> Option<(u32, u32, crate::output::warning::LimitSource)> {
     let rule = TmdsClockCheck::new()
         .with_scdc(ScdcRequirement::Above340Mhz)
         .with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth);
-    let check = |clock_khz: u32| {
-        let mut driven = mode(60);
-        driven.pixel_clock_khz = Some(clock_khz);
-        let mut candidate = config(&driven);
-        candidate.color_encoding = ColorFormat::YCbCr422;
-        candidate.bit_depth = ColorBitDepth::Depth12;
-        ConstraintRule::<Violation>::check(
-            &rule,
-            &sink,
-            &source_with_tmds_limit(600_000),
-            &CableCapabilities::default(),
-            &candidate,
-        )
-    };
+    let mut driven = mode(60);
+    driven.pixel_clock_khz = Some(clock_khz);
+    let mut candidate = config(&driven);
+    candidate.color_encoding = ColorFormat::YCbCr422;
+    candidate.bit_depth = ColorBitDepth::Depth12;
+    ConstraintRule::<Violation>::check(
+        &rule,
+        &sink_with_hf_tmds_limit(sink_mhz),
+        &source_with_tmds_limit(source_khz),
+        &CableCapabilities {
+            max_tmds_clock: cable_khz,
+            ..CableCapabilities::default()
+        },
+        &candidate,
+    )
+    .map(|violation| match violation {
+        Violation::TmdsClockExceeded {
+            required_mhz,
+            limit_mhz,
+            limit_source,
+        } => (required_mhz, limit_mhz, limit_source),
+        other => panic!("{other:?}"),
+    })
+}
+
+#[test]
+fn the_scrambling_cap_counts_the_rate_sent() {
+    use crate::output::warning::LimitSource::Sink;
     // 297 MHz is sent, though 445.5 MHz multiplied by the depth.
-    assert!(check(297_000).is_none());
-    assert!(matches!(
-        check(371_250),
-        Some(Violation::TmdsClockExceeded {
-            required_mhz: 371,
-            limit_mhz: 340,
-            limit_source: crate::output::warning::LimitSource::Sink,
-        })
-    ));
+    assert_eq!(unscrambled_ycbcr422(600, 600_000, 0, 297_000), None);
+    assert_eq!(unscrambled_ycbcr422(600, 600_000, 0, 340_000), None);
+    assert_eq!(
+        unscrambled_ycbcr422(600, 600_000, 0, 340_001),
+        Some((340, 340, Sink))
+    );
+}
+
+#[test]
+fn of_limits_equal_to_the_scrambling_cap_the_cable_then_the_source_is_named() {
+    use crate::output::warning::LimitSource::{Cable, Sink, Source};
+    assert_eq!(
+        unscrambled_ycbcr422(600, 600_000, 340_000, 371_250),
+        Some((371, 340, Cable))
+    );
+    assert_eq!(
+        unscrambled_ycbcr422(600, 340_000, 0, 371_250),
+        Some((371, 340, Source))
+    );
+    // The sink's own 340 MHz ties too, and the rate sent is named, not the one by depth.
+    assert_eq!(
+        unscrambled_ycbcr422(340, 600_000, 0, 371_250),
+        Some((371, 340, Sink))
+    );
 }
 
 #[test]
