@@ -394,3 +394,22 @@ fn dsc_enabled_no_dsc_section_rejected() {
         Some(Violation::FrlRateExceeded { .. })
     ));
 }
+
+#[test]
+fn a_dvi_sink_has_no_frl() {
+    let mut sink = sink_with_frl(HdmiForumFrl::Rate12Gbps4Lanes);
+    sink.interface = Some(display_types::SinkInterface::Dvi);
+    let refused = check(
+        &sink,
+        &source_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+        &cable_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+        HdmiForumFrl::Rate3Gbps3Lanes,
+    );
+    assert!(matches!(
+        refused,
+        Some(Violation::FrlRateExceeded {
+            limit: HdmiForumFrl::NotSupported,
+            ..
+        })
+    ));
+}
