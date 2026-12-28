@@ -199,9 +199,12 @@ overrides) without touching the rest of the pipeline.
 
 Three checks have a setting for behaviour on which drivers differ:
 
-- The refresh rate check bounds only a mode the sink does not list: one whose declarations
-  name no EDID source and match no entry of `supported_modes` (`RangeLimitScope::Unlisted`;
-  `All` bounds listed modes too). It compares a mode's rate with the sink's whole-hertz limits as its
+- The refresh rate check bounds only a mode the sink does not list
+  (`RangeLimitScope::Unlisted`; `All` bounds listed modes too). A mode is listed if it matches
+  an entry of `supported_modes` in size, scan, stereo mode and refresh rate to the whole hertz,
+  and, where it gives a pixel clock, in blanking and in clock to within 1000/1001; without an
+  allocator, if it names an EDID source. Under `Unlisted` a negotiation over the sink's list
+  rejects nothing by the range and reports no inverted one. It compares a mode's rate with the sink's whole-hertz limits as its
   `comparison` says (`RangeRateComparison`: `RoundedHz` by default, `OnePercent`,
   `TruncatedHz`), each end by itself: a sink with only one is held to that one. A range whose
   minimum is above its maximum is not applied, and accepted configurations carry

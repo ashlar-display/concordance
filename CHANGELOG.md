@@ -25,7 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The range limits no longer remove a mode the sink lists.** `RefreshRateCheck` and
   `PixelClockCheck` hold only other modes to them, so a television declaring 56–76 Hz keeps its
   24, 25, 30 and 50 Hz modes; `with_scope(RangeLimitScope::All)` holds every mode to them, as
-  before.
+  before. Since the enumerator offers only listed modes, a negotiation over the sink's own list
+  no longer rejects by these limits or reports `RefreshRateRangeInverted`, and
+  `InvertedRange::AsWritten` and `SixtyHz` need `RangeLimitScope::All` to reach a listed mode.
+  A listed mode outside the limits can now be picked first, one that states no timing among
+  them. A mode of the caller's own is listed only if it matches the sink's entry, pixel clock
+  included.
 - **`PixelClockCheck` has a field**, `scope`. A check list that wrote `&PixelClockCheck` writes
   `&PixelClockCheck::new()`.
 - **display-types 0.8.1 or later** is required.

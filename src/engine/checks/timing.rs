@@ -69,6 +69,11 @@ impl RangeRateComparison {
 /// What [`RefreshRateCheck`] does with a range whose minimum is above its maximum.
 ///
 /// Implementations differ, so it is a setting of the check, and the default is a choice.
+///
+/// It acts only on the modes the range bounds. Under the default
+/// [`RangeLimitScope::Unlisted`] that leaves out every mode the sink lists, so to hold those to
+/// an inverted range as one of these says, set [`RefreshRateCheck::scope`] to
+/// [`RangeLimitScope::All`] too.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InvertedRange {
@@ -113,6 +118,9 @@ pub enum InvertedRange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RangeLimitScope {
     /// Only modes the sink does not list: a limit never removes a mode the sink declares.
+    /// The enumerator offers only listed modes, so in a negotiation over a sink's own list the
+    /// limits reject nothing and an inverted range is not reported; they act on a caller's own
+    /// modes.
     /// Linux applies the limits to the modes it infers (`4dce97c6c265`,
     /// `drivers/gpu/drm/drm_edid.c:3708`, `:3765`); NVIDIA ignores a range that would exclude
     /// a mode of the EDID's (`a4b95f6a2db0`, `src/nvidia-modeset/src/nvkms-modepool.c:1346`–`:1358`,

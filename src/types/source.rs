@@ -21,7 +21,10 @@ bitflags::bitflags! {
         /// window in their EDID range limits descriptor that does not reflect their true
         /// operating range. Setting this flag suppresses
         /// [`Violation::RefreshRateOutOfRange`][crate::output::warning::Violation::RefreshRateOutOfRange]
-        /// so that modes outside the declared range are still considered.
+        /// so that modes outside the declared range are still considered. The range bounds
+        /// only unlisted modes unless the check's
+        /// [`RangeLimitScope`][crate::engine::checks::RangeLimitScope] says otherwise, so
+        /// the flag matters for those.
         const IGNORE_REFRESH_RATE_RANGE = 1 << 0;
     }
 }
