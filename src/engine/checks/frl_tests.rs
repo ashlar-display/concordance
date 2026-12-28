@@ -56,6 +56,7 @@ fn sink_with_dsc_frl(max_frl_rate: HdmiForumFrl, dsc_frl_rate: HdmiForumFrl) -> 
         false,
         false,
         false,
+        false, // bpc16
         false,
         false,
         dsc_frl_rate,

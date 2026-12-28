@@ -246,12 +246,18 @@ pub fn sink_capabilities_from_display(
     // Prefer HF-SCDB (HDMI 2.1) over HF-VSDB (HDMI 2.0); both carry the same structure.
     let hdmi_forum = cea.and_then(|c| c.hf_scdb.as_ref().or(c.hf_vsdb.as_ref()));
 
+    // The CTA extension's flags are not passed yet.
     let mut color_capabilities = color_capabilities_from_edid(
         caps.digital_color_encoding,
         caps.color_bit_depth,
+        None,
         hdmi_vsdb,
-        hdmi_forum,
+        hdmi_forum.map_or(ColorBitDepths::NONE, |forum| forum.dc_420()),
     );
+    // 4:2:2 stays at 8 bits until the engine narrows the deeper ones.
+    if color_capabilities.ycbcr422 != ColorBitDepths::NONE {
+        color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    }
 
     // VICs that take *only* YCbCr 4:2:0: the Y420 VDB's.
     let ycbcr420_only_vics: Vec<Vic> = cea

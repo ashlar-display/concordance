@@ -39,6 +39,7 @@ fn dsc_sink() -> SinkCapabilities {
         false, // qms_tfr_max
         false, // qms_tfr_min
         false, // all_bpc
+        false, // bpc16
         false, // bpc12
         false, // bpc10
         HdmiForumFrl::Rate12Gbps4Lanes,

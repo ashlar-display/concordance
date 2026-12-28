@@ -2,7 +2,10 @@
 
 use alloc::vec::Vec;
 
-use display_types::{ModeSource, ResolvedDisplayConfig};
+use display_types::{
+    DscConfig, FrlRate, LinkMode, ModeSource, ResolvedDisplayConfig, SinkInterface,
+    format_default_range,
+};
 
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
@@ -208,9 +211,27 @@ where
         let grouping = self.enumerator.grouping();
         let mut rejected: Vec<RejectedConfig<E::Violation>> = Vec::new();
 
+        // A sink with either HDMI block is driven as HDMI, any other as DVI.
+        let interface = if sink.hdmi_vsdb.is_some() || sink.hdmi_forum.is_some() {
+            SinkInterface::Hdmi
+        } else {
+            SinkInterface::Dvi
+        };
+
         for config in self.enumerator.enumerate(sink, source, cable) {
             match self.engine.check(sink, source, cable, &config) {
                 Ok(warnings) => {
+                    // A configuration cannot say compression on TMDS, so such a candidate is
+                    // dropped. The built-in DSC check refuses it first; only a custom engine
+                    // gets it this far.
+                    let link = match FrlRate::try_from(config.frl_rate) {
+                        Ok(rate) => LinkMode::Frl {
+                            rate,
+                            dsc: config.dsc_enabled.then(DscConfig::new),
+                        },
+                        Err(_) if !config.dsc_enabled => LinkMode::Tmds,
+                        Err(_) => continue,
+                    };
                     let mut trace = ReasoningTrace::new();
                     if let Some((rule, order)) = grouping {
                         trace.steps.push(DecisionStep::Grouped {
@@ -225,9 +246,8 @@ where
                             config.mode.clone(),
                             config.color_encoding,
                             config.bit_depth,
-                            config.frl_rate,
-                            config.dsc_enabled,
-                            false,
+                            link,
+                            format_default_range(config.mode, config.color_encoding, interface),
                         ),
                         warnings: warnings.into_vec(),
                         trace,

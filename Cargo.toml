@@ -20,12 +20,13 @@ serde = ["dep:serde", "display-types/serde"]
 
 [dependencies]
 bitflags = "2.4"
-display-types = { default-features = false, version = "0.8.1" }
+## Pinned to display-types' develop until its next release; drop `git` and `rev` then.
+display-types = { default-features = false, version = "0.8.1", git = "https://github.com/ashlar-display/display-types", rev = "10facc6506a96207ea6bf5b4c1a89ac67555df1a" }
 thiserror = { version = "2.0.21", default-features = false }
 serde = { version = "1.0", optional = true, default-features = false, features = ["derive"] }
 
 [dev-dependencies]
-display-types = { version = "0.8.1", features = ["std"] }
+display-types = { version = "0.8.1", features = ["std"], git = "https://github.com/ashlar-display/display-types", rev = "10facc6506a96207ea6bf5b4c1a89ac67555df1a" }
 serde_json = "1"
 
 [package.metadata.docs.rs]

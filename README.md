@@ -93,7 +93,7 @@ let configs = NegotiatorBuilder::default()
     .negotiate(&sink, &source, &cable);
 
 for cfg in &configs {
-    let mode = &cfg.resolved.mode;
+    let mode = cfg.resolved.mode();
     match mode.refresh_rate {
         Some(rate) => print!("{}×{}@{}", mode.width, mode.height, rate),
         None => print!("{}×{}", mode.width, mode.height),
@@ -101,7 +101,7 @@ for cfg in &configs {
     println!(" {:?} {:?}", cfg.resolved.color_encoding, cfg.resolved.bit_depth);
 }
 # assert_eq!(configs.len(), 1);
-# assert_eq!(configs[0].resolved.mode.refresh_rate, Some(display_types::RefreshRate::integral(60)));
+# assert_eq!(configs[0].resolved.mode().refresh_rate, Some(display_types::RefreshRate::integral(60)));
 # }
 ```
 

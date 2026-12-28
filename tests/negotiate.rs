@@ -13,7 +13,7 @@ use concordance::{
 };
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{
-    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, RefreshRate, VideoMode,
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, LinkMode, RefreshRate, VideoMode,
 };
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -109,19 +109,14 @@ fn single_tmds_mode_accepted() {
 
     assert_eq!(configs.len(), 1, "exactly one config expected");
     let cfg = &configs[0];
-    assert_eq!(cfg.resolved.mode.width, 1920);
-    assert_eq!(cfg.resolved.mode.height, 1080);
+    assert_eq!(cfg.resolved.mode().width, 1920);
+    assert_eq!(cfg.resolved.mode().height, 1080);
     assert_eq!(
-        cfg.resolved.mode.refresh_rate,
+        cfg.resolved.mode().refresh_rate,
         Some(RefreshRate::from(60u16))
     );
     assert_eq!(cfg.resolved.color_encoding, ColorFormat::Rgb444);
-    assert_eq!(
-        cfg.resolved.frl_rate,
-        HdmiForumFrl::NotSupported,
-        "expected TMDS transport"
-    );
-    assert!(!cfg.resolved.dsc_required);
+    assert_eq!(cfg.resolved.link, LinkMode::Tmds, "expected TMDS transport");
 }
 
 /// When the source TMDS clock ceiling is below the pixel clock of every mode,
@@ -166,10 +161,11 @@ fn full_hdmi21_native_resolution_ranks_first() {
 
     assert!(!configs.is_empty(), "expected at least one accepted config");
     assert_eq!(
-        configs[0].resolved.mode.width, 3840,
+        configs[0].resolved.mode().width,
+        3840,
         "BEST_QUALITY policy must place native (4K) resolution first"
     );
-    assert_eq!(configs[0].resolved.mode.height, 2160);
+    assert_eq!(configs[0].resolved.mode().height, 2160);
     // Only RGB was declared in color_capabilities.
     for cfg in &configs {
         assert_eq!(
@@ -199,9 +195,9 @@ fn cable_frl_ceiling_is_binding_constraint() {
     assert!(!configs.is_empty());
     for cfg in &configs {
         assert!(
-            cfg.resolved.frl_rate <= HdmiForumFrl::Rate6Gbps4Lanes,
+            HdmiForumFrl::from(cfg.resolved.link) <= HdmiForumFrl::Rate6Gbps4Lanes,
             "FRL rate {:?} exceeds the cable ceiling Rate6Gbps4Lanes",
-            cfg.resolved.frl_rate,
+            cfg.resolved.link,
         );
     }
 }
@@ -228,7 +224,7 @@ fn performance_policy_ranks_high_refresh_first() {
 
     assert!(!configs.is_empty());
     assert_eq!(
-        configs[0].resolved.mode.refresh_rate,
+        configs[0].resolved.mode().refresh_rate,
         Some(RefreshRate::from(144u16)),
         "BEST_PERFORMANCE should rank 144 Hz before 60 Hz",
     );

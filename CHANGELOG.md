@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **The next display-types is required**, for now pinned to a commit of its develop. Its
+  `ResolvedDisplayConfig` is what `NegotiatedConfig::resolved` holds: `frl_rate` and
+  `dsc_required` are now `link`, `mode` is read with `mode()`, and `vrr_applicable` is `vrr`.
+  `range` is new: the default of the mode and encoding, on HDMI where the sink has an HDMI
+  block, else on DVI. A 720-pixel-wide mode sent with its pixels repeated is reported at the
+  width and clock the link carries.
+- **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
+  longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size
   is now what the sink states, not the largest accepted; sizes taller than it follow the
   others; `BEST_QUALITY` puts modes at least as fast as the sink's preferred one first; and
@@ -40,7 +48,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bits now fits more limits, and a ranking that puts depth before color format places it above
   RGB at 8 bits: `BEST_PERFORMANCE`, and any policy with `prefer_color_fidelity` and
   `FidelityOrder::DepthFirst`, as policies saved with 0.6.0 read back.
-- **display-types 0.8.1 or later** is required.
 
 ### Added
 
