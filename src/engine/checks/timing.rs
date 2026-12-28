@@ -511,7 +511,8 @@ pub enum Ycbcr422SinkRate {
 /// of the sink's, the source's and the cable's.
 ///
 /// [`ycbcr422_sink_rate`][Self::ycbcr422_sink_rate] says which rate the sink's ceiling is
-/// held against for YCbCr 4:2:2.
+/// held against for YCbCr 4:2:2. The 340 MHz of a sink that cannot be scrambled is always
+/// held against the rate sent, since scrambling is a matter of that rate.
 ///
 /// The sink's ceiling is taken from its HDMI VSDB and HDMI Forum block as
 /// [`rate_choice`][Self::rate_choice] says. An HDMI sink that states none is held to
@@ -539,8 +540,9 @@ pub struct TmdsClockCheck {
     /// as in the EDID.
     ///
     /// [`TmdsRateChoice::Nvidia`] leaves no such sink, so this has no effect under it. Under
-    /// [`ScdcRequirement::Above340Mhz`] such a sink cannot be scrambled and is held to at
-    /// most 340 MHz, whatever is set here.
+    /// [`ScdcRequirement::Above340Mhz`] such a sink cannot be scrambled and is sent at most
+    /// 340 MHz, whatever is set here. Under [`Ycbcr422SinkRate::ByDepth`] the value set here
+    /// is still held against the multiplied rate.
     ///
     /// Implementations do not agree, and `Some(340)` is chosen: nouveau (Linux
     /// `4dce97c6c265`, `drivers/gpu/drm/nouveau/nouveau_connector.c:1126`–`:1132`, without
