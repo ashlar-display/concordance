@@ -3,7 +3,7 @@ use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
 use crate::types::source::QuirkFlags;
 use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
-use display_types::pixel_clock_khz;
+use display_types::{VideoMode, pixel_clock_khz};
 
 /// How a mode's refresh rate is compared with a sink's range limits, which are whole hertz.
 ///
@@ -96,6 +96,80 @@ pub enum InvertedRange {
     SixtyHz,
 }
 
+/// Which modes a sink's range limits bound.
+///
+/// A mode is listed if a declaration of it names where in the EDID it came from
+/// ([`VideoMode::source`]), or matches an entry of
+/// [`SinkCapabilities::supported_modes`]: the same size, scan, stereo mode and refresh rate to
+/// the whole hertz, and the same blanking where both give a timing. Without an allocator there
+/// is no list, and only the source says so.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RangeLimitScope {
+    /// Only modes the sink does not list: a limit never removes a mode the sink declares.
+    /// Linux applies the limits to the modes it infers (`4dce97c6c265`,
+    /// `drivers/gpu/drm/drm_edid.c:3708`, `:3765`); NVIDIA ignores a range that would exclude
+    /// a mode of the EDID's (`a4b95f6a2db0`, `src/nvidia-modeset/src/nvkms-modepool.c:1346`–`:1358`,
+    /// `:1521`–`:1535`).
+    #[default]
+    Unlisted,
+    /// Every mode, listed or not, as the X server's older validation does (`3e446104fe60`,
+    /// `hw/xfree86/common/xf86Mode.c:743`–`:775`), and NVIDIA on request.
+    All,
+}
+
+impl RangeLimitScope {
+    /// Whether the limits bound the mode `config` asks for.
+    fn applies(self, sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> bool {
+        match self {
+            Self::Unlisted => !is_listed(sink, config),
+            Self::All => true,
+        }
+    }
+}
+
+/// Whether the sink lists the mode, as [`RangeLimitScope`] says.
+fn is_listed(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> bool {
+    config
+        .declarations
+        .iter()
+        .any(|declaration| declaration.source.is_some() || in_mode_list(sink, declaration))
+}
+
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn in_mode_list(sink: &SinkCapabilities, mode: &VideoMode) -> bool {
+    sink.supported_modes
+        .as_slice()
+        .iter()
+        .any(|entry| same_mode(entry, mode))
+}
+
+#[cfg(not(any(feature = "alloc", feature = "std")))]
+fn in_mode_list(_: &SinkCapabilities, _: &VideoMode) -> bool {
+    false
+}
+
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn same_mode(a: &VideoMode, b: &VideoMode) -> bool {
+    let shape = |m: &VideoMode| {
+        (
+            m.width,
+            m.height,
+            m.is_interlaced(),
+            m.stereo,
+            m.refresh_rate.map(|rate| rate.rounded_hz()),
+        )
+    };
+    let blanking = |m: &VideoMode| {
+        (
+            (m.h_front_porch, m.h_sync_width, m.h_border, m.h_blank),
+            (m.v_front_porch, m.v_sync_width, m.v_border, m.v_blank),
+        )
+    };
+    let timed = a.pixel_clock_khz.is_some() && b.pixel_clock_khz.is_some();
+    shape(a) == shape(b) && (!timed || blanking(a) == blanking(b))
+}
+
 /// The rate fbdev takes as both limits in place of an inverted range (`fbmon.c:1454`).
 const FBDEV_FALLBACK_HZ: u16 = 60;
 
@@ -106,6 +180,9 @@ fn inverted_range_of(sink: &SinkCapabilities) -> Option<(u16, u16)> {
 }
 
 /// Checks that the requested refresh rate falls within the sink's supported range.
+///
+/// By default the range bounds only a mode the sink does not list; [`scope`][Self::scope]
+/// says which modes it bounds.
 ///
 /// Each end of the range is checked by itself: a sink that declares a maximum and no
 /// minimum is held to the maximum, and the other way round.
@@ -151,15 +228,19 @@ pub struct RefreshRateCheck {
     pub comparison: RangeRateComparison,
     /// What is done with a range whose minimum is above its maximum.
     pub inverted_range: InvertedRange,
+    /// Which modes the range bounds.
+    pub scope: RangeLimitScope,
 }
 
 impl RefreshRateCheck {
-    /// The check with the default comparison, [`RangeRateComparison::RoundedHz`], and the
-    /// default for an inverted range, [`InvertedRange::NotApplied`].
+    /// The check with the default comparison, [`RangeRateComparison::RoundedHz`], the
+    /// default for an inverted range, [`InvertedRange::NotApplied`], and the default scope,
+    /// [`RangeLimitScope::Unlisted`].
     pub const fn new() -> Self {
         Self {
             comparison: RangeRateComparison::RoundedHz,
             inverted_range: InvertedRange::NotApplied,
+            scope: RangeLimitScope::Unlisted,
         }
     }
 
@@ -172,6 +253,12 @@ impl RefreshRateCheck {
     /// Sets what is done with an inverted range, returning the updated check.
     pub const fn with_inverted_range(mut self, inverted_range: InvertedRange) -> Self {
         self.inverted_range = inverted_range;
+        self
+    }
+
+    /// Sets which modes the range bounds, returning the updated check.
+    pub const fn with_scope(mut self, scope: RangeLimitScope) -> Self {
+        self.scope = scope;
         self
     }
 
@@ -200,12 +287,13 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         sink: &SinkCapabilities,
         source: &SourceCapabilities,
         _: &CableCapabilities,
-        _: &CandidateConfig<'_>,
+        config: &CandidateConfig<'_>,
         warn: &mut dyn FnMut(Warning),
     ) {
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
+            || !self.scope.applies(sink, config)
         {
             return;
         }
@@ -227,6 +315,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
+            || !self.scope.applies(sink, config)
         {
             return None;
         }

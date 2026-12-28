@@ -199,7 +199,9 @@ overrides) without touching the rest of the pipeline.
 
 Two checks have a setting for behaviour on which drivers differ:
 
-- The refresh rate check compares a mode's rate with the sink's whole-hertz limits as its
+- The refresh rate check bounds only a mode the sink does not list: one whose declarations
+  name no EDID source and match no entry of `supported_modes` (`RangeLimitScope::Unlisted`;
+  `All` bounds listed modes too). It compares a mode's rate with the sink's whole-hertz limits as its
   `comparison` says (`RangeRateComparison`: `RoundedHz` by default, `OnePercent`,
   `TruncatedHz`), each end by itself: a sink with only one is held to that one. A range whose
   minimum is above its maximum is not applied, and accepted configurations carry

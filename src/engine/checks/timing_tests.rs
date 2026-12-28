@@ -1216,3 +1216,78 @@ fn a_rate_that_rounds_to_the_lower_limit_fails_only_when_truncated() {
     assert!(passes(RangeRateComparison::OnePercent, rate));
     assert!(!passes(RangeRateComparison::TruncatedHz, rate));
 }
+
+/// A sink whose range is 56 to 76 Hz, as a television that lists 24 and 50 Hz modes states.
+fn narrow_sink() -> SinkCapabilities {
+    range_sink(Some(56), Some(76))
+}
+
+fn from_the_edid(mut mode: VideoMode) -> VideoMode {
+    mode.source = Some(display_types::ModeSource::Established {
+        timing: display_types::EstablishedTiming::M640x480At60,
+    });
+    mode
+}
+
+#[test]
+fn a_mode_with_a_source_is_listed_and_not_held_to_the_range() {
+    assert!(check(&narrow_sink(), &from_the_edid(mode(24))).is_none());
+    assert!(check(&narrow_sink(), &mode(24)).is_some());
+}
+
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[test]
+fn a_mode_in_the_sinks_list_is_not_held_to_the_range() {
+    let mut sink = narrow_sink();
+    let timed = |rate: u16, h_front_porch: u16| {
+        let mut mode = mode(rate);
+        mode.pixel_clock_khz = Some(74_250);
+        mode.h_front_porch = h_front_porch;
+        mode
+    };
+    sink.supported_modes =
+        crate::types::SupportedModes::from_vec(alloc::vec![timed(24, 638), mode(50)]).0;
+    // The entry itself, and the 23.976 Hz form of it, which rounds to the same hertz.
+    assert!(check(&sink, &timed(24, 638)).is_none());
+    let mut ntsc = timed(24, 638);
+    ntsc.refresh_rate = Some(display_types::RefreshRate::fractional(24_000, 1001));
+    assert!(check(&sink, &ntsc).is_none());
+    // An entry without a timing lists any timing of its size and rate.
+    assert!(check(&sink, &timed(50, 1)).is_none());
+    // Another blanking, rate, size or scan is another mode.
+    assert!(check(&sink, &timed(24, 1)).is_some());
+    assert!(check(&sink, &mode(30)).is_some());
+    assert!(check(&sink, &VideoMode::new(1280, 720, 24u16, false)).is_some());
+    assert!(check(&sink, &VideoMode::new(1920, 1080, 24u16, true)).is_some());
+}
+
+#[test]
+fn the_range_can_bound_listed_modes_too() {
+    let rule = RefreshRateCheck::new().with_scope(RangeLimitScope::All);
+    let listed = from_the_edid(mode(24));
+    let violation = ConstraintRule::<Violation>::check(
+        &rule,
+        &narrow_sink(),
+        &SourceCapabilities::default(),
+        &CableCapabilities::default(),
+        &config(&listed),
+    );
+    assert!(violation.is_some());
+}
+
+#[test]
+fn an_inverted_range_is_not_reported_for_a_mode_it_does_not_bound() {
+    let listed = from_the_edid(mode(60));
+    for (scope, expected) in [(RangeLimitScope::Unlisted, 0), (RangeLimitScope::All, 1)] {
+        let mut warned = 0;
+        ConstraintRule::<Violation>::warnings(
+            &RefreshRateCheck::new().with_scope(scope),
+            &range_sink(Some(75), Some(50)),
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &config(&listed),
+            &mut |_| warned += 1,
+        );
+        assert_eq!(warned, expected, "{scope:?}");
+    }
+}
