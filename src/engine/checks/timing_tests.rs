@@ -1283,6 +1283,44 @@ fn a_mode_in_the_sinks_list_is_not_held_to_the_range() {
     assert!(check(&sink, &mode(50)).is_none());
 }
 
+/// Each thing compared makes another mode of it.
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[test]
+fn a_mode_differing_from_the_entry_is_not_listed() {
+    let mut entry = mode(24);
+    entry.pixel_clock_khz = Some(74_250);
+    let mut untimed = mode(50);
+    untimed.pixel_clock_khz = None;
+    let mut sink = narrow_sink();
+    sink.supported_modes =
+        crate::types::SupportedModes::from_vec(alloc::vec![entry.clone(), untimed]).0;
+    let changed = |change: fn(&mut VideoMode)| {
+        let mut mode = entry.clone();
+        change(&mut mode);
+        mode
+    };
+    let others = [
+        ("width", changed(|m| m.width = 1280)),
+        ("height", changed(|m| m.height = 720)),
+        ("scan", VideoMode::new(1920, 1080, 24u16, true)),
+        (
+            "stereo",
+            changed(|m| m.stereo = display_types::StereoMode::FieldSequentialRightFirst),
+        ),
+        ("rate", changed(|m| m.refresh_rate = Some(30u16.into()))),
+        ("clock", changed(|m| m.pixel_clock_khz = Some(148_500))),
+        ("horizontal blanking", changed(|m| m.h_front_porch = 1)),
+        ("vertical blanking", changed(|m| m.v_front_porch = 1)),
+    ];
+    for (what, other) in others {
+        assert!(check(&sink, &other).is_some(), "{what}");
+    }
+    // An entry without a timing lists no particular one.
+    let mut timed = mode(50);
+    timed.pixel_clock_khz = Some(600_000);
+    assert!(check(&sink, &timed).is_some(), "untimed entry");
+}
+
 #[test]
 fn the_range_can_bound_listed_modes_too() {
     let rule = RefreshRateCheck::new().with_scope(RangeLimitScope::All);
