@@ -434,6 +434,12 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
 // Linux `intel_hdmi.c` (4dce97c6c265) 2437 and `nouveau_connector.c` 1126-1132.
 const SCRAMBLED_ABOVE_MHZ: u16 = 340;
 
+/// The ceiling of a DVI sink that states none: the single link's. A source that drives a dual
+/// link is not modelled.
+// Linux `intel_hdmi.c` (4dce97c6c265) 1875-1880 and NVIDIA `nvkms-dpy.c` (open-gpu-kernel-modules
+// a4b95f6a2db0) 1021-1031.
+const DVI_SINGLE_LINK_MHZ: u16 = 165;
+
 /// What [`TmdsClockCheck`] asks of a sink before allowing it a rate above 340 MHz, where the
 /// link is scrambled and the sink is told so over SCDC.
 ///
@@ -520,8 +526,10 @@ pub enum Ycbcr422SinkRate {
 /// [`unstated_hdmi_tmds_mhz`][Self::unstated_hdmi_tmds_mhz] (except under
 /// [`TmdsRateChoice::Nvidia`]), and with
 /// [`ScdcRequirement::Above340Mhz`] a sink that cannot be scrambled is held to 340 MHz. Both
-/// are reported by [`Violation::TmdsClockExceeded`] as the sink's limit. A sink with neither
-/// block has no ceiling of its own unless SCDC is required.
+/// are reported by [`Violation::TmdsClockExceeded`] as the sink's limit. A
+/// [DVI sink][SinkCapabilities::interface] that states no rate is held to 165 MHz, a single
+/// link's. Any other sink with neither block has no ceiling of its own unless SCDC is
+/// required.
 ///
 /// [`DEFAULT_CHECKS`][super::DEFAULT_CHECKS] uses [`new`][Self::new]. To set it otherwise,
 /// replace the check in a copy of the list, as [`RefreshRateCheck`] shows, with one such as
@@ -696,7 +704,9 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             TmdsRateChoice::ForumIncludingZero if forum.is_some() => forum_mhz,
             TmdsRateChoice::ForumIncludingZero => vsdb_mhz,
         };
-        let stated_mhz = chosen_mhz.or(if hdmi_sink {
+        let stated_mhz = chosen_mhz.or(if sink.is_dvi() {
+            Some(DVI_SINGLE_LINK_MHZ)
+        } else if hdmi_sink {
             self.unstated_hdmi_tmds_mhz.filter(|&mhz| mhz > 0)
         } else {
             None

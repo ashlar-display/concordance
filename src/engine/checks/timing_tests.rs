@@ -1638,3 +1638,44 @@ fn the_pixel_clock_of_a_repeated_mode_counts_the_copies() {
         })
     ));
 }
+
+/// The refusal of RGB 8-bit at `clock_khz`, as (required, limit) in MHz.
+fn refused_at(sink: &SinkCapabilities, clock_khz: u32) -> Option<(u32, u32)> {
+    let mut driven = mode(60);
+    driven.pixel_clock_khz = Some(clock_khz);
+    ConstraintRule::<Violation>::check(
+        &TmdsClockCheck::new(),
+        sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::default(),
+        &config(&driven),
+    )
+    .map(|violation| match violation {
+        Violation::TmdsClockExceeded {
+            required_mhz,
+            limit_mhz,
+            limit_source: crate::output::warning::LimitSource::Sink,
+        } => (required_mhz, limit_mhz),
+        other => panic!("{other:?}"),
+    })
+}
+
+#[test]
+fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
+    use display_types::SinkInterface;
+
+    let mut sink = SinkCapabilities {
+        interface: Some(SinkInterface::Dvi),
+        ..SinkCapabilities::default()
+    };
+    assert_eq!(refused_at(&sink, 165_000), None);
+    assert_eq!(refused_at(&sink, 166_000), Some((166, 165)));
+    // A rate it does state is its limit.
+    let mut stating = sink_with_tmds_limit(225);
+    stating.interface = Some(SinkInterface::Dvi);
+    assert_eq!(refused_at(&stating, 225_000), None);
+    assert_eq!(refused_at(&stating, 226_000), Some((226, 225)));
+    // A sink that states no interface has no ceiling of its own.
+    sink.interface = None;
+    assert_eq!(refused_at(&sink, 600_000), None);
+}

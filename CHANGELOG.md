@@ -31,7 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A DVI sink is offered RGB at 8 bits on TMDS only.** `SinkCapabilities::interface` says
   which a sink is: `sink_capabilities_from_display` states DVI for an EDID with no HDMI VSDB or
   Forum block, a DisplayPort monitor's among them, which lost YCbCr and deep color by it. A
-  sink that states nothing is restricted by nothing.
+  sink that states nothing is restricted by nothing. A DVI sink that states no TMDS rate is
+  held to 165 MHz, a DisplayPort monitor's EDID among them.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
   longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size
