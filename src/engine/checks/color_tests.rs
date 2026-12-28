@@ -44,7 +44,7 @@ fn check_depth(
 ) -> Option<Violation> {
     let m = mode();
     ConstraintRule::<Violation>::check(
-        &BitDepthCheck,
+        &BitDepthCheck::new(),
         sink,
         &SourceCapabilities::default(),
         &CableCapabilities::default(),
@@ -327,4 +327,71 @@ fn ycbcr422_the_sink_does_not_take_has_no_depth() {
     let mut sink = ycbcr422_sink(ColorBitDepths::BPC_8);
     sink.color_capabilities.ycbcr422 = ColorBitDepths::NONE;
     assert_eq!(ycbcr422_depths(&sink), [false; 4]);
+}
+
+/// The depths of 8 to 16 at which `sink` takes YCbCr 4:2:2 by `rule`.
+fn ycbcr422_depths_by(sink: &SinkCapabilities, rule: Ycbcr422Depth) -> [bool; 4] {
+    let m = mode();
+    [
+        ColorBitDepth::Depth8,
+        ColorBitDepth::Depth10,
+        ColorBitDepth::Depth12,
+        ColorBitDepth::Depth16,
+    ]
+    .map(|depth| {
+        ConstraintRule::<Violation>::check(
+            &BitDepthCheck::new().with_ycbcr422_depth(rule),
+            sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &config(&m, ColorFormat::YCbCr422, depth),
+        )
+        .is_none()
+    })
+}
+
+/// A sink that takes RGB at 8 bits only, on EDID 1.4 with `base_depth` or on 1.3.
+fn shallow_ycbcr422_sink(revision: u8, base_depth: Option<ColorBitDepth>) -> SinkCapabilities {
+    let mut sink = ycbcr422_sink(ColorBitDepths::BPC_8);
+    sink.edid_version = Some(display_types::EdidVersion {
+        version: 1,
+        revision,
+    });
+    sink.base_depth = base_depth;
+    sink
+}
+
+#[test]
+fn ycbcr422_can_be_12_bits_whatever_the_sink_declares() {
+    for revision in [3, 4] {
+        assert_eq!(
+            ycbcr422_depths_by(
+                &shallow_ycbcr422_sink(revision, None),
+                Ycbcr422Depth::Twelve
+            ),
+            [true, true, true, false]
+        );
+    }
+}
+
+#[test]
+fn ycbcr422_can_be_bounded_by_a_limit_of_the_sources_own() {
+    let ten = Ycbcr422Depth::SourceLimit(ColorBitDepth::Depth10);
+    let sixteen = Ycbcr422Depth::SourceLimit(ColorBitDepth::Depth16);
+    let older = shallow_ycbcr422_sink(3, None);
+    assert_eq!(ycbcr422_depths_by(&older, ten), [true, true, false, false]);
+    assert_eq!(
+        ycbcr422_depths_by(&older, sixteen),
+        [true, true, true, false]
+    );
+    // On EDID 1.4 the base block's depth bounds it too.
+    let stated = |base| shallow_ycbcr422_sink(4, Some(base));
+    assert_eq!(
+        ycbcr422_depths_by(&stated(ColorBitDepth::Depth12), ten),
+        [true, true, false, false]
+    );
+    assert_eq!(
+        ycbcr422_depths_by(&stated(ColorBitDepth::Depth10), sixteen),
+        [true, true, false, false]
+    );
 }

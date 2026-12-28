@@ -242,7 +242,7 @@ static MY_CHECKS: CheckList<Violation> = &[
     &PixelClockCheck::new(),
     &TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz),
     &ColorEncodingCheck,
-    &BitDepthCheck,
+    &BitDepthCheck::new(),
     &DscCheck,
     &FrlCapacityCheck,
 ];

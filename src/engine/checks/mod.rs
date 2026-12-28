@@ -3,7 +3,7 @@ mod dsc;
 mod frl;
 mod timing;
 
-pub use color::{BitDepthCheck, ColorEncodingCheck};
+pub use color::{BitDepthCheck, ColorEncodingCheck, Ycbcr422Depth};
 pub use dsc::DscCheck;
 pub use frl::{FrlCapacityCheck, FrlCeilingCheck};
 pub use timing::{
@@ -24,7 +24,7 @@ pub static DEFAULT_CHECKS: CheckList<Violation> = &[
     &PixelClockCheck::new(),
     &TmdsClockCheck::new(),
     &ColorEncodingCheck,
-    &BitDepthCheck,
+    &BitDepthCheck::new(),
     &DscCheck,
     // Last: the costliest check, and a candidate an earlier rule rejects for a more basic
     // reason (encoding, depth, DSC) is reported for that reason.

@@ -232,7 +232,7 @@ fn inverted_range_of(sink: &SinkCapabilities) -> Option<(u16, u16)> {
 ///     &PixelClockCheck::new(),
 ///     &TmdsClockCheck::new(),
 ///     &ColorEncodingCheck,
-///     &BitDepthCheck,
+///     &BitDepthCheck::new(),
 ///     &DscCheck,
 ///     &FrlCapacityCheck,
 /// ];

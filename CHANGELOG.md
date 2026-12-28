@@ -24,7 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   otherwise as deep as RGB. `BitDepthCheck` reads this from the new
   `SinkCapabilities::edid_version` and `base_depth`; `color_capabilities.ycbcr422` now says
   only whether 4:2:2 is taken, so a hand-built sink's own 4:2:2 depths no longer limit it, and
-  the default enumerator offers 8, 10 and 12.
+  the default enumerator offers 8, 10 and 12. `with_ycbcr422_depth` sets `Ycbcr422Depth::Twelve`
+  (12 whatever the sink declares) or `SourceLimit` (the source's own limit).
+- **`BitDepthCheck` has a field**, `ycbcr422_depth`. A check list that wrote `&BitDepthCheck`
+  writes `&BitDepthCheck::new()`.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
   longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size
@@ -71,6 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   television on a 340 MHz link gets RGB at 30 Hz rather than 4:2:0 at 60.
 - `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
   `fidelity_order` (`FidelityOrder`).
+- `BitDepthCheck::ycbcr422_depth` (`Ycbcr422Depth`), `new` and `with_ycbcr422_depth`.
+- `SinkCapabilities::edid_version` and `base_depth`.
 - `TmdsClockCheck::ycbcr422_sink_rate` (`Ycbcr422SinkRate`) and `with_ycbcr422_sink_rate`.
 - `RangeLimitScope`, and `scope` and `with_scope` on `RefreshRateCheck` and `PixelClockCheck`.
 

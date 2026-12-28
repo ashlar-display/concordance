@@ -159,33 +159,60 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
     }
 }
 
-/// Whether a sink that takes YCbCr 4:2:2 takes it at `depth`: at most 12 bits, and on EDID 1.4
-/// no deeper than the base block's depth, 8 where it states none; on an older or unknown
-/// version no deeper than it takes RGB. 8 bits always. The sources, and the drivers that take
-/// more, are under "YCbCr 4:2:2 depths" at
-/// [`color_capabilities_from_edid`][display_types::color_capabilities_from_edid].
-fn takes_ycbcr422_at(sink: &SinkCapabilities, depth: ColorBitDepth) -> bool {
+/// How deep [`BitDepthCheck`] takes a sink that takes YCbCr 4:2:2 to take it. 8 bits always,
+/// and never above 12.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Ycbcr422Depth {
+    /// As the sink declares: on EDID 1.4 no deeper than the base block's depth, 8 where it
+    /// states none; on an older or unknown version no deeper than it takes RGB. The sources
+    /// are under "YCbCr 4:2:2 depths" at
+    /// [`color_capabilities_from_edid`][display_types::color_capabilities_from_edid].
+    #[default]
+    AsDeclared,
+    /// 12 bits whatever the sink declares, on any version: Amlogic's driver accepts any depth
+    /// it is asked for (`CoreELEC/common_drivers` `44c281f03228`,
+    /// `drivers/media/vout/hdmitx_common/hdmitx_check_valid.c:423`–`:425`), and HiSilicon's
+    /// comment says 4:2:2 goes out at 12 bits by default (`device_soc_hisilicon`
+    /// `1ee91262fff0`, `hi3516dv300/sdk_linux/drv/mpp/component/hdmi/src/mkp/drv_hdmi_intf.c:592`–`:619`).
+    Twelve,
+    /// The source's own limit, as NVIDIA's driver does (open-gpu-kernel-modules
+    /// `a4b95f6a2db0`, `src/nvidia-modeset/src/nvkms-dpy.c:3603`–`:3617` and
+    /// `:3633`–`:3652`): without an EDID 1.4 base block the limit alone decides, whatever the
+    /// sink declares; with one, the lower of the limit and the base block's depth. NVIDIA's
+    /// limit is 10 unless raised to 12
+    /// (`kernel-open/nvidia-modeset/nvidia-modeset-linux.c:95`).
+    SourceLimit(ColorBitDepth),
+}
+
+/// Whether a sink that takes YCbCr 4:2:2 takes it at `depth`, by `rule`.
+fn takes_ycbcr422_at(sink: &SinkCapabilities, depth: ColorBitDepth, rule: Ycbcr422Depth) -> bool {
     use ColorBitDepth::{Depth8, Depth10, Depth12, Depth14, Depth16};
 
+    let needed = depth.bits_per_primary();
     let edid_1_4 = sink
         .edid_version
         .is_some_and(|v| (v.version, v.revision) >= (1, 4));
-    let reaches = |needed: ColorBitDepth| {
+    let declared = || {
         if edid_1_4 {
             sink.base_depth
-                .is_some_and(|base| base.bits_per_primary() >= needed.bits_per_primary())
+                .is_some_and(|base| base.bits_per_primary() >= needed)
         } else {
             let rgb = sink.color_capabilities.rgb444;
             [Depth10, Depth12, Depth14, Depth16]
                 .into_iter()
-                .any(|deep| {
-                    rgb.supports(deep) && deep.bits_per_primary() >= needed.bits_per_primary()
-                })
+                .any(|deep| rgb.supports(deep) && deep.bits_per_primary() >= needed)
         }
     };
     match depth {
         Depth8 => true,
-        Depth10 | Depth12 => reaches(depth),
+        Depth10 | Depth12 => match rule {
+            Ycbcr422Depth::AsDeclared => declared(),
+            Ycbcr422Depth::Twelve => true,
+            Ycbcr422Depth::SourceLimit(limit) => {
+                limit.bits_per_primary() >= needed && (!edid_1_4 || declared())
+            }
+        },
         _ => false,
     }
 }
@@ -193,14 +220,37 @@ fn takes_ycbcr422_at(sink: &SinkCapabilities, depth: ColorBitDepth) -> bool {
 /// Checks that the requested bit depth is supported by the sink for the requested color encoding.
 ///
 /// For YCbCr 4:2:2, [`ColorCapabilities::ycbcr422`](display_types::ColorCapabilities) says only
-/// whether the sink takes it. How deep is read from
-/// [`edid_version`][SinkCapabilities::edid_version]: on EDID 1.4, no deeper than
-/// [`base_depth`][SinkCapabilities::base_depth], 8 where that is `None`; otherwise no deeper
-/// than it takes RGB. Never above 12 bits.
+/// whether the sink takes it, and [`ycbcr422_depth`][Self::ycbcr422_depth] how deep. By default
+/// that is read from the sink's [`edid_version`][SinkCapabilities::edid_version],
+/// [`base_depth`][SinkCapabilities::base_depth] and RGB depths.
+///
+/// [`DEFAULT_CHECKS`][super::DEFAULT_CHECKS] uses [`new`][Self::new]. To set it otherwise,
+/// replace the check in a copy of the list, as
+/// [`RefreshRateCheck`][super::RefreshRateCheck] shows.
 ///
 /// Note: `BitDepthCheck` does not gate on encoding support. Run [`ColorEncodingCheck`] first
 /// so that an unsupported format is rejected before the depth check runs.
-pub struct BitDepthCheck;
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BitDepthCheck {
+    /// How deep a sink takes YCbCr 4:2:2.
+    pub ycbcr422_depth: Ycbcr422Depth,
+}
+
+impl BitDepthCheck {
+    /// The check with the defaults: [`Ycbcr422Depth::AsDeclared`].
+    pub const fn new() -> Self {
+        Self {
+            ycbcr422_depth: Ycbcr422Depth::AsDeclared,
+        }
+    }
+
+    /// Sets how deep a sink takes YCbCr 4:2:2, returning the updated check.
+    pub const fn with_ycbcr422_depth(mut self, ycbcr422_depth: Ycbcr422Depth) -> Self {
+        self.ycbcr422_depth = ycbcr422_depth;
+        self
+    }
+}
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for BitDepthCheck {
     fn display_name(&self) -> &'static str {
@@ -226,7 +276,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for BitDepthCheck {
     ) -> Option<V> {
         let depths = sink.color_capabilities.for_format(config.color_encoding);
         let supported = if config.color_encoding == ColorFormat::YCbCr422 {
-            !depths.is_empty() && takes_ycbcr422_at(sink, config.bit_depth)
+            !depths.is_empty() && takes_ycbcr422_at(sink, config.bit_depth, self.ycbcr422_depth)
         } else {
             depths.supports(config.bit_depth)
         };
