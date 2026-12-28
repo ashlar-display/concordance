@@ -177,7 +177,9 @@ pub enum Violation {
     /// Required TMDS character rate exceeds what the sink, source, or cable supports.
     #[error("TMDS clock {required_mhz} MHz exceeds {limit_source} limit of {limit_mhz} MHz")]
     TmdsClockExceeded {
-        /// Required TMDS character rate in MHz.
+        /// The TMDS character rate in MHz that exceeds the limit. Under
+        /// [`Ycbcr422SinkRate::ByDepth`][crate::engine::checks::Ycbcr422SinkRate::ByDepth] the
+        /// sink's limit is compared with a 4:2:2 rate multiplied by the depth, which is not sent.
         required_mhz: u32,
         /// Binding limit in MHz.
         limit_mhz: u32,
