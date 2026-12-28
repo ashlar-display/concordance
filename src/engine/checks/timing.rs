@@ -3,7 +3,9 @@ use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
 use crate::types::source::QuirkFlags;
 use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
-use display_types::{VideoMode, pixel_clock_khz};
+#[cfg(any(feature = "alloc", feature = "std"))]
+use display_types::VideoMode;
+use display_types::pixel_clock_khz;
 
 /// How a mode's refresh rate is compared with a sink's range limits, which are whole hertz.
 ///
@@ -98,11 +100,15 @@ pub enum InvertedRange {
 
 /// Which modes a sink's range limits bound.
 ///
-/// A mode is listed if a declaration of it names where in the EDID it came from
-/// ([`VideoMode::source`]), or matches an entry of
+/// The mode the candidate drives is listed if it matches an entry of
 /// [`SinkCapabilities::supported_modes`]: the same size, scan, stereo mode and refresh rate to
-/// the whole hertz, and the same blanking where both give a timing. Without an allocator there
-/// is no list, and only the source says so.
+/// the whole hertz. Where the mode gives a pixel clock, the entry must give one too, with the
+/// same blanking and a clock within 1000/1001 of it, so that 59.94 Hz matches 60 Hz; an entry
+/// without a timing lists no particular one.
+///
+/// Without an allocator there is no list, and a mode that names where in the EDID it came from
+/// ([`VideoMode::source`]) is taken as listed: the check trusts that the caller has not changed
+/// its timing.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RangeLimitScope {
@@ -129,28 +135,26 @@ impl RangeLimitScope {
 }
 
 /// Whether the sink lists the mode, as [`RangeLimitScope`] says.
-fn is_listed(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> bool {
-    config
-        .declarations
-        .iter()
-        .any(|declaration| declaration.source.is_some() || in_mode_list(sink, declaration))
-}
-
 #[cfg(any(feature = "alloc", feature = "std"))]
-fn in_mode_list(sink: &SinkCapabilities, mode: &VideoMode) -> bool {
+fn is_listed(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> bool {
     sink.supported_modes
         .as_slice()
         .iter()
-        .any(|entry| same_mode(entry, mode))
+        .any(|entry| same_mode(entry, config.mode))
 }
 
 #[cfg(not(any(feature = "alloc", feature = "std")))]
-fn in_mode_list(_: &SinkCapabilities, _: &VideoMode) -> bool {
-    false
+fn is_listed(_: &SinkCapabilities, config: &CandidateConfig<'_>) -> bool {
+    config.mode.source.is_some()
 }
 
+/// The step, in kHz, of a detailed timing's pixel clock field.
 #[cfg(any(feature = "alloc", feature = "std"))]
-fn same_mode(a: &VideoMode, b: &VideoMode) -> bool {
+const PIXEL_CLOCK_STEP_KHZ: u32 = 10;
+
+/// Whether `mode` is the mode the sink's `entry` lists.
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn same_mode(entry: &VideoMode, mode: &VideoMode) -> bool {
     let shape = |m: &VideoMode| {
         (
             m.width,
@@ -166,8 +170,14 @@ fn same_mode(a: &VideoMode, b: &VideoMode) -> bool {
             (m.v_front_porch, m.v_sync_width, m.v_border, m.v_blank),
         )
     };
-    let timed = a.pixel_clock_khz.is_some() && b.pixel_clock_khz.is_some();
-    shape(a) == shape(b) && (!timed || blanking(a) == blanking(b))
+    // The 1000/1001 pair of one clock, each rounded to the field's step.
+    let same_clock = |a: u32, b: u32| a.abs_diff(b) <= a.max(b) / 1000 + PIXEL_CLOCK_STEP_KHZ;
+    let same_timing = match (entry.pixel_clock_khz, mode.pixel_clock_khz) {
+        (_, None) => true,
+        (None, Some(_)) => false,
+        (Some(a), Some(b)) => same_clock(a, b) && blanking(entry) == blanking(mode),
+    };
+    shape(entry) == shape(mode) && same_timing
 }
 
 /// The rate fbdev takes as both limits in place of an inverted range (`fbmon.c:1454`).
