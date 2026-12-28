@@ -564,3 +564,25 @@ fn the_edid_version_and_base_depth_are_copied() {
     assert_eq!(sink.edid_version, Some(version));
     assert_eq!(sink.base_depth, Some(ColorBitDepth::Depth10));
 }
+
+#[test]
+fn the_interface_is_told_by_the_hdmi_blocks() {
+    use display_types::SinkInterface;
+
+    let interface = |cea: Cea861Capabilities| {
+        let mut caps = DisplayCapabilities::default();
+        with_cea(&mut caps, cea);
+        sink_capabilities_from_display(&caps).0.interface
+    };
+    let cea = || Cea861Capabilities::new(Cea861Flags::empty());
+    assert_eq!(interface(cea()), Some(SinkInterface::Dvi));
+    let mut with_vsdb = cea();
+    with_vsdb.hdmi_vsdb = Some(vsdb());
+    assert_eq!(interface(with_vsdb), Some(SinkInterface::Hdmi));
+    let mut with_forum = cea();
+    with_forum.hf_vsdb = Some(hf_sink(600));
+    assert_eq!(interface(with_forum), Some(SinkInterface::Hdmi));
+    // Without a CEA extension at all.
+    let (sink, _) = sink_capabilities_from_display(&DisplayCapabilities::default());
+    assert_eq!(sink.interface, Some(SinkInterface::Dvi));
+}

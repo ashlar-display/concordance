@@ -1,7 +1,7 @@
 //! Sink (display) capability input type.
 
-use display_types::ColorCapabilities;
 use display_types::cea861::{ColorimetryBlock, HdmiForumSinkCap, HdmiVsdb, HdrStaticMetadata};
+use display_types::{ColorCapabilities, SinkInterface};
 
 #[cfg(any(feature = "alloc", feature = "std"))]
 use alloc::vec::Vec;
@@ -157,6 +157,19 @@ pub struct SinkCapabilities {
     #[cfg_attr(feature = "serde", serde(default))]
     pub base_depth: Option<display_types::ColorBitDepth>,
 
+    /// Whether the sink is driven as DVI or as HDMI, or `None` where that is not stated.
+    ///
+    /// A [`Dvi`][display_types::SinkInterface::Dvi] sink takes RGB at 8 bits on TMDS and
+    /// nothing else (Linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/display/drm_hdmi_state_helper.c:425`–`:429`). `None` restricts
+    /// nothing, and the quantization range then takes a sink with an HDMI VSDB or Forum
+    /// block for HDMI and any other for DVI.
+    ///
+    /// `sink_capabilities_from_display` states it: HDMI for an EDID with either block, else
+    /// DVI.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub interface: Option<display_types::SinkInterface>,
+
     /// HDMI 1.x capabilities (from HDMI VSDB; `None` if not present).
     pub hdmi_vsdb: Option<HdmiVsdb>,
 
@@ -213,6 +226,23 @@ pub struct SinkCapabilities {
     /// (DisplayID's display device data). Most sinks state none.
     #[cfg_attr(feature = "serde", serde(default))]
     pub native_pixels: Option<(u16, u16)>,
+}
+
+impl SinkCapabilities {
+    /// Whether the sink is stated to be DVI.
+    pub(crate) fn is_dvi(&self) -> bool {
+        self.interface == Some(SinkInterface::Dvi)
+    }
+
+    /// The interface the sink's HDMI blocks show: HDMI with either, else DVI.
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub(crate) fn interface_by_blocks(vsdb: bool, forum: bool) -> SinkInterface {
+        if vsdb || forum {
+            SinkInterface::Hdmi
+        } else {
+            SinkInterface::Dvi
+        }
+    }
 }
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -406,6 +436,10 @@ pub fn sink_capabilities_from_display(
             min_v_rate: caps.min_v_rate,
             max_v_rate: caps.max_v_rate,
             color_capabilities,
+            interface: Some(SinkCapabilities::interface_by_blocks(
+                hdmi_vsdb.is_some(),
+                hdmi_forum.is_some(),
+            )),
             edid_version: caps.edid_version,
             base_depth: caps.color_bit_depth,
             hdmi_vsdb: cea.and_then(|c| c.hdmi_vsdb.clone()),

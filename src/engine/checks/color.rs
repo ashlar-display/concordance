@@ -94,7 +94,8 @@ fn deciding<'c, 'a: 'c>(
         .filter(move |&declaration| !any || config.describes_signal(declaration))
 }
 
-/// Checks that the requested color encoding is supported by the sink at any bit depth.
+/// Checks that the requested color encoding is supported by the sink at any bit depth. A
+/// [DVI sink][SinkCapabilities::interface] takes RGB only.
 pub struct ColorEncodingCheck;
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
@@ -119,6 +120,9 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
         _cable: &CableCapabilities,
         config: &CandidateConfig<'_>,
     ) -> Option<V> {
+        if sink.is_dvi() && config.color_encoding != ColorFormat::Rgb444 {
+            return Some(Violation::ColorEncodingUnsupported.into());
+        }
         // A format is offered for a mode if any of the deciding declarations permits it.
         #[cfg(any(feature = "alloc", feature = "std"))]
         {
@@ -228,6 +232,8 @@ fn takes_ycbcr422_at(sink: &SinkCapabilities, depth: ColorBitDepth, rule: Ycbcr4
 /// replace the check in a copy of the list, as
 /// [`RefreshRateCheck`][super::RefreshRateCheck] shows.
 ///
+/// A [DVI sink][SinkCapabilities::interface] takes 8 bits only.
+///
 /// Note: `BitDepthCheck` does not gate on encoding support. Run [`ColorEncodingCheck`] first
 /// so that an unsupported format is rejected before the depth check runs.
 #[non_exhaustive]
@@ -280,7 +286,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for BitDepthCheck {
         } else {
             depths.supports(config.bit_depth)
         };
-        if !supported {
+        if !supported || (sink.is_dvi() && config.bit_depth != ColorBitDepth::Depth8) {
             Some(Violation::BitDepthUnsupported.into())
         } else {
             None

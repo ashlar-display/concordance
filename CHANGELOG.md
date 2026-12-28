@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (12 whatever the sink declares) or `SourceLimit` (the source's own limit).
 - **`BitDepthCheck` has a field**, `ycbcr422_depth`. A check list that wrote `&BitDepthCheck`
   writes `&BitDepthCheck::new()`.
+- **A DVI sink is offered RGB at 8 bits on TMDS only.** `SinkCapabilities::interface` says
+  which a sink is: `sink_capabilities_from_display` states DVI for an EDID with no HDMI VSDB or
+  Forum block, a DisplayPort monitor's among them, which lost YCbCr and deep color by it. A
+  sink that states nothing is restricted by nothing.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
   longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size
@@ -75,7 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
   `fidelity_order` (`FidelityOrder`).
 - `BitDepthCheck::ycbcr422_depth` (`Ycbcr422Depth`), `new` and `with_ycbcr422_depth`.
-- `SinkCapabilities::edid_version` and `base_depth`.
+- `SinkCapabilities::edid_version`, `base_depth` and `interface`.
 - `TmdsClockCheck::ycbcr422_sink_rate` (`Ycbcr422SinkRate`) and `with_ycbcr422_sink_rate`.
 - `RangeLimitScope`, and `scope` and `with_scope` on `RefreshRateCheck` and `PixelClockCheck`.
 

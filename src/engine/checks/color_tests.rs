@@ -395,3 +395,24 @@ fn ycbcr422_can_be_bounded_by_a_limit_of_the_sources_own() {
         [true, true, false, false]
     );
 }
+
+#[test]
+fn a_dvi_sink_takes_rgb_at_8_bits_only() {
+    use display_types::SinkInterface;
+
+    let mut sink = deep_color_sink();
+    for (interface, rest) in [
+        (None, true),
+        (Some(SinkInterface::Hdmi), true),
+        (Some(SinkInterface::Dvi), false),
+    ] {
+        sink.interface = interface;
+        assert!(check_depth(&sink, ColorFormat::Rgb444, ColorBitDepth::Depth8).is_none());
+        assert!(check_encoding(&sink, ColorFormat::Rgb444).is_none());
+        assert_eq!(
+            check_depth(&sink, ColorFormat::Rgb444, ColorBitDepth::Depth10).is_none(),
+            rest
+        );
+        assert_eq!(check_encoding(&sink, ColorFormat::YCbCr444).is_none(), rest);
+    }
+}

@@ -12,6 +12,7 @@ use concordance::{
     CableCapabilities, NegotiatorBuilder, SinkCapabilities, SourceCapabilities, TaggedViolation,
     Violation, sink_capabilities_from_display,
 };
+use display_types::SinkInterface;
 use display_types::cea861::{Cea861Capabilities, Cea861Flags, vic_to_mode};
 use display_types::{
     ColorBitDepth, ColorFormat, DigitalColorEncoding, DisplayCapabilities, DtdArea,
@@ -66,8 +67,10 @@ fn sink(modes: Vec<VideoMode>, mut cea: Cea861Capabilities) -> SinkCapabilities 
     caps.color_bit_depth = Some(ColorBitDepth::Depth8);
     caps.supported_modes = modes;
     caps.set_extension_data(0x02, cea);
-    let (sink, warnings) = sink_capabilities_from_display(&caps);
+    let (mut sink, warnings) = sink_capabilities_from_display(&caps);
     assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    // A television, though no HDMI VSDB is built here.
+    sink.interface = Some(SinkInterface::Hdmi);
     sink
 }
 

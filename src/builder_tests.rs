@@ -696,3 +696,40 @@ fn deep_ycbcr422_is_listed() {
         ]
     );
 }
+
+/// A sink stated to be DVI is offered RGB at 8 bits on TMDS and nothing else, at full range
+/// even with an HDMI block.
+#[test]
+fn a_dvi_sink_is_offered_rgb_8_bit_on_tmds() {
+    use display_types::cea861::{HdmiVsdb, HdmiVsdbFlags, vic_to_mode};
+    use display_types::{ColorBitDepth, ColorFormat, SignalRange, SinkInterface};
+
+    let mode = vic_to_mode(16).unwrap();
+    let mut sink = rgb8_sink();
+    sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth12);
+    sink.color_capabilities.ycbcr444 = ColorBitDepths::BPC_8;
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    sink.hdmi_vsdb = Some(HdmiVsdb::new(
+        0,
+        HdmiVsdbFlags::empty(),
+        None,
+        None,
+        None,
+        None,
+        None,
+    ));
+    sink.interface = Some(SinkInterface::Dvi);
+    let configs = NegotiatorBuilder::default()
+        .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
+        .negotiate(
+            &sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::unconstrained(),
+        );
+    assert_eq!(configs.len(), 1);
+    let resolved = &configs[0].resolved;
+    assert_eq!(resolved.color_encoding, ColorFormat::Rgb444);
+    assert_eq!(resolved.bit_depth, ColorBitDepth::Depth8);
+    assert_eq!(resolved.link, LinkMode::Tmds);
+    assert_eq!(resolved.range, SignalRange::Full);
+}

@@ -30,7 +30,8 @@ pub(in crate::engine) fn frl_tier(rate: HdmiForumFrl) -> u8 {
 /// the sink, source, and cable.
 ///
 /// TMDS candidates (`frl_rate == NotSupported`) are not subject to this check.
-/// A sink without an HF-SCDB declares no FRL support and imposes a ceiling of 0.
+/// A sink without an HF-SCDB declares no FRL support and imposes a ceiling of 0, as does a
+/// [DVI sink][SinkCapabilities::interface].
 pub struct FrlCeilingCheck;
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
@@ -64,6 +65,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
         let sink_rate = sink
             .hdmi_forum
             .as_ref()
+            // A DVI sink has no FRL, whatever else it is said to have.
+            .filter(|_| !sink.is_dvi())
             .map_or(HdmiForumFrl::NotSupported, |hf| {
                 if config.dsc_enabled {
                     // DSC transport has its own FRL ceiling declared separately from the

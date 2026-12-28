@@ -76,6 +76,11 @@ pub struct SinkCapabilities {
     // Bit depths per color format
     pub color_capabilities: ColorCapabilities,
 
+    // How deep the sink takes YCbCr 4:2:2, and whether it is DVI (None: not stated)
+    pub edid_version: Option<EdidVersion>,
+    pub base_depth: Option<ColorBitDepth>,
+    pub interface: Option<SinkInterface>,
+
     // HDMI 1.x capabilities (from HDMI VSDB; None if not present)
     pub hdmi_vsdb: Option<HdmiVsdb>,
 

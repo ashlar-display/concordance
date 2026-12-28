@@ -3,8 +3,7 @@
 use alloc::vec::Vec;
 
 use display_types::{
-    DscConfig, FrlRate, LinkMode, ModeSource, ResolvedDisplayConfig, SinkInterface,
-    format_default_range,
+    DscConfig, FrlRate, LinkMode, ModeSource, ResolvedDisplayConfig, format_default_range,
 };
 
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
@@ -211,12 +210,13 @@ where
         let grouping = self.enumerator.grouping();
         let mut rejected: Vec<RejectedConfig<E::Violation>> = Vec::new();
 
-        // A sink with either HDMI block is driven as HDMI, any other as DVI.
-        let interface = if sink.hdmi_vsdb.is_some() || sink.hdmi_forum.is_some() {
-            SinkInterface::Hdmi
-        } else {
-            SinkInterface::Dvi
-        };
+        // For the quantization range, a sink that states no interface is told by its blocks.
+        let interface = sink.interface.unwrap_or_else(|| {
+            SinkCapabilities::interface_by_blocks(
+                sink.hdmi_vsdb.is_some(),
+                sink.hdmi_forum.is_some(),
+            )
+        });
 
         for config in self.enumerator.enumerate(sink, source, cable) {
             match self.engine.check(sink, source, cable, &config) {
