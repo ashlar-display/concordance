@@ -1309,6 +1309,8 @@ fn a_mode_differing_from_the_entry_is_not_listed() {
         ),
         ("rate", changed(|m| m.refresh_rate = Some(30u16.into()))),
         ("clock", changed(|m| m.pixel_clock_khz = Some(148_500))),
+        // Past the 1000/1001 pair, though within half a percent.
+        ("near clock", changed(|m| m.pixel_clock_khz = Some(74_600))),
         ("horizontal blanking", changed(|m| m.h_front_porch = 1)),
         ("vertical blanking", changed(|m| m.v_front_porch = 1)),
     ];
