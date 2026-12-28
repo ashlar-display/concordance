@@ -47,7 +47,7 @@ fn tmds_check(
 
 fn pixel_clock_check(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violation> {
     ConstraintRule::<Violation>::check(
-        &PixelClockCheck,
+        &PixelClockCheck::new(),
         sink,
         &SourceCapabilities::default(),
         &CableCapabilities::default(),
@@ -526,7 +526,7 @@ fn pixel_clock_check_applies_to_frl_candidate() {
     };
     let m = mode(60);
     let result = ConstraintRule::<Violation>::check(
-        &PixelClockCheck,
+        &PixelClockCheck::new(),
         &sink,
         &SourceCapabilities::default(),
         &CableCapabilities::default(),
@@ -1215,4 +1215,162 @@ fn a_rate_that_rounds_to_the_lower_limit_fails_only_when_truncated() {
     assert!(passes(RangeRateComparison::RoundedHz, rate));
     assert!(passes(RangeRateComparison::OnePercent, rate));
     assert!(!passes(RangeRateComparison::TruncatedHz, rate));
+}
+
+/// A sink whose range is 56 to 76 Hz, as a television that lists 24 and 50 Hz modes states.
+fn narrow_sink() -> SinkCapabilities {
+    range_sink(Some(56), Some(76))
+}
+
+/// `sink` listing `mode`, and the mode as the sink lists it: in its list, and naming a source,
+/// which is what a build without a list goes by.
+fn listing(sink: SinkCapabilities, mut mode: VideoMode) -> (SinkCapabilities, VideoMode) {
+    mode.source = Some(display_types::ModeSource::Established {
+        timing: display_types::EstablishedTiming::M640x480At60,
+    });
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    let sink = SinkCapabilities {
+        supported_modes: crate::types::SupportedModes::from_vec(alloc::vec![mode.clone()]).0,
+        ..sink
+    };
+    (sink, mode)
+}
+
+#[test]
+fn a_listed_mode_is_not_held_to_the_range() {
+    let (sink, listed) = listing(narrow_sink(), mode(24));
+    assert!(check(&sink, &listed).is_none());
+    assert!(check(&sink, &mode(30)).is_some());
+}
+
+/// A source says where a mode came from, not that its timing is unchanged: with a list, only
+/// the list counts.
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[test]
+fn a_source_alone_does_not_list_a_mode() {
+    let (_, listed) = listing(narrow_sink(), mode(24));
+    assert!(check(&narrow_sink(), &listed).is_some());
+}
+
+#[cfg(not(any(feature = "alloc", feature = "std")))]
+#[test]
+fn without_a_list_a_source_lists_a_mode() {
+    let (_, listed) = listing(narrow_sink(), mode(24));
+    assert!(check(&narrow_sink(), &listed).is_none());
+    assert!(check(&narrow_sink(), &mode(24)).is_some());
+}
+
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[test]
+fn a_mode_in_the_sinks_list_is_not_held_to_the_range() {
+    let mut sink = narrow_sink();
+    let timed = |rate: u16, clock_khz: u32| {
+        let mut mode = mode(rate);
+        mode.pixel_clock_khz = Some(clock_khz);
+        mode.h_front_porch = 638;
+        mode.v_front_porch = 4;
+        mode
+    };
+    sink.supported_modes =
+        crate::types::SupportedModes::from_vec(alloc::vec![timed(24, 297_000), mode(50)]).0;
+    assert!(check(&sink, &timed(24, 297_000)).is_none());
+    // The 23.976 Hz form: the rate rounds to the same hertz, the clock is 1000/1001 of it.
+    let mut ntsc = timed(24, 296_700);
+    ntsc.refresh_rate = Some(display_types::RefreshRate::fractional(24_000, 1001));
+    assert!(check(&sink, &ntsc).is_none());
+    // A mode that states no timing, and one like an entry that states none.
+    assert!(check(&sink, &mode(24)).is_none());
+    assert!(check(&sink, &mode(50)).is_none());
+}
+
+/// Each thing compared makes another mode of it.
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[test]
+fn a_mode_differing_from_the_entry_is_not_listed() {
+    let mut entry = mode(24);
+    entry.pixel_clock_khz = Some(74_250);
+    let mut untimed = mode(50);
+    untimed.pixel_clock_khz = None;
+    let mut sink = narrow_sink();
+    sink.supported_modes =
+        crate::types::SupportedModes::from_vec(alloc::vec![entry.clone(), untimed]).0;
+    let changed = |change: fn(&mut VideoMode)| {
+        let mut mode = entry.clone();
+        change(&mut mode);
+        mode
+    };
+    let others = [
+        ("width", changed(|m| m.width = 1280)),
+        ("height", changed(|m| m.height = 720)),
+        ("scan", VideoMode::new(1920, 1080, 24u16, true)),
+        (
+            "stereo",
+            changed(|m| m.stereo = display_types::StereoMode::FieldSequentialRightFirst),
+        ),
+        ("rate", changed(|m| m.refresh_rate = Some(30u16.into()))),
+        ("clock", changed(|m| m.pixel_clock_khz = Some(148_500))),
+        // Past the 1000/1001 pair, though within half a percent.
+        ("near clock", changed(|m| m.pixel_clock_khz = Some(74_600))),
+        ("horizontal blanking", changed(|m| m.h_front_porch = 1)),
+        ("vertical blanking", changed(|m| m.v_front_porch = 1)),
+    ];
+    for (what, other) in others {
+        assert!(check(&sink, &other).is_some(), "{what}");
+    }
+    // An entry without a timing lists no particular one.
+    let mut timed = mode(50);
+    timed.pixel_clock_khz = Some(600_000);
+    assert!(check(&sink, &timed).is_some(), "untimed entry");
+}
+
+#[test]
+fn the_range_can_bound_listed_modes_too() {
+    let rule = RefreshRateCheck::new().with_scope(RangeLimitScope::All);
+    let (sink, listed) = listing(narrow_sink(), mode(24));
+    let violation = ConstraintRule::<Violation>::check(
+        &rule,
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::default(),
+        &config(&listed),
+    );
+    assert!(violation.is_some());
+}
+
+#[test]
+fn an_inverted_range_is_not_reported_for_a_mode_it_does_not_bound() {
+    let (sink, listed) = listing(range_sink(Some(75), Some(50)), mode(60));
+    for (scope, expected) in [(RangeLimitScope::Unlisted, 0), (RangeLimitScope::All, 1)] {
+        let mut warned = 0;
+        ConstraintRule::<Violation>::warnings(
+            &RefreshRateCheck::new().with_scope(scope),
+            &sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &config(&listed),
+            &mut |_| warned += 1,
+        );
+        assert_eq!(warned, expected, "{scope:?}");
+    }
+}
+
+#[test]
+fn the_pixel_clock_maximum_bounds_a_listed_mode_only_when_asked() {
+    let sink = SinkCapabilities {
+        max_pixel_clock_mhz: Some(100),
+        ..Default::default()
+    };
+    let mut fast = mode(60);
+    fast.pixel_clock_khz = Some(148_500);
+    assert!(pixel_clock_check(&sink, &fast).is_some());
+    let (sink, listed) = listing(sink, fast);
+    assert!(pixel_clock_check(&sink, &listed).is_none());
+    let violation = ConstraintRule::<Violation>::check(
+        &PixelClockCheck::new().with_scope(RangeLimitScope::All),
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::default(),
+        &config(&listed),
+    );
+    assert!(violation.is_some());
 }

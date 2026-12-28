@@ -110,7 +110,9 @@ pub struct SinkCapabilities {
     #[cfg(any(feature = "alloc", feature = "std"))]
     pub supported_modes: SupportedModes,
 
-    /// Maximum pixel clock in MHz (from EDID range limits descriptor).
+    /// Maximum pixel clock in MHz (from EDID range limits descriptor). By default it bounds
+    /// only modes the sink does not list
+    /// ([`RangeLimitScope`][crate::engine::checks::RangeLimitScope]), as the vertical rates do.
     pub max_pixel_clock_mhz: Option<u16>,
 
     /// Minimum vertical rate in Hz.

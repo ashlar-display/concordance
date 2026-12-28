@@ -7,8 +7,8 @@ pub use color::{BitDepthCheck, ColorEncodingCheck};
 pub use dsc::DscCheck;
 pub use frl::{FrlCapacityCheck, FrlCeilingCheck};
 pub use timing::{
-    InvertedRange, PixelClockCheck, RangeRateComparison, RefreshRateCheck, ScdcRequirement,
-    TmdsClockCheck, TmdsRateChoice,
+    InvertedRange, PixelClockCheck, RangeLimitScope, RangeRateComparison, RefreshRateCheck,
+    ScdcRequirement, TmdsClockCheck, TmdsRateChoice,
 };
 
 use crate::engine::rule::CheckList;
@@ -21,7 +21,7 @@ use crate::output::warning::Violation;
 pub static DEFAULT_CHECKS: CheckList<Violation> = &[
     &FrlCeilingCheck,
     &RefreshRateCheck::new(),
-    &PixelClockCheck,
+    &PixelClockCheck::new(),
     &TmdsClockCheck::new(),
     &ColorEncodingCheck,
     &BitDepthCheck,
