@@ -37,6 +37,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
   `fidelity_order` (`FidelityOrder`).
 
+### Fixed
+
+- **YCbCr 4:2:0 is no longer offered on every mode** of a sink that declares 4:2:0 deep color
+  and lists no mode that takes it, where it could rank first. That includes a capability map
+  naming no mode. `sink_capabilities_from_display` leaves `color_capabilities.ycbcr420` empty
+  and reports `SinkBuildWarning::Ycbcr420DepthsWithoutModes`. Capabilities built by hand keep
+  the display-level depths for every mode when they list none.
+
 ## [0.6.0] - 2026-12-26
 
 ### Breaking changes
