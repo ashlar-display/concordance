@@ -533,3 +533,18 @@ fn a_vic_both_only_420_and_unrestricted_is_reported() {
     );
     assert!(sink.ycbcr420_only_vics.contains(&Vic::new(97)));
 }
+
+#[test]
+fn the_cta_flags_declare_ycbcr_444_and_422() {
+    let mut caps = DisplayCapabilities::default();
+    with_cea(
+        &mut caps,
+        Cea861Capabilities::new(Cea861Flags::YCBCR_444 | Cea861Flags::YCBCR_422),
+    );
+
+    let (sink, _) = sink_capabilities_from_display(&caps);
+
+    let eight = display_types::ColorBitDepths::BPC_8;
+    assert_eq!(sink.color_capabilities.ycbcr444, eight);
+    assert_eq!(sink.color_capabilities.ycbcr422, eight);
+}

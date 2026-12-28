@@ -246,11 +246,12 @@ pub fn sink_capabilities_from_display(
     // Prefer HF-SCDB (HDMI 2.1) over HF-VSDB (HDMI 2.0); both carry the same structure.
     let hdmi_forum = cea.and_then(|c| c.hf_scdb.as_ref().or(c.hf_vsdb.as_ref()));
 
-    // The CTA extension's flags are not passed yet.
+    // The flags count whatever the extension's revision, which `Cea861Capabilities` does not
+    // record.
     let mut color_capabilities = color_capabilities_from_edid(
         caps.digital_color_encoding,
         caps.color_bit_depth,
-        None,
+        cea.map(|c| c.flags),
         hdmi_vsdb,
         hdmi_forum.map_or(ColorBitDepths::NONE, |forum| forum.dc_420()),
     );
