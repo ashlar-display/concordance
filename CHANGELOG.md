@@ -22,9 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `prefer_preferred_refresh` off. Save it again from a preset to get the new order.
 - **`SinkCapabilities` and `NegotiationPolicy` have new fields**, which a positional format
   (postcard) does not read from data saved by an earlier release.
-- **The refresh range no longer removes a mode the sink lists.** `RefreshRateCheck` holds only
-  other modes to it, so a television declaring 56–76 Hz keeps its 24, 25, 30 and 50 Hz modes;
-  `with_scope(RangeLimitScope::All)` holds every mode to it, as before.
+- **The range limits no longer remove a mode the sink lists.** `RefreshRateCheck` and
+  `PixelClockCheck` hold only other modes to them, so a television declaring 56–76 Hz keeps its
+  24, 25, 30 and 50 Hz modes; `with_scope(RangeLimitScope::All)` holds every mode to them, as
+  before.
+- **`PixelClockCheck` has a field**, `scope`. A check list that wrote `&PixelClockCheck` writes
+  `&PixelClockCheck::new()`.
 - **display-types 0.8.1 or later** is required.
 
 ### Added
@@ -39,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   television on a 340 MHz link gets RGB at 30 Hz rather than 4:2:0 at 60.
 - `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
   `fidelity_order` (`FidelityOrder`).
-- `RefreshRateCheck::scope` (`RangeLimitScope`) and `with_scope`.
+- `RangeLimitScope`, and `scope` and `with_scope` on `RefreshRateCheck` and `PixelClockCheck`.
 
 ### Fixed
 

@@ -47,7 +47,7 @@ fn tmds_check(
 
 fn pixel_clock_check(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violation> {
     ConstraintRule::<Violation>::check(
-        &PixelClockCheck,
+        &PixelClockCheck::new(),
         sink,
         &SourceCapabilities::default(),
         &CableCapabilities::default(),
@@ -526,7 +526,7 @@ fn pixel_clock_check_applies_to_frl_candidate() {
     };
     let m = mode(60);
     let result = ConstraintRule::<Violation>::check(
-        &PixelClockCheck,
+        &PixelClockCheck::new(),
         &sink,
         &SourceCapabilities::default(),
         &CableCapabilities::default(),
@@ -1290,4 +1290,25 @@ fn an_inverted_range_is_not_reported_for_a_mode_it_does_not_bound() {
         );
         assert_eq!(warned, expected, "{scope:?}");
     }
+}
+
+#[test]
+fn the_pixel_clock_maximum_bounds_a_listed_mode_only_when_asked() {
+    let sink = SinkCapabilities {
+        max_pixel_clock_mhz: Some(100),
+        ..Default::default()
+    };
+    let mut fast = mode(60);
+    fast.pixel_clock_khz = Some(148_500);
+    assert!(pixel_clock_check(&sink, &fast).is_some());
+    let listed = from_the_edid(fast);
+    assert!(pixel_clock_check(&sink, &listed).is_none());
+    let violation = ConstraintRule::<Violation>::check(
+        &PixelClockCheck::new().with_scope(RangeLimitScope::All),
+        &sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::default(),
+        &config(&listed),
+    );
+    assert!(violation.is_some());
 }

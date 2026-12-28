@@ -211,7 +211,7 @@ fn inverted_range_of(sink: &SinkCapabilities) -> Option<(u16, u16)> {
 /// static LENIENT_CHECKS: CheckList<Violation> = &[
 ///     &FrlCeilingCheck,
 ///     &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
-///     &PixelClockCheck,
+///     &PixelClockCheck::new(),
 ///     &TmdsClockCheck::new(),
 ///     &ColorEncodingCheck,
 ///     &BitDepthCheck,
@@ -342,7 +342,30 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
 /// descriptor (descriptor type `0xFD`, byte 9). Applies to all link types — the pixel
 /// clock ceiling is independent of encoding, bit depth, and whether the link is TMDS
 /// or FRL.
-pub struct PixelClockCheck;
+///
+/// By default the maximum bounds only a mode the sink does not list; [`scope`][Self::scope]
+/// says which modes it bounds.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PixelClockCheck {
+    /// Which modes the maximum bounds.
+    pub scope: RangeLimitScope,
+}
+
+impl PixelClockCheck {
+    /// The check with the default scope, [`RangeLimitScope::Unlisted`].
+    pub const fn new() -> Self {
+        Self {
+            scope: RangeLimitScope::Unlisted,
+        }
+    }
+
+    /// Sets which modes the maximum bounds, returning the updated check.
+    pub const fn with_scope(mut self, scope: RangeLimitScope) -> Self {
+        self.scope = scope;
+        self
+    }
+}
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
     fn display_name(&self) -> &'static str {
@@ -367,6 +390,9 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
         config: &CandidateConfig<'_>,
     ) -> Option<V> {
         let limit_mhz = sink.max_pixel_clock_mhz? as u32;
+        if !self.scope.applies(sink, config) {
+            return None;
+        }
         let pixel_clock_khz = pixel_clock_khz(config.mode);
         let required_mhz = pixel_clock_khz / 1000;
         if required_mhz > limit_mhz {

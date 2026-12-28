@@ -197,7 +197,7 @@ and a candidate rejected for a more basic reason is reported for that reason). C
 replace it to add vendor-specific constraint rules (e.g. platform bandwidth caps, quirk
 overrides) without touching the rest of the pipeline.
 
-Two checks have a setting for behaviour on which drivers differ:
+Three checks have a setting for behaviour on which drivers differ:
 
 - The refresh rate check bounds only a mode the sink does not list: one whose declarations
   name no EDID source and match no entry of `supported_modes` (`RangeLimitScope::Unlisted`;
@@ -207,6 +207,8 @@ Two checks have a setting for behaviour on which drivers differ:
   minimum is above its maximum is not applied, and accepted configurations carry
   `Warning::RefreshRateRangeInverted`; `InvertedRange` can instead compare it as written or
   replace it with 60 Hz.
+- The pixel clock check holds the same modes as the refresh rate check to the sink's maximum
+  pixel clock: unlisted ones by default.
 - The TMDS clock check takes the sink's stated rate with or without SCDC by default. With
   `ScdcRequirement::Above340Mhz`, a sink whose HDMI Forum block does not declare SCDC and a
   rate is held to 340 MHz, above which a link is scrambled. Its `unstated_hdmi_tmds_mhz` is
@@ -231,7 +233,7 @@ use concordance::output::warning::Violation;
 static MY_CHECKS: CheckList<Violation> = &[
     &FrlCeilingCheck,
     &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
-    &PixelClockCheck,
+    &PixelClockCheck::new(),
     &TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz),
     &ColorEncodingCheck,
     &BitDepthCheck,
