@@ -1452,3 +1452,36 @@ fn a_tmds_rate_exactly_at_the_limit_passes() {
     let at = ycbcr422_at_12_bits(TmdsClockCheck::new(), 600, 148_500, ColorBitDepth::Depth12);
     assert_eq!(at, None);
 }
+
+#[test]
+fn the_scrambling_cap_counts_the_rate_sent() {
+    // A Forum rate of 600 MHz from a sink without SCDC, so it cannot be scrambled.
+    let sink = sink_with_hf_tmds_limit(600);
+    let rule = TmdsClockCheck::new()
+        .with_scdc(ScdcRequirement::Above340Mhz)
+        .with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth);
+    let check = |clock_khz: u32| {
+        let mut driven = mode(60);
+        driven.pixel_clock_khz = Some(clock_khz);
+        let mut candidate = config(&driven);
+        candidate.color_encoding = ColorFormat::YCbCr422;
+        candidate.bit_depth = ColorBitDepth::Depth12;
+        ConstraintRule::<Violation>::check(
+            &rule,
+            &sink,
+            &source_with_tmds_limit(600_000),
+            &CableCapabilities::default(),
+            &candidate,
+        )
+    };
+    // 297 MHz is sent, though 445.5 MHz multiplied by the depth.
+    assert!(check(297_000).is_none());
+    assert!(matches!(
+        check(371_250),
+        Some(Violation::TmdsClockExceeded {
+            required_mhz: 371,
+            limit_mhz: 340,
+            limit_source: crate::output::warning::LimitSource::Sink,
+        })
+    ));
+}

@@ -698,13 +698,14 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             None
         });
         let can_be_scrambled = forum_mhz.is_some() && forum.is_some_and(|hf| hf.scdc_present);
-        let sink_mhz = match self.scdc {
+        // Scrambling is a matter of the rate sent, so this cap is apart from the sink's ceiling.
+        let unscrambled_limit = match self.scdc {
             ScdcRequirement::Above340Mhz if !can_be_scrambled => {
-                Some(stated_mhz.map_or(SCRAMBLED_ABOVE_MHZ, |mhz| mhz.min(SCRAMBLED_ABOVE_MHZ)))
+                u32::from(SCRAMBLED_ABOVE_MHZ) * 1000
             }
-            _ => stated_mhz,
+            _ => u32::MAX,
         };
-        let sink_limit = sink_mhz.map_or(u32::MAX, |mhz| u32::from(mhz) * 1000);
+        let sink_limit = stated_mhz.map_or(u32::MAX, |mhz| u32::from(mhz) * 1000);
         let source_limit = if source.max_tmds_clock > 0 {
             source.max_tmds_clock
         } else {
@@ -722,6 +723,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         [
             (cable_limit, tmds_khz, LimitSource::Cable),
             (source_limit, tmds_khz, LimitSource::Source),
+            (unscrambled_limit, tmds_khz, LimitSource::Sink),
             (sink_limit, sink_tmds_khz, LimitSource::Sink),
         ]
         .into_iter()
