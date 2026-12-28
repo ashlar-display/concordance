@@ -35,7 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `&PixelClockCheck::new()`.
 - **YCbCr 4:2:2 is counted at the 8-bit TMDS rate**, which is what is sent, not multiplied by
   the depth. `with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth)` holds the sink's limit
-  against the multiplied rate, as before. 16 bits is counted as before. So 4:2:2 at 10 or 12
+  against the multiplied rate, as before, except the 340 MHz of a sink that cannot be
+  scrambled (`ScdcRequirement::Above340Mhz`), which is held against the rate sent. 16 bits is counted as before. So 4:2:2 at 10 or 12
   bits now fits more limits, and `BEST_PERFORMANCE`, whose high-refresh order puts depth before
   color format, as `FidelityOrder::DepthFirst` does, ranks it above RGB at 8 bits.
 - **display-types 0.8.1 or later** is required.
