@@ -614,3 +614,28 @@ fn margin_deserializes_only_valid_fractions() {
         serde_json::from_str(&serde_json::to_string(&Margin::new(-3, 7)).unwrap()).unwrap();
     assert_eq!(round_trip, Margin::new(-3, 7));
 }
+
+#[test]
+fn a_repeated_mode_is_taken_at_the_width_the_link_carries() {
+    // 480i as Linux lists it, 720 wide at 13.5 MHz.
+    let mut mode = VideoMode::new(720, 480, 60u16, true);
+    mode.pixel_clock_khz = Some(13_500);
+    mode.h_front_porch = 19;
+    mode.h_sync_width = 62;
+    mode.h_blank = Some(138);
+    mode.v_front_porch = 4;
+    mode.v_sync_width = 3;
+    mode.v_blank = Some(22);
+    let input = FrlCapacityInput::from_mode(
+        &mode,
+        HdmiForumFrl::Rate3Gbps3Lanes,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        FrlAudio::None,
+    )
+    .unwrap();
+    assert_eq!(
+        (input.pixel_clock_khz, input.h_active, input.h_blank),
+        (27_000, 1440, 276)
+    );
+}

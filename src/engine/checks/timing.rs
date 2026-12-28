@@ -5,7 +5,7 @@ use crate::types::source::QuirkFlags;
 use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::VideoMode;
-use display_types::pixel_clock_khz;
+use display_types::{pixel_clock_khz, repeated_form};
 
 /// How a mode's refresh rate is compared with a sink's range limits, which are whole hertz.
 ///
@@ -411,7 +411,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
         if !self.scope.applies(sink, config) {
             return None;
         }
-        let pixel_clock_khz = pixel_clock_khz(config.mode);
+        // A mode sent with its pixels repeated counts the copies.
+        let pixel_clock_khz = pixel_clock_khz(&repeated_form(config.mode));
         let required_mhz = pixel_clock_khz / 1000;
         if required_mhz > limit_mhz {
             use crate::output::warning::LimitSource;
@@ -631,7 +632,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             return None;
         }
 
-        let pixel_clock_khz = pixel_clock_khz(config.mode);
+        // A mode sent with its pixels repeated counts the copies.
+        let pixel_clock_khz = pixel_clock_khz(&repeated_form(config.mode));
 
         // TMDS character clock depends on color encoding and bit depth.
         // YCbCr 4:2:0 halves the pixel rate; deep color multiplies it.

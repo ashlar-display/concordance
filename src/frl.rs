@@ -50,7 +50,7 @@
 
 use bitflags::bitflags;
 use display_types::cea861::{AudioFormat, AudioSampleRates, HdmiForumFrl, ShortAudioDescriptor};
-use display_types::{ColorBitDepth, ColorFormat, DtdBorderReading, VideoMode};
+use display_types::{ColorBitDepth, ColorFormat, DtdBorderReading, VideoMode, repeated_form};
 
 /// Maximum tribytes the active video may borrow from the blanking.
 const TB_BORROWED_MAX: u32 = 400;
@@ -420,6 +420,9 @@ impl<'a> FrlCapacityInput<'a> {
 
     /// The input for `mode` at `rate`, in `encoding` and `depth`, with `audio`.
     ///
+    /// A mode sent with its pixels repeated, given at its unrepeated width (720x480i), is taken
+    /// at the width and clock the link carries, as [`repeated_form`] gives them.
+    ///
     /// `h_active` is the mode's width plus both horizontal borders, `v_active` its height
     /// plus both vertical borders (as amdgpu counts the active lines). A mode's `v_border`
     /// counts lines per field, so an interlaced mode, whose height is the frame's lines,
@@ -450,6 +453,7 @@ impl<'a> FrlCapacityInput<'a> {
         if !known_encoding(encoding) {
             return Err(FrlUnverified::UnsupportedEncoding);
         }
+        let mode = &repeated_form(mode);
         let h_blank = mode.h_blank.ok_or(FrlUnverified::NoBlanking)?;
         let pixel_clock_khz = mode
             .pixel_clock_khz

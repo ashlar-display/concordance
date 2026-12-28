@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `dsc_required` are now `link`, `mode` is read with `mode()`, and `vrr_applicable` is `vrr`.
   `range` is new: the default of the mode and encoding, on HDMI where the sink has an HDMI
   block, else on DVI. A 720-pixel-wide mode sent with its pixels repeated is reported at the
-  width and clock the link carries.
+  width and clock the link carries, and the TMDS clock, pixel clock and FRL capacity checks
+  count it so: they counted the unrepeated clock.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
   longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size

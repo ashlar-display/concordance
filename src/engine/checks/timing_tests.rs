@@ -1575,3 +1575,66 @@ fn of_equal_tmds_limits_the_cable_is_named_then_the_source() {
         Some((148, 140, Source))
     );
 }
+
+/// 480i as Linux lists it, 720 wide at 13.5 MHz, though the link carries it at 27 MHz.
+fn unrepeated_480i() -> VideoMode {
+    let mut mode = VideoMode::new(720, 480, 60u16, true);
+    mode.pixel_clock_khz = Some(13_500);
+    mode.h_front_porch = 19;
+    mode.h_sync_width = 62;
+    mode.h_blank = Some(138);
+    mode.v_front_porch = 4;
+    mode.v_sync_width = 3;
+    mode.v_blank = Some(22);
+    mode
+}
+
+#[test]
+fn the_tmds_rate_of_a_repeated_mode_counts_the_copies() {
+    let mode = unrepeated_480i();
+    let check = |source_khz| {
+        tmds_check(
+            &SinkCapabilities::default(),
+            &source_with_tmds_limit(source_khz),
+            &CableCapabilities::default(),
+            &mode,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth8,
+            HdmiForumFrl::NotSupported,
+        )
+    };
+    assert!(check(27_000).is_none());
+    assert!(matches!(
+        check(26_999),
+        Some(Violation::TmdsClockExceeded {
+            required_mhz: 27,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn the_pixel_clock_of_a_repeated_mode_counts_the_copies() {
+    let mode = unrepeated_480i();
+    let check = |max_mhz| {
+        let sink = SinkCapabilities {
+            max_pixel_clock_mhz: Some(max_mhz),
+            ..SinkCapabilities::default()
+        };
+        ConstraintRule::<Violation>::check(
+            &PixelClockCheck::new(),
+            &sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &config(&mode),
+        )
+    };
+    assert!(check(27).is_none());
+    assert!(matches!(
+        check(26),
+        Some(Violation::PixelClockExceeded {
+            required_mhz: 27,
+            ..
+        })
+    ));
+}
