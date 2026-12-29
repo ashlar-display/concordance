@@ -2,7 +2,7 @@
 
 use crate::engine::checks::{
     InvertedRange, RangeLimitScope, RangeRateComparison, SCRAMBLED_ABOVE_MHZ, ScdcRequirement,
-    TmdsRateChoice, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
+    TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 
 /// The settings of the built-in constraint rules, for behaviour on which implementations
@@ -79,6 +79,10 @@ pub struct RuleOptions {
     ///
     /// [`ColorEncodingCheck`][crate::engine::checks::ColorEncodingCheck] reads it.
     pub ycbcr422_sd_interlaced: Ycbcr422SdInterlaced,
+    /// How deep a sink takes YCbCr 4:2:2.
+    ///
+    /// [`BitDepthCheck`][crate::engine::checks::BitDepthCheck] reads it.
+    pub ycbcr422_depth: Ycbcr422Depth,
 }
 
 impl RuleOptions {
@@ -94,6 +98,7 @@ impl RuleOptions {
             tmds_rate_choice: TmdsRateChoice::ForumWhereStated,
             ycbcr422_sink_rate: Ycbcr422SinkRate::AsSent,
             ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::Allowed,
+            ycbcr422_depth: Ycbcr422Depth::AsDeclared,
         }
     }
 
@@ -157,6 +162,12 @@ impl RuleOptions {
         ycbcr422_sd_interlaced: Ycbcr422SdInterlaced,
     ) -> Self {
         self.ycbcr422_sd_interlaced = ycbcr422_sd_interlaced;
+        self
+    }
+
+    /// Sets [`ycbcr422_depth`][Self::ycbcr422_depth].
+    pub const fn with_ycbcr422_depth(mut self, ycbcr422_depth: Ycbcr422Depth) -> Self {
+        self.ycbcr422_depth = ycbcr422_depth;
         self
     }
 }

@@ -205,6 +205,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
 /// and never above 12.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Ycbcr422Depth {
     /// As the sink declares: on EDID 1.4 no deeper than the base block's depth, 8 where it
     /// states none; on an older or unknown version no deeper than it takes RGB. The sources
@@ -266,39 +267,17 @@ fn takes_ycbcr422_at(sink: &SinkCapabilities, depth: ColorBitDepth, rule: Ycbcr4
 /// Checks that the requested bit depth is supported by the sink for the requested color encoding.
 ///
 /// For YCbCr 4:2:2, [`ColorCapabilities::ycbcr422`](display_types::ColorCapabilities) says only
-/// whether the sink takes it, and [`ycbcr422_depth`][Self::ycbcr422_depth] how deep. By default
+/// whether the sink takes it, and
+/// [`RuleOptions::ycbcr422_depth`][crate::RuleOptions::ycbcr422_depth] how deep. By default
 /// that is read from the sink's [`edid_version`][SinkCapabilities::edid_version],
 /// [`base_depth`][SinkCapabilities::base_depth] and RGB depths.
-///
-/// [`DEFAULT_CHECKS`][super::DEFAULT_CHECKS] uses [`new`][Self::new]. To set it otherwise,
-/// replace the check in a copy of the list, as
-/// [`RefreshRateCheck`][super::RefreshRateCheck] shows.
 ///
 /// A [DVI sink][SinkCapabilities::interface] takes 8 bits only.
 ///
 /// Note: `BitDepthCheck` does not gate on encoding support. Run [`ColorEncodingCheck`] first
 /// so that an unsupported format is rejected before the depth check runs.
-#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct BitDepthCheck {
-    /// How deep a sink takes YCbCr 4:2:2.
-    pub ycbcr422_depth: Ycbcr422Depth,
-}
-
-impl BitDepthCheck {
-    /// The check with the defaults: [`Ycbcr422Depth::AsDeclared`].
-    pub const fn new() -> Self {
-        Self {
-            ycbcr422_depth: Ycbcr422Depth::AsDeclared,
-        }
-    }
-
-    /// Sets how deep a sink takes YCbCr 4:2:2, returning the updated check.
-    pub const fn with_ycbcr422_depth(mut self, ycbcr422_depth: Ycbcr422Depth) -> Self {
-        self.ycbcr422_depth = ycbcr422_depth;
-        self
-    }
-}
+pub struct BitDepthCheck;
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for BitDepthCheck {
     fn display_name(&self) -> &'static str {
@@ -314,10 +293,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for BitDepthCheck {
     }
 
     fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
-        let Inputs { sink, .. } = inputs;
+        let Inputs { sink, rules, .. } = inputs;
         let depths = sink.color_capabilities.for_format(config.color_encoding);
         let supported = if config.color_encoding == ColorFormat::YCbCr422 {
-            !depths.is_empty() && takes_ycbcr422_at(sink, config.bit_depth, self.ycbcr422_depth)
+            !depths.is_empty() && takes_ycbcr422_at(sink, config.bit_depth, rules.ycbcr422_depth)
         } else {
             depths.supports(config.bit_depth)
         };

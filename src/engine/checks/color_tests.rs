@@ -46,7 +46,7 @@ fn check_depth(
 ) -> Option<Violation> {
     let m = mode();
     ConstraintRule::<Violation>::check(
-        &BitDepthCheck::new(),
+        &BitDepthCheck,
         Inputs::new(
             sink,
             &SourceCapabilities::default(),
@@ -346,12 +346,13 @@ fn ycbcr422_depths_by(sink: &SinkCapabilities, rule: Ycbcr422Depth) -> [bool; 4]
     ]
     .map(|depth| {
         ConstraintRule::<Violation>::check(
-            &BitDepthCheck::new().with_ycbcr422_depth(rule),
+            &BitDepthCheck,
             Inputs::new(
                 sink,
                 &SourceCapabilities::default(),
                 &CableCapabilities::default(),
-            ),
+            )
+            .with_rules(&RuleOptions::new().with_ycbcr422_depth(rule)),
             &config(&m, ColorFormat::YCbCr422, depth),
         )
         .is_none()

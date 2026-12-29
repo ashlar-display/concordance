@@ -1,7 +1,7 @@
 use super::*;
 use crate::engine::checks::{
     InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
-    Ycbcr422SdInterlaced, Ycbcr422SinkRate,
+    Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::types::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
 use alloc::string::ToString;
@@ -415,4 +415,19 @@ fn the_probe_reads_the_sd_interlaced_rule_for_ycbcr422() {
         refused,
         ["[color_encoding] color encoding not supported by sink"]
     );
+}
+
+#[test]
+fn the_probe_reads_the_depth_of_ycbcr422() {
+    // A sink of an unknown EDID version that takes RGB at 8 bits only.
+    let mut sink = typical_sink();
+    sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8;
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    let [default, twelve] = under_both(
+        &sink,
+        &config(&mode(60), ColorFormat::YCbCr422, ColorBitDepth::Depth12),
+        RuleOptions::new().with_ycbcr422_depth(Ycbcr422Depth::Twelve),
+    );
+    assert_eq!(default, ["[bit_depth] bit depth not supported by sink"]);
+    assert!(twelve.is_empty(), "{twelve:?}");
 }
