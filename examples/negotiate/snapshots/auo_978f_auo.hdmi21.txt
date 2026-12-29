@@ -1,0 +1,15 @@
+conversion warnings:
+
+rejections by first rule:
+
+best_quality: 2
+1920x1080p 144.028 368140 rgb 8 tmds full [dtd:0:0]
+1920x1080p 60.015 153400 rgb 8 tmds full [dtd:0:1]
+
+best_performance: 2
+1920x1080p 144.028 368140 rgb 8 tmds full [dtd:0:0]
+1920x1080p 60.015 153400 rgb 8 tmds full [dtd:0:1]
+
+power_saving: 2
+1920x1080p 60.015 153400 rgb 8 tmds full [dtd:0:1]
+1920x1080p 144.028 368140 rgb 8 tmds full [dtd:0:0]

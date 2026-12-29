@@ -103,16 +103,21 @@ jobs:
       - name: Build (no_std)
         run: cargo build --locked --no-default-features --target thumbv7em-none-eabi
 
-      # The example is its own workspace, which the root fmt and clippy do not reach. It
-      # reads the displays in /sys/class/drm, so CI builds it without running it.
+      # The example is its own workspace, which the root fmt, clippy and test do not reach. It
+      # reads the displays in /sys/class/drm, so CI builds it without running it. Its tests
+      # negotiate the EDIDs in examples/negotiate/edids and compare the result with the
+      # snapshots there.
       - name: Format check (negotiate example)
         run: cargo fmt --check --manifest-path examples/negotiate/Cargo.toml
 
       - name: Clippy (negotiate example)
-        run: cargo clippy --locked --manifest-path examples/negotiate/Cargo.toml -- -D warnings
+        run: cargo clippy --locked --all-targets --manifest-path examples/negotiate/Cargo.toml -- -D warnings
 
       - name: Build negotiate example
         run: cargo build --locked --manifest-path examples/negotiate/Cargo.toml
+
+      - name: Test negotiate example (snapshot)
+        run: cargo test --locked --manifest-path examples/negotiate/Cargo.toml
 
   # cargo-msrv reads the MSRV from Cargo.toml's rust-version and runs the checks on that
   # toolchain. Built from crates.io with --locked at a pinned version, not install-action:
