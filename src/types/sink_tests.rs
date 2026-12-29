@@ -566,7 +566,7 @@ fn the_edid_version_and_base_depth_are_copied() {
 }
 
 #[test]
-fn the_interface_is_told_by_the_hdmi_blocks() {
+fn the_interface_is_told_by_the_hdmi_vsdb() {
     use display_types::SinkInterface;
 
     let interface = |cea: Cea861Capabilities| {
@@ -581,7 +581,7 @@ fn the_interface_is_told_by_the_hdmi_blocks() {
     assert_eq!(interface(with_vsdb), Some(SinkInterface::Hdmi));
     let mut with_forum = cea();
     with_forum.hf_vsdb = Some(hf_sink(600));
-    assert_eq!(interface(with_forum), Some(SinkInterface::Hdmi));
+    assert_eq!(interface(with_forum), Some(SinkInterface::Dvi));
     // Without a CEA extension at all.
     let (sink, _) = sink_capabilities_from_display(&DisplayCapabilities::default());
     assert_eq!(sink.interface, Some(SinkInterface::Dvi));

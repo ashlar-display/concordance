@@ -29,8 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`BitDepthCheck` has a field**, `ycbcr422_depth`. A check list that wrote `&BitDepthCheck`
   writes `&BitDepthCheck::new()`.
 - **A DVI sink is offered RGB at 8 bits on TMDS only.** `SinkCapabilities::interface` says
-  which a sink is: `sink_capabilities_from_display` states DVI for an EDID with no HDMI VSDB or
-  Forum block, unless its base block states DisplayPort, when it states nothing. A sink that
+  which a sink is: `sink_capabilities_from_display` states DVI for an EDID with no HDMI VSDB, unless its base block states DisplayPort, when it states nothing. A sink that
   states nothing is restricted by nothing. A DVI sink that states no TMDS rate is
   held to 165 MHz, which can leave nothing of a mode list that starts above it.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no

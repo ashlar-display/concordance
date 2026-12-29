@@ -161,12 +161,17 @@ pub struct SinkCapabilities {
     ///
     /// A [`Dvi`][display_types::SinkInterface::Dvi] sink takes RGB at 8 bits on TMDS and
     /// nothing else (Linux `4dce97c6c265`,
-    /// `drivers/gpu/drm/display/drm_hdmi_state_helper.c:425`–`:429`). `None` restricts
-    /// nothing, and the quantization range then takes a sink with an HDMI VSDB or Forum
-    /// block for HDMI and any other for DVI.
+    /// `drivers/gpu/drm/display/drm_hdmi_state_helper.c:425`–`:429`; NVIDIA
+    /// open-gpu-kernel-modules `a4b95f6a2db0`, `src/nvidia-modeset/src/nvkms-dpy.c:3782`–`:3795`).
+    /// `None` restricts nothing, and the quantization range then takes a sink with an HDMI
+    /// VSDB for HDMI and any other for DVI.
     ///
-    /// `sink_capabilities_from_display` states it: HDMI for an EDID with either block; nothing
-    /// for one without them whose base block states DisplayPort; else DVI.
+    /// `sink_capabilities_from_display` states it: HDMI for an EDID with an HDMI VSDB; nothing
+    /// for one without it whose base block states DisplayPort; else DVI. An HDMI Forum block
+    /// does not make a sink HDMI: Linux (`drivers/gpu/drm/drm_edid.c:6467`–`:6472`), NVIDIA
+    /// (`src/nvidia-modeset/src/nvkms-hdmi.c:222`–`:227`) and Amlogic (`CoreELEC/common_drivers`
+    /// `44c281f03228`, `drivers/media/vout/hdmitx_common/hdmitx_edid_parse.c:1501`–`:1509`)
+    /// each take that from the VSDB alone.
     #[cfg_attr(feature = "serde", serde(default))]
     pub interface: Option<display_types::SinkInterface>,
 
@@ -234,10 +239,10 @@ impl SinkCapabilities {
         self.interface == Some(SinkInterface::Dvi)
     }
 
-    /// The interface the sink's HDMI blocks show: HDMI with either, else DVI.
+    /// The interface the sink's blocks show: HDMI with an HDMI VSDB, else DVI.
     #[cfg(any(feature = "alloc", feature = "std"))]
-    pub(crate) fn interface_by_blocks(vsdb: bool, forum: bool) -> SinkInterface {
-        if vsdb || forum {
+    pub(crate) fn interface_by_blocks(vsdb: bool) -> SinkInterface {
+        if vsdb {
             SinkInterface::Hdmi
         } else {
             SinkInterface::Dvi
@@ -438,11 +443,8 @@ pub fn sink_capabilities_from_display(
             min_v_rate: caps.min_v_rate,
             max_v_rate: caps.max_v_rate,
             color_capabilities,
-            interface: match SinkCapabilities::interface_by_blocks(
-                hdmi_vsdb.is_some(),
-                hdmi_forum.is_some(),
-            ) {
-                // Without an HDMI block, a DisplayPort monitor is no DVI one.
+            interface: match SinkCapabilities::interface_by_blocks(hdmi_vsdb.is_some()) {
+                // Without an HDMI VSDB, a DisplayPort monitor is no DVI one.
                 SinkInterface::Dvi if caps.video_interface == Some(VideoInterface::DisplayPort) => {
                     None
                 }
