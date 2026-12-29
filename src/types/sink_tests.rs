@@ -553,14 +553,16 @@ fn the_cta_flags_declare_ycbcr_444_and_422() {
 /// revision's are read as they stand.
 #[test]
 fn the_ycbcr_flags_are_read_from_revision_2() {
-    use crate::{YcbcrFlagsRevision, sink_capabilities_from_display_with};
+    use crate::{SinkConversion, YcbcrFlagsRevision, sink_capabilities_from_display_with};
 
     let read = |revision: Option<u8>, rule: YcbcrFlagsRevision| {
         let mut caps = DisplayCapabilities::default();
         let mut cea = Cea861Capabilities::new(Cea861Flags::YCBCR_444 | Cea861Flags::YCBCR_422);
         cea.revision = revision;
         with_cea(&mut caps, cea);
-        let (sink, _) = sink_capabilities_from_display_with(&caps, rule);
+        let mut choices = SinkConversion::new();
+        choices.ycbcr_flags = rule;
+        let (sink, _) = sink_capabilities_from_display_with(&caps, choices);
         let colors = sink.color_capabilities;
         (!colors.ycbcr444.is_empty(), !colors.ycbcr422.is_empty())
     };
@@ -580,6 +582,33 @@ fn the_ycbcr_flags_are_read_from_revision_2() {
     with_cea(&mut caps, cea);
     let (sink, _) = sink_capabilities_from_display(&caps);
     assert!(sink.color_capabilities.ycbcr444.is_empty());
+}
+
+/// A DisplayID block's depth is read only on request, for the RGB depths and the base depth.
+#[test]
+fn the_colour_depth_is_the_base_blocks_unless_displayid_is_chosen() {
+    use crate::{ColorDepthSource, SinkConversion, sink_capabilities_from_display_with};
+
+    let mut caps = DisplayCapabilities::default();
+    caps.base_color_bit_depth = Some(ColorBitDepth::Depth8);
+    caps.color_bit_depth = Some(ColorBitDepth::Depth10);
+    let read = |choices| {
+        let (sink, _) = sink_capabilities_from_display_with(&caps, choices);
+        let deep = sink
+            .color_capabilities
+            .rgb444
+            .supports(ColorBitDepth::Depth10);
+        (sink.base_depth, deep)
+    };
+
+    assert_eq!(SinkConversion::new(), SinkConversion::default());
+    assert_eq!(
+        read(SinkConversion::new()),
+        (Some(ColorBitDepth::Depth8), false)
+    );
+    let mut displayid = SinkConversion::new();
+    displayid.color_depth = ColorDepthSource::DisplayId;
+    assert_eq!(read(displayid), (Some(ColorBitDepth::Depth10), true));
 }
 
 #[test]

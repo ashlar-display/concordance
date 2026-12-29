@@ -47,7 +47,7 @@ impl SupportedModes {
 }
 
 /// From which CTA extension revision the YCbCr 4:4:4 and 4:2:2 flags of the extension's
-/// header are read, as [`sink_capabilities_from_display_with`] takes it.
+/// header are read: [`SinkConversion::ycbcr_flags`].
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -73,6 +73,48 @@ const YCBCR_FLAGS_REVISION: u8 = 2;
 const YCBCR_FLAGS: display_types::cea861::Cea861Flags =
     display_types::cea861::Cea861Flags::YCBCR_444
         .union(display_types::cea861::Cea861Flags::YCBCR_422);
+
+/// Which colour depth of the EDID the sink's depths come from:
+/// [`SinkConversion::color_depth`].
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ColorDepthSource {
+    /// The base block's,
+    /// [`base_color_bit_depth`](display_types::DisplayCapabilities::base_color_bit_depth),
+    /// whatever a DisplayID block states, as Linux takes it: it reads the base block's after
+    /// DisplayID (torvalds/linux `4dce97c6c265`, `drivers/gpu/drm/drm_edid.c:6970`,
+    /// `:6991`–`:7012`).
+    #[default]
+    BaseBlock,
+    /// [`color_bit_depth`](display_types::DisplayCapabilities::color_bit_depth), which a
+    /// DisplayID block's depth replaces, as NVIDIA's parser replaces it with a DisplayID 2.x
+    /// display parameters block's (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/common/modeset/timing/nvt_edidext_displayid20.c:314`).
+    DisplayId,
+}
+
+/// The choices [`sink_capabilities_from_display_with`] leaves to the caller.
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SinkConversion {
+    /// From which CTA extension revision the YCbCr flags are read.
+    pub ycbcr_flags: YcbcrFlagsRevision,
+    /// Which colour depth the sink's depths come from.
+    pub color_depth: ColorDepthSource,
+}
+
+#[cfg(any(feature = "alloc", feature = "std"))]
+impl SinkConversion {
+    /// The defaults, as [`sink_capabilities_from_display`] applies them.
+    pub const fn new() -> Self {
+        Self {
+            ycbcr_flags: YcbcrFlagsRevision::FromRevision2,
+            color_depth: ColorDepthSource::BaseBlock,
+        }
+    }
+}
 
 /// Warning produced by [`sink_capabilities_from_display`] during EDID parsing.
 ///
@@ -181,7 +223,8 @@ pub struct SinkCapabilities {
     #[cfg_attr(feature = "serde", serde(default))]
     pub edid_version: Option<display_types::EdidVersion>,
 
-    /// The colour depth the EDID base block states, or `None` where it states none.
+    /// The colour depth the EDID base block states, or `None` where it states none. Under
+    /// [`ColorDepthSource::DisplayId`] the conversion puts a DisplayID block's here instead.
     #[cfg_attr(feature = "serde", serde(default))]
     pub base_depth: Option<display_types::ColorBitDepth>,
 
@@ -313,26 +356,24 @@ fn is_vic(entry: u8) -> bool {
 ///
 /// The CTA extension's YCbCr flags are read from revision 2
 /// ([`YcbcrFlagsRevision::FromRevision2`]); [`sink_capabilities_from_display_with`] takes
-/// another choice.
+/// another choice ([`SinkConversion`]).
 ///
-/// The colour depth is the EDID base block's,
-/// [`base_color_bit_depth`](display_types::DisplayCapabilities::base_color_bit_depth):
-/// `color_bit_depth`, which a DisplayID block may replace, is not read.
+/// The colour depth is the EDID base block's ([`ColorDepthSource::BaseBlock`]), also a
+/// choice [`sink_capabilities_from_display_with`] takes.
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub fn sink_capabilities_from_display(
     caps: &display_types::DisplayCapabilities,
 ) -> (SinkCapabilities, Vec<SinkBuildWarning>) {
-    sink_capabilities_from_display_with(caps, YcbcrFlagsRevision::default())
+    sink_capabilities_from_display_with(caps, SinkConversion::new())
 }
 
-/// [`sink_capabilities_from_display`] with the caller's choice of the extension revisions
-/// whose YCbCr flags are read. Where
+/// [`sink_capabilities_from_display`] with the caller's choices. Where
 /// [`Cea861Capabilities::revision`](display_types::cea861::Cea861Capabilities::revision) is
 /// `None`, as in a value built by hand, the flags are read as they stand.
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub fn sink_capabilities_from_display_with(
     caps: &display_types::DisplayCapabilities,
-    ycbcr_flags: YcbcrFlagsRevision,
+    choices: SinkConversion,
 ) -> (SinkCapabilities, Vec<SinkBuildWarning>) {
     use display_types::cea861::Cea861Capabilities;
     use display_types::{
@@ -346,7 +387,7 @@ pub fn sink_capabilities_from_display_with(
     let hdmi_forum = cea.and_then(|c| c.hf_scdb.as_ref().or(c.hf_vsdb.as_ref()));
 
     let flags = cea.map(|c| {
-        let too_old = ycbcr_flags == YcbcrFlagsRevision::FromRevision2
+        let too_old = choices.ycbcr_flags == YcbcrFlagsRevision::FromRevision2
             && c.revision.is_some_and(|r| r < YCBCR_FLAGS_REVISION);
         if too_old {
             c.flags - YCBCR_FLAGS
@@ -354,9 +395,13 @@ pub fn sink_capabilities_from_display_with(
             c.flags
         }
     });
+    let depth = match choices.color_depth {
+        ColorDepthSource::BaseBlock => caps.base_color_bit_depth,
+        ColorDepthSource::DisplayId => caps.color_bit_depth,
+    };
     let mut color_capabilities = color_capabilities_from_edid(
         caps.digital_color_encoding,
-        caps.base_color_bit_depth,
+        depth,
         flags,
         hdmi_vsdb,
         hdmi_forum.map_or(ColorBitDepths::NONE, |forum| forum.dc_420()),
@@ -507,7 +552,7 @@ pub fn sink_capabilities_from_display_with(
                 by_blocks => Some(by_blocks),
             },
             edid_version: caps.edid_version,
-            base_depth: caps.base_color_bit_depth,
+            base_depth: depth,
             hdmi_vsdb: cea.and_then(|c| c.hdmi_vsdb.clone()),
             hdmi_forum: cea.and_then(|c| c.hf_scdb.clone().or_else(|| c.hf_vsdb.clone())),
             hdr_static: cea.and_then(|c| c.hdr_static_metadata.clone()),

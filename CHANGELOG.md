@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **`sink_capabilities_from_display` takes the colour depth from the EDID base block.** A
+  depth a DisplayID block states raised it before; `ColorDepthSource::DisplayId` still reads
+  that one. A `DisplayCapabilities` built by hand, or stored before the field existed, states
+  the depth in `base_color_bit_depth`, or gets 8.
 - **The next display-types is required**, for now pinned to a commit of its develop. Its
   `ResolvedDisplayConfig` is what `NegotiatedConfig::resolved` holds: `frl_rate` and
   `dsc_required` are now `link`, `mode` is read with `mode()`, and `vrr_applicable` is `vrr`.
@@ -73,9 +77,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `sink_capabilities_from_display_with` and `YcbcrFlagsRevision`: from which CTA extension
-  revision the YCbCr 4:4:4 and 4:2:2 flags are read. From revision 2 by default, which
-  `sink_capabilities_from_display` applies; `AnyRevision` reads them at any revision.
+- `sink_capabilities_from_display_with` and `SinkConversion`, the conversion's choices:
+  `ycbcr_flags` (`YcbcrFlagsRevision`), from which CTA extension revision the YCbCr flags are
+  read, from 2 by default; and `color_depth` (`ColorDepthSource`), the base block's by
+  default, or a DisplayID block's.
 - `SinkCapabilities::preferred_mode`, `displayid_preferred_modes` and `native_pixels`, which
   `sink_capabilities_from_display` fills.
 - `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the
@@ -89,9 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `BitDepthCheck::ycbcr422_depth` (`Ycbcr422Depth`), `new` and `with_ycbcr422_depth`.
 - `ColorEncodingCheck::new` and `with_ycbcr422_sd_interlaced` (`Ycbcr422SdInterlaced`).
 - `FrlCeilingCheck::new` and `with_dvi_frl` (`DviFrl`).
-- `SinkCapabilities::edid_version`, `base_depth` and `interface`. `base_depth` is the EDID
-  base block's depth, as are the depths `sink_capabilities_from_display` derives from it: a
-  depth a DisplayID block states is not read.
+- `SinkCapabilities::edid_version`, `base_depth` and `interface`.
 - `TmdsClockCheck::ycbcr422_sink_rate` (`Ycbcr422SinkRate`) and `with_ycbcr422_sink_rate`.
 - `RangeLimitScope`, and `scope` and `with_scope` on `RefreshRateCheck` and `PixelClockCheck`.
 
