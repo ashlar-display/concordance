@@ -142,30 +142,51 @@ fn files(directory: &Path) -> Vec<PathBuf> {
     paths
 }
 
-/// How many lines of `stored` and `now` differ, position by position, and the first of them.
+/// The lines only in `stored` and those only in `now`, each counted, with the first of them and
+/// their numbers. Where there are none, the files hold the same lines in another order.
 fn difference(stored: &str, now: &str) -> String {
     let stored: Vec<&str> = stored.split('\n').collect();
     let now: Vec<&str> = now.split('\n').collect();
-    let differing: Vec<usize> = (0..stored.len().max(now.len()))
-        .filter(|&line| stored.get(line) != now.get(line))
-        .collect();
-    let mut text = format!("{} line(s) differ", differing.len());
-    for &line in differing.iter().take(SHOWN) {
-        let show = |lines: &[&str]| {
-            lines
-                .get(line)
-                .map_or_else(|| "(no line)".to_owned(), |l| (*l).to_owned())
-        };
-        write!(
-            text,
-            "\n  line {}\n    - {}\n    + {}",
-            line + 1,
-            show(&stored),
-            show(&now)
-        )
-        .unwrap();
+    let removed = only_in(&stored, &now);
+    let added = only_in(&now, &stored);
+
+    if removed.is_empty() && added.is_empty() {
+        let first = stored.iter().zip(&now).take_while(|(a, b)| a == b).count();
+        return format!(
+            "only the order differs, first at line {}\n    - {}\n    + {}",
+            first + 1,
+            stored[first],
+            now[first]
+        );
+    }
+    let mut text = format!(
+        "{} line(s) only in the stored file, {} only in the new one",
+        removed.len(),
+        added.len()
+    );
+    for (sign, lines) in [('-', removed), ('+', added)] {
+        for (number, line) in lines.into_iter().take(SHOWN) {
+            write!(text, "\n  {sign} line {number}: {line}").unwrap();
+        }
     }
     text
+}
+
+/// The lines of `lines` that `other` has fewer of, with their numbers from 1. Of equal lines,
+/// the last are the ones left over.
+fn only_in<'a>(lines: &[&'a str], other: &[&str]) -> Vec<(usize, &'a str)> {
+    let mut unmatched = BTreeMap::new();
+    for line in other {
+        *unmatched.entry(*line).or_insert(0usize) += 1;
+    }
+    let mut only = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        match unmatched.get_mut(line) {
+            Some(left) if *left > 0 => *left -= 1,
+            _ => only.push((index + 1, *line)),
+        }
+    }
+    only
 }
 
 /// The file of one EDID and source.
@@ -827,11 +848,44 @@ fn a_descriptor_without_a_sample_rate_has_a_text() {
 }
 
 #[test]
-fn a_difference_names_its_lines_and_counts_them_all() {
+fn an_inserted_line_is_the_only_one_reported() {
     assert_eq!(
-        difference("a\nb\nc\n", "a\nx\nc\nd\n"),
-        "3 line(s) differ\n  line 2\n    - b\n    + x\n  line 4\n    - \n    + d\
-         \n  line 5\n    - (no line)\n    + "
+        difference("a\nb\nc\n", "a\nx\nb\nc\n"),
+        "0 line(s) only in the stored file, 1 only in the new one\n  + line 2: x"
+    );
+}
+
+#[test]
+fn a_changed_line_is_reported_from_both_files() {
+    assert_eq!(
+        difference("a\nb\nc\n", "a\nb\ny\n"),
+        "1 line(s) only in the stored file, 1 only in the new one\n  - line 3: c\
+         \n  + line 3: y"
+    );
+}
+
+#[test]
+fn a_line_repeated_once_less_is_reported_once() {
+    assert_eq!(
+        difference("a\na\nb\n", "a\nb\n"),
+        "1 line(s) only in the stored file, 0 only in the new one\n  - line 2: a"
+    );
+}
+
+#[test]
+fn only_the_first_lines_of_each_file_are_shown() {
+    assert_eq!(
+        difference("1\n2\n3\n4\n5\n6", ""),
+        "6 line(s) only in the stored file, 1 only in the new one\n  - line 1: 1\
+         \n  - line 2: 2\n  - line 3: 3\n  - line 4: 4\n  - line 5: 5\n  + line 1: "
+    );
+}
+
+#[test]
+fn a_change_of_order_names_the_first_position() {
+    assert_eq!(
+        difference("a\nb\nc\n", "a\nc\nb\n"),
+        "only the order differs, first at line 2\n    - b\n    + c"
     );
 }
 
