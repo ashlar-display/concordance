@@ -1516,7 +1516,7 @@ fn ycbcr422_with_cable(
             required_khz,
             limit_khz,
             limit_source,
-        } => (required_khz / 1000, limit_khz / 1000, limit_source),
+        } => (required_khz, limit_khz, limit_source),
         other => panic!("{other:?}"),
     })
 }
@@ -1529,11 +1529,11 @@ fn ycbcr422_is_held_to_the_limits_at_the_8_bit_rate() {
     assert_eq!(ycbcr422_at_12_bits(rule, 165, 165_000, twelve), None);
     assert_eq!(
         ycbcr422_at_12_bits(rule, 140, 600_000, twelve),
-        Some((148, 140, Sink))
+        Some((148_500, 140_000, Sink))
     );
     assert_eq!(
         ycbcr422_at_12_bits(rule, 165, 140_000, twelve),
-        Some((148, 140, Source))
+        Some((148_500, 140_000, Source))
     );
 }
 
@@ -1544,14 +1544,59 @@ fn the_sink_limit_on_ycbcr422_can_count_the_depth() {
     let twelve = ColorBitDepth::Depth12;
     assert_eq!(
         ycbcr422_at_12_bits(rule, 165, 600_000, twelve),
-        Some((222, 165, Sink))
+        Some((222_750, 165_000, Sink))
     );
     // The source sends the 8-bit rate, so its limit does not count the depth.
     assert_eq!(ycbcr422_at_12_bits(rule, 225, 165_000, twelve), None);
     // Of two limits exceeded the lower is named, with the rate compared with it.
     assert_eq!(
         ycbcr422_at_12_bits(rule, 165, 140_000, twelve),
-        Some((148, 140, Source))
+        Some((148_500, 140_000, Source))
+    );
+}
+
+/// `ByDepth` against a 300 MHz sink with no other limit.
+fn by_depth_at_300_mhz(
+    clock_khz: u32,
+    encoding: ColorFormat,
+    depth: ColorBitDepth,
+) -> Option<Violation> {
+    let driven = mode(60).with_pixel_clock(clock_khz);
+    let mut candidate = config(&driven);
+    candidate.color_encoding = encoding;
+    candidate.bit_depth = depth;
+    TmdsClockCheck::new()
+        .with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth)
+        .check(
+            &sink_with_tmds_limit(300),
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &candidate,
+        )
+}
+
+/// `ByDepth` is about 4:2:2 alone: 4:2:0 is held to the sink's limit at half the pixel clock,
+/// as it is sent.
+#[test]
+fn by_depth_leaves_ycbcr420_at_the_rate_sent() {
+    let violation = by_depth_at_300_mhz(594_000, ColorFormat::YCbCr420, ColorBitDepth::Depth8);
+    assert!(violation.is_none(), "{violation:?}");
+}
+
+/// A 4:2:2 rate that the depth multiplies past what a `u32` holds is above the sink's limit.
+#[test]
+fn a_rate_by_depth_too_large_to_state_exceeds_the_limit() {
+    let violation = by_depth_at_300_mhz(u32::MAX, ColorFormat::YCbCr422, ColorBitDepth::Depth12);
+    assert!(
+        matches!(
+            violation,
+            Some(Violation::TmdsClockExceeded {
+                required_khz: u32::MAX,
+                limit_khz: 300_000,
+                ..
+            })
+        ),
+        "{violation:?}"
     );
 }
 
@@ -1620,7 +1665,7 @@ fn unscrambled_ycbcr422(
             required_khz,
             limit_khz,
             limit_source,
-        } => (required_khz / 1000, limit_khz / 1000, limit_source),
+        } => (required_khz, limit_khz, limit_source),
         other => panic!("{other:?}"),
     })
 }
@@ -1633,7 +1678,7 @@ fn the_scrambling_cap_counts_the_rate_sent() {
     assert_eq!(unscrambled_ycbcr422(600, 600_000, 0, 340_000), None);
     assert_eq!(
         unscrambled_ycbcr422(600, 600_000, 0, 340_001),
-        Some((340, 340, Sink))
+        Some((340_001, 340_000, Sink))
     );
 }
 
@@ -1642,16 +1687,16 @@ fn of_limits_equal_to_the_scrambling_cap_the_cable_then_the_source_is_named() {
     use crate::output::warning::LimitSource::{Cable, Sink, Source};
     assert_eq!(
         unscrambled_ycbcr422(600, 600_000, 340_000, 371_250),
-        Some((371, 340, Cable))
+        Some((371_250, 340_000, Cable))
     );
     assert_eq!(
         unscrambled_ycbcr422(600, 340_000, 0, 371_250),
-        Some((371, 340, Source))
+        Some((371_250, 340_000, Source))
     );
     // The sink's own 340 MHz ties too, and the rate sent is named, not the one by depth.
     assert_eq!(
         unscrambled_ycbcr422(340, 600_000, 0, 371_250),
-        Some((371, 340, Sink))
+        Some((371_250, 340_000, Sink))
     );
 }
 
@@ -1666,7 +1711,7 @@ fn the_cable_limit_counts_the_rate_sent() {
     );
     assert_eq!(
         ycbcr422_with_cable(rule, 600, 600_000, 140_000, twelve),
-        Some((148, 140, Cable))
+        Some((148_500, 140_000, Cable))
     );
 }
 
@@ -1679,7 +1724,7 @@ fn ycbcr422_at_10_bits_is_sent_at_the_8_bit_rate() {
     let by_depth = rule.with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth);
     assert_eq!(
         ycbcr422_at_12_bits(by_depth, 165, 600_000, ten),
-        Some((185, 165, Sink))
+        Some((185_625, 165_000, Sink))
     );
 }
 
@@ -1690,11 +1735,11 @@ fn of_equal_tmds_limits_the_cable_is_named_then_the_source() {
     let twelve = ColorBitDepth::Depth12;
     assert_eq!(
         ycbcr422_with_cable(rule, 140, 140_000, 140_000, twelve),
-        Some((148, 140, Cable))
+        Some((148_500, 140_000, Cable))
     );
     assert_eq!(
         ycbcr422_with_cable(rule, 140, 140_000, 0, twelve),
-        Some((148, 140, Source))
+        Some((148_500, 140_000, Source))
     );
 }
 
@@ -1761,7 +1806,7 @@ fn the_pixel_clock_of_a_repeated_mode_counts_the_copies() {
     ));
 }
 
-/// The refusal of RGB 8-bit at `clock_khz`, as (required, limit) in MHz.
+/// The refusal of RGB 8-bit at `clock_khz`, as (required, limit) in kHz.
 fn refused_at(sink: &SinkCapabilities, clock_khz: u32) -> Option<(u32, u32)> {
     let mut driven = mode(60);
     driven.pixel_clock_khz = Some(clock_khz);
@@ -1777,7 +1822,7 @@ fn refused_at(sink: &SinkCapabilities, clock_khz: u32) -> Option<(u32, u32)> {
             required_khz,
             limit_khz,
             limit_source: crate::output::warning::LimitSource::Sink,
-        } => (required_khz / 1000, limit_khz / 1000),
+        } => (required_khz, limit_khz),
         other => panic!("{other:?}"),
     })
 }
@@ -1791,12 +1836,12 @@ fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
         ..SinkCapabilities::default()
     };
     assert_eq!(refused_at(&sink, 165_000), None);
-    assert_eq!(refused_at(&sink, 166_000), Some((166, 165)));
+    assert_eq!(refused_at(&sink, 166_000), Some((166_000, 165_000)));
     // A rate it does state is its limit.
     let mut stating = sink_with_tmds_limit(225);
     stating.interface = Some(SinkInterface::Dvi);
     assert_eq!(refused_at(&stating, 225_000), None);
-    assert_eq!(refused_at(&stating, 226_000), Some((226, 225)));
+    assert_eq!(refused_at(&stating, 226_000), Some((226_000, 225_000)));
     // An HDMI VSDB beside a stated DVI changes nothing.
     sink.hdmi_vsdb = Some(HdmiVsdb::new(
         0,
@@ -1807,7 +1852,7 @@ fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
         None,
         None,
     ));
-    assert_eq!(refused_at(&sink, 166_000), Some((166, 165)));
+    assert_eq!(refused_at(&sink, 166_000), Some((166_000, 165_000)));
     sink.hdmi_vsdb = None;
     // A sink that states no interface has no ceiling of its own.
     sink.interface = None;

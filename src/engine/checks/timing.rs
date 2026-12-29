@@ -106,14 +106,14 @@ pub enum InvertedRange {
 /// Which modes a sink's range limits bound.
 ///
 /// The mode the candidate drives is listed if it matches an entry of
-/// [`SinkCapabilities::supported_modes`]: the same size, scan, stereo mode and refresh rate to
+/// `SinkCapabilities::supported_modes`: the same size, scan, stereo mode and refresh rate to
 /// the whole hertz. Where the mode gives a pixel clock, the entry must give one too, with the
 /// same blanking and a clock within 1000/1001 of it, so that 59.94 Hz matches 60 Hz; an entry
 /// without a timing lists no particular one.
 ///
 /// Without an allocator there is no list, and a mode that names where in the EDID it came from
-/// ([`VideoMode::source`]) is taken as listed: the check trusts that the caller has not changed
-/// its timing.
+/// ([`VideoMode::source`][display_types::VideoMode::source]) is taken as listed: the check
+/// trusts that the caller has not changed its timing.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RangeLimitScope {

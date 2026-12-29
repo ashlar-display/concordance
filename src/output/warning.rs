@@ -199,8 +199,9 @@ pub enum Violation {
         /// The TMDS character rate in kHz that exceeds the limit, rounded up. Under
         /// [`Ycbcr422SinkRate::ByDepth`][crate::engine::checks::Ycbcr422SinkRate::ByDepth] the
         /// sink's stated or unstated ceiling is compared with a 4:2:2 rate multiplied by the
-        /// depth, which is not sent, and this is then that rate. The 340 MHz of a sink that
-        /// cannot be scrambled is compared with the rate sent.
+        /// depth, which is not sent, and this is then that rate, or `u32::MAX` where it is larger
+        /// than that. The 340 MHz of a sink that cannot be scrambled is compared with the rate
+        /// sent.
         required_khz: u32,
         /// Binding limit in kHz.
         limit_khz: u32,
@@ -210,7 +211,10 @@ pub enum Violation {
 
     /// The candidate is on TMDS, which has no character rate for its encoding and depth: 6 or
     /// 14 bits, or YCbCr 4:2:2 at 16. A rate too large for a `u32` of kHz is reported so too.
-    #[error("no TMDS rate for {color_encoding:?} at {} bits", bit_depth.bits_per_primary())]
+    #[error(
+        "no TMDS rate, or none a u32 of kHz holds, for {color_encoding:?} at {} bits",
+        bit_depth.bits_per_primary()
+    )]
     NoTmdsRate {
         /// The candidate's color encoding.
         color_encoding: display_types::ColorFormat,

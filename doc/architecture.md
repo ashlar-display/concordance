@@ -227,6 +227,9 @@ Three checks have a setting for behaviour on which drivers differ:
   the ceiling of an HDMI sink that states no rate: 340 MHz by default, or `None` for none.
   Its `rate_choice` says which of the HDMI VSDB's and the HDMI Forum block's rates is the
   limit (`TmdsRateChoice`: by default the Forum's where it states one, else the VSDB's).
+  The rate is display-types' `tmds_character_rate_khz`, rounded up to the next kHz; a
+  candidate it gives none, such as 6 bits or 4:2:2 at 16, is refused whatever the limits
+  (`Violation::NoTmdsRate`).
   YCbCr 4:2:2 up to 12 bits is sent at the 8-bit rate and held to the limits at it;
   `Ycbcr422SinkRate::ByDepth` holds the sink's stated or unstated ceiling against the rate
   multiplied by the depth instead, but not the 340 MHz of a sink that cannot be scrambled.

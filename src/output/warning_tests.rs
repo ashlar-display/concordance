@@ -45,7 +45,7 @@ fn no_tmds_rate_message() {
     };
     assert_eq!(
         format!("{violation}"),
-        "no TMDS rate for YCbCr422 at 16 bits"
+        "no TMDS rate, or none a u32 of kHz holds, for YCbCr422 at 16 bits"
     );
 }
 
