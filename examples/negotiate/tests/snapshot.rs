@@ -11,11 +11,14 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
 use concordance::{
     CableCapabilities, NegotiatorBuilder, SinkBuildWarning, SinkCapabilities, SourceCapabilities,
     Warning, ranker::policy::NegotiationPolicy, sink_capabilities_from_display,
 };
-use display_types::cea861::HdmiForumFrl;
+use display_types::cea861::{
+    AudioFormat, AudioFormatInfo, AudioSampleRates, HdmiForumFrl, ShortAudioDescriptor,
+};
 use display_types::{
     ColorBitDepth, ColorFormat, DescriptorPlace, DisplayIdContainer, DisplayIdTiming, DscConfig,
     DtdArea, Eotf, FrlRate, LinkMode, ModeSource, PictureAspect, ResolvedDisplayConfig, Scan,
@@ -209,6 +212,16 @@ fn snapshot(
 
 fn conversion_warning(warning: &SinkBuildWarning) -> String {
     match warning {
+        // Its `Display` shows the descriptor with `Debug`.
+        SinkBuildWarning::AudioDescriptorWithoutSampleRate(descriptor) => {
+            format!(
+                "audio-without-sample-rate {} {}ch rates={:#04x} {}",
+                audio_format(descriptor.format),
+                descriptor.max_channels,
+                descriptor.sample_rates.bits(),
+                format_info(descriptor.format_info),
+            )
+        }
         SinkBuildWarning::DuplicateModes(_)
         | SinkBuildWarning::ContradictoryYcbcr420(_)
         | SinkBuildWarning::DisplayIdPreferredDropped(_)
@@ -279,7 +292,7 @@ fn line(config: &ResolvedDisplayConfig, sources: &[ModeSource], warnings: &[Warn
     let sources: Vec<String> = sources.iter().map(source).collect();
     write!(text, " [{}]", sources.join(" ")).unwrap();
     for warning in warnings {
-        write!(text, " ! {warning}").unwrap();
+        write!(text, " ! {}", self::warning(warning)).unwrap();
     }
     text
 }
@@ -322,15 +335,7 @@ fn link(link: LinkMode) -> String {
     match link {
         LinkMode::Tmds => "tmds".to_owned(),
         LinkMode::Frl { rate, dsc } => {
-            let rate = match rate {
-                FrlRate::Rate3Gbps3Lanes => "3x3",
-                FrlRate::Rate6Gbps3Lanes => "6x3",
-                FrlRate::Rate6Gbps4Lanes => "6x4",
-                FrlRate::Rate8Gbps4Lanes => "8x4",
-                FrlRate::Rate10Gbps4Lanes => "10x4",
-                FrlRate::Rate12Gbps4Lanes => "12x4",
-                _ => panic!("no text for the FRL rate {rate:?}"),
-            };
+            let rate = frl_rate(rate);
             // `DscConfig` can gain fields, which `+dsc` would not show.
             let dsc = dsc.map_or("", |dsc| {
                 assert_eq!(dsc, DscConfig::new(), "no text for the compression");
@@ -339,6 +344,163 @@ fn link(link: LinkMode) -> String {
             format!("frl{rate}{dsc}")
         }
         _ => panic!("no text for the link {link:?}"),
+    }
+}
+
+fn frl_rate(rate: FrlRate) -> &'static str {
+    match rate {
+        FrlRate::Rate3Gbps3Lanes => "3x3",
+        FrlRate::Rate6Gbps3Lanes => "6x3",
+        FrlRate::Rate6Gbps4Lanes => "6x4",
+        FrlRate::Rate8Gbps4Lanes => "8x4",
+        FrlRate::Rate10Gbps4Lanes => "10x4",
+        FrlRate::Rate12Gbps4Lanes => "12x4",
+        _ => panic!("no text for the FRL rate {rate:?}"),
+    }
+}
+
+/// The rate a warning names, in the link's notation; `tmds` where it is no FRL rate.
+fn warned_rate(rate: HdmiForumFrl) -> &'static str {
+    match rate {
+        HdmiForumFrl::NotSupported => "tmds",
+        _ => frl_rate(FrlRate::try_from(rate).expect("an FRL rate with a text")),
+    }
+}
+
+/// A warning, with every value it holds.
+fn warning(warning: &Warning) -> String {
+    match *warning {
+        Warning::DscActive => "dsc-active".to_owned(),
+        Warning::CableBandwidthMarginal => "cable-bandwidth-marginal".to_owned(),
+        Warning::FrlCapacityMarginal {
+            rate,
+            deciding,
+            shortfall: short,
+        } => format!(
+            "frl-marginal {} {} by {}",
+            warned_rate(rate),
+            shortfall(short),
+            assumptions(deciding)
+        ),
+        Warning::FrlCapacityUnverified { rate, reason } => {
+            format!(
+                "frl-unverified {} {}",
+                warned_rate(rate),
+                unverified(reason)
+            )
+        }
+        Warning::RefreshRateRangeInverted { min_hz, max_hz } => {
+            format!("refresh-range-inverted {min_hz}-{max_hz}")
+        }
+        _ => panic!("no text for the warning {warning:?}"),
+    }
+}
+
+fn shortfall(shortfall: FrlShortfall) -> String {
+    match shortfall {
+        FrlShortfall::AudioBlanking { needed, available } => {
+            format!("audio-blanking {needed}>{available}")
+        }
+        FrlShortfall::Borrow => "borrow".to_owned(),
+        FrlShortfall::BorrowLimit { borrowed, limit } => {
+            format!("borrow-limit {borrowed}>{limit}")
+        }
+        FrlShortfall::Utilisation { margin_ppm } => format!("utilisation {margin_ppm}ppm"),
+        _ => panic!("no text for the shortfall {shortfall:?}"),
+    }
+}
+
+/// The names of the flags set, joined by commas; `-` for none.
+fn assumptions(assumptions: Assumptions) -> String {
+    const NAMES: [(Assumptions, &str); 7] = [
+        (
+            Assumptions::CHARS_PER_LINE_ROUNDING,
+            "chars-per-line-rounding",
+        ),
+        (Assumptions::MARGIN_TOLERANCE, "margin-tolerance"),
+        (Assumptions::OVERHEAD_TRUNCATION, "overhead-truncation"),
+        (Assumptions::AUDIO_LAYOUT_SD_LINES, "audio-layout-sd-lines"),
+        (Assumptions::HBR_RATE, "hbr-rate"),
+        (Assumptions::AUDIO_LOAD, "audio-load"),
+        (Assumptions::DTD_BORDER_READING, "dtd-border-reading"),
+    ];
+    let mut unnamed = assumptions;
+    let mut names = Vec::new();
+    for (flag, name) in NAMES {
+        if assumptions.contains(flag) {
+            names.push(name);
+            unnamed.remove(flag);
+        }
+    }
+    assert!(
+        unnamed.is_empty(),
+        "no text for the assumptions {unnamed:?}"
+    );
+    if names.is_empty() {
+        "-".to_owned()
+    } else {
+        names.join(",")
+    }
+}
+
+fn unverified(reason: FrlUnverified) -> String {
+    match reason {
+        FrlUnverified::NoBlanking => "no-blanking".to_owned(),
+        FrlUnverified::NoPixelClock => "no-pixel-clock".to_owned(),
+        FrlUnverified::Tmds => "tmds".to_owned(),
+        FrlUnverified::UnknownRate => "unknown-rate".to_owned(),
+        FrlUnverified::UnsupportedEncoding => "unsupported-encoding".to_owned(),
+        FrlUnverified::Dsc => "dsc".to_owned(),
+        FrlUnverified::UnmodelledAudio(audio) => {
+            format!("unmodelled-audio:{}", unmodelled(audio))
+        }
+        FrlUnverified::AudioUnknown => "audio-unknown".to_owned(),
+        _ => panic!("no text for the reason {reason:?}"),
+    }
+}
+
+fn unmodelled(audio: UnmodelledAudio) -> String {
+    match audio {
+        UnmodelledAudio::Format(format) => audio_format(format),
+        UnmodelledAudio::MultiStream { max_streams } => format!("multi-stream:{max_streams}"),
+        UnmodelledAudio::Audio3d { descriptors } => format!("3d:{descriptors}"),
+        _ => panic!("no text for the audio {audio:?}"),
+    }
+}
+
+fn audio_format(format: AudioFormat) -> String {
+    let name = match format {
+        AudioFormat::Lpcm => "lpcm",
+        AudioFormat::Ac3 => "ac3",
+        AudioFormat::Mpeg1 => "mpeg1",
+        AudioFormat::Mp3 => "mp3",
+        AudioFormat::Mpeg2Multichannel => "mpeg2-multichannel",
+        AudioFormat::AacLc => "aac-lc",
+        AudioFormat::Dts => "dts",
+        AudioFormat::Atrac => "atrac",
+        AudioFormat::OneBitAudio => "one-bit",
+        AudioFormat::EnhancedAc3 => "eac3",
+        AudioFormat::DtsHd => "dts-hd",
+        AudioFormat::MlpTrueHd => "mlp-truehd",
+        AudioFormat::Dst => "dst",
+        AudioFormat::WmaPro => "wma-pro",
+        AudioFormat::Extended(code) => return format!("extended:{code}"),
+        AudioFormat::Reserved(code) => return format!("reserved:{code}"),
+        _ => panic!("no text for the audio format {format:?}"),
+    };
+    name.to_owned()
+}
+
+fn format_info(info: AudioFormatInfo) -> String {
+    match info {
+        AudioFormatInfo::Lpcm {
+            depth_16,
+            depth_20,
+            depth_24,
+        } => format!("depth16={depth_16} depth20={depth_20} depth24={depth_24}"),
+        AudioFormatInfo::MaxBitrateKbps(kbps) => format!("max={kbps}kbps"),
+        AudioFormatInfo::Raw(byte) => format!("raw={byte:#04x}"),
+        _ => panic!("no text for the format info {info:?}"),
     }
 }
 
@@ -561,7 +723,106 @@ fn a_line_adds_each_value_that_differs() {
         line(&config, &[], &[Warning::DscActive]),
         "3840x2160p 120.000 - rgb 8 frl10x4+dsc full colorimetry=bt2020 transfer=pq allm=true \
          vrr=enabled:48-120 repetition=1 stereo=side-by-side aspect=64:27 [] \
-         ! DSC required; lossy compression active"
+         ! dsc-active"
+    );
+}
+
+#[test]
+fn each_warning_has_a_text_with_its_values() {
+    let marginal = Warning::FrlCapacityMarginal {
+        rate: HdmiForumFrl::Rate6Gbps3Lanes,
+        deciding: Assumptions::HBR_RATE | Assumptions::AUDIO_LOAD,
+        shortfall: FrlShortfall::AudioBlanking {
+            needed: 224,
+            available: 190,
+        },
+    };
+    let unverified = Warning::FrlCapacityUnverified {
+        rate: HdmiForumFrl::Rate12Gbps4Lanes,
+        reason: FrlUnverified::AudioUnknown,
+    };
+    let inverted = Warning::RefreshRateRangeInverted {
+        min_hz: 76,
+        max_hz: 56,
+    };
+    for (given, text) in [
+        (Warning::DscActive, "dsc-active"),
+        (Warning::CableBandwidthMarginal, "cable-bandwidth-marginal"),
+        (
+            marginal,
+            "frl-marginal 6x3 audio-blanking 224>190 by hbr-rate,audio-load",
+        ),
+        (unverified, "frl-unverified 12x4 audio-unknown"),
+        (inverted, "refresh-range-inverted 76-56"),
+    ] {
+        assert_eq!(warning(&given), text);
+    }
+}
+
+#[test]
+fn each_shortfall_has_a_text_with_its_numbers() {
+    let audio = FrlShortfall::AudioBlanking {
+        needed: 224,
+        available: 190,
+    };
+    let limit = FrlShortfall::BorrowLimit {
+        borrowed: 412,
+        limit: 400,
+    };
+    let utilisation = FrlShortfall::Utilisation { margin_ppm: -1250 };
+    assert_eq!(shortfall(audio), "audio-blanking 224>190");
+    assert_eq!(shortfall(FrlShortfall::Borrow), "borrow");
+    assert_eq!(shortfall(limit), "borrow-limit 412>400");
+    assert_eq!(shortfall(utilisation), "utilisation -1250ppm");
+}
+
+#[test]
+fn each_reason_and_assumption_has_a_text() {
+    for (reason, text) in [
+        (FrlUnverified::NoBlanking, "no-blanking"),
+        (FrlUnverified::NoPixelClock, "no-pixel-clock"),
+        (FrlUnverified::Tmds, "tmds"),
+        (FrlUnverified::UnknownRate, "unknown-rate"),
+        (FrlUnverified::UnsupportedEncoding, "unsupported-encoding"),
+        (FrlUnverified::Dsc, "dsc"),
+        (FrlUnverified::AudioUnknown, "audio-unknown"),
+        (
+            FrlUnverified::UnmodelledAudio(UnmodelledAudio::Format(AudioFormat::Dst)),
+            "unmodelled-audio:dst",
+        ),
+        (
+            FrlUnverified::UnmodelledAudio(UnmodelledAudio::MultiStream { max_streams: 4 }),
+            "unmodelled-audio:multi-stream:4",
+        ),
+        (
+            FrlUnverified::UnmodelledAudio(UnmodelledAudio::Audio3d { descriptors: 2 }),
+            "unmodelled-audio:3d:2",
+        ),
+    ] {
+        assert_eq!(unverified(reason), text);
+    }
+    assert_eq!(assumptions(Assumptions::empty()), "-");
+    assert_eq!(
+        assumptions(Assumptions::all()),
+        "chars-per-line-rounding,margin-tolerance,overhead-truncation,audio-layout-sd-lines,\
+         hbr-rate,audio-load,dtd-border-reading"
+    );
+    assert_eq!(warned_rate(HdmiForumFrl::NotSupported), "tmds");
+}
+
+#[test]
+fn a_descriptor_without_a_sample_rate_has_a_text() {
+    let descriptor = ShortAudioDescriptor::new(
+        AudioFormat::Ac3,
+        6,
+        AudioSampleRates::empty(),
+        AudioFormatInfo::MaxBitrateKbps(640),
+    );
+    assert_eq!(
+        conversion_warning(&SinkBuildWarning::AudioDescriptorWithoutSampleRate(
+            descriptor
+        )),
+        "audio-without-sample-rate ac3 6ch rates=0x00 max=640kbps"
     );
 }
 
@@ -572,4 +833,10 @@ fn a_difference_names_its_lines_and_counts_them_all() {
         "3 line(s) differ\n  line 2\n    - b\n    + x\n  line 4\n    - \n    + d\
          \n  line 5\n    - (no line)\n    + "
     );
+}
+
+#[test]
+#[should_panic(expected = "no text for the assumptions")]
+fn an_assumption_without_a_name_fails() {
+    assumptions(Assumptions::from_bits_retain(1 << 7));
 }

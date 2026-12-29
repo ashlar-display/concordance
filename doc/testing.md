@@ -63,7 +63,8 @@ A configuration's line is the mode (size, `p` or `i`, rate in Hz, pixel clock in
 encoding, depth, link and range; then each value that differs from what
 `ResolvedDisplayConfig::new` gives, and the mode's stereo and aspect where it has them; then
 its sources in brackets, as kind, block, index and code, counted from 0; then each warning,
-after a `!`.
+after a `!`, with the values it holds. All of it is written by the test itself, so that a file
+changes only when what is negotiated changes.
 
 To read a change, read the diff of the files. To update them after an intended change:
 
