@@ -186,6 +186,10 @@ pub enum Ycbcr422Depth {
     /// sink declares; with one, the lower of the limit and the base block's depth. NVIDIA's
     /// limit is 10 unless raised to 12
     /// (`kernel-open/nvidia-modeset/nvidia-modeset-linux.c:95`).
+    ///
+    /// On EDID 1.4 that driver also sends 4:2:2 only where the base block itself declares it
+    /// (`nvkms-dpy.c:3633`–`:3636`). This setting does not ask that: the sink capabilities do
+    /// not say whether the base block or the CTA extension declared it.
     SourceLimit(ColorBitDepth),
 }
 
