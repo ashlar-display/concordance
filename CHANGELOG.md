@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`ColorEncodingCheck` has a field**, `ycbcr422_sd_interlaced`: written
   `&ColorEncodingCheck::new()`. 4:2:2 is offered on 480i and 576i by default, as on any mode;
   `Ycbcr422SdInterlaced::Refused` refuses it there, as some drivers do.
+- **`FrlCeilingCheck` has a field**, `dvi_frl`: written `&FrlCeilingCheck::new()`. A DVI sink
+  gets no FRL by default; `DviFrl::AsStated` gives it the rates its Forum block states.
 - **A DVI sink is offered RGB at 8 bits on TMDS only.** `SinkCapabilities::interface` says
   which a sink is: `sink_capabilities_from_display` states DVI for an EDID with no HDMI VSDB,
   unless its base block states DisplayPort, when it states nothing. A sink that states
@@ -83,6 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `fidelity_order` (`FidelityOrder`).
 - `BitDepthCheck::ycbcr422_depth` (`Ycbcr422Depth`), `new` and `with_ycbcr422_depth`.
 - `ColorEncodingCheck::new` and `with_ycbcr422_sd_interlaced` (`Ycbcr422SdInterlaced`).
+- `FrlCeilingCheck::new` and `with_dvi_frl` (`DviFrl`).
 - `SinkCapabilities::edid_version`, `base_depth` and `interface`.
 - `TmdsClockCheck::ycbcr422_sink_rate` (`Ycbcr422SinkRate`) and `with_ycbcr422_sink_rate`.
 - `RangeLimitScope`, and `scope` and `with_scope` on `RefreshRateCheck` and `PixelClockCheck`.

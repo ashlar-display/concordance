@@ -244,7 +244,7 @@ use concordance::engine::DefaultConstraintEngine;
 use concordance::output::warning::Violation;
 
 static MY_CHECKS: CheckList<Violation> = &[
-    &FrlCeilingCheck,
+    &FrlCeilingCheck::new(),
     &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
     &PixelClockCheck::new(),
     &TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz),

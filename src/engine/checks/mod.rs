@@ -5,7 +5,7 @@ mod timing;
 
 pub use color::{BitDepthCheck, ColorEncodingCheck, Ycbcr422Depth, Ycbcr422SdInterlaced};
 pub use dsc::DscCheck;
-pub use frl::{FrlCapacityCheck, FrlCeilingCheck};
+pub use frl::{DviFrl, FrlCapacityCheck, FrlCeilingCheck};
 pub use timing::{
     InvertedRange, PixelClockCheck, RangeLimitScope, RangeRateComparison, RefreshRateCheck,
     ScdcRequirement, TmdsClockCheck, TmdsRateChoice, Ycbcr422SinkRate,
@@ -19,7 +19,7 @@ use crate::output::warning::Violation;
 /// Rules are evaluated in declaration order. In alloc mode all violations are
 /// collected; in no-alloc mode the engine short-circuits on the first failure.
 pub static DEFAULT_CHECKS: CheckList<Violation> = &[
-    &FrlCeilingCheck,
+    &FrlCeilingCheck::new(),
     &RefreshRateCheck::new(),
     &PixelClockCheck::new(),
     &TmdsClockCheck::new(),

@@ -2,8 +2,8 @@ use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
 use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
-use display_types::VideoMode;
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
+use display_types::{ColorBitDepth, ColorFormat, VideoMode};
 
 fn mode() -> VideoMode {
     VideoMode::new(3840, 2160, 60u16, false)
@@ -131,7 +131,7 @@ fn check_dsc(
 ) -> Option<Violation> {
     let m = mode();
     ConstraintRule::<Violation>::check(
-        &FrlCeilingCheck,
+        &FrlCeilingCheck::new(),
         sink,
         source,
         cable,
@@ -412,4 +412,42 @@ fn a_dvi_sink_has_no_frl() {
             ..
         })
     ));
+
+    // The setting gives it the rates its Forum block states, and no more.
+    let allowing = FrlCeilingCheck::new().with_dvi_frl(DviFrl::AsStated);
+    let allows = |rate| {
+        let mode = VideoMode::new(3840, 2160, 60u16, false);
+        let config = CandidateConfig::new(
+            &mode,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth8,
+            rate,
+            false,
+        );
+        ConstraintRule::<Violation>::check(
+            &allowing,
+            &sink,
+            &source_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+            &cable_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+            &config,
+        )
+        .is_none()
+    };
+    assert!(allows(HdmiForumFrl::Rate12Gbps4Lanes));
+    sink = sink_with_frl(HdmiForumFrl::Rate3Gbps3Lanes);
+    sink.interface = Some(display_types::SinkInterface::Dvi);
+    let allows_6 = ConstraintRule::<Violation>::check(
+        &allowing,
+        &sink,
+        &source_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+        &cable_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+        &CandidateConfig::new(
+            &VideoMode::new(3840, 2160, 60u16, false),
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth8,
+            HdmiForumFrl::Rate6Gbps3Lanes,
+            false,
+        ),
+    );
+    assert!(allows_6.is_some());
 }

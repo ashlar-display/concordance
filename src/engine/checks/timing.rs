@@ -230,7 +230,7 @@ fn inverted_range_of(sink: &SinkCapabilities) -> Option<(u16, u16)> {
 /// use concordance::output::warning::Violation;
 ///
 /// static LENIENT_CHECKS: CheckList<Violation> = &[
-///     &FrlCeilingCheck,
+///     &FrlCeilingCheck::new(),
 ///     &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
 ///     &PixelClockCheck::new(),
 ///     &TmdsClockCheck::new(),
