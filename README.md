@@ -142,6 +142,11 @@ recording the decisions made about it, with typed violations for the declaration
 out. With the rejection log, a driver or diagnostic tool can explain why a given mode was
 selected or excluded.
 
+**Settings where drivers differ.** Each behaviour of the built-in rules on which drivers
+differ is a field of `RuleOptions`, with the drivers behind each value documented on it.
+`Inputs` borrows one, so `Inputs::new(&sink, &source, &cable).with_rules(&rules)` sets the
+same settings for `is_config_viable` and for the negotiation pipeline.
+
 **Extensible without forking.** The three pipeline components — `ConstraintEngine`,
 `CandidateEnumerator`, `ConfigRanker` — are traits with default implementations. Any
 component can be replaced or wrapped via `NegotiatorBuilder` without touching crate source.

@@ -220,36 +220,43 @@ and a candidate rejected for a more basic reason is reported for that reason). C
 replace it to add vendor-specific constraint rules (e.g. platform bandwidth caps, quirk
 overrides) without touching the rest of the pipeline.
 
-Three checks have a setting for behaviour on which drivers differ:
+Where drivers differ, the built-in rules take a setting, a field of `RuleOptions`:
 
 - The refresh rate check bounds only a mode the sink does not list
-  (`RangeLimitScope::Unlisted`; `All` bounds listed modes too). A mode is listed if it matches
-  an entry of `supported_modes` in size, scan, stereo mode and refresh rate to the whole hertz,
-  and, where it gives a pixel clock, in blanking and in clock to within 1000/1001; without an
-  allocator, if it names an EDID source. Under `Unlisted` a negotiation over the sink's list
-  rejects nothing by the range and reports no inverted one. It compares a mode's rate with the sink's whole-hertz limits as its
-  `comparison` says (`RangeRateComparison`: `RoundedHz` by default, `OnePercent`,
-  `TruncatedHz`), each end by itself: a sink with only one is held to that one. A range whose
-  minimum is above its maximum is not applied, and accepted configurations carry
-  `Warning::RefreshRateRangeInverted`; `InvertedRange` can instead compare it as written or
+  (`refresh_rate_scope`: `RangeLimitScope::Unlisted`; `All` bounds listed modes too). A mode
+  is listed if it matches an entry of `supported_modes` in size, scan, stereo mode and
+  refresh rate to the whole hertz, and, where it gives a pixel clock, in blanking and in
+  clock to within 1000/1001; without an allocator, if it names an EDID source. Under
+  `Unlisted` a negotiation over the sink's list rejects nothing by the range and reports no
+  inverted one. It compares a mode's rate with the sink's whole-hertz limits as
+  `refresh_rate_comparison` says (`RoundedHz` by default, `OnePercent`, `TruncatedHz`), each
+  end by itself: a sink with only one is held to that one. A range whose minimum is above its
+  maximum is not applied, and accepted configurations carry
+  `Warning::RefreshRateRangeInverted`; `inverted_range` can instead compare it as written or
   replace it with 60 Hz.
-- The pixel clock check holds the same modes as the refresh rate check to the sink's maximum
-  pixel clock: unlisted ones by default.
-- A DVI sink is refused FRL by default; `FrlCeilingCheck::with_dvi_frl(DviFrl::AsStated)` gives
-  it the rates its HDMI Forum block states, still RGB at 8 bits.
+- The pixel clock check holds a mode to the sink's maximum pixel clock as
+  `pixel_clock_scope` says: unlisted ones by default, as the refresh rate check, but set on
+  its own.
+- A DVI sink is refused FRL by default; `dvi_frl` set to `DviFrl::AsStated` gives it the
+  rates its HDMI Forum block states, still RGB at 8 bits.
 - The TMDS clock check takes the sink's stated rate with or without SCDC by default. A DVI
-  sink that states none is held to 165 MHz. With
+  sink that states none is held to 165 MHz. With `scdc_requirement` set to
   `ScdcRequirement::Above340Mhz`, a sink whose HDMI Forum block does not declare SCDC and a
-  rate is held to 340 MHz, above which a link is scrambled. Its `unstated_hdmi_tmds_mhz` is
-  the ceiling of an HDMI sink that states no rate: 340 MHz by default, or `None` for none.
-  Its `rate_choice` says which of the HDMI VSDB's and the HDMI Forum block's rates is the
-  limit (`TmdsRateChoice`: by default the Forum's where it states one, else the VSDB's).
+  rate is held to 340 MHz, above which a link is scrambled. `unstated_hdmi_tmds_mhz` is the
+  ceiling of an HDMI sink that states no rate: 340 MHz by default, or `None` for none.
+  `tmds_rate_choice` says which of the HDMI VSDB's and the HDMI Forum block's rates is the
+  limit (by default the Forum's where it states one, else the VSDB's).
   The rate is display-types' `tmds_character_rate_khz`, rounded up to the next kHz; a
   candidate it gives none, such as 6 bits or 4:2:2 at 16, is refused whatever the limits
   (`Violation::NoTmdsRate`).
   YCbCr 4:2:2 up to 12 bits is sent at the 8-bit rate and held to the limits at it;
-  `Ycbcr422SinkRate::ByDepth` holds the sink's stated or unstated ceiling against the rate
-  multiplied by the depth instead, but not the 340 MHz of a sink that cannot be scrambled.
+  `ycbcr422_sink_rate` set to `Ycbcr422SinkRate::ByDepth` holds the sink's stated or
+  unstated ceiling against the rate multiplied by the depth instead, but not the 340 MHz of a
+  sink that cannot be scrambled.
+- YCbCr 4:2:2 is offered on 480i and 576i as on any mode;
+  `ycbcr422_sd_interlaced` set to `Ycbcr422SdInterlaced::Refused` refuses it there.
+- How deep a sink takes YCbCr 4:2:2 is read from its EDID by default; `ycbcr422_depth` can
+  say 12 bits whatever it declares, or go by the source's own limit.
 
 The settings are in `RuleOptions`, which `Inputs` borrows: `Inputs::new` takes the defaults,
 and `with_rules` sets others, for the probe, an engine and a negotiation alike:

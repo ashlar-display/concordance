@@ -256,7 +256,7 @@ pub struct SinkCapabilities {
     /// Whether the sink is driven as DVI or as HDMI, or `None` where that is not stated.
     ///
     /// A [`Dvi`][display_types::SinkInterface::Dvi] sink takes RGB at 8 bits and nothing else, on
-    /// TMDS only unless [`FrlCeilingCheck::dvi_frl`][crate::engine::checks::FrlCeilingCheck]
+    /// TMDS only unless [`RuleOptions::dvi_frl`][crate::RuleOptions::dvi_frl]
     /// gives it the FRL rates a Forum block states (Linux `4dce97c6c265`,
     /// `drivers/gpu/drm/display/drm_hdmi_state_helper.c:425`–`:429`; NVIDIA
     /// open-gpu-kernel-modules `a4b95f6a2db0`, `src/nvidia-modeset/src/nvkms-dpy.c:3782`–`:3795`).

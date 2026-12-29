@@ -5,6 +5,9 @@
 //! list of viable configurations. Answers: "what modes can I drive on this display, in
 //! what priority order, using what color format and bit depth?"
 //!
+//! The capabilities are given as one [`Inputs`] value, which also borrows the
+//! [`RuleOptions`]: the settings of the built-in rules where implementations differ.
+//!
 //! # Feature flags
 //!
 //! - **`std`** *(default)* — enables `std`-dependent types; implies `alloc`.
