@@ -1091,45 +1091,105 @@ fn ycbcr420_halves_clock_stays_within_limit() {
     );
 }
 
+/// A clock near `u32::MAX` at 16 bits has a rate no `u32` holds: refused, with a limit or
+/// without one, not wrapped around.
 #[test]
-fn extreme_pixel_clock_deep_color_does_not_overflow() {
-    // A sink-supplied clock near u32::MAX at 16 bpc (× 2) overflowed the u32
-    // multiply: panic with overflow checks, wrap-around (false accept) without.
+fn a_rate_too_large_to_state_is_refused() {
     let m = mode(60).with_pixel_clock(u32::MAX);
-    let v = tmds_check(
-        &SinkCapabilities::default(),
-        &source_with_tmds_limit(600_000),
-        &CableCapabilities::default(),
-        &m,
-        ColorFormat::Rgb444,
-        ColorBitDepth::Depth16,
-        HdmiForumFrl::NotSupported,
-    );
+    for source in [
+        source_with_tmds_limit(600_000),
+        SourceCapabilities::default(),
+    ] {
+        let v = tmds_check(
+            &SinkCapabilities::default(),
+            &source,
+            &CableCapabilities::default(),
+            &m,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth16,
+            HdmiForumFrl::NotSupported,
+        );
+        assert!(matches!(v, Some(Violation::NoTmdsRate { .. })), "{v:?}");
+    }
+}
+
+/// The largest clock there is still has a rate at 8 bits, held against the limits.
+#[test]
+fn the_largest_clock_is_held_to_the_limit() {
+    let m = mode(60).with_pixel_clock(u32::MAX);
+    let check = |source: &SourceCapabilities| {
+        tmds_check(
+            &SinkCapabilities::default(),
+            source,
+            &CableCapabilities::default(),
+            &m,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth8,
+            HdmiForumFrl::NotSupported,
+        )
+    };
     assert!(matches!(
-        v,
+        check(&source_with_tmds_limit(600_000)),
         Some(Violation::TmdsClockExceeded {
-            required_mhz: 8_589_934,
+            required_mhz: 4_294_967,
             limit_mhz: 600,
             ..
         })
     ));
+    assert!(check(&SourceCapabilities::default()).is_none());
 }
 
+/// TMDS carries neither 6 nor 14 bits, so they are refused without any limit; on FRL the
+/// check says nothing.
 #[test]
-fn extreme_pixel_clock_without_limits_does_not_overflow() {
-    let m = mode(60).with_pixel_clock(u32::MAX);
-    assert!(
+fn depths_without_a_tmds_rate_are_refused() {
+    let m = mode(60);
+    let check = |depth, frl_rate| {
         tmds_check(
             &SinkCapabilities::default(),
             &SourceCapabilities::default(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::Rgb444,
-            ColorBitDepth::Depth16,
+            depth,
+            frl_rate,
+        )
+    };
+    for depth in [ColorBitDepth::Depth6, ColorBitDepth::Depth14] {
+        let v = check(depth, HdmiForumFrl::NotSupported);
+        assert!(
+            matches!(
+                v,
+                Some(Violation::NoTmdsRate {
+                    color_encoding: ColorFormat::Rgb444,
+                    bit_depth,
+                }) if bit_depth == depth
+            ),
+            "{v:?}"
+        );
+        assert!(check(depth, HdmiForumFrl::Rate6Gbps4Lanes).is_none());
+    }
+}
+
+/// Half a kilohertz above the limit is above it: 226 667 kHz at 12 bits is 340 000.5 kHz.
+#[test]
+fn a_rate_a_fraction_above_the_limit_is_refused() {
+    let check = |clock_khz| {
+        tmds_check(
+            &sink_with_tmds_limit(340),
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &mode(60).with_pixel_clock(clock_khz),
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth12,
             HdmiForumFrl::NotSupported,
         )
-        .is_none()
-    );
+    };
+    assert!(check(226_666).is_none());
+    assert!(matches!(
+        check(226_667),
+        Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
+    ));
 }
 
 #[test]
@@ -1452,13 +1512,32 @@ fn the_sink_limit_on_ycbcr422_can_count_the_depth() {
     );
 }
 
+/// 4:2:2 at 16 bits has no rate, so either setting refuses it without a limit.
 #[test]
-fn ycbcr422_at_16_bits_counts_the_depth() {
-    use crate::output::warning::LimitSource::Sink;
-    assert_eq!(
-        ycbcr422_at_12_bits(TmdsClockCheck::new(), 165, 600_000, ColorBitDepth::Depth16),
-        Some((297, 165, Sink))
-    );
+fn ycbcr422_at_16_bits_is_refused() {
+    for rate in [Ycbcr422SinkRate::AsSent, Ycbcr422SinkRate::ByDepth] {
+        let m = mode(60);
+        let mut candidate = config(&m);
+        candidate.color_encoding = ColorFormat::YCbCr422;
+        candidate.bit_depth = ColorBitDepth::Depth16;
+        let v = ConstraintRule::<Violation>::check(
+            &TmdsClockCheck::new().with_ycbcr422_sink_rate(rate),
+            &SinkCapabilities::default(),
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &candidate,
+        );
+        assert!(
+            matches!(
+                v,
+                Some(Violation::NoTmdsRate {
+                    color_encoding: ColorFormat::YCbCr422,
+                    bit_depth: ColorBitDepth::Depth16,
+                })
+            ),
+            "{v:?}"
+        );
+    }
 }
 
 #[test]

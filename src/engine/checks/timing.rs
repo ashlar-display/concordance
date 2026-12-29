@@ -5,7 +5,7 @@ use crate::types::source::QuirkFlags;
 use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::VideoMode;
-use display_types::{pixel_clock_khz, repeated_form};
+use display_types::{ColorFormat, pixel_clock_khz, repeated_form, tmds_character_rate_khz};
 
 /// How a mode's refresh rate is compared with a sink's range limits, which are whole hertz.
 ///
@@ -519,8 +519,8 @@ pub enum TmdsRateChoice {
 /// `4dce97c6c265`, `drivers/gpu/drm/display/drm_hdmi_helper.c:235`–`:259`; amdgpu
 /// `drivers/gpu/drm/amd/display/dc/core/dc_resource.c:4064`–`:4094`), and the source's and
 /// cable's limits are compared with that rate. Drivers differ on the sink's limit, so that is
-/// a setting of the check. At 16 bits, which has no 4:2:2 rate and which no EDID yields, the
-/// rate is multiplied by the depth under either setting.
+/// a setting of the check. At 16 bits 4:2:2 has no rate, and is refused under either setting
+/// ([`Violation::NoTmdsRate`]).
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Ycbcr422SinkRate {
@@ -535,6 +535,10 @@ pub enum Ycbcr422SinkRate {
 
 /// Checks that the TMDS character rate does not exceed the ceiling for the link: the lowest
 /// of the sink's, the source's and the cable's.
+///
+/// The rate is [`tmds_character_rate_khz`]'s, rounded up to the next kHz, so that one just
+/// above a limit is refused. A candidate it gives no rate is refused with
+/// [`Violation::NoTmdsRate`], whatever the limits.
 ///
 /// [`ycbcr422_sink_rate`][Self::ycbcr422_sink_rate] says which rate the sink's ceiling is
 /// held against for YCbCr 4:2:2. The 340 MHz of a sink that cannot be scrambled is always
@@ -662,35 +666,24 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         // A mode sent with its pixels repeated counts the copies.
         let pixel_clock_khz = pixel_clock_khz(&repeated_form(config.mode));
 
-        // TMDS character clock depends on color encoding and bit depth.
-        // YCbCr 4:2:0 halves the pixel rate; deep color multiplies it.
-        let encoding_denom = match config.color_encoding {
-            display_types::ColorFormat::YCbCr420 => 2u32,
-            _ => 1u32,
+        let rate_khz =
+            |encoding| tmds_character_rate_khz(pixel_clock_khz, encoding, config.bit_depth);
+        let Some(tmds_khz) = rate_khz(config.color_encoding) else {
+            return Some(
+                Violation::NoTmdsRate {
+                    color_encoding: config.color_encoding,
+                    bit_depth: config.bit_depth,
+                }
+                .into(),
+            );
         };
-        let depth_numer = match config.bit_depth {
-            display_types::ColorBitDepth::Depth10 => 5u32,
-            display_types::ColorBitDepth::Depth12 => 6u32,
-            display_types::ColorBitDepth::Depth16 => 8u32,
-            _ => 4u32, // 8 bpc: clock × 1
-        };
-        // tmds_clock = pixel_clock × depth_numer / (4 × encoding_denom)
-        // Computed in u64: the pixel clock comes from sink-supplied EDID data and can be
-        // anywhere in u32 range, so the deep-color multiply would overflow u32.
-        let by_depth_khz =
-            u64::from(pixel_clock_khz) * u64::from(depth_numer) / u64::from(4 * encoding_denom);
-        // 4:2:2 up to 12 bits is sent at the 8-bit rate.
-        let tmds_khz = if config.color_encoding == display_types::ColorFormat::YCbCr422
-            && config.bit_depth != display_types::ColorBitDepth::Depth16
-        {
-            u64::from(pixel_clock_khz)
-        } else {
-            by_depth_khz
-        };
-        let sink_tmds_khz = match self.ycbcr422_sink_rate {
-            Ycbcr422SinkRate::AsSent => tmds_khz,
-            // Only 4:2:2 is sent at another rate than the depth gives.
-            Ycbcr422SinkRate::ByDepth => by_depth_khz,
+        let sink_tmds_khz = match (self.ycbcr422_sink_rate, config.color_encoding) {
+            // The depth multiplies the rate of RGB as it would that of 4:2:2. A product too
+            // large for a rate is above every limit.
+            (Ycbcr422SinkRate::ByDepth, ColorFormat::YCbCr422) => {
+                rate_khz(ColorFormat::Rgb444).unwrap_or(u32::MAX)
+            }
+            _ => tmds_khz,
         };
 
         // Find the binding ceiling across sink, source, and cable.
@@ -749,7 +742,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         } else {
             u32::MAX
         };
-        // Each limit the rate compared with it exceeds; the lowest of them is reported. Cable
+        // Each limit the rate compared with it exceeds (`u32::MAX`, no limit, never is); the
+        // lowest of them is reported. Cable
         // takes priority over source over sink where they share it: cable replacement is the
         // most actionable fix.
         use crate::output::warning::LimitSource;
@@ -760,13 +754,11 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             (sink_limit, sink_tmds_khz, LimitSource::Sink),
         ]
         .into_iter()
-        .filter(|&(limit_khz, required_khz, _)| {
-            limit_khz != u32::MAX && required_khz > u64::from(limit_khz)
-        })
+        .filter(|&(limit_khz, required_khz, _)| required_khz > limit_khz)
         .min_by_key(|&(limit_khz, ..)| limit_khz)
         .map(|(limit_khz, required_khz, limit_source)| {
             Violation::TmdsClockExceeded {
-                required_mhz: u32::try_from(required_khz / 1000).unwrap_or(u32::MAX),
+                required_mhz: required_khz / 1000,
                 limit_mhz: limit_khz / 1000,
                 limit_source,
             }

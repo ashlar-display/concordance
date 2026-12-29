@@ -189,6 +189,16 @@ pub enum Violation {
         limit_source: LimitSource,
     },
 
+    /// The candidate is on TMDS, which has no character rate for its encoding and depth: 6 or
+    /// 14 bits, or YCbCr 4:2:2 at 16. A rate too large for a `u32` of kHz is reported so too.
+    #[error("no TMDS rate for {color_encoding:?} at {} bits", bit_depth.bits_per_primary())]
+    NoTmdsRate {
+        /// The candidate's color encoding.
+        color_encoding: display_types::ColorFormat,
+        /// The candidate's bit depth.
+        bit_depth: display_types::ColorBitDepth,
+    },
+
     /// Required FRL rate exceeds what the sink, source, or cable supports.
     #[error("FRL rate {requested:?} exceeds {limit_source} limit of {limit:?}")]
     FrlRateExceeded {

@@ -10,6 +10,20 @@ fn limit_source_display() {
 }
 
 #[test]
+fn no_tmds_rate_message() {
+    use display_types::{ColorBitDepth, ColorFormat};
+
+    let violation = Violation::NoTmdsRate {
+        color_encoding: ColorFormat::YCbCr422,
+        bit_depth: ColorBitDepth::Depth16,
+    };
+    assert_eq!(
+        format!("{violation}"),
+        "no TMDS rate for YCbCr422 at 16 bits"
+    );
+}
+
+#[test]
 fn frl_capacity_messages() {
     use crate::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
     use display_types::cea861::{AudioFormat, HdmiForumFrl};
