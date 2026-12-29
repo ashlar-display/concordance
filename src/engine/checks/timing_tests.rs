@@ -1679,3 +1679,29 @@ fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
     sink.interface = None;
     assert_eq!(refused_at(&sink, 600_000), None);
 }
+
+#[test]
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn a_repeated_mode_is_listed_at_the_width_the_link_carries() {
+    let (sink, listed) = listing(
+        SinkCapabilities {
+            max_pixel_clock_mhz: Some(20),
+            ..SinkCapabilities::default()
+        },
+        unrepeated_480i(),
+    );
+    let carried = display_types::repeated_form(&listed);
+    assert_eq!(carried.width, 1440);
+    for driven in [&listed, &carried] {
+        assert!(
+            ConstraintRule::<Violation>::check(
+                &PixelClockCheck::new(),
+                &sink,
+                &SourceCapabilities::default(),
+                &CableCapabilities::default(),
+                &config(driven),
+            )
+            .is_none()
+        );
+    }
+}

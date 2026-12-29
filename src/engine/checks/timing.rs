@@ -163,6 +163,9 @@ const PIXEL_CLOCK_STEP_KHZ: u32 = 10;
 /// Whether `mode` is the mode the sink's `entry` lists.
 #[cfg(any(feature = "alloc", feature = "std"))]
 fn same_mode(entry: &VideoMode, mode: &VideoMode) -> bool {
+    // A pixel-repeated mode matches its entry at either width: a negotiated configuration
+    // holds the one the link carries, whatever the sink lists.
+    let (entry, mode) = (&repeated_form(entry), &repeated_form(mode));
     let shape = |m: &VideoMode| {
         (
             m.width,
