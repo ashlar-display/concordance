@@ -549,6 +549,39 @@ fn the_cta_flags_declare_ycbcr_444_and_422() {
     assert_eq!(sink.color_capabilities.ycbcr422, eight);
 }
 
+/// The YCbCr flags of an extension older than revision 2 are read only on request; an unknown
+/// revision's are read as they stand.
+#[test]
+fn the_ycbcr_flags_are_read_from_revision_2() {
+    use crate::{YcbcrFlagsRevision, sink_capabilities_from_display_with};
+
+    let read = |revision: Option<u8>, rule: YcbcrFlagsRevision| {
+        let mut caps = DisplayCapabilities::default();
+        let mut cea = Cea861Capabilities::new(Cea861Flags::YCBCR_444 | Cea861Flags::YCBCR_422);
+        cea.revision = revision;
+        with_cea(&mut caps, cea);
+        let (sink, _) = sink_capabilities_from_display_with(&caps, rule);
+        let colors = sink.color_capabilities;
+        (!colors.ycbcr444.is_empty(), !colors.ycbcr422.is_empty())
+    };
+    let from_2 = YcbcrFlagsRevision::FromRevision2;
+    let any = YcbcrFlagsRevision::AnyRevision;
+
+    assert_eq!(read(Some(1), from_2), (false, false));
+    assert_eq!(read(Some(2), from_2), (true, true));
+    assert_eq!(read(Some(3), from_2), (true, true));
+    assert_eq!(read(None, from_2), (true, true));
+    assert_eq!(read(Some(1), any), (true, true));
+
+    // The plain conversion takes the default.
+    let mut caps = DisplayCapabilities::default();
+    let mut cea = Cea861Capabilities::new(Cea861Flags::YCBCR_444);
+    cea.revision = Some(1);
+    with_cea(&mut caps, cea);
+    let (sink, _) = sink_capabilities_from_display(&caps);
+    assert!(sink.color_capabilities.ycbcr444.is_empty());
+}
+
 #[test]
 fn the_edid_version_and_base_depth_are_copied() {
     let version = display_types::EdidVersion {

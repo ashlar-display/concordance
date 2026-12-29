@@ -9,5 +9,8 @@ pub use cable::CableCapabilities;
 pub use candidate::{CandidateConfig, Declarations};
 pub use sink::SinkCapabilities;
 #[cfg(any(feature = "alloc", feature = "std"))]
-pub use sink::{SinkBuildWarning, SupportedModes, sink_capabilities_from_display};
+pub use sink::{
+    SinkBuildWarning, SupportedModes, YcbcrFlagsRevision, sink_capabilities_from_display,
+    sink_capabilities_from_display_with,
+};
 pub use source::SourceCapabilities;

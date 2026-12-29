@@ -57,7 +57,10 @@ pub use output::rejection::RejectedConfig;
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use output::trace::ReasoningTrace;
 #[cfg(any(feature = "alloc", feature = "std"))]
-pub use types::{SinkBuildWarning, SupportedModes, sink_capabilities_from_display};
+pub use types::{
+    SinkBuildWarning, SupportedModes, YcbcrFlagsRevision, sink_capabilities_from_display,
+    sink_capabilities_from_display_with,
+};
 
 // Compiles and runs the README's examples as doctests.
 #[cfg(doctest)]

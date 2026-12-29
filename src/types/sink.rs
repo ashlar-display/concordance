@@ -46,6 +46,28 @@ impl SupportedModes {
     }
 }
 
+/// From which CTA extension revision the YCbCr 4:4:4 and 4:2:2 flags of the extension's
+/// header are read, as [`sink_capabilities_from_display_with`] takes it.
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum YcbcrFlagsRevision {
+    /// From revision 2, as Amlogic's driver (`CoreELEC/common_drivers` `44c281f03228`,
+    /// `drivers/media/vout/hdmitx_common/hdmitx_edid_parse.c:1896`) and NVIDIA's
+    /// (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/common/modeset/timing/nvt_edidext_861.c:1675`–`:1682`) read them.
+    #[default]
+    FromRevision2,
+    /// At any revision, as Linux reads them (torvalds/linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/drm_edid.c:6643`–`:6646`).
+    AnyRevision,
+}
+
+/// The first CTA extension revision whose YCbCr flags
+/// [`YcbcrFlagsRevision::FromRevision2`] reads.
+#[cfg(any(feature = "alloc", feature = "std"))]
+const YCBCR_FLAGS_REVISION: u8 = 2;
+
 /// Warning produced by [`sink_capabilities_from_display`] during EDID parsing.
 ///
 /// Returned alongside [`SinkCapabilities`] to surface construction-time anomalies
@@ -290,7 +312,19 @@ fn is_vic(entry: u8) -> bool {
 pub fn sink_capabilities_from_display(
     caps: &display_types::DisplayCapabilities,
 ) -> (SinkCapabilities, Vec<SinkBuildWarning>) {
-    use display_types::cea861::Cea861Capabilities;
+    sink_capabilities_from_display_with(caps, YcbcrFlagsRevision::default())
+}
+
+/// [`sink_capabilities_from_display`] with the caller's choice of the extension revisions
+/// whose YCbCr flags are read. Where
+/// [`Cea861Capabilities::revision`](display_types::cea861::Cea861Capabilities::revision) is
+/// `None`, as in a value built by hand, the flags are read as they stand.
+#[cfg(any(feature = "alloc", feature = "std"))]
+pub fn sink_capabilities_from_display_with(
+    caps: &display_types::DisplayCapabilities,
+    ycbcr_flags: YcbcrFlagsRevision,
+) -> (SinkCapabilities, Vec<SinkBuildWarning>) {
+    use display_types::cea861::{Cea861Capabilities, Cea861Flags};
     use display_types::{
         ColorBitDepth, ColorBitDepths, VideoInterface, color_capabilities_from_edid,
     };
@@ -301,12 +335,19 @@ pub fn sink_capabilities_from_display(
     // Prefer HF-SCDB (HDMI 2.1) over HF-VSDB (HDMI 2.0); both carry the same structure.
     let hdmi_forum = cea.and_then(|c| c.hf_scdb.as_ref().or(c.hf_vsdb.as_ref()));
 
-    // The flags count whatever the extension's revision, which `Cea861Capabilities` does not
-    // record.
+    let flags = cea.map(|c| {
+        let too_old = ycbcr_flags == YcbcrFlagsRevision::FromRevision2
+            && c.revision.is_some_and(|r| r < YCBCR_FLAGS_REVISION);
+        if too_old {
+            c.flags - (Cea861Flags::YCBCR_444 | Cea861Flags::YCBCR_422)
+        } else {
+            c.flags
+        }
+    });
     let mut color_capabilities = color_capabilities_from_edid(
         caps.digital_color_encoding,
         caps.base_color_bit_depth,
-        cea.map(|c| c.flags),
+        flags,
         hdmi_vsdb,
         hdmi_forum.map_or(ColorBitDepths::NONE, |forum| forum.dc_420()),
     );

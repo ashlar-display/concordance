@@ -73,6 +73,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `sink_capabilities_from_display_with` and `YcbcrFlagsRevision`: from which CTA extension
+  revision the YCbCr 4:4:4 and 4:2:2 flags are read. From revision 2 by default, which
+  `sink_capabilities_from_display` now applies; `AnyRevision` reads them as before.
 - `SinkCapabilities::preferred_mode`, `displayid_preferred_modes` and `native_pixels`, which
   `sink_capabilities_from_display` fills.
 - `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the
