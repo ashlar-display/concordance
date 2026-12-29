@@ -282,6 +282,10 @@ fn is_vic(entry: u8) -> bool {
 /// The HDMI Forum Sink Capability Data Block is preferred over the HDMI Forum
 /// Vendor-Specific Data Block when both are present (the former is the HDMI 2.1
 /// mechanism; the latter is the older HDMI 2.0 mechanism for the same data).
+///
+/// The colour depth is the EDID base block's,
+/// [`base_color_bit_depth`](display_types::DisplayCapabilities::base_color_bit_depth):
+/// `color_bit_depth`, which a DisplayID block may replace, is not read.
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub fn sink_capabilities_from_display(
     caps: &display_types::DisplayCapabilities,
@@ -301,7 +305,7 @@ pub fn sink_capabilities_from_display(
     // record.
     let mut color_capabilities = color_capabilities_from_edid(
         caps.digital_color_encoding,
-        caps.color_bit_depth,
+        caps.base_color_bit_depth,
         cea.map(|c| c.flags),
         hdmi_vsdb,
         hdmi_forum.map_or(ColorBitDepths::NONE, |forum| forum.dc_420()),
@@ -452,7 +456,7 @@ pub fn sink_capabilities_from_display(
                 by_blocks => Some(by_blocks),
             },
             edid_version: caps.edid_version,
-            base_depth: caps.color_bit_depth,
+            base_depth: caps.base_color_bit_depth,
             hdmi_vsdb: cea.and_then(|c| c.hdmi_vsdb.clone()),
             hdmi_forum: cea.and_then(|c| c.hf_scdb.clone().or_else(|| c.hf_vsdb.clone())),
             hdr_static: cea.and_then(|c| c.hdr_static_metadata.clone()),

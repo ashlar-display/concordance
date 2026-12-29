@@ -557,12 +557,18 @@ fn the_edid_version_and_base_depth_are_copied() {
     };
     let mut caps = DisplayCapabilities::default();
     caps.edid_version = Some(version);
-    caps.color_bit_depth = Some(ColorBitDepth::Depth10);
+    // A DisplayID block's depth beside the base block's.
+    caps.color_bit_depth = Some(ColorBitDepth::Depth12);
+    caps.base_color_bit_depth = Some(ColorBitDepth::Depth10);
 
     let (sink, _) = sink_capabilities_from_display(&caps);
 
     assert_eq!(sink.edid_version, Some(version));
     assert_eq!(sink.base_depth, Some(ColorBitDepth::Depth10));
+    // The RGB depths stop at the base block's too.
+    let rgb = sink.color_capabilities.rgb444;
+    assert!(rgb.supports(ColorBitDepth::Depth10));
+    assert!(!rgb.supports(ColorBitDepth::Depth12));
 }
 
 #[test]
