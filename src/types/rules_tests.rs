@@ -1,6 +1,6 @@
 use super::*;
 use crate::engine::checks::{
-    InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
+    DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
     Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::types::{CableCapabilities, Inputs, SinkCapabilities, SourceCapabilities};
@@ -36,6 +36,7 @@ fn the_defaults_are_those_of_the_types() {
         ycbcr422_sink_rate: Ycbcr422SinkRate::default(),
         ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::default(),
         ycbcr422_depth: Ycbcr422Depth::default(),
+        dvi_frl: DviFrl::default(),
     };
     assert_eq!(RuleOptions::new(), of_the_types);
     assert_eq!(RuleOptions::default(), of_the_types);

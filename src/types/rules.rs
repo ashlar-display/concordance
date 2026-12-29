@@ -1,8 +1,8 @@
 //! The settings of the built-in rules.
 
 use crate::engine::checks::{
-    InvertedRange, RangeLimitScope, RangeRateComparison, SCRAMBLED_ABOVE_MHZ, ScdcRequirement,
-    TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
+    DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, SCRAMBLED_ABOVE_MHZ,
+    ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 
 /// The settings of the built-in constraint rules, for behaviour on which implementations
@@ -83,6 +83,11 @@ pub struct RuleOptions {
     ///
     /// [`BitDepthCheck`][crate::engine::checks::BitDepthCheck] reads it.
     pub ycbcr422_depth: Ycbcr422Depth,
+    /// Whether a [DVI sink][crate::SinkCapabilities::interface] that has an HDMI Forum block may use
+    /// the FRL rates it states.
+    ///
+    /// [`FrlCeilingCheck`][crate::engine::checks::FrlCeilingCheck] reads it.
+    pub dvi_frl: DviFrl,
 }
 
 impl RuleOptions {
@@ -99,6 +104,7 @@ impl RuleOptions {
             ycbcr422_sink_rate: Ycbcr422SinkRate::AsSent,
             ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::Allowed,
             ycbcr422_depth: Ycbcr422Depth::AsDeclared,
+            dvi_frl: DviFrl::Refused,
         }
     }
 
@@ -168,6 +174,12 @@ impl RuleOptions {
     /// Sets [`ycbcr422_depth`][Self::ycbcr422_depth].
     pub const fn with_ycbcr422_depth(mut self, ycbcr422_depth: Ycbcr422Depth) -> Self {
         self.ycbcr422_depth = ycbcr422_depth;
+        self
+    }
+
+    /// Sets [`dvi_frl`][Self::dvi_frl].
+    pub const fn with_dvi_frl(mut self, dvi_frl: DviFrl) -> Self {
+        self.dvi_frl = dvi_frl;
         self
     }
 }

@@ -20,7 +20,7 @@ use crate::output::warning::Violation;
 /// Rules are evaluated in declaration order. In alloc mode all violations are
 /// collected; in no-alloc mode the engine short-circuits on the first failure.
 pub static DEFAULT_CHECKS: CheckList<Violation> = &[
-    &FrlCeilingCheck::new(),
+    &FrlCeilingCheck,
     &RefreshRateCheck,
     &PixelClockCheck,
     &TmdsClockCheck,

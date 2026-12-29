@@ -1,6 +1,6 @@
 use super::*;
 use crate::engine::checks::{
-    InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
+    DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
     Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::types::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
@@ -192,7 +192,10 @@ fn under_both(
     config: &CandidateConfig<'_>,
     rules: RuleOptions,
 ) -> [alloc::vec::Vec<alloc::string::String>; 2] {
-    let source = SourceCapabilities::default();
+    let source = SourceCapabilities {
+        max_frl_rate: HdmiForumFrl::Rate12Gbps4Lanes,
+        ..SourceCapabilities::default()
+    };
     let cable = CableCapabilities::unconstrained();
     let inputs = Inputs::new(sink, &source, &cable);
     [inputs, inputs.with_rules(&rules)].map(|inputs| match is_config_viable(inputs, config) {
@@ -430,4 +433,27 @@ fn the_probe_reads_the_depth_of_ycbcr422() {
     );
     assert_eq!(default, ["[bit_depth] bit depth not supported by sink"]);
     assert!(twelve.is_empty(), "{twelve:?}");
+}
+
+#[test]
+fn the_probe_reads_the_frl_rule_for_a_dvi_sink() {
+    let sink = SinkCapabilities {
+        interface: Some(display_types::SinkInterface::Dvi),
+        hdmi_forum: Some(forum(0, HdmiForumFrl::Rate12Gbps4Lanes)),
+        ..typical_sink()
+    };
+    // 1080p60 with its blanking, on the slowest FRL rate.
+    let timed = display_types::cea861::vic_to_mode(16).unwrap();
+    let mut on_frl = rgb8(&timed);
+    on_frl.frl_rate = HdmiForumFrl::Rate3Gbps3Lanes;
+    let [default, as_stated] = under_both(
+        &sink,
+        &on_frl,
+        RuleOptions::new().with_dvi_frl(DviFrl::AsStated),
+    );
+    assert_eq!(
+        default,
+        ["[frl_ceiling] FRL rate Rate3Gbps3Lanes exceeds sink limit of NotSupported"]
+    );
+    assert!(as_stated.is_empty(), "{as_stated:?}");
 }
