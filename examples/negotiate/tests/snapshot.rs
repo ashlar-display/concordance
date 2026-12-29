@@ -12,6 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
+use concordance::types::source::DscCapabilities;
 use concordance::{
     CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkBuildWarning, SinkCapabilities,
     SourceCapabilities, Support, UnknownLimits, Warning, ranker::policy::NegotiationPolicy,
@@ -38,13 +39,48 @@ const UPDATE_COMMAND: &str =
 /// How many differing lines of a file a failure prints.
 const SHOWN: usize = 5;
 
-/// The sources negotiated for: a name, the TMDS limit in kHz and the FRL rate. None of
-/// them compresses.
-const SOURCES: [(&str, u32, HdmiForumFrl); 3] = [
-    ("hdmi21", 600_000, HdmiForumFrl::Rate12Gbps4Lanes),
-    ("tmds340", 340_000, HdmiForumFrl::NotSupported),
-    ("tmds165", 165_000, HdmiForumFrl::NotSupported),
-];
+/// How many lines of a preset's list the file of a cut source holds.
+const CUT: usize = 60;
+
+/// A source negotiated for.
+struct Source {
+    name: &'static str,
+    capabilities: SourceCapabilities,
+    /// How many lines of each preset's list the file holds, `None` for all of them.
+    cut: Option<usize>,
+}
+
+/// The sources negotiated for. Three state everything and do not compress: a name, the TMDS
+/// limit in kHz and the FRL rate. `frl24dsc` compresses and `unknown` states nothing; their
+/// lists are long and cut.
+fn sources() -> [Source; 5] {
+    let stating = |max_tmds_khz, max_frl| {
+        SourceCapabilities::new(max_tmds_khz, max_frl)
+            .with_formats(Limit::Known(every_format()))
+            .with_dsc(Support::No)
+    };
+    let whole = |name, max_tmds_khz, max_frl| Source {
+        name,
+        capabilities: stating(max_tmds_khz, max_frl),
+        cut: None,
+    };
+    [
+        whole("hdmi21", 600_000, HdmiForumFrl::Rate12Gbps4Lanes),
+        whole("tmds340", 340_000, HdmiForumFrl::NotSupported),
+        whole("tmds165", 165_000, HdmiForumFrl::NotSupported),
+        Source {
+            name: "frl24dsc",
+            capabilities: stating(600_000, HdmiForumFrl::Rate6Gbps4Lanes)
+                .with_dsc(Support::Yes(DscCapabilities::new(true, 8, 192))),
+            cut: Some(CUT),
+        },
+        Source {
+            name: "unknown",
+            capabilities: SourceCapabilities::unknown(),
+            cut: Some(CUT),
+        },
+    ]
+}
 
 const PRESETS: [(&str, NegotiationPolicy); 3] = [
     ("best_quality", NegotiationPolicy::BEST_QUALITY),
@@ -80,13 +116,10 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
             .unwrap_or_else(|error| panic!("{}: {error}", edid.display()));
         let (sink, warnings) =
             sink_capabilities_from_display(&capabilities_from_edid(&parsed, &library));
-        for (name, max_tmds_khz, max_frl) in SOURCES {
-            let source = SourceCapabilities::new(max_tmds_khz, max_frl)
-                .with_formats(Limit::Known(every_format()))
-                .with_dsc(Support::No);
+        for source in sources() {
             expected.insert(
-                format!("{stem}.{name}.txt"),
-                snapshot(&sink, &warnings, &source),
+                format!("{stem}.{}.txt", source.name),
+                snapshot(&sink, &warnings, &source.capabilities, source.cut),
             );
         }
     }
@@ -214,6 +247,7 @@ fn snapshot(
     sink: &SinkCapabilities,
     warnings: &[SinkBuildWarning],
     source: &SourceCapabilities,
+    cut: Option<usize>,
 ) -> String {
     let cable = CableCapabilities::unconstrained();
     let mut text = String::from("conversion warnings:\n");
@@ -237,10 +271,11 @@ fn snapshot(
         assert_eq!(*first, by_rule, "rejections depend on the preset");
 
         writeln!(lists, "\n{name}: {}", accepted.len()).unwrap();
-        for config in &accepted {
-            let line = line(&config.resolved, &config.sources, &config.warnings);
-            writeln!(lists, "{line}").unwrap();
-        }
+        let lines: Vec<String> = accepted
+            .iter()
+            .map(|config| line(&config.resolved, &config.sources, &config.warnings))
+            .collect();
+        lists.push_str(&list(&lines, cut));
     }
 
     text.push_str("\nrejections by first rule:\n");
@@ -248,6 +283,21 @@ fn snapshot(
         writeln!(text, "{rule} {count}").unwrap();
     }
     text.push_str(&lists);
+    text
+}
+
+/// The lines of a list, the first `cut` of them where there are more, followed by how many
+/// the file leaves out.
+fn list(lines: &[String], cut: Option<usize>) -> String {
+    let shown = cut.map_or(lines.len(), |cut| cut.min(lines.len()));
+    let mut text = String::new();
+    for line in &lines[..shown] {
+        writeln!(text, "{line}").unwrap();
+    }
+    let left_out = lines.len() - shown;
+    if left_out > 0 {
+        writeln!(text, "... {left_out} more").unwrap();
+    }
     text
 }
 
@@ -777,6 +827,15 @@ fn a_line_adds_each_value_that_differs() {
          vrr=enabled:48-120 repetition=1 stereo=side-by-side aspect=64:27 [] \
          ! dsc-active"
     );
+}
+
+#[test]
+fn a_cut_list_says_how_many_lines_follow() {
+    let lines = ["a", "b", "c"].map(String::from);
+    assert_eq!(list(&lines, None), "a\nb\nc\n");
+    assert_eq!(list(&lines, Some(3)), "a\nb\nc\n");
+    assert_eq!(list(&lines, Some(2)), "a\nb\n... 1 more\n");
+    assert_eq!(list(&lines, Some(4)), "a\nb\nc\n");
 }
 
 #[test]

@@ -49,15 +49,21 @@ a test of the negotiate example,
 [`examples/negotiate/tests/snapshot.rs`](https://github.com/ashlar-display/concordance/blob/develop/examples/negotiate/tests/snapshot.rs),
 and CI runs it.
 
-It negotiates each EDID in `examples/negotiate/edids/` for three sources, none of which
-compresses (`hdmi21`: 600 MHz TMDS and FRL at 12 Gbps on four lanes; `tmds340` and
-`tmds165`: TMDS to 340 and 165 MHz, no FRL), over an unconstrained cable, and compares the
-result with `examples/negotiate/snapshots/<edid>.<source>.txt`. A file holds:
+It negotiates each EDID in `examples/negotiate/edids/` for five sources, over an
+unconstrained cable, and compares the result with
+`examples/negotiate/snapshots/<edid>.<source>.txt`. Three sources state everything and do
+not compress (`hdmi21`: 600 MHz TMDS and FRL at 12 Gbps on four lanes; `tmds340` and
+`tmds165`: TMDS to 340 and 165 MHz, no FRL). `frl24dsc` states 600 MHz TMDS, FRL at 6 Gbps
+on four lanes, every format and DSC; `unknown` states nothing
+(`SourceCapabilities::unknown()`). The EDIDs are real displays', and `made_*` ones made by
+hand for a case none of them has ([`edids/README.md`](../examples/negotiate/edids/README.md)).
+A file holds:
 
 - the warnings of the conversion from the EDID, one per line;
 - the rejected candidates counted by the first rule that rejected them, which no preset
   changes;
-- for each preset its name, the number of configurations and the whole list in order.
+- for each preset its name, the number of configurations and the list in order: the whole
+  list, or for `frl24dsc` and `unknown` its first 60 lines and how many follow.
 
 A configuration's line is the mode (size, `p` or `i`, rate in Hz, pixel clock in kHz or `-`),
 encoding, depth, link and range; then each value that differs from what
