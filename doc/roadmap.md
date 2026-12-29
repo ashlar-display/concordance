@@ -62,10 +62,10 @@ active sink/source/cable triples and returns a jointly valid configuration set.
 
 ### VRR constraint implementation
 
-`NegotiatedConfig.resolved.vrr_applicable` is always `false` today. Completing this requires
+`NegotiatedConfig.resolved.vrr` is always `Vrr::No` today. Completing this requires
 implementing VRR range validation (min/max refresh from the sink's VRR range descriptor) as a
-`ConstraintRule` and updating `vrr_applicable` in `DefaultRanker` to reflect the result. Until
-then the field's doc comment documents it as always-false.
+`ConstraintRule` and setting `vrr` in the builder to reflect the result. Until then the
+field's doc comment documents it as always `No`.
 
 ### DSC parameter resolution
 

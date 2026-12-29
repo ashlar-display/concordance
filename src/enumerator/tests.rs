@@ -45,6 +45,7 @@ fn hf_sink_dsc(max_frl_rate: HdmiForumFrl) -> HdmiForumSinkCap {
         false,
         false,
         false,
+        false, // bpc16
         false,
         false,
         HdmiForumFrl::NotSupported,

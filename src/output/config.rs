@@ -25,9 +25,11 @@ use crate::output::warning::{TaggedViolation, Violation, Warning};
 pub struct NegotiatedConfig<W = Warning, V = TaggedViolation<Violation>> {
     /// The resolved hardware configuration.
     ///
-    /// Contains the video mode, color encoding, transport tier, DSC requirement,
-    /// and VRR applicability. VRR (`resolved.vrr_applicable`) is always `false` in
-    /// the current release; see the roadmap.
+    /// Contains the video mode, color encoding, bit depth, link (with compression) and
+    /// quantization range, and the signalling fields. The range is the default of the mode and
+    /// encoding on the sink's interface (HDMI where the sink has an HDMI VSDB, else DVI). The
+    /// signalling fields stay at their defaults: VRR (`resolved.vrr`) is always `Vrr::No` in the
+    /// current release; see the roadmap.
     pub resolved: ResolvedDisplayConfig,
 
     /// The sources of the mode's declarations that permit this configuration, in the sink's

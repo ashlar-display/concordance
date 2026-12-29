@@ -7,8 +7,8 @@ use alloc::vec::Vec;
 
 use core::cmp::Ordering;
 
-use display_types::cea861::{mode_to_vic, vic_to_mode};
-use display_types::{ColorFormat, PictureAspect, VideoMode};
+use display_types::cea861::{HdmiForumFrl, mode_to_vic, vic_to_mode};
+use display_types::{ColorFormat, LinkMode, PictureAspect, VideoMode, repeated_form};
 
 use crate::diagnostic::Diagnostic;
 use crate::output::config::NegotiatedConfig;
@@ -80,6 +80,26 @@ fn pixel_area(mode: &VideoMode) -> u32 {
 
 fn size(mode: &VideoMode) -> (u16, u16) {
     (mode.width, mode.height)
+}
+
+/// The panel's size the sink states, at the width the link carries: a configuration's mode is
+/// in that form, so a size the sink lists a pixel-repeated mode at is widened as the mode is.
+fn stated_size(sink: &SinkCapabilities) -> Option<(u16, u16)> {
+    let stated = sink.native_pixels?;
+    let listed = || {
+        sink.preferred_mode
+            .iter()
+            .chain(&sink.displayid_preferred_modes)
+            .chain(sink.supported_modes.as_slice())
+            .filter(|mode| size(mode) == stated)
+    };
+    // Widened only if every mode listed at the size is: a 720-wide panel that takes a mode
+    // sent as listed is matched at its own size, whatever the list's order.
+    let carried = || listed().map(|mode| size(&repeated_form(mode)));
+    if carried().any(|carried| carried == stated) {
+        return Some(stated);
+    }
+    Some(carried().next().unwrap_or(stated))
 }
 
 /// Which rule of [`NativeSize`] gave the native size, for the trace.
@@ -156,7 +176,7 @@ fn native_size<V>(
     policy: &NegotiationPolicy,
     sink: Option<&SinkCapabilities>,
 ) -> ((u16, u16), NativeFrom) {
-    let modes = || configs.iter().map(|c| &c.resolved.mode);
+    let modes = || configs.iter().map(|c| c.resolved.mode());
     let accepted = |wanted: (u16, u16)| modes().any(|mode| size(mode) == wanted);
     let largest = || {
         // Of equal pixel counts, the taller: no size of them is then "taller than native".
@@ -164,7 +184,14 @@ fn native_size<V>(
         (mode.map_or((0, 0), size), NativeFrom::Largest)
     };
     let Some(sink) = sink else { return largest() };
-    let preferred = sink.preferred_mode.as_ref();
+    // The sink's modes as the link carries them, which is how the accepted ones are held.
+    let preferred = sink.preferred_mode.as_ref().map(repeated_form);
+    let preferred = preferred.as_ref();
+    let displayid_preferred: Vec<VideoMode> = sink
+        .displayid_preferred_modes
+        .iter()
+        .map(repeated_form)
+        .collect();
     let preferred_accepted = preferred.filter(|mode| accepted(size(mode)));
 
     match policy.native_size {
@@ -173,7 +200,7 @@ fn native_size<V>(
             preferred_accepted.map_or_else(largest, |mode| (size(mode), NativeFrom::Preferred))
         }
         NativeSize::Derived => {
-            if let Some(stated) = sink.native_pixels.filter(|&stated| accepted(stated)) {
+            if let Some(stated) = stated_size(sink).filter(|&stated| accepted(stated)) {
                 return (stated, NativeFrom::Stated);
             }
             let stated_preference = preferred_accepted.map(|preferred| {
@@ -188,8 +215,7 @@ fn native_size<V>(
                     None => (preferred, NativeFrom::Preferred),
                 }
             });
-            let displayid = sink
-                .displayid_preferred_modes
+            let displayid = displayid_preferred
                 .iter()
                 .filter(|mode| accepted(size(mode)))
                 .max_by_key(|mode| pixel_area(mode));
@@ -262,7 +288,7 @@ fn compare_configs<V>(
 ) -> Ordering {
     // 1. DSC penalty: non-DSC (false) sorts before DSC (true).
     if policy.penalize_dsc {
-        let ord = a.resolved.dsc_required.cmp(&b.resolved.dsc_required);
+        let ord = compressed(a).cmp(&compressed(b));
         if ord != Ordering::Equal {
             return ord;
         }
@@ -276,7 +302,7 @@ fn compare_configs<V>(
 
     // 2. Size: the native one, then the sizes no taller, then the taller ones, the smaller
     //    of those first.
-    let (a_mode, b_mode) = (&a.resolved.mode, &b.resolved.mode);
+    let (a_mode, b_mode) = (a.resolved.mode(), b.resolved.mode());
     let a_class = context.size_class(a_mode, policy);
     let b_class = context.size_class(b_mode, policy);
     if policy.prefer_native_resolution {
@@ -342,9 +368,9 @@ fn compare_configs<V>(
         // Power saving: lower refresh rate, lower bit depth, and simpler format are preferred.
         let ord = a
             .resolved
-            .mode
+            .mode()
             .refresh_rate
-            .cmp(&b.resolved.mode.refresh_rate);
+            .cmp(&b.resolved.mode().refresh_rate);
         if ord != Ordering::Equal {
             return ord;
         }
@@ -366,21 +392,26 @@ fn compare_configs<V>(
     // 4. Progressive before interlaced: false sorts before true.
     let ord = a
         .resolved
-        .mode
+        .mode()
         .is_interlaced()
-        .cmp(&b.resolved.mode.is_interlaced());
+        .cmp(&b.resolved.mode().is_interlaced());
     if ord != Ordering::Equal {
         return ord;
     }
 
     // 5. Lower FRL rate first: simpler link wins when all else is equal.
-    let ord = a.resolved.frl_rate.cmp(&b.resolved.frl_rate);
+    let ord = HdmiForumFrl::from(a.resolved.link).cmp(&HdmiForumFrl::from(b.resolved.link));
     if ord != Ordering::Equal {
         return ord;
     }
 
     // 6. Larger resolution area first (final tiebreaker).
-    pixel_area(&b.resolved.mode).cmp(&pixel_area(&a.resolved.mode))
+    pixel_area(b.resolved.mode()).cmp(&pixel_area(a.resolved.mode()))
+}
+
+/// Whether the link of `config` carries compression.
+fn compressed<V>(config: &NegotiatedConfig<Warning, V>) -> bool {
+    matches!(config.resolved.link, LinkMode::Frl { dsc: Some(_), .. })
 }
 
 /// Whether `config` carries an FRL capacity warning that `policy` deprioritizes.
@@ -408,7 +439,7 @@ fn record_preferences<V>(
     context: &Context,
 ) {
     let (native, from) = (context.native, context.from);
-    if policy.penalize_dsc && config.resolved.dsc_required {
+    if policy.penalize_dsc && compressed(config) {
         config.trace.steps.push(DecisionStep::PreferenceApplied {
             rule: "DSC penalized".into(),
         });
@@ -420,7 +451,7 @@ fn record_preferences<V>(
         });
     }
 
-    if policy.prefer_native_resolution && context.is_native(&config.resolved.mode) {
+    if policy.prefer_native_resolution && context.is_native(config.resolved.mode()) {
         config.trace.steps.push(DecisionStep::PreferenceApplied {
             rule: "native resolution preferred".into(),
         });
@@ -429,13 +460,13 @@ fn record_preferences<V>(
         });
     }
 
-    if policy.prefer_preferred_refresh && context.meets_preferred_refresh(&config.resolved.mode) {
+    if policy.prefer_preferred_refresh && context.meets_preferred_refresh(config.resolved.mode()) {
         config.trace.steps.push(DecisionStep::PreferenceApplied {
             rule: "at least the preferred refresh rate".into(),
         });
     }
 
-    if policy.prefer_native_resolution && context.size_class(&config.resolved.mode, policy) == 2 {
+    if policy.prefer_native_resolution && context.size_class(config.resolved.mode(), policy) == 2 {
         config.trace.steps.push(DecisionStep::PreferenceApplied {
             rule: format!(
                 "moved back as taller than the native size {}x{}: {}",
@@ -457,7 +488,7 @@ fn record_preferences<V>(
         rule: quality_rule.into(),
     });
 
-    if !config.resolved.mode.is_interlaced() {
+    if !config.resolved.mode().is_interlaced() {
         config.trace.steps.push(DecisionStep::PreferenceApplied {
             rule: "progressive mode preferred".into(),
         });

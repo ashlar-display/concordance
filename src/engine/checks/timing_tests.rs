@@ -622,7 +622,10 @@ fn exceeds_sink_limit_rejected() {
             ColorBitDepth::Depth8,
             HdmiForumFrl::NotSupported,
         ),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 100, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 100_000,
+            ..
+        })
     ));
 }
 
@@ -641,7 +644,10 @@ fn exceeds_source_limit_rejected() {
             ColorBitDepth::Depth8,
             HdmiForumFrl::NotSupported,
         ),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 100, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 100_000,
+            ..
+        })
     ));
 }
 
@@ -672,7 +678,10 @@ fn deep_color_10bpc_increases_clock() {
             ColorBitDepth::Depth10,
             HdmiForumFrl::NotSupported,
         ),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 165, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 165_000,
+            ..
+        })
     ));
 }
 
@@ -712,7 +721,10 @@ fn hf_scdb_nonzero_rate_is_ceiling() {
             ColorBitDepth::Depth8,
             HdmiForumFrl::NotSupported,
         ),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 100, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 100_000,
+            ..
+        })
     ));
 }
 
@@ -761,7 +773,10 @@ fn forum_rate_above_vsdb_raises_the_limit() {
 fn forum_rate_below_vsdb_is_the_limit() {
     assert!(matches!(
         sink_verdict(&sink_with_both_tmds_limits(600, 350), &uhd60()),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 350, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 350_000,
+            ..
+        })
     ));
 }
 
@@ -769,7 +784,10 @@ fn forum_rate_below_vsdb_is_the_limit() {
 fn forum_rate_of_340mhz_or_less_below_vsdb_is_the_limit() {
     assert!(matches!(
         sink_verdict(&sink_with_both_tmds_limits(600, 300), &uhd60()),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 300, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 300_000,
+            ..
+        })
     ));
 }
 
@@ -784,7 +802,10 @@ fn zero_forum_rate_leaves_the_vsdb_value() {
     assert!(sink_verdict(&sink_with_both_tmds_limits(600, 0), &uhd60()).is_none());
     assert!(matches!(
         sink_verdict(&sink_with_both_tmds_limits(165, 0), &uhd60()),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 165, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 165_000,
+            ..
+        })
     ));
 }
 
@@ -793,7 +814,10 @@ fn forum_rate_counts_without_scdc_by_default() {
     assert!(sink_verdict(&sink_without_scdc(300, 600), &uhd60()).is_none());
     assert!(matches!(
         sink_verdict(&sink_without_scdc(165, 300), &uhd60()),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 300, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 300_000,
+            ..
+        })
     ));
 }
 
@@ -821,7 +845,10 @@ fn required_scdc_holds_a_sink_that_cannot_be_scrambled_to_340mhz() {
     ] {
         assert!(matches!(
             scdc_verdict(&sink),
-            Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
+            Some(Violation::TmdsClockExceeded {
+                limit_khz: 340_000,
+                ..
+            })
         ));
     }
 }
@@ -844,7 +871,10 @@ fn required_scdc_leaves_other_limits() {
     assert!(scdc_verdict(&sink_with_both_tmds_limits(300, 600)).is_none());
     assert!(matches!(
         scdc_verdict(&sink_without_scdc(165, 0)),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 165, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 165_000,
+            ..
+        })
     ));
 }
 
@@ -859,7 +889,7 @@ fn sink_limit_mhz(check: TmdsClockCheck, sink: &SinkCapabilities) -> Option<u32>
         &config(&mode),
     )
     .map(|violation| match violation {
-        Violation::TmdsClockExceeded { limit_mhz, .. } => limit_mhz,
+        Violation::TmdsClockExceeded { limit_khz, .. } => limit_khz / 1000,
         other => panic!("unexpected violation: {other}"),
     })
 }
@@ -929,7 +959,10 @@ fn zero_vsdb_limit_is_not_a_limit_of_zero() {
 fn zero_vsdb_limit_leaves_the_forum_rate() {
     assert!(matches!(
         sink_verdict(&sink_with_both_tmds_limits(0, 100), &mode(60)),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 100, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 100_000,
+            ..
+        })
     ));
 }
 
@@ -941,7 +974,10 @@ fn hdmi_sink_with_no_tmds_value_is_held_to_340mhz() {
     }
     assert!(matches!(
         sink_verdict(&sink, &uhd60()),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 340_000,
+            ..
+        })
     ));
     let uhd30 = VideoMode::new(3840, 2160, 30u32, false).with_pixel_clock(297_000);
     assert!(sink_verdict(&sink, &uhd30).is_none());
@@ -961,7 +997,10 @@ fn zero_rates_alone_are_held_to_340mhz() {
     ] {
         assert!(matches!(
             sink_verdict(&sink, &uhd60()),
-            Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
+            Some(Violation::TmdsClockExceeded {
+                limit_khz: 340_000,
+                ..
+            })
         ));
     }
 }
@@ -1091,45 +1130,109 @@ fn ycbcr420_halves_clock_stays_within_limit() {
     );
 }
 
+/// A clock near `u32::MAX` at 16 bits has a rate no `u32` holds: refused, with a limit or
+/// without one, not wrapped around.
 #[test]
-fn extreme_pixel_clock_deep_color_does_not_overflow() {
-    // A sink-supplied clock near u32::MAX at 16 bpc (× 2) overflowed the u32
-    // multiply: panic with overflow checks, wrap-around (false accept) without.
+fn a_rate_too_large_to_state_is_refused() {
     let m = mode(60).with_pixel_clock(u32::MAX);
-    let v = tmds_check(
-        &SinkCapabilities::default(),
-        &source_with_tmds_limit(600_000),
-        &CableCapabilities::default(),
-        &m,
-        ColorFormat::Rgb444,
-        ColorBitDepth::Depth16,
-        HdmiForumFrl::NotSupported,
-    );
+    for source in [
+        source_with_tmds_limit(600_000),
+        SourceCapabilities::default(),
+    ] {
+        let v = tmds_check(
+            &SinkCapabilities::default(),
+            &source,
+            &CableCapabilities::default(),
+            &m,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth16,
+            HdmiForumFrl::NotSupported,
+        );
+        assert!(matches!(v, Some(Violation::NoTmdsRate { .. })), "{v:?}");
+    }
+}
+
+/// The largest clock there is still has a rate at 8 bits, held against the limits.
+#[test]
+fn the_largest_clock_is_held_to_the_limit() {
+    let m = mode(60).with_pixel_clock(u32::MAX);
+    let check = |source: &SourceCapabilities| {
+        tmds_check(
+            &SinkCapabilities::default(),
+            source,
+            &CableCapabilities::default(),
+            &m,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth8,
+            HdmiForumFrl::NotSupported,
+        )
+    };
     assert!(matches!(
-        v,
+        check(&source_with_tmds_limit(600_000)),
         Some(Violation::TmdsClockExceeded {
-            required_mhz: 8_589_934,
-            limit_mhz: 600,
+            required_khz: u32::MAX,
+            limit_khz: 600_000,
             ..
         })
     ));
+    assert!(check(&SourceCapabilities::default()).is_none());
 }
 
+/// TMDS carries neither 6 nor 14 bits, so they are refused without any limit; on FRL the
+/// check says nothing.
 #[test]
-fn extreme_pixel_clock_without_limits_does_not_overflow() {
-    let m = mode(60).with_pixel_clock(u32::MAX);
-    assert!(
+fn depths_without_a_tmds_rate_are_refused() {
+    let m = mode(60);
+    let check = |depth, frl_rate| {
         tmds_check(
             &SinkCapabilities::default(),
             &SourceCapabilities::default(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::Rgb444,
-            ColorBitDepth::Depth16,
+            depth,
+            frl_rate,
+        )
+    };
+    for depth in [ColorBitDepth::Depth6, ColorBitDepth::Depth14] {
+        let v = check(depth, HdmiForumFrl::NotSupported);
+        assert!(
+            matches!(
+                v,
+                Some(Violation::NoTmdsRate {
+                    color_encoding: ColorFormat::Rgb444,
+                    bit_depth,
+                }) if bit_depth == depth
+            ),
+            "{v:?}"
+        );
+        assert!(check(depth, HdmiForumFrl::Rate6Gbps4Lanes).is_none());
+    }
+}
+
+/// Half a kilohertz above the limit is above it: 226 667 kHz at 12 bits is 340 000.5 kHz.
+#[test]
+fn a_rate_a_fraction_above_the_limit_is_refused() {
+    let check = |clock_khz| {
+        tmds_check(
+            &sink_with_tmds_limit(340),
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &mode(60).with_pixel_clock(clock_khz),
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth12,
             HdmiForumFrl::NotSupported,
         )
-        .is_none()
-    );
+    };
+    assert!(check(226_666).is_none());
+    assert!(matches!(
+        check(226_667),
+        Some(Violation::TmdsClockExceeded {
+            required_khz: 340_001,
+            limit_khz: 340_000,
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -1156,7 +1259,7 @@ fn zero_cable_tmds_limit_is_no_limit() {
     assert!(matches!(
         check(&source_with_tmds_limit(100_000)),
         Some(Violation::TmdsClockExceeded {
-            limit_mhz: 100,
+            limit_khz: 100_000,
             limit_source: LimitSource::Source,
             ..
         })
@@ -1410,10 +1513,10 @@ fn ycbcr422_with_cable(
     )
     .map(|violation| match violation {
         Violation::TmdsClockExceeded {
-            required_mhz,
-            limit_mhz,
+            required_khz,
+            limit_khz,
             limit_source,
-        } => (required_mhz, limit_mhz, limit_source),
+        } => (required_khz, limit_khz, limit_source),
         other => panic!("{other:?}"),
     })
 }
@@ -1426,11 +1529,11 @@ fn ycbcr422_is_held_to_the_limits_at_the_8_bit_rate() {
     assert_eq!(ycbcr422_at_12_bits(rule, 165, 165_000, twelve), None);
     assert_eq!(
         ycbcr422_at_12_bits(rule, 140, 600_000, twelve),
-        Some((148, 140, Sink))
+        Some((148_500, 140_000, Sink))
     );
     assert_eq!(
         ycbcr422_at_12_bits(rule, 165, 140_000, twelve),
-        Some((148, 140, Source))
+        Some((148_500, 140_000, Source))
     );
 }
 
@@ -1441,24 +1544,88 @@ fn the_sink_limit_on_ycbcr422_can_count_the_depth() {
     let twelve = ColorBitDepth::Depth12;
     assert_eq!(
         ycbcr422_at_12_bits(rule, 165, 600_000, twelve),
-        Some((222, 165, Sink))
+        Some((222_750, 165_000, Sink))
     );
     // The source sends the 8-bit rate, so its limit does not count the depth.
     assert_eq!(ycbcr422_at_12_bits(rule, 225, 165_000, twelve), None);
     // Of two limits exceeded the lower is named, with the rate compared with it.
     assert_eq!(
         ycbcr422_at_12_bits(rule, 165, 140_000, twelve),
-        Some((148, 140, Source))
+        Some((148_500, 140_000, Source))
     );
 }
 
+/// `ByDepth` against a 300 MHz sink with no other limit.
+fn by_depth_at_300_mhz(
+    clock_khz: u32,
+    encoding: ColorFormat,
+    depth: ColorBitDepth,
+) -> Option<Violation> {
+    let driven = mode(60).with_pixel_clock(clock_khz);
+    let mut candidate = config(&driven);
+    candidate.color_encoding = encoding;
+    candidate.bit_depth = depth;
+    TmdsClockCheck::new()
+        .with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth)
+        .check(
+            &sink_with_tmds_limit(300),
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &candidate,
+        )
+}
+
+/// `ByDepth` is about 4:2:2 alone: 4:2:0 is held to the sink's limit at half the pixel clock,
+/// as it is sent.
 #[test]
-fn ycbcr422_at_16_bits_counts_the_depth() {
-    use crate::output::warning::LimitSource::Sink;
-    assert_eq!(
-        ycbcr422_at_12_bits(TmdsClockCheck::new(), 165, 600_000, ColorBitDepth::Depth16),
-        Some((297, 165, Sink))
+fn by_depth_leaves_ycbcr420_at_the_rate_sent() {
+    let violation = by_depth_at_300_mhz(594_000, ColorFormat::YCbCr420, ColorBitDepth::Depth8);
+    assert!(violation.is_none(), "{violation:?}");
+}
+
+/// A 4:2:2 rate that the depth multiplies past what a `u32` holds is above the sink's limit.
+#[test]
+fn a_rate_by_depth_too_large_to_state_exceeds_the_limit() {
+    let violation = by_depth_at_300_mhz(u32::MAX, ColorFormat::YCbCr422, ColorBitDepth::Depth12);
+    assert!(
+        matches!(
+            violation,
+            Some(Violation::TmdsClockExceeded {
+                required_khz: u32::MAX,
+                limit_khz: 300_000,
+                ..
+            })
+        ),
+        "{violation:?}"
     );
+}
+
+/// 4:2:2 at 16 bits has no rate, so either setting refuses it without a limit.
+#[test]
+fn ycbcr422_at_16_bits_is_refused() {
+    for rate in [Ycbcr422SinkRate::AsSent, Ycbcr422SinkRate::ByDepth] {
+        let m = mode(60);
+        let mut candidate = config(&m);
+        candidate.color_encoding = ColorFormat::YCbCr422;
+        candidate.bit_depth = ColorBitDepth::Depth16;
+        let v = ConstraintRule::<Violation>::check(
+            &TmdsClockCheck::new().with_ycbcr422_sink_rate(rate),
+            &SinkCapabilities::default(),
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &candidate,
+        );
+        assert!(
+            matches!(
+                v,
+                Some(Violation::NoTmdsRate {
+                    color_encoding: ColorFormat::YCbCr422,
+                    bit_depth: ColorBitDepth::Depth16,
+                })
+            ),
+            "{v:?}"
+        );
+    }
 }
 
 #[test]
@@ -1495,10 +1662,10 @@ fn unscrambled_ycbcr422(
     )
     .map(|violation| match violation {
         Violation::TmdsClockExceeded {
-            required_mhz,
-            limit_mhz,
+            required_khz,
+            limit_khz,
             limit_source,
-        } => (required_mhz, limit_mhz, limit_source),
+        } => (required_khz, limit_khz, limit_source),
         other => panic!("{other:?}"),
     })
 }
@@ -1511,7 +1678,7 @@ fn the_scrambling_cap_counts_the_rate_sent() {
     assert_eq!(unscrambled_ycbcr422(600, 600_000, 0, 340_000), None);
     assert_eq!(
         unscrambled_ycbcr422(600, 600_000, 0, 340_001),
-        Some((340, 340, Sink))
+        Some((340_001, 340_000, Sink))
     );
 }
 
@@ -1520,16 +1687,16 @@ fn of_limits_equal_to_the_scrambling_cap_the_cable_then_the_source_is_named() {
     use crate::output::warning::LimitSource::{Cable, Sink, Source};
     assert_eq!(
         unscrambled_ycbcr422(600, 600_000, 340_000, 371_250),
-        Some((371, 340, Cable))
+        Some((371_250, 340_000, Cable))
     );
     assert_eq!(
         unscrambled_ycbcr422(600, 340_000, 0, 371_250),
-        Some((371, 340, Source))
+        Some((371_250, 340_000, Source))
     );
     // The sink's own 340 MHz ties too, and the rate sent is named, not the one by depth.
     assert_eq!(
         unscrambled_ycbcr422(340, 600_000, 0, 371_250),
-        Some((371, 340, Sink))
+        Some((371_250, 340_000, Sink))
     );
 }
 
@@ -1544,7 +1711,7 @@ fn the_cable_limit_counts_the_rate_sent() {
     );
     assert_eq!(
         ycbcr422_with_cable(rule, 600, 600_000, 140_000, twelve),
-        Some((148, 140, Cable))
+        Some((148_500, 140_000, Cable))
     );
 }
 
@@ -1557,7 +1724,7 @@ fn ycbcr422_at_10_bits_is_sent_at_the_8_bit_rate() {
     let by_depth = rule.with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth);
     assert_eq!(
         ycbcr422_at_12_bits(by_depth, 165, 600_000, ten),
-        Some((185, 165, Sink))
+        Some((185_625, 165_000, Sink))
     );
 }
 
@@ -1568,10 +1735,165 @@ fn of_equal_tmds_limits_the_cable_is_named_then_the_source() {
     let twelve = ColorBitDepth::Depth12;
     assert_eq!(
         ycbcr422_with_cable(rule, 140, 140_000, 140_000, twelve),
-        Some((148, 140, Cable))
+        Some((148_500, 140_000, Cable))
     );
     assert_eq!(
         ycbcr422_with_cable(rule, 140, 140_000, 0, twelve),
-        Some((148, 140, Source))
+        Some((148_500, 140_000, Source))
     );
+}
+
+/// 480i as Linux lists it, 720 wide at 13.5 MHz, though the link carries it at 27 MHz.
+fn unrepeated_480i() -> VideoMode {
+    let mut mode = VideoMode::new(720, 480, 60u16, true);
+    mode.pixel_clock_khz = Some(13_500);
+    mode.h_front_porch = 19;
+    mode.h_sync_width = 62;
+    mode.h_blank = Some(138);
+    mode.v_front_porch = 4;
+    mode.v_sync_width = 3;
+    mode.v_blank = Some(22);
+    mode
+}
+
+#[test]
+fn the_tmds_rate_of_a_repeated_mode_counts_the_copies() {
+    let mode = unrepeated_480i();
+    let check = |source_khz| {
+        tmds_check(
+            &SinkCapabilities::default(),
+            &source_with_tmds_limit(source_khz),
+            &CableCapabilities::default(),
+            &mode,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth8,
+            HdmiForumFrl::NotSupported,
+        )
+    };
+    assert!(check(27_000).is_none());
+    assert!(matches!(
+        check(26_999),
+        Some(Violation::TmdsClockExceeded {
+            required_khz: 27_000,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn the_pixel_clock_of_a_repeated_mode_counts_the_copies() {
+    let mode = unrepeated_480i();
+    let check = |max_mhz| {
+        let sink = SinkCapabilities {
+            max_pixel_clock_mhz: Some(max_mhz),
+            ..SinkCapabilities::default()
+        };
+        ConstraintRule::<Violation>::check(
+            &PixelClockCheck::new(),
+            &sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &config(&mode),
+        )
+    };
+    assert!(check(27).is_none());
+    assert!(matches!(
+        check(26),
+        Some(Violation::PixelClockExceeded {
+            required_mhz: 27,
+            ..
+        })
+    ));
+}
+
+/// The refusal of RGB 8-bit at `clock_khz`, as (required, limit) in kHz.
+fn refused_at(sink: &SinkCapabilities, clock_khz: u32) -> Option<(u32, u32)> {
+    let mut driven = mode(60);
+    driven.pixel_clock_khz = Some(clock_khz);
+    ConstraintRule::<Violation>::check(
+        &TmdsClockCheck::new(),
+        sink,
+        &SourceCapabilities::default(),
+        &CableCapabilities::default(),
+        &config(&driven),
+    )
+    .map(|violation| match violation {
+        Violation::TmdsClockExceeded {
+            required_khz,
+            limit_khz,
+            limit_source: crate::output::warning::LimitSource::Sink,
+        } => (required_khz, limit_khz),
+        other => panic!("{other:?}"),
+    })
+}
+
+#[test]
+fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
+    use display_types::SinkInterface;
+
+    let mut sink = SinkCapabilities {
+        interface: Some(SinkInterface::Dvi),
+        ..SinkCapabilities::default()
+    };
+    assert_eq!(refused_at(&sink, 165_000), None);
+    assert_eq!(refused_at(&sink, 166_000), Some((166_000, 165_000)));
+    // A rate it does state is its limit.
+    let mut stating = sink_with_tmds_limit(225);
+    stating.interface = Some(SinkInterface::Dvi);
+    assert_eq!(refused_at(&stating, 225_000), None);
+    assert_eq!(refused_at(&stating, 226_000), Some((226_000, 225_000)));
+    // An HDMI VSDB beside a stated DVI changes nothing.
+    sink.hdmi_vsdb = Some(HdmiVsdb::new(
+        0,
+        HdmiVsdbFlags::empty(),
+        None,
+        None,
+        None,
+        None,
+        None,
+    ));
+    assert_eq!(refused_at(&sink, 166_000), Some((166_000, 165_000)));
+    sink.hdmi_vsdb = None;
+    // A sink that states no interface has no ceiling of its own.
+    sink.interface = None;
+    assert_eq!(refused_at(&sink, 600_000), None);
+}
+
+#[test]
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn a_repeated_mode_is_listed_at_the_width_the_link_carries() {
+    let (sink, listed) = listing(
+        SinkCapabilities {
+            max_pixel_clock_mhz: Some(20),
+            ..SinkCapabilities::default()
+        },
+        unrepeated_480i(),
+    );
+    let carried = display_types::repeated_form(&listed);
+    assert_eq!(carried.width, 1440);
+    for driven in [&listed, &carried] {
+        assert!(
+            ConstraintRule::<Violation>::check(
+                &PixelClockCheck::new(),
+                &sink,
+                &SourceCapabilities::default(),
+                &CableCapabilities::default(),
+                &config(driven),
+            )
+            .is_none()
+        );
+    }
+}
+
+#[test]
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn only_a_whole_multiple_of_a_width_may_be_its_repetition() {
+    use super::may_repeat;
+
+    assert!(may_repeat(720, 1440));
+    assert!(may_repeat(1440, 720));
+    assert!(may_repeat(720, 2880));
+    assert!(!may_repeat(1440, 1440));
+    assert!(!may_repeat(1280, 1920));
+    assert!(!may_repeat(0, 1440));
 }

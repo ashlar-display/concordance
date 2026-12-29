@@ -9,6 +9,46 @@ fn limit_source_display() {
     assert_eq!(format!("{}", LimitSource::Cable), "cable");
 }
 
+/// A rate a fraction of a megahertz above its limit does not read as equal to it.
+#[test]
+fn a_tmds_rate_is_shown_with_the_decimals_it_needs() {
+    for (required_khz, limit_khz, text) in [
+        (594_000, 340_000, "594 MHz exceeds sink limit of 340 MHz"),
+        (
+            340_001,
+            340_000,
+            "340.001 MHz exceeds sink limit of 340 MHz",
+        ),
+        (
+            148_520,
+            148_500,
+            "148.52 MHz exceeds sink limit of 148.5 MHz",
+        ),
+        (25_020, 25_002, "25.02 MHz exceeds sink limit of 25.002 MHz"),
+    ] {
+        let violation = Violation::TmdsClockExceeded {
+            required_khz,
+            limit_khz,
+            limit_source: LimitSource::Sink,
+        };
+        assert_eq!(format!("{violation}"), format!("TMDS rate {text}"));
+    }
+}
+
+#[test]
+fn no_tmds_rate_message() {
+    use display_types::{ColorBitDepth, ColorFormat};
+
+    let violation = Violation::NoTmdsRate {
+        color_encoding: ColorFormat::YCbCr422,
+        bit_depth: ColorBitDepth::Depth16,
+    };
+    assert_eq!(
+        format!("{violation}"),
+        "no TMDS rate, or none a u32 of kHz holds, for YCbCr422 at 16 bits"
+    );
+}
+
 #[test]
 fn frl_capacity_messages() {
     use crate::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};

@@ -12,6 +12,7 @@ use concordance::{
     CableCapabilities, NegotiatorBuilder, SinkCapabilities, SourceCapabilities, TaggedViolation,
     Violation, sink_capabilities_from_display,
 };
+use display_types::SinkInterface;
 use display_types::cea861::{Cea861Capabilities, Cea861Flags, vic_to_mode};
 use display_types::{
     ColorBitDepth, ColorFormat, DigitalColorEncoding, DisplayCapabilities, DtdArea,
@@ -63,11 +64,13 @@ fn sink(modes: Vec<VideoMode>, mut cea: Cea861Capabilities) -> SinkCapabilities 
     cea.flags = Cea861Flags::YCBCR_444;
     let mut caps = DisplayCapabilities::default();
     caps.digital_color_encoding = Some(DigitalColorEncoding::Rgb444YCbCr444);
-    caps.color_bit_depth = Some(ColorBitDepth::Depth8);
-    caps.supported_modes = modes;
+    caps.base_color_bit_depth = Some(ColorBitDepth::Depth8);
+    caps.set_modes(modes);
     caps.set_extension_data(0x02, cea);
-    let (sink, warnings) = sink_capabilities_from_display(&caps);
+    let (mut sink, warnings) = sink_capabilities_from_display(&caps);
     assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    // A television, though no HDMI VSDB is built here.
+    sink.interface = Some(SinkInterface::Hdmi);
     sink
 }
 
@@ -114,7 +117,9 @@ fn one_timing_declared_twice_is_ranked_once() {
     let mut seen = Vec::new();
     for config in &configs {
         let mut resolved = config.resolved.clone();
-        resolved.mode.source = None;
+        let mut mode = resolved.mode().clone();
+        mode.source = None;
+        resolved = resolved.with_mode(mode);
         assert!(!seen.contains(&resolved), "offered twice: {resolved:?}");
         seen.push(resolved);
     }
@@ -360,7 +365,7 @@ fn a_declaration_without_a_timing_does_not_decide_a_driven_timings_colour() {
             _ => (285_500, shared.clone()),
         };
         assert_eq!(
-            (config.resolved.mode.pixel_clock_khz, &config.sources),
+            (config.resolved.mode().pixel_clock_khz, &config.sources),
             (Some(clock), &sources),
             "{:?}",
             config.resolved.color_encoding
@@ -437,7 +442,7 @@ fn the_detailed_timing_is_driven_though_listed_after_its_svd() {
     );
     assert!(!configs.is_empty());
     for config in &configs {
-        assert_eq!(config.resolved.mode.source, driven);
+        assert_eq!(config.resolved.mode().source, driven);
     }
 }
 
@@ -458,7 +463,7 @@ fn a_y420_flag_on_one_mode_offers_no_other() {
     let mut heights: Vec<u16> = configs
         .iter()
         .filter(|c| c.resolved.color_encoding == ColorFormat::YCbCr420)
-        .map(|c| c.resolved.mode.height)
+        .map(|c| c.resolved.mode().height)
         .collect();
     heights.dedup();
     assert_eq!(heights, [720]);

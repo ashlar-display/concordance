@@ -9,6 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **`sink_capabilities_from_display` takes the colour depth from the EDID base block.** A
+  depth a DisplayID block states replaced it before, higher or lower;
+  `ColorDepthSource::DisplayId` reads the one of a DisplayID 2.x Display Parameters block. A `DisplayCapabilities` built by hand, or stored before the field existed, states
+  the depth in `base_color_bit_depth`, or gets 8.
+- **The next display-types is required**, for now pinned to a commit of its develop. Its
+  `ResolvedDisplayConfig` is what `NegotiatedConfig::resolved` holds: `frl_rate` and
+  `dsc_required` are now `link`, `mode` is read with `mode()`, and `vrr_applicable` is `vrr`.
+  `range` is new: the default of the mode and encoding, on HDMI where the sink has an HDMI
+  block, else on DVI. A 720-pixel-wide mode sent with its pixels repeated is reported at the
+  width and clock the link carries, and the TMDS clock, pixel clock and FRL capacity checks
+  count it so: they counted the unrepeated clock.
+- **`sink_capabilities_from_display` reads YCbCr 4:4:4 and 4:2:2 from the CTA extension's
+  flags**, from extension revision 2, as well as the base block, so an ordinary HDMI
+  television now yields them, and the list holds those configurations. `POWER_SAVING`, which prefers the simpler format, can now
+  put one first.
+- **YCbCr 4:2:2 is offered above 8 bits**, up to 12: on EDID 1.4 up to the base block's depth,
+  otherwise as deep as RGB. `BitDepthCheck` reads this from the new
+  `SinkCapabilities::edid_version` and `base_depth`; `color_capabilities.ycbcr422` now says
+  only whether 4:2:2 is taken, so a hand-built sink's own 4:2:2 depths no longer limit it, and
+  the default enumerator offers 8, 10 and 12. `with_ycbcr422_depth` sets `Ycbcr422Depth::Twelve`
+  (12 whatever the sink declares) or `SourceLimit` (the source's own limit).
+- **`BitDepthCheck` has a field**, `ycbcr422_depth`. A check list that wrote `&BitDepthCheck`
+  writes `&BitDepthCheck::new()`.
+- **`ColorEncodingCheck` has a field**, `ycbcr422_sd_interlaced`: written
+  `&ColorEncodingCheck::new()`. 4:2:2 is offered on 480i and 576i by default, as on any mode;
+  `Ycbcr422SdInterlaced::Refused` refuses it there, as some drivers do.
+- **`FrlCeilingCheck` has a field**, `dvi_frl`: written `&FrlCeilingCheck::new()`. A DVI sink
+  gets no FRL by default; `DviFrl::AsStated` gives it the rates its Forum block states.
+- **A DVI sink is offered RGB at 8 bits, on TMDS only** unless `dvi_frl` (above) says otherwise. `SinkCapabilities::interface` says
+  which a sink is: `sink_capabilities_from_display` states DVI for an EDID with no HDMI VSDB,
+  unless its base block states DisplayPort, when it states nothing. A sink that states
+  nothing is restricted by nothing. A DVI sink that states no TMDS rate is held to 165 MHz, which can leave nothing of a mode list that starts above it.
+- **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
+  longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size
   is now what the sink states, not the largest accepted; sizes taller than it follow the
   others; `BEST_QUALITY` puts modes at least as fast as the sink's preferred one first; and
@@ -36,14 +70,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **YCbCr 4:2:2 is counted at the 8-bit TMDS rate**, which is what is sent, not multiplied by
   the depth. `with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth)` holds the sink's limit
   against the multiplied rate, as before, except the 340 MHz of a sink that cannot be
-  scrambled (`ScdcRequirement::Above340Mhz`), which is held against the rate sent. 16 bits is counted as before. So 4:2:2 at 10 or 12
-  bits now fits more limits, and a ranking that puts depth before color format places it above
+  scrambled (`ScdcRequirement::Above340Mhz`), which is held against the rate sent. So 4:2:2
+  at 10 or 12 bits now fits more limits, and a ranking that puts depth before color format places it above
   RGB at 8 bits: `BEST_PERFORMANCE`, and any policy with `prefer_color_fidelity` and
   `FidelityOrder::DepthFirst`, as policies saved with 0.6.0 read back.
-- **display-types 0.8.1 or later** is required.
+- **The TMDS rate is display-types' `tmds_character_rate_khz`**, rounded up to the next kHz
+  where it was rounded down, so a rate a fraction above a limit is refused. A candidate it
+  gives no rate (6 or 14 bits, YCbCr 4:2:2 at 16, or a rate too large for a `u32` of kHz) is
+  refused with the new `Violation::NoTmdsRate`, whatever the limits; 6 and 14 bits were counted
+  as 8, and 4:2:2 at 16 at twice the pixel clock.
+- **`Violation::TmdsClockExceeded` states its rate and limit in kHz**, as `required_khz` and
+  `limit_khz`, which were `required_mhz` and `limit_mhz` with the rest cut off. The message
+  still shows MHz, now with decimals where there are any: 340.001 MHz against a limit of 340.
 
 ### Added
 
+- `sink_capabilities_from_display_with` and `SinkConversion`, the conversion's choices:
+  `ycbcr_flags` (`YcbcrFlagsRevision`), from which CTA extension revision the YCbCr flags are
+  read, from 2 by default; and `color_depth` (`ColorDepthSource`), the base block's by
+  default, or a DisplayID 2.x block's.
 - `SinkCapabilities::preferred_mode`, `displayid_preferred_modes` and `native_pixels`, which
   `sink_capabilities_from_display` fills.
 - `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the
@@ -54,7 +99,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   television on a 340 MHz link gets RGB at 30 Hz rather than 4:2:0 at 60.
 - `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
   `fidelity_order` (`FidelityOrder`).
+- `BitDepthCheck::ycbcr422_depth` (`Ycbcr422Depth`), `new` and `with_ycbcr422_depth`.
+- `ColorEncodingCheck::new` and `with_ycbcr422_sd_interlaced` (`Ycbcr422SdInterlaced`).
+- `FrlCeilingCheck::new` and `with_dvi_frl` (`DviFrl`).
+- `SinkCapabilities::edid_version`, `base_depth` and `interface`.
 - `TmdsClockCheck::ycbcr422_sink_rate` (`Ycbcr422SinkRate`) and `with_ycbcr422_sink_rate`.
+- `Violation::NoTmdsRate`.
 - `RangeLimitScope`, and `scope` and `with_scope` on `RefreshRateCheck` and `PixelClockCheck`.
 
 ### Fixed

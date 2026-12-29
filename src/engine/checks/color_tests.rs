@@ -29,7 +29,7 @@ fn config<'a>(
 fn check_encoding(sink: &SinkCapabilities, encoding: ColorFormat) -> Option<Violation> {
     let m = mode();
     ConstraintRule::<Violation>::check(
-        &ColorEncodingCheck,
+        &ColorEncodingCheck::new(),
         sink,
         &SourceCapabilities::default(),
         &CableCapabilities::default(),
@@ -44,7 +44,7 @@ fn check_depth(
 ) -> Option<Violation> {
     let m = mode();
     ConstraintRule::<Violation>::check(
-        &BitDepthCheck,
+        &BitDepthCheck::new(),
         sink,
         &SourceCapabilities::default(),
         &CableCapabilities::default(),
@@ -161,7 +161,7 @@ fn ycbcr420_rejected_when_mode_absent_from_populated_lists() {
         ..Default::default()
     };
     let result = ConstraintRule::<Violation>::check(
-        &ColorEncodingCheck,
+        &ColorEncodingCheck::new(),
         &sink,
         &SourceCapabilities::default(),
         &CableCapabilities::default(),
@@ -242,12 +242,225 @@ fn unsupported_depth_rejected() {
 
 #[test]
 fn depth_checked_per_format() {
-    let sink = deep_color_sink();
-    // 10 bpc is supported for RGB and YCbCr 4:4:4 but not 4:2:2.
+    let mut sink = deep_color_sink();
+    sink.color_capabilities.ycbcr444 = ColorBitDepths::BPC_8;
     assert!(check_depth(&sink, ColorFormat::Rgb444, ColorBitDepth::Depth10).is_none());
-    assert!(check_depth(&sink, ColorFormat::YCbCr444, ColorBitDepth::Depth10).is_none());
     assert!(matches!(
-        check_depth(&sink, ColorFormat::YCbCr422, ColorBitDepth::Depth10),
+        check_depth(&sink, ColorFormat::YCbCr444, ColorBitDepth::Depth10),
         Some(Violation::BitDepthUnsupported)
     ));
+}
+
+/// The depths of 8 to 16 at which `sink` takes YCbCr 4:2:2.
+fn ycbcr422_depths(sink: &SinkCapabilities) -> [bool; 4] {
+    [
+        ColorBitDepth::Depth8,
+        ColorBitDepth::Depth10,
+        ColorBitDepth::Depth12,
+        ColorBitDepth::Depth16,
+    ]
+    .map(|depth| check_depth(sink, ColorFormat::YCbCr422, depth).is_none())
+}
+
+/// A sink that takes 4:2:2 and RGB at 8, 10, 12 and 16 bits as `rgb` says.
+fn ycbcr422_sink(rgb: ColorBitDepths) -> SinkCapabilities {
+    let mut sink = SinkCapabilities::default();
+    sink.color_capabilities.rgb444 = rgb;
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    sink
+}
+
+#[test]
+fn ycbcr422_without_edid_1_4_goes_as_deep_as_rgb_up_to_12() {
+    let eight = ColorBitDepths::BPC_8;
+    assert_eq!(
+        ycbcr422_depths(&ycbcr422_sink(eight)),
+        [true, false, false, false]
+    );
+    assert_eq!(
+        ycbcr422_depths(&ycbcr422_sink(eight.with(ColorBitDepth::Depth10))),
+        [true, true, false, false]
+    );
+    // A deeper RGB depth takes the shallower ones with it.
+    assert_eq!(
+        ycbcr422_depths(&ycbcr422_sink(eight.with(ColorBitDepth::Depth16))),
+        [true, true, true, false]
+    );
+    // An older EDID's stated depth does not count.
+    let mut older = ycbcr422_sink(eight);
+    older.edid_version = Some(display_types::EdidVersion {
+        version: 1,
+        revision: 3,
+    });
+    older.base_depth = Some(ColorBitDepth::Depth12);
+    assert_eq!(ycbcr422_depths(&older), [true, false, false, false]);
+}
+
+#[test]
+fn ycbcr422_on_edid_1_4_is_bounded_by_the_base_depth() {
+    let deep = ColorBitDepths::BPC_8
+        .with(ColorBitDepth::Depth10)
+        .with(ColorBitDepth::Depth12);
+    let on_1_4 = |base_depth, rgb| {
+        let mut sink = ycbcr422_sink(rgb);
+        sink.edid_version = Some(display_types::EdidVersion {
+            version: 1,
+            revision: 4,
+        });
+        sink.base_depth = base_depth;
+        ycbcr422_depths(&sink)
+    };
+    assert_eq!(on_1_4(None, deep), [true, false, false, false]);
+    assert_eq!(
+        on_1_4(Some(ColorBitDepth::Depth10), deep),
+        [true, true, false, false]
+    );
+    // Whatever RGB takes, and never above 12.
+    assert_eq!(
+        on_1_4(Some(ColorBitDepth::Depth16), ColorBitDepths::BPC_8),
+        [true, true, true, false]
+    );
+}
+
+#[test]
+fn ycbcr422_the_sink_does_not_take_has_no_depth() {
+    let mut sink = ycbcr422_sink(ColorBitDepths::BPC_8);
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::NONE;
+    assert_eq!(ycbcr422_depths(&sink), [false; 4]);
+}
+
+/// The depths of 8 to 16 at which `sink` takes YCbCr 4:2:2 by `rule`.
+fn ycbcr422_depths_by(sink: &SinkCapabilities, rule: Ycbcr422Depth) -> [bool; 4] {
+    let m = mode();
+    [
+        ColorBitDepth::Depth8,
+        ColorBitDepth::Depth10,
+        ColorBitDepth::Depth12,
+        ColorBitDepth::Depth16,
+    ]
+    .map(|depth| {
+        ConstraintRule::<Violation>::check(
+            &BitDepthCheck::new().with_ycbcr422_depth(rule),
+            sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &config(&m, ColorFormat::YCbCr422, depth),
+        )
+        .is_none()
+    })
+}
+
+/// A sink that takes RGB at 8 bits only, on EDID 1.4 with `base_depth` or on 1.3.
+fn shallow_ycbcr422_sink(revision: u8, base_depth: Option<ColorBitDepth>) -> SinkCapabilities {
+    let mut sink = ycbcr422_sink(ColorBitDepths::BPC_8);
+    sink.edid_version = Some(display_types::EdidVersion {
+        version: 1,
+        revision,
+    });
+    sink.base_depth = base_depth;
+    sink
+}
+
+#[test]
+fn ycbcr422_can_be_12_bits_whatever_the_sink_declares() {
+    for revision in [3, 4] {
+        assert_eq!(
+            ycbcr422_depths_by(
+                &shallow_ycbcr422_sink(revision, None),
+                Ycbcr422Depth::Twelve
+            ),
+            [true, true, true, false]
+        );
+    }
+}
+
+#[test]
+fn ycbcr422_can_be_bounded_by_a_limit_of_the_sources_own() {
+    let ten = Ycbcr422Depth::SourceLimit(ColorBitDepth::Depth10);
+    let sixteen = Ycbcr422Depth::SourceLimit(ColorBitDepth::Depth16);
+    let older = shallow_ycbcr422_sink(3, None);
+    assert_eq!(ycbcr422_depths_by(&older, ten), [true, true, false, false]);
+    assert_eq!(
+        ycbcr422_depths_by(&older, sixteen),
+        [true, true, true, false]
+    );
+    // On EDID 1.4 the base block's depth bounds it too.
+    let stated = |base| shallow_ycbcr422_sink(4, Some(base));
+    assert_eq!(
+        ycbcr422_depths_by(&stated(ColorBitDepth::Depth12), ten),
+        [true, true, false, false]
+    );
+    assert_eq!(
+        ycbcr422_depths_by(&stated(ColorBitDepth::Depth10), sixteen),
+        [true, true, false, false]
+    );
+}
+
+#[test]
+fn a_dvi_sink_takes_rgb_at_8_bits_only() {
+    use display_types::SinkInterface;
+
+    let mut sink = deep_color_sink();
+    for (interface, rest) in [
+        (None, true),
+        (Some(SinkInterface::Hdmi), true),
+        (Some(SinkInterface::Dvi), false),
+    ] {
+        sink.interface = interface;
+        assert!(check_depth(&sink, ColorFormat::Rgb444, ColorBitDepth::Depth8).is_none());
+        assert!(check_encoding(&sink, ColorFormat::Rgb444).is_none());
+        assert_eq!(
+            check_depth(&sink, ColorFormat::Rgb444, ColorBitDepth::Depth10).is_none(),
+            rest
+        );
+        assert_eq!(check_encoding(&sink, ColorFormat::YCbCr444).is_none(), rest);
+    }
+}
+
+/// 4:2:2 on 480i and 576i is offered unless the setting refuses it, at either width the mode
+/// is listed, and no other mode or encoding is touched.
+#[test]
+fn ycbcr422_on_sd_interlaced_is_a_setting() {
+    use crate::engine::checks::Ycbcr422SdInterlaced;
+
+    let mut sink = SinkCapabilities::default();
+    sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8;
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    let refuses = |check: ColorEncodingCheck, mode: &VideoMode, encoding| {
+        let config = CandidateConfig::new(
+            mode,
+            encoding,
+            ColorBitDepth::Depth8,
+            display_types::HdmiForumFrl::NotSupported,
+            false,
+        );
+        ConstraintRule::<Violation>::check(
+            &check,
+            &sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &config,
+        )
+        .is_some()
+    };
+    let strict =
+        ColorEncodingCheck::new().with_ycbcr422_sd_interlaced(Ycbcr422SdInterlaced::Refused);
+    let is_422 = ColorFormat::YCbCr422;
+    for (width, height, rate, interlaced, refused) in [
+        (720, 480, 60u16, true, true),
+        (1440, 480, 60, true, true),
+        (1440, 576, 50, true, true),
+        (1440, 576, 100, true, false),
+        (1440, 576, 50, false, false),
+        (1920, 1080, 50, true, false),
+    ] {
+        let mode = VideoMode::new(width, height, rate, interlaced);
+        assert_eq!(
+            refuses(strict, &mode, is_422),
+            refused,
+            "{width}x{height} {rate}"
+        );
+        assert!(!refuses(ColorEncodingCheck::new(), &mode, is_422));
+        assert!(!refuses(strict, &mode, ColorFormat::Rgb444));
+    }
 }

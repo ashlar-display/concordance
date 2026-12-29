@@ -44,7 +44,8 @@ The following are out of scope:
 
 **Output:** A ranked list of `NegotiatedConfig`, each entry containing:
 - `resolved: ResolvedDisplayConfig` — the hardware-ready output: `VideoMode`, color format
-  and bit depth, FRL tier (or TMDS), DSC required flag, VRR applicability
+  and bit depth, link (TMDS, or an FRL rate with or without DSC), quantization range, and the
+  signalling fields, among them VRR, at their defaults
 - `sources` — the sources of the mode's declarations that permit this configuration
 - `warnings` — non-fatal warnings about the accepted configuration
 - `trace` — a `ReasoningTrace`
@@ -75,6 +76,11 @@ pub struct SinkCapabilities {
 
     // Bit depths per color format
     pub color_capabilities: ColorCapabilities,
+
+    // How deep the sink takes YCbCr 4:2:2, and whether it is DVI (None: not stated)
+    pub edid_version: Option<EdidVersion>,
+    pub base_depth: Option<ColorBitDepth>,
+    pub interface: Option<SinkInterface>,
 
     // HDMI 1.x capabilities (from HDMI VSDB; None if not present)
     pub hdmi_vsdb: Option<HdmiVsdb>,
@@ -212,12 +218,18 @@ Three checks have a setting for behaviour on which drivers differ:
   replace it with 60 Hz.
 - The pixel clock check holds the same modes as the refresh rate check to the sink's maximum
   pixel clock: unlisted ones by default.
-- The TMDS clock check takes the sink's stated rate with or without SCDC by default. With
+- A DVI sink is refused FRL by default; `FrlCeilingCheck::with_dvi_frl(DviFrl::AsStated)` gives
+  it the rates its HDMI Forum block states, still RGB at 8 bits.
+- The TMDS clock check takes the sink's stated rate with or without SCDC by default. A DVI
+  sink that states none is held to 165 MHz. With
   `ScdcRequirement::Above340Mhz`, a sink whose HDMI Forum block does not declare SCDC and a
   rate is held to 340 MHz, above which a link is scrambled. Its `unstated_hdmi_tmds_mhz` is
   the ceiling of an HDMI sink that states no rate: 340 MHz by default, or `None` for none.
   Its `rate_choice` says which of the HDMI VSDB's and the HDMI Forum block's rates is the
   limit (`TmdsRateChoice`: by default the Forum's where it states one, else the VSDB's).
+  The rate is display-types' `tmds_character_rate_khz`, rounded up to the next kHz; a
+  candidate it gives none, such as 6 bits or 4:2:2 at 16, is refused whatever the limits
+  (`Violation::NoTmdsRate`).
   YCbCr 4:2:2 up to 12 bits is sent at the 8-bit rate and held to the limits at it;
   `Ycbcr422SinkRate::ByDepth` holds the sink's stated or unstated ceiling against the rate
   multiplied by the depth instead, but not the 340 MHz of a sink that cannot be scrambled.
@@ -237,12 +249,12 @@ use concordance::engine::DefaultConstraintEngine;
 use concordance::output::warning::Violation;
 
 static MY_CHECKS: CheckList<Violation> = &[
-    &FrlCeilingCheck,
+    &FrlCeilingCheck::new(),
     &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
     &PixelClockCheck::new(),
     &TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz),
-    &ColorEncodingCheck,
-    &BitDepthCheck,
+    &ColorEncodingCheck::new(),
+    &BitDepthCheck::new(),
     &DscCheck,
     &FrlCapacityCheck,
 ];

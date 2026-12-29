@@ -1,7 +1,7 @@
 //! Sink (display) capability input type.
 
-use display_types::ColorCapabilities;
 use display_types::cea861::{ColorimetryBlock, HdmiForumSinkCap, HdmiVsdb, HdrStaticMetadata};
+use display_types::{ColorCapabilities, SinkInterface};
 
 #[cfg(any(feature = "alloc", feature = "std"))]
 use alloc::vec::Vec;
@@ -43,6 +43,100 @@ impl SupportedModes {
     /// Returns the modes as a slice.
     pub fn as_slice(&self) -> &[VideoMode] {
         &self.0
+    }
+}
+
+/// From which CTA extension revision the YCbCr 4:4:4 and 4:2:2 flags of the extension's
+/// header are read: [`SinkConversion::ycbcr_flags`].
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum YcbcrFlagsRevision {
+    /// From revision 2, as Amlogic's driver (`CoreELEC/common_drivers` `44c281f03228`,
+    /// `drivers/media/vout/hdmitx_common/hdmitx_edid_parse.c:1896`) and NVIDIA's
+    /// (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/common/modeset/timing/nvt_edidext_861.c:1675`–`:1682`) read them.
+    #[default]
+    FromRevision2,
+    /// At any revision, as Linux reads them (torvalds/linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/drm_edid.c:6643`–`:6646`).
+    AnyRevision,
+}
+
+/// The first CTA extension revision whose YCbCr flags
+/// [`YcbcrFlagsRevision::FromRevision2`] reads.
+#[cfg(any(feature = "alloc", feature = "std"))]
+const YCBCR_FLAGS_REVISION: u8 = 2;
+
+/// The CTA header flags [`YcbcrFlagsRevision`] is about.
+#[cfg(any(feature = "alloc", feature = "std"))]
+const YCBCR_FLAGS: display_types::cea861::Cea861Flags =
+    display_types::cea861::Cea861Flags::YCBCR_444
+        .union(display_types::cea861::Cea861Flags::YCBCR_422);
+
+/// Which colour depth of the EDID the sink's depths come from:
+/// [`SinkConversion::color_depth`].
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ColorDepthSource {
+    /// The base block's,
+    /// [`base_color_bit_depth`](display_types::DisplayCapabilities::base_color_bit_depth),
+    /// whatever a DisplayID block states, as Linux takes it: it reads the base block's after
+    /// DisplayID (torvalds/linux `4dce97c6c265`, `drivers/gpu/drm/drm_edid.c:6970`,
+    /// `:6991`–`:7012`).
+    #[default]
+    BaseBlock,
+    /// A DisplayID 2.x Display Parameters block's, where there is one, a block that states
+    /// none leaving the depth unknown; else the base block's. NVIDIA's parser replaces the
+    /// base block's so (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/common/modeset/timing/nvt_edidext_displayid20.c:314`). The depths of DisplayID 1.x
+    /// blocks are not read, as it does not put them there.
+    DisplayId,
+}
+
+/// The extension tag DisplayID data is stored under.
+#[cfg(any(feature = "alloc", feature = "std"))]
+const DISPLAYID_EXTENSION: u8 = 0x70;
+
+/// The depth [`ColorDepthSource::DisplayId`] takes.
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn displayid_depth(
+    caps: &display_types::DisplayCapabilities,
+) -> Option<display_types::ColorBitDepth> {
+    use display_types::ColorBitDepth::{Depth6, Depth8, Depth10, Depth12, Depth14, Depth16};
+
+    let params = caps
+        .get_extension_data::<display_types::DisplayIdCapabilities>(DISPLAYID_EXTENSION)
+        .and_then(|did| did.display_params_v2.as_ref());
+    let Some(params) = params else {
+        return caps.base_color_bit_depth;
+    };
+    let bits = params.color_bit_depth?;
+    [Depth6, Depth8, Depth10, Depth12, Depth14, Depth16]
+        .into_iter()
+        .find(|depth| depth.bits_per_primary() == bits)
+}
+
+/// The choices [`sink_capabilities_from_display_with`] leaves to the caller.
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SinkConversion {
+    /// From which CTA extension revision the YCbCr flags are read.
+    pub ycbcr_flags: YcbcrFlagsRevision,
+    /// Which colour depth the sink's depths come from.
+    pub color_depth: ColorDepthSource,
+}
+
+#[cfg(any(feature = "alloc", feature = "std"))]
+impl SinkConversion {
+    /// The defaults, as [`sink_capabilities_from_display`] applies them.
+    pub const fn new() -> Self {
+        Self {
+            ycbcr_flags: YcbcrFlagsRevision::FromRevision2,
+            color_depth: ColorDepthSource::BaseBlock,
+        }
     }
 }
 
@@ -141,8 +235,42 @@ pub struct SinkCapabilities {
     ///
     /// Derived from the EDID base block color encoding field, the Deep Color flags
     /// in the HDMI VSDB and HF-SCDB, and the CEA/CTA extension YCbCr 4:2:0 blocks.
-    /// The integration layer is responsible for assembling this from those sources.
+    /// The integration layer is responsible for assembling this from those sources. The
+    /// depths under `ycbcr422` say only that 4:2:2 is taken: how deep,
+    /// [`BitDepthCheck`][crate::engine::checks::BitDepthCheck] reads from
+    /// [`edid_version`][Self::edid_version], [`base_depth`][Self::base_depth] and the RGB
+    /// depths.
     pub color_capabilities: ColorCapabilities,
+
+    /// The EDID's version, or `None` where it is unknown. It decides how deep the sink takes
+    /// YCbCr 4:2:2, with [`base_depth`][Self::base_depth].
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub edid_version: Option<display_types::EdidVersion>,
+
+    /// The colour depth the EDID base block states, or `None` where it states none. Under
+    /// `ColorDepthSource::DisplayId` the conversion puts a DisplayID 2.x Display Parameters
+    /// block's here instead, where there is one.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub base_depth: Option<display_types::ColorBitDepth>,
+
+    /// Whether the sink is driven as DVI or as HDMI, or `None` where that is not stated.
+    ///
+    /// A [`Dvi`][display_types::SinkInterface::Dvi] sink takes RGB at 8 bits and nothing else, on
+    /// TMDS only unless [`FrlCeilingCheck::dvi_frl`][crate::engine::checks::FrlCeilingCheck]
+    /// gives it the FRL rates a Forum block states (Linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/display/drm_hdmi_state_helper.c:425`–`:429`; NVIDIA
+    /// open-gpu-kernel-modules `a4b95f6a2db0`, `src/nvidia-modeset/src/nvkms-dpy.c:3782`–`:3795`).
+    /// `None` restricts nothing, and the quantization range then takes a sink with an HDMI
+    /// VSDB for HDMI and any other for DVI.
+    ///
+    /// `sink_capabilities_from_display` states it: HDMI for an EDID with an HDMI VSDB; nothing
+    /// for one without it whose base block states DisplayPort; else DVI. An HDMI Forum block
+    /// does not make a sink HDMI: Linux (`drivers/gpu/drm/drm_edid.c:6467`–`:6472`), NVIDIA
+    /// (`src/nvidia-modeset/src/nvkms-hdmi.c:222`–`:227`) and Amlogic (`CoreELEC/common_drivers`
+    /// `44c281f03228`, `drivers/media/vout/hdmitx_common/hdmitx_edid_parse.c:1501`–`:1509`)
+    /// each take that from the VSDB alone.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub interface: Option<display_types::SinkInterface>,
 
     /// HDMI 1.x capabilities (from HDMI VSDB; `None` if not present).
     pub hdmi_vsdb: Option<HdmiVsdb>,
@@ -202,6 +330,23 @@ pub struct SinkCapabilities {
     pub native_pixels: Option<(u16, u16)>,
 }
 
+impl SinkCapabilities {
+    /// Whether the sink is stated to be DVI.
+    pub(crate) fn is_dvi(&self) -> bool {
+        self.interface == Some(SinkInterface::Dvi)
+    }
+
+    /// The interface the sink's blocks show: HDMI with an HDMI VSDB, else DVI.
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub(crate) fn interface_by_blocks(vsdb: bool) -> SinkInterface {
+        if vsdb {
+            SinkInterface::Hdmi
+        } else {
+            SinkInterface::Dvi
+        }
+    }
+}
+
 #[cfg(any(feature = "alloc", feature = "std"))]
 impl SinkCapabilities {
     /// The sink's audio as a bound for the FRL capacity computation:
@@ -233,12 +378,32 @@ fn is_vic(entry: u8) -> bool {
 /// The HDMI Forum Sink Capability Data Block is preferred over the HDMI Forum
 /// Vendor-Specific Data Block when both are present (the former is the HDMI 2.1
 /// mechanism; the latter is the older HDMI 2.0 mechanism for the same data).
+///
+/// The CTA extension's YCbCr flags are read from revision 2
+/// ([`YcbcrFlagsRevision::FromRevision2`]); [`sink_capabilities_from_display_with`] takes
+/// another choice ([`SinkConversion`]).
+///
+/// The colour depth is the EDID base block's ([`ColorDepthSource::BaseBlock`]), also a
+/// choice [`sink_capabilities_from_display_with`] takes.
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub fn sink_capabilities_from_display(
     caps: &display_types::DisplayCapabilities,
 ) -> (SinkCapabilities, Vec<SinkBuildWarning>) {
+    sink_capabilities_from_display_with(caps, SinkConversion::new())
+}
+
+/// [`sink_capabilities_from_display`] with the caller's choices. Where
+/// [`Cea861Capabilities::revision`](display_types::cea861::Cea861Capabilities::revision) is
+/// `None`, as in a value built by hand, the flags are read as they stand.
+#[cfg(any(feature = "alloc", feature = "std"))]
+pub fn sink_capabilities_from_display_with(
+    caps: &display_types::DisplayCapabilities,
+    choices: SinkConversion,
+) -> (SinkCapabilities, Vec<SinkBuildWarning>) {
     use display_types::cea861::Cea861Capabilities;
-    use display_types::{ColorBitDepth, ColorBitDepths, color_capabilities_from_edid};
+    use display_types::{
+        ColorBitDepth, ColorBitDepths, VideoInterface, color_capabilities_from_edid,
+    };
 
     let cea = caps.get_extension_data::<Cea861Capabilities>(0x02);
 
@@ -246,11 +411,25 @@ pub fn sink_capabilities_from_display(
     // Prefer HF-SCDB (HDMI 2.1) over HF-VSDB (HDMI 2.0); both carry the same structure.
     let hdmi_forum = cea.and_then(|c| c.hf_scdb.as_ref().or(c.hf_vsdb.as_ref()));
 
+    let flags = cea.map(|c| {
+        let too_old = choices.ycbcr_flags == YcbcrFlagsRevision::FromRevision2
+            && c.revision.is_some_and(|r| r < YCBCR_FLAGS_REVISION);
+        if too_old {
+            c.flags - YCBCR_FLAGS
+        } else {
+            c.flags
+        }
+    });
+    let depth = match choices.color_depth {
+        ColorDepthSource::BaseBlock => caps.base_color_bit_depth,
+        ColorDepthSource::DisplayId => displayid_depth(caps),
+    };
     let mut color_capabilities = color_capabilities_from_edid(
         caps.digital_color_encoding,
-        caps.color_bit_depth,
+        depth,
+        flags,
         hdmi_vsdb,
-        hdmi_forum,
+        hdmi_forum.map_or(ColorBitDepths::NONE, |forum| forum.dc_420()),
     );
 
     // VICs that take *only* YCbCr 4:2:0: the Y420 VDB's.
@@ -292,7 +471,7 @@ pub fn sink_capabilities_from_display(
     // listed the display-level depths would apply to every mode, so they are dropped.
     let lists_y420 = !ycbcr420_only_vics.is_empty()
         || !ycbcr420_capable_vics.is_empty()
-        || caps.supported_modes.iter().any(|mode| mode.y420);
+        || caps.supported_modes().iter().any(|mode| mode.y420);
     let mut unlisted_y420_depths = None;
     if lists_y420 {
         color_capabilities.ycbcr420 = color_capabilities.ycbcr420.with(ColorBitDepth::Depth8);
@@ -301,7 +480,7 @@ pub fn sink_capabilities_from_display(
         color_capabilities.ycbcr420 = ColorBitDepths::NONE;
     }
 
-    let (supported_modes, duplicates) = SupportedModes::from_vec(caps.supported_modes.clone());
+    let (supported_modes, duplicates) = SupportedModes::from_vec(caps.supported_modes().to_vec());
     let displayid_preferred_modes = supported_modes
         .as_slice()
         .iter()
@@ -390,6 +569,15 @@ pub fn sink_capabilities_from_display(
             min_v_rate: caps.min_v_rate,
             max_v_rate: caps.max_v_rate,
             color_capabilities,
+            interface: match SinkCapabilities::interface_by_blocks(hdmi_vsdb.is_some()) {
+                // Without an HDMI VSDB, a DisplayPort monitor is no DVI one.
+                SinkInterface::Dvi if caps.video_interface == Some(VideoInterface::DisplayPort) => {
+                    None
+                }
+                by_blocks => Some(by_blocks),
+            },
+            edid_version: caps.edid_version,
+            base_depth: depth,
             hdmi_vsdb: cea.and_then(|c| c.hdmi_vsdb.clone()),
             hdmi_forum: cea.and_then(|c| c.hf_scdb.clone().or_else(|| c.hf_vsdb.clone())),
             hdr_static: cea.and_then(|c| c.hdr_static_metadata.clone()),

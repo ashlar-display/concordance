@@ -110,7 +110,7 @@ fn displayid_preferred_modes_are_the_marked_ones() {
     let mut other = VideoMode::new(1920, 1080, 60u32, false);
     other.source = Some(source(1));
     let mut caps = DisplayCapabilities::default();
-    caps.supported_modes = vec![other, marked.clone()];
+    caps.set_modes(vec![other, marked.clone()]);
     caps.displayid_preferred.push(source(0));
     let (sink, _) = sink_capabilities_from_display(&caps);
     assert_eq!(sink.displayid_preferred_modes, vec![marked]);
@@ -142,10 +142,10 @@ fn dropped_displayid_preferred_marks_are_warned_about() {
 #[test]
 fn unique_modes_produce_no_warning() {
     let mut caps = DisplayCapabilities::default();
-    caps.supported_modes = alloc::vec![
+    caps.set_modes(alloc::vec![
         VideoMode::new(1920, 1080, 60u16, false),
         VideoMode::new(3840, 2160, 60u16, false),
-    ];
+    ]);
     let (sink, warnings) = sink_capabilities_from_display(&caps);
     assert!(warnings.is_empty());
     assert_eq!(sink.supported_modes.as_slice().len(), 2);
@@ -157,7 +157,7 @@ fn unique_modes_produce_no_warning() {
 fn duplicate_modes_produce_warning() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
     let mut caps = DisplayCapabilities::default();
-    caps.supported_modes = alloc::vec![mode.clone(), mode.clone()];
+    caps.set_modes(alloc::vec![mode.clone(), mode.clone()]);
     let (sink, warnings) = sink_capabilities_from_display(&caps);
     assert_eq!(sink.supported_modes.as_slice().len(), 1);
     assert!(
@@ -290,7 +290,7 @@ fn a_mode_marked_420_keeps_the_depths() {
     with_cea(&mut caps, cea);
     let mut mode = VideoMode::new(3840, 2160, 60u16, false);
     mode.y420 = true;
-    caps.supported_modes = alloc::vec![mode];
+    caps.set_modes(alloc::vec![mode]);
     let (sink, warnings) = sink_capabilities_from_display(&caps);
     assert_eq!(
         sink.color_capabilities.ycbcr420,
@@ -532,4 +532,170 @@ fn a_vic_both_only_420_and_unrestricted_is_reported() {
         [SinkBuildWarning::ContradictoryYcbcr420(Vic::new(97))]
     );
     assert!(sink.ycbcr420_only_vics.contains(&Vic::new(97)));
+}
+
+#[test]
+fn the_cta_flags_declare_ycbcr_444_and_422() {
+    let mut caps = DisplayCapabilities::default();
+    with_cea(
+        &mut caps,
+        Cea861Capabilities::new(Cea861Flags::YCBCR_444 | Cea861Flags::YCBCR_422),
+    );
+
+    let (sink, _) = sink_capabilities_from_display(&caps);
+
+    let eight = display_types::ColorBitDepths::BPC_8;
+    assert_eq!(sink.color_capabilities.ycbcr444, eight);
+    assert_eq!(sink.color_capabilities.ycbcr422, eight);
+}
+
+/// The YCbCr flags of an extension older than revision 2 are read only on request; an unknown
+/// revision's are read as they stand.
+#[test]
+fn the_ycbcr_flags_are_read_from_revision_2() {
+    use crate::{SinkConversion, YcbcrFlagsRevision, sink_capabilities_from_display_with};
+
+    let read = |revision: Option<u8>, rule: YcbcrFlagsRevision| {
+        let mut caps = DisplayCapabilities::default();
+        let mut cea = Cea861Capabilities::new(Cea861Flags::YCBCR_444 | Cea861Flags::YCBCR_422);
+        cea.revision = revision;
+        with_cea(&mut caps, cea);
+        let mut choices = SinkConversion::new();
+        choices.ycbcr_flags = rule;
+        let (sink, _) = sink_capabilities_from_display_with(&caps, choices);
+        let colors = sink.color_capabilities;
+        (!colors.ycbcr444.is_empty(), !colors.ycbcr422.is_empty())
+    };
+    let from_2 = YcbcrFlagsRevision::FromRevision2;
+    let any = YcbcrFlagsRevision::AnyRevision;
+
+    assert_eq!(read(Some(1), from_2), (false, false));
+    assert_eq!(read(Some(2), from_2), (true, true));
+    assert_eq!(read(Some(3), from_2), (true, true));
+    assert_eq!(read(None, from_2), (true, true));
+    assert_eq!(read(Some(1), any), (true, true));
+
+    // The plain conversion takes the default.
+    let mut caps = DisplayCapabilities::default();
+    let mut cea = Cea861Capabilities::new(Cea861Flags::YCBCR_444);
+    cea.revision = Some(1);
+    with_cea(&mut caps, cea);
+    let (sink, _) = sink_capabilities_from_display(&caps);
+    assert!(sink.color_capabilities.ycbcr444.is_empty());
+}
+
+/// A DisplayID 2.x block's depth is read only on request, for the RGB depths and the base
+/// depth. The depth a parser mirrors into `color_bit_depth` is not: it may be a 1.x block's.
+#[test]
+fn the_colour_depth_is_the_base_blocks_unless_displayid_is_chosen() {
+    use crate::{ColorDepthSource, SinkConversion, sink_capabilities_from_display_with};
+    use display_types::DisplayIdCapabilities;
+    use display_types::displayid::DisplayParamsV2;
+
+    // A base block stating 10 bits, another block's 12 mirrored beside it, and the 2.x block.
+    let read = |choices, params: Option<Option<u8>>| {
+        let mut caps = DisplayCapabilities::default();
+        caps.base_color_bit_depth = Some(ColorBitDepth::Depth10);
+        caps.color_bit_depth = Some(ColorBitDepth::Depth12);
+        if let Some(bits) = params {
+            let mut block = DisplayParamsV2::default();
+            block.color_bit_depth = bits;
+            let mut did = DisplayIdCapabilities::new(0x20, 0);
+            did.display_params_v2 = Some(block);
+            caps.set_extension_data(0x70, did);
+        }
+        let (sink, _) = sink_capabilities_from_display_with(&caps, choices);
+        let rgb = sink.color_capabilities.rgb444;
+        let deepest = [
+            ColorBitDepth::Depth16,
+            ColorBitDepth::Depth12,
+            ColorBitDepth::Depth10,
+            ColorBitDepth::Depth8,
+        ]
+        .into_iter()
+        .find(|&depth| rgb.supports(depth));
+        (sink.base_depth, deepest.unwrap())
+    };
+    let base = SinkConversion::new();
+    let mut displayid = SinkConversion::new();
+    displayid.color_depth = ColorDepthSource::DisplayId;
+    assert_eq!(base, SinkConversion::default());
+
+    let ten = (Some(ColorBitDepth::Depth10), ColorBitDepth::Depth10);
+    assert_eq!(read(base, Some(Some(8))), ten);
+    assert_eq!(read(displayid, None), ten);
+    assert_eq!(
+        read(displayid, Some(Some(8))),
+        (Some(ColorBitDepth::Depth8), ColorBitDepth::Depth8)
+    );
+    assert_eq!(
+        read(displayid, Some(Some(16))),
+        (Some(ColorBitDepth::Depth16), ColorBitDepth::Depth16)
+    );
+    assert_eq!(read(displayid, Some(None)), (None, ColorBitDepth::Depth8));
+}
+
+#[test]
+fn the_edid_version_and_base_depth_are_copied() {
+    let version = display_types::EdidVersion {
+        version: 1,
+        revision: 4,
+    };
+    let mut caps = DisplayCapabilities::default();
+    caps.edid_version = Some(version);
+    // A DisplayID block's depth beside the base block's.
+    caps.color_bit_depth = Some(ColorBitDepth::Depth12);
+    caps.base_color_bit_depth = Some(ColorBitDepth::Depth10);
+
+    let (sink, _) = sink_capabilities_from_display(&caps);
+
+    assert_eq!(sink.edid_version, Some(version));
+    assert_eq!(sink.base_depth, Some(ColorBitDepth::Depth10));
+    // The RGB depths stop at the base block's too.
+    let rgb = sink.color_capabilities.rgb444;
+    assert!(rgb.supports(ColorBitDepth::Depth10));
+    assert!(!rgb.supports(ColorBitDepth::Depth12));
+}
+
+#[test]
+fn the_interface_is_told_by_the_hdmi_vsdb() {
+    use display_types::SinkInterface;
+
+    let interface = |cea: Cea861Capabilities| {
+        let mut caps = DisplayCapabilities::default();
+        with_cea(&mut caps, cea);
+        sink_capabilities_from_display(&caps).0.interface
+    };
+    let cea = || Cea861Capabilities::new(Cea861Flags::empty());
+    assert_eq!(interface(cea()), Some(SinkInterface::Dvi));
+    let mut with_vsdb = cea();
+    with_vsdb.hdmi_vsdb = Some(vsdb());
+    assert_eq!(interface(with_vsdb), Some(SinkInterface::Hdmi));
+    let mut with_forum = cea();
+    with_forum.hf_vsdb = Some(hf_sink(600));
+    assert_eq!(interface(with_forum), Some(SinkInterface::Dvi));
+    // Without a CEA extension at all.
+    let (sink, _) = sink_capabilities_from_display(&DisplayCapabilities::default());
+    assert_eq!(sink.interface, Some(SinkInterface::Dvi));
+}
+
+#[test]
+fn a_displayport_edid_states_no_interface() {
+    use display_types::{SinkInterface, VideoInterface};
+
+    let interface = |video_interface, vsdb_too: bool| {
+        let mut caps = DisplayCapabilities::default();
+        caps.video_interface = video_interface;
+        let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+        cea.hdmi_vsdb = vsdb_too.then(vsdb);
+        with_cea(&mut caps, cea);
+        sink_capabilities_from_display(&caps).0.interface
+    };
+    let displayport = Some(VideoInterface::DisplayPort);
+    assert_eq!(interface(displayport, false), None);
+    assert_eq!(interface(displayport, true), Some(SinkInterface::Hdmi));
+    assert_eq!(
+        interface(Some(VideoInterface::Dvi), false),
+        Some(SinkInterface::Dvi)
+    );
 }

@@ -10,9 +10,15 @@ publish = false
 path = "../.."
 features = ["std"]
 
+# piaf and display-types are pinned until their next releases; drop `git` and `rev` then.
+# display-types' `rev` is concordance's and piaf's, so that all three share one build of it.
 [dependencies.piaf]
-version = "0.11.0"
+version = "0.12.0"
+git = "https://github.com/ashlar-display/piaf"
+rev = "c706b91840ddb54e8190adc0a6f2547a2a737406"
 features = ["std"]
 
 [dependencies.display-types]
 version = "0.8.1"
+git = "https://github.com/ashlar-display/display-types"
+rev = "8da50e77077de43712ae5cd73bd9186a3487b2f8"

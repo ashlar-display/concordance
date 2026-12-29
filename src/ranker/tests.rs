@@ -3,7 +3,10 @@ use alloc::vec::Vec;
 use core::cmp::Ordering;
 
 use display_types::cea861::{HdmiForumFrl, vic_to_mode};
-use display_types::{ColorBitDepth, ColorFormat, RefreshRate, ResolvedDisplayConfig, VideoMode};
+use display_types::{
+    ColorBitDepth, ColorFormat, DscConfig, FrlRate, LinkMode, RefreshRate, ResolvedDisplayConfig,
+    SignalRange, VideoMode,
+};
 
 use crate::output::{config::NegotiatedConfig, trace::ReasoningTrace, warning::Warning};
 use crate::ranker::policy::{FidelityOrder, NativeSize, NegotiationPolicy};
@@ -14,8 +17,8 @@ use crate::ranker::DefaultRanker;
 
 use super::ConfigRanker;
 use super::{
-    Context, NativeFrom, color_format_quality, compare_configs, native_size, pixel_area,
-    record_preferences, size,
+    Context, NativeFrom, color_format_quality, compare_configs, compressed, native_size,
+    pixel_area, record_preferences, size,
 };
 
 fn mode(width: u16, height: u16) -> VideoMode {
@@ -42,13 +45,28 @@ fn config(
             VideoMode::new(width, height, refresh_rate, interlaced),
             color_encoding,
             bit_depth,
-            frl_rate,
-            dsc_required,
-            false,
+            link(frl_rate, dsc_required),
+            SignalRange::Full,
         ),
         sources: Vec::new(),
         warnings: Vec::new(),
         trace: ReasoningTrace::new(),
+    }
+}
+
+/// The link at `frl_rate`, TMDS for [`HdmiForumFrl::NotSupported`]. Compression needs FRL,
+/// so a compressed one with no rate takes the lowest.
+fn link(frl_rate: HdmiForumFrl, dsc: bool) -> LinkMode {
+    match FrlRate::try_from(frl_rate) {
+        Ok(rate) => LinkMode::Frl {
+            rate,
+            dsc: dsc.then(DscConfig::new),
+        },
+        Err(_) if dsc => LinkMode::Frl {
+            rate: FrlRate::Rate3Gbps3Lanes,
+            dsc: Some(DscConfig::new()),
+        },
+        Err(_) => LinkMode::Tmds,
     }
 }
 
@@ -182,7 +200,7 @@ fn native_resolution_ranked_first() {
         false,
     );
     let fhd = base();
-    let native_pixels = native(size(&uhd.resolved.mode)); // 4K is native
+    let native_pixels = native(size(uhd.resolved.mode())); // 4K is native
     let policy = NegotiationPolicy::BEST_QUALITY;
 
     assert_eq!(
@@ -812,7 +830,7 @@ fn rank_orders_multiple_configs() {
             false,
             ColorFormat::Rgb444,
             ColorBitDepth::Depth8,
-            HdmiForumFrl::NotSupported,
+            HdmiForumFrl::Rate3Gbps3Lanes,
             true
         ),
         base(),
@@ -830,10 +848,10 @@ fn rank_orders_multiple_configs() {
     let result = DefaultRanker.rank(configs, &NegotiationPolicy::BEST_QUALITY);
 
     assert_eq!(result[0].resolved.bit_depth, ColorBitDepth::Depth10);
-    assert!(!result[0].resolved.dsc_required);
+    assert!(!compressed(&result[0]));
     assert_eq!(result[1].resolved.bit_depth, ColorBitDepth::Depth8);
-    assert!(!result[1].resolved.dsc_required);
-    assert!(result[2].resolved.dsc_required);
+    assert!(!compressed(&result[1]));
+    assert!(compressed(&result[2]));
 }
 
 #[test]
@@ -856,7 +874,7 @@ fn rank_derives_native_pixels_from_accepted_set() {
     let result = DefaultRanker.rank(alloc::vec![fhd, uhd], &NegotiationPolicy::BEST_QUALITY);
 
     // UHD is native, so it ranks first.
-    assert_eq!(result[0].resolved.mode.width, 3840);
+    assert_eq!(result[0].resolved.mode().width, 3840);
 
     // Only the native config should carry the native-resolution preference step.
     assert!(has_preference(&result[0], "native resolution preferred"));
@@ -999,7 +1017,7 @@ fn dsc_penalty_comes_before_the_frl_criterion() {
     let mut marginal_frl = frl(ColorBitDepth::Depth10, HdmiForumFrl::Rate6Gbps4Lanes);
     marginal_frl.warnings.push(marginal());
     let mut dsc = frl(ColorBitDepth::Depth10, HdmiForumFrl::Rate6Gbps4Lanes);
-    dsc.resolved.dsc_required = true;
+    dsc.resolved.link = link(HdmiForumFrl::Rate6Gbps4Lanes, true);
     let policy = NegotiationPolicy::BEST_QUALITY;
     assert_eq!(
         compare_configs(&marginal_frl, &dsc, &policy, &NATIVE),
@@ -1086,7 +1104,7 @@ fn accepted(sizes: &[(u16, u16)]) -> Vec<NegotiatedConfig<Warning>> {
         .iter()
         .map(|&(width, height)| {
             let mut c = base();
-            c.resolved.mode = timed((width, height));
+            c.resolved = c.resolved.with_mode(timed((width, height)));
             c
         })
         .collect()
@@ -1190,7 +1208,7 @@ fn native_size_settings() {
 fn only_rank_for_sink_reads_the_sink() {
     let sink = stating(Some(QHD), None);
     let policy = NegotiationPolicy::BEST_QUALITY;
-    let first = |ranked: Vec<NegotiatedConfig<Warning>>| ranked[0].resolved.mode.width;
+    let first = |ranked: Vec<NegotiatedConfig<Warning>>| ranked[0].resolved.mode().width;
     let configs = || accepted(&[HD, QHD, UHD]);
     assert_eq!(first(DefaultRanker.rank(configs(), &policy)), UHD.0);
     assert_eq!(
@@ -1247,7 +1265,7 @@ fn ranked(
         .rank_for_sink(configs, policy, sink)
         .iter()
         .map(|c| {
-            let mode = &c.resolved.mode;
+            let mode = &c.resolved.mode();
             (
                 size(mode),
                 mode.refresh_rate.unwrap().rounded_hz(),
@@ -1479,7 +1497,7 @@ fn the_trace_says_where_the_native_size_came_from() {
     ] {
         let configs = vec![rgb8(HD, 60), {
             let mut c = base();
-            c.resolved.mode = timed(UHD);
+            c.resolved = c.resolved.with_mode(timed(UHD));
             c
         }];
         let ranked = DefaultRanker.rank_for_sink(configs, &NegotiationPolicy::BEST_QUALITY, sink);
@@ -1489,7 +1507,7 @@ fn the_trace_says_where_the_native_size_came_from() {
 }
 
 fn size_of(c: &NegotiatedConfig<Warning>) -> (u16, u16) {
-    size(&c.resolved.mode)
+    size(c.resolved.mode())
 }
 
 #[test]
@@ -1580,7 +1598,7 @@ fn the_preferred_refresh_rate_is_compared_in_whole_hertz() {
         ..Default::default()
     };
     let mut fast = entry(HD, 60, false, ColorFormat::YCbCr422, ColorBitDepth::Depth8);
-    fast.resolved.mode = near_60();
+    fast.resolved = fast.resolved.with_mode(near_60());
     let slow = rgb8(HD, 59);
     let ranked =
         DefaultRanker.rank_for_sink(vec![slow, fast], &NegotiationPolicy::BEST_QUALITY, &sink);
@@ -1595,7 +1613,7 @@ fn derived_native_size_is_the_largest_of_the_larger_ce_formats() {
     };
     let mut configs = accepted(&[HD, UHD]);
     let mut preferred = base();
-    preferred.resolved.mode = vic_to_mode(4).unwrap();
+    preferred.resolved = preferred.resolved.with_mode(vic_to_mode(4).unwrap());
     configs.push(preferred);
     assert_eq!(
         native_size(&configs, &NegotiationPolicy::BEST_QUALITY, Some(&sink)),
@@ -1744,4 +1762,101 @@ fn a_displayid_preferred_mode_must_have_more_pixels_than_what_it_replaces() {
         native_of(&[HD, UHD, (4608, 1800)], NativeSize::Derived, &sink),
         (UHD, NativeFrom::LargerCeFormat)
     );
+}
+
+/// A sink's 720-wide preference and panel size are matched against configurations, whose
+/// modes are held at the 1440 the link carries.
+#[test]
+fn a_repeated_mode_the_sink_prefers_is_the_native_size() {
+    let sd = |width: u16| {
+        let mut mode = VideoMode::new(width, 480, 60u16, true);
+        let wider = width / 720;
+        mode.pixel_clock_khz = Some(13_500 * u32::from(wider));
+        mode.h_front_porch = 19 * wider;
+        mode.h_sync_width = 62 * wider;
+        mode.h_blank = Some(138 * wider);
+        mode.v_front_porch = 4;
+        mode.v_sync_width = 3;
+        mode.v_blank = Some(22);
+        mode
+    };
+    let with_mode = |mode: VideoMode| {
+        let mut config = base();
+        config.resolved = config.resolved.with_mode(mode);
+        config
+    };
+    let first = |sink: &SinkCapabilities| {
+        let ranked = DefaultRanker.rank_for_sink(
+            vec![with_mode(vic_to_mode(4).unwrap()), with_mode(sd(720))],
+            &NegotiationPolicy::BEST_QUALITY,
+            sink,
+        );
+        size(ranked[0].resolved.mode())
+    };
+
+    let preferred = SinkCapabilities {
+        preferred_mode: Some(sd(720)),
+        ..SinkCapabilities::default()
+    };
+    assert_eq!(first(&preferred), (1440, 480));
+
+    let marked = SinkCapabilities {
+        displayid_preferred_modes: vec![sd(720)],
+        ..SinkCapabilities::default()
+    };
+    assert_eq!(first(&marked), (1440, 480));
+
+    let mut stated = SinkCapabilities {
+        native_pixels: Some((720, 480)),
+        ..SinkCapabilities::default()
+    };
+    stated.supported_modes = crate::SupportedModes::from_vec(vec![sd(720)]).0;
+    assert_eq!(first(&stated), (1440, 480));
+
+    // The stated size is widened by a preference alone, listed either way.
+    let stated_beside = |preferred_mode, marked: Vec<VideoMode>| {
+        super::stated_size(&SinkCapabilities {
+            native_pixels: Some((720, 480)),
+            preferred_mode,
+            displayid_preferred_modes: marked,
+            ..SinkCapabilities::default()
+        })
+    };
+    assert_eq!(stated_beside(Some(sd(720)), vec![]), Some((1440, 480)));
+    assert_eq!(stated_beside(None, vec![sd(720)]), Some((1440, 480)));
+    assert_eq!(stated_beside(None, vec![]), Some((720, 480)));
+}
+
+/// A stated 720-wide size is widened only if every mode listed at it is, in either order.
+#[test]
+fn a_stated_size_does_not_depend_on_the_lists_order() {
+    let mut interlaced = VideoMode::new(720, 480, 60u16, true);
+    interlaced.pixel_clock_khz = Some(13_500);
+    (
+        interlaced.h_front_porch,
+        interlaced.h_sync_width,
+        interlaced.h_blank,
+    ) = (19, 62, Some(138));
+    (
+        interlaced.v_front_porch,
+        interlaced.v_sync_width,
+        interlaced.v_blank,
+    ) = (4, 3, Some(22));
+    let progressive = VideoMode::new(720, 480, 60u16, false);
+    assert_eq!(
+        size(&display_types::repeated_form(&interlaced)),
+        (1440, 480)
+    );
+
+    for listed in [
+        vec![interlaced.clone(), progressive.clone()],
+        vec![progressive.clone(), interlaced.clone()],
+    ] {
+        let mut sink = SinkCapabilities {
+            native_pixels: Some((720, 480)),
+            ..SinkCapabilities::default()
+        };
+        sink.supported_modes = crate::SupportedModes::from_vec(listed).0;
+        assert_eq!(super::stated_size(&sink), Some((720, 480)));
+    }
 }

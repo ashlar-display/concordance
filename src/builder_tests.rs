@@ -3,7 +3,7 @@ use crate::engine::{CheckResult, ConstraintEngine};
 use crate::enumerator::SliceEnumerator;
 use crate::output::warning::{Violation, Warning};
 use crate::types::CandidateConfig;
-use display_types::{ColorBitDepths, ColorCapabilities, VideoMode};
+use display_types::{ColorBitDepths, ColorCapabilities, LinkMode, VideoMode};
 
 // ── stubs ─────────────────────────────────────────────────────────────────
 
@@ -119,7 +119,7 @@ fn with_enumerator_overrides_sink_modes() {
         .negotiate(&sink, &source, &cable);
 
     assert_eq!(configs.len(), 1);
-    assert_eq!(configs[0].resolved.mode.width, 1920);
+    assert_eq!(configs[0].resolved.mode().width, 1920);
 }
 
 /// `with_engine` replaces the constraint check; an accept-all engine admits a
@@ -190,10 +190,11 @@ fn with_ranker_replaces_ordering() {
 
     assert_eq!(configs.len(), 2);
     assert_eq!(
-        configs[0].resolved.mode.width, 1920,
+        configs[0].resolved.mode().width,
+        1920,
         "ReverseRanker must put 1080p first"
     );
-    assert_eq!(configs[1].resolved.mode.width, 3840);
+    assert_eq!(configs[1].resolved.mode().width, 3840);
 }
 
 /// The builder gives the ranker the sink: a sink preferring a mode that is no CE format
@@ -216,7 +217,7 @@ fn the_ranker_reads_the_sink_it_negotiates_for() {
             &CableCapabilities::unconstrained(),
         );
 
-    assert_eq!(configs[0].resolved.mode.width, 2560);
+    assert_eq!(configs[0].resolved.mode().width, 2560);
 }
 
 /// `with_extra_rule` appends a constraint on top of the default engine;
@@ -351,7 +352,7 @@ fn negotiation_rejects_frl_rates_too_slow_for_the_timing() {
             c.resolved.color_encoding == ColorFormat::Rgb444
                 && c.resolved.bit_depth == ColorBitDepth::Depth12
         })
-        .map(|c| c.resolved.frl_rate)
+        .map(|c| HdmiForumFrl::from(c.resolved.link))
         .collect();
     assert!(!rgb12_rates.is_empty());
     assert!(!rgb12_rates.contains(&HdmiForumFrl::Rate3Gbps3Lanes));
@@ -526,6 +527,7 @@ fn compressed_configurations_are_on_frl_only() {
         false,
         false,
         false,
+        false, // bpc16
         false,
         false,
         HdmiForumFrl::Rate6Gbps4Lanes,
@@ -576,9 +578,190 @@ fn compressed_configurations_are_on_frl_only() {
 
     let compressed: Vec<HdmiForumFrl> = configs
         .iter()
-        .filter(|c| c.resolved.dsc_required)
-        .map(|c| c.resolved.frl_rate)
+        .filter(|c| matches!(c.resolved.link, LinkMode::Frl { dsc: Some(_), .. }))
+        .map(|c| HdmiForumFrl::from(c.resolved.link))
         .collect();
     assert!(!compressed.is_empty());
     assert!(!compressed.contains(&HdmiForumFrl::NotSupported));
+}
+
+/// A configuration cannot say compression on TMDS, so a custom engine that accepts such a
+/// candidate does not get it into the list.
+#[test]
+fn compression_on_tmds_is_dropped() {
+    let mode = VideoMode::new(1920, 1080, 60u32, false);
+    let sink = rgb8_sink();
+    let source = SourceCapabilities::default();
+    let negotiate = |dsc_enabled| {
+        NegotiatorBuilder::default()
+            .with_engine(AcceptAllEngine)
+            .with_enumerator(OneCandidate {
+                mode: mode.clone(),
+                dsc_enabled,
+            })
+            .negotiate(&sink, &source, &CableCapabilities::unconstrained())
+    };
+    assert_eq!(negotiate(false).len(), 1);
+    assert!(negotiate(true).is_empty());
+}
+
+/// The range is the default of the mode and encoding: limited for a CE mode on an HDMI sink,
+/// full on a DVI one.
+#[test]
+fn the_range_follows_the_sinks_interface() {
+    use display_types::SignalRange;
+    use display_types::cea861::{HdmiVsdb, HdmiVsdbFlags, vic_to_mode};
+
+    let mode = vic_to_mode(16).unwrap(); // 1920x1080 at 60 Hz
+    let range = |sink: &SinkCapabilities| {
+        NegotiatorBuilder::default()
+            .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
+            .negotiate(
+                sink,
+                &SourceCapabilities::default(),
+                &CableCapabilities::unconstrained(),
+            )[0]
+        .resolved
+        .range
+    };
+    let mut sink = rgb8_sink();
+    assert_eq!(range(&sink), SignalRange::Full);
+    sink.hdmi_vsdb = Some(HdmiVsdb::new(
+        0,
+        HdmiVsdbFlags::empty(),
+        None,
+        None,
+        None,
+        None,
+        None,
+    ));
+    assert_eq!(range(&sink), SignalRange::Limited);
+    // A stated interface counts before the VSDB.
+    sink.interface = Some(display_types::SinkInterface::Dvi);
+    assert_eq!(range(&sink), SignalRange::Full);
+    sink.hdmi_vsdb = None;
+    sink.interface = Some(display_types::SinkInterface::Hdmi);
+    assert_eq!(range(&sink), SignalRange::Limited);
+}
+
+/// YCbCr is limited range on either interface.
+#[test]
+fn the_range_follows_the_encoding() {
+    use display_types::cea861::vic_to_mode;
+    use display_types::{ColorFormat, SignalRange};
+
+    let mode = vic_to_mode(16).unwrap();
+    let mut sink = rgb8_sink();
+    sink.color_capabilities.ycbcr444 = ColorBitDepths::BPC_8;
+    let configs = NegotiatorBuilder::default()
+        .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
+        .negotiate(
+            &sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::unconstrained(),
+        );
+    let of = |encoding| {
+        configs
+            .iter()
+            .find(|c| c.resolved.color_encoding == encoding)
+            .map(|c| c.resolved.range)
+    };
+    assert_eq!(of(ColorFormat::Rgb444), Some(SignalRange::Full));
+    assert_eq!(of(ColorFormat::YCbCr444), Some(SignalRange::Limited));
+}
+
+/// Enumerator of one RGB 8-bit candidate on TMDS.
+struct OneCandidate {
+    mode: VideoMode,
+    dsc_enabled: bool,
+}
+
+impl CandidateEnumerator for OneCandidate {
+    type Iter<'a> = core::option::IntoIter<CandidateConfig<'a>>;
+
+    fn enumerate<'a>(
+        &'a self,
+        _: &'a SinkCapabilities,
+        _: &'a SourceCapabilities,
+        _: &'a CableCapabilities,
+    ) -> Self::Iter<'a> {
+        Some(CandidateConfig {
+            mode: &self.mode,
+            declarations: crate::Declarations::of(&self.mode),
+            color_encoding: display_types::ColorFormat::Rgb444,
+            bit_depth: display_types::ColorBitDepth::Depth8,
+            frl_rate: display_types::cea861::HdmiForumFrl::NotSupported,
+            dsc_enabled: self.dsc_enabled,
+        })
+        .into_iter()
+    }
+}
+
+/// 4:2:2 is listed as deep as the sink takes it, though its own depth list only says that it
+/// does.
+#[test]
+fn deep_ycbcr422_is_listed() {
+    use display_types::{ColorBitDepth, ColorFormat};
+
+    let mode = VideoMode::new(1920, 1080, 60u16, false);
+    let mut sink = rgb8_sink();
+    sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth12);
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    let mut depths: Vec<ColorBitDepth> = NegotiatorBuilder::default()
+        .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
+        .negotiate(
+            &sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::unconstrained(),
+        )
+        .iter()
+        .filter(|c| c.resolved.color_encoding == ColorFormat::YCbCr422)
+        .map(|c| c.resolved.bit_depth)
+        .collect();
+    depths.sort_by_key(|depth| depth.bits_per_primary());
+    assert_eq!(
+        depths,
+        [
+            ColorBitDepth::Depth8,
+            ColorBitDepth::Depth10,
+            ColorBitDepth::Depth12
+        ]
+    );
+}
+
+/// A sink stated to be DVI is offered RGB at 8 bits on TMDS and nothing else, at full range
+/// even with an HDMI block.
+#[test]
+fn a_dvi_sink_is_offered_rgb_8_bit_on_tmds() {
+    use display_types::cea861::{HdmiVsdb, HdmiVsdbFlags, vic_to_mode};
+    use display_types::{ColorBitDepth, ColorFormat, SignalRange, SinkInterface};
+
+    let mode = vic_to_mode(16).unwrap();
+    let mut sink = rgb8_sink();
+    sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth12);
+    sink.color_capabilities.ycbcr444 = ColorBitDepths::BPC_8;
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    sink.hdmi_vsdb = Some(HdmiVsdb::new(
+        0,
+        HdmiVsdbFlags::empty(),
+        None,
+        None,
+        None,
+        None,
+        None,
+    ));
+    sink.interface = Some(SinkInterface::Dvi);
+    let configs = NegotiatorBuilder::default()
+        .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
+        .negotiate(
+            &sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::unconstrained(),
+        );
+    assert_eq!(configs.len(), 1);
+    let resolved = &configs[0].resolved;
+    assert_eq!(resolved.color_encoding, ColorFormat::Rgb444);
+    assert_eq!(resolved.bit_depth, ColorBitDepth::Depth8);
+    assert_eq!(resolved.link, LinkMode::Tmds);
+    assert_eq!(resolved.range, SignalRange::Full);
 }

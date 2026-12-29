@@ -2,7 +2,9 @@
 
 use alloc::vec::Vec;
 
-use display_types::{ModeSource, ResolvedDisplayConfig};
+use display_types::{
+    DscConfig, FrlRate, LinkMode, ModeSource, ResolvedDisplayConfig, format_default_range,
+};
 
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
@@ -208,9 +210,19 @@ where
         let grouping = self.enumerator.grouping();
         let mut rejected: Vec<RejectedConfig<E::Violation>> = Vec::new();
 
+        // For the quantization range, a sink that states no interface is told by its HDMI VSDB.
+        let interface = sink
+            .interface
+            .unwrap_or_else(|| SinkCapabilities::interface_by_blocks(sink.hdmi_vsdb.is_some()));
+
         for config in self.enumerator.enumerate(sink, source, cable) {
             match self.engine.check(sink, source, cable, &config) {
                 Ok(warnings) => {
+                    // The built-in DSC check refuses compression on TMDS first; only a custom
+                    // engine gets it this far, and it is dropped.
+                    let Some(link) = link_of(&config) else {
+                        continue;
+                    };
                     let mut trace = ReasoningTrace::new();
                     if let Some((rule, order)) = grouping {
                         trace.steps.push(DecisionStep::Grouped {
@@ -225,9 +237,8 @@ where
                             config.mode.clone(),
                             config.color_encoding,
                             config.bit_depth,
-                            config.frl_rate,
-                            config.dsc_enabled,
-                            false,
+                            link,
+                            format_default_range(config.mode, config.color_encoding, interface),
                         ),
                         warnings: warnings.into_vec(),
                         trace,
@@ -261,6 +272,19 @@ where
 
         let ranked = self.ranker.rank_for_sink(accepted, &self.policy, sink);
         (ranked, rejected)
+    }
+}
+
+/// The link `config` is sent on, or `None` for compression on TMDS, which a configuration
+/// cannot say.
+fn link_of(config: &CandidateConfig<'_>) -> Option<LinkMode> {
+    match FrlRate::try_from(config.frl_rate) {
+        Ok(rate) => Some(LinkMode::Frl {
+            rate,
+            dsc: config.dsc_enabled.then(DscConfig::new),
+        }),
+        Err(_) if config.dsc_enabled => None,
+        Err(_) => Some(LinkMode::Tmds),
     }
 }
 
