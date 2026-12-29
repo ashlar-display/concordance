@@ -169,8 +169,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not: `refresh_rate_scope` and `pixel_clock_scope` (`RangeLimitScope`), `ycbcr422_sink_rate`
   (`Ycbcr422SinkRate`), `ycbcr422_sd_interlaced` (`Ycbcr422SdInterlaced`), `ycbcr422_depth`
   (`Ycbcr422Depth`) and `dvi_frl` (`DviFrl`).
-- With the `serde` feature, `RuleOptions` and the types of its settings serialize; a field
-  absent from the data takes its default.
+- With the `serde` feature, `RuleOptions` and the types of its settings serialize, as do
+  `SinkConversion`, `YcbcrFlagsRevision` and `ColorDepthSource`; a field absent from the data
+  of `RuleOptions` or `SinkConversion` takes its default.
 - `SinkCapabilities::edid_version`, `base_depth` and `interface`.
 - `Violation::NoTmdsRate`.
 

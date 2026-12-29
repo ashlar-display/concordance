@@ -51,6 +51,7 @@ impl SupportedModes {
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum YcbcrFlagsRevision {
     /// From revision 2, as Amlogic's driver (`CoreELEC/common_drivers` `44c281f03228`,
     /// `drivers/media/vout/hdmitx_common/hdmitx_edid_parse.c:1896`) and NVIDIA's
@@ -79,6 +80,7 @@ const YCBCR_FLAGS: display_types::cea861::Cea861Flags =
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ColorDepthSource {
     /// The base block's,
     /// [`base_color_bit_depth`](display_types::DisplayCapabilities::base_color_bit_depth),
@@ -119,9 +121,16 @@ fn displayid_depth(
 }
 
 /// The choices [`sink_capabilities_from_display_with`] leaves to the caller.
+///
+/// Serialized data without a field takes that field's default.
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
 pub struct SinkConversion {
     /// From which CTA extension revision the YCbCr flags are read.
     pub ycbcr_flags: YcbcrFlagsRevision,
