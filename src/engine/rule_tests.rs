@@ -185,9 +185,9 @@ fn layered_engine_base_passes_extra_fails() {
 #[test]
 fn layered_engine_base_fails_extra_violation_also_collected() {
     let m = mode();
-    // Base engine with ColorEncodingCheck::new(); default sink → no color caps → fires.
+    // Base engine with ColorEncodingCheck; default sink → no color caps → fires.
     static BASE_RULES: &[&(dyn ConstraintRule<Violation> + Sync)] =
-        &[&crate::engine::checks::ColorEncodingCheck::new()];
+        &[&crate::engine::checks::ColorEncodingCheck];
     let engine = Layered::new(
         DefaultConstraintEngine::with_checks(BASE_RULES),
         TaggingAdapter(FailDepth),
@@ -211,7 +211,7 @@ fn layered_engine_base_fails_extra_violation_also_collected() {
 fn layered_engine_base_fails_extra_passes_only_base_violations() {
     let m = mode();
     static BASE_RULES: &[&(dyn ConstraintRule<Violation> + Sync)] =
-        &[&crate::engine::checks::ColorEncodingCheck::new()];
+        &[&crate::engine::checks::ColorEncodingCheck];
     let engine = Layered::new(
         DefaultConstraintEngine::with_checks(BASE_RULES),
         TaggingAdapter(AlwaysPass),

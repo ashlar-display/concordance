@@ -1,7 +1,7 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
-use crate::types::{CableCapabilities, CandidateConfig, Inputs, SourceCapabilities};
+use crate::types::{CableCapabilities, CandidateConfig, Inputs, RuleOptions, SourceCapabilities};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::Vic;
 use display_types::cea861::HdmiForumFrl;
@@ -29,7 +29,7 @@ fn config<'a>(
 fn check_encoding(sink: &SinkCapabilities, encoding: ColorFormat) -> Option<Violation> {
     let m = mode();
     ConstraintRule::<Violation>::check(
-        &ColorEncodingCheck::new(),
+        &ColorEncodingCheck,
         Inputs::new(
             sink,
             &SourceCapabilities::default(),
@@ -165,7 +165,7 @@ fn ycbcr420_rejected_when_mode_absent_from_populated_lists() {
         ..Default::default()
     };
     let result = ConstraintRule::<Violation>::check(
-        &ColorEncodingCheck::new(),
+        &ColorEncodingCheck,
         Inputs::new(
             &sink,
             &SourceCapabilities::default(),
@@ -434,7 +434,7 @@ fn ycbcr422_on_sd_interlaced_is_a_setting() {
     let mut sink = SinkCapabilities::default();
     sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8;
     sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
-    let refuses = |check: ColorEncodingCheck, mode: &VideoMode, encoding| {
+    let refuses = |rules: RuleOptions, mode: &VideoMode, encoding| {
         let config = CandidateConfig::new(
             mode,
             encoding,
@@ -443,18 +443,18 @@ fn ycbcr422_on_sd_interlaced_is_a_setting() {
             false,
         );
         ConstraintRule::<Violation>::check(
-            &check,
+            &ColorEncodingCheck,
             Inputs::new(
                 &sink,
                 &SourceCapabilities::default(),
                 &CableCapabilities::default(),
-            ),
+            )
+            .with_rules(&rules),
             &config,
         )
         .is_some()
     };
-    let strict =
-        ColorEncodingCheck::new().with_ycbcr422_sd_interlaced(Ycbcr422SdInterlaced::Refused);
+    let strict = RuleOptions::new().with_ycbcr422_sd_interlaced(Ycbcr422SdInterlaced::Refused);
     let is_422 = ColorFormat::YCbCr422;
     for (width, height, rate, interlaced, refused) in [
         (720, 480, 60u16, true, true),
@@ -470,7 +470,7 @@ fn ycbcr422_on_sd_interlaced_is_a_setting() {
             refused,
             "{width}x{height} {rate}"
         );
-        assert!(!refuses(ColorEncodingCheck::new(), &mode, is_422));
+        assert!(!refuses(RuleOptions::new(), &mode, is_422));
         assert!(!refuses(strict, &mode, ColorFormat::Rgb444));
     }
 }

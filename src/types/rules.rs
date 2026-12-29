@@ -2,7 +2,7 @@
 
 use crate::engine::checks::{
     InvertedRange, RangeLimitScope, RangeRateComparison, SCRAMBLED_ABOVE_MHZ, ScdcRequirement,
-    TmdsRateChoice, Ycbcr422SinkRate,
+    TmdsRateChoice, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 
 /// The settings of the built-in constraint rules, for behaviour on which implementations
@@ -75,6 +75,10 @@ pub struct RuleOptions {
     ///
     /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it.
     pub ycbcr422_sink_rate: Ycbcr422SinkRate,
+    /// Whether YCbCr 4:2:2 is offered on standard-definition interlaced modes.
+    ///
+    /// [`ColorEncodingCheck`][crate::engine::checks::ColorEncodingCheck] reads it.
+    pub ycbcr422_sd_interlaced: Ycbcr422SdInterlaced,
 }
 
 impl RuleOptions {
@@ -89,6 +93,7 @@ impl RuleOptions {
             unstated_hdmi_tmds_mhz: Some(SCRAMBLED_ABOVE_MHZ),
             tmds_rate_choice: TmdsRateChoice::ForumWhereStated,
             ycbcr422_sink_rate: Ycbcr422SinkRate::AsSent,
+            ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::Allowed,
         }
     }
 
@@ -143,6 +148,15 @@ impl RuleOptions {
     /// Sets [`ycbcr422_sink_rate`][Self::ycbcr422_sink_rate].
     pub const fn with_ycbcr422_sink_rate(mut self, ycbcr422_sink_rate: Ycbcr422SinkRate) -> Self {
         self.ycbcr422_sink_rate = ycbcr422_sink_rate;
+        self
+    }
+
+    /// Sets [`ycbcr422_sd_interlaced`][Self::ycbcr422_sd_interlaced].
+    pub const fn with_ycbcr422_sd_interlaced(
+        mut self,
+        ycbcr422_sd_interlaced: Ycbcr422SdInterlaced,
+    ) -> Self {
+        self.ycbcr422_sd_interlaced = ycbcr422_sd_interlaced;
         self
     }
 }

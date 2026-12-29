@@ -24,7 +24,7 @@ pub static DEFAULT_CHECKS: CheckList<Violation> = &[
     &RefreshRateCheck,
     &PixelClockCheck,
     &TmdsClockCheck,
-    &ColorEncodingCheck::new(),
+    &ColorEncodingCheck,
     &BitDepthCheck::new(),
     &DscCheck,
     // Last: the costliest check, and a candidate an earlier rule rejects for a more basic

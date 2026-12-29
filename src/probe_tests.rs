@@ -1,7 +1,7 @@
 use super::*;
 use crate::engine::checks::{
     InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
-    Ycbcr422SinkRate,
+    Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::types::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
 use alloc::string::ToString;
@@ -397,5 +397,22 @@ fn the_probe_reads_the_sink_rate_of_ycbcr422() {
     assert_eq!(
         by_depth,
         ["[tmds_clock_ceiling] TMDS rate 222.75 MHz exceeds sink limit of 165 MHz"]
+    );
+}
+
+#[test]
+fn the_probe_reads_the_sd_interlaced_rule_for_ycbcr422() {
+    let mut sink = typical_sink();
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    let sd = VideoMode::new(720, 480, 60u16, true);
+    let [default, refused] = under_both(
+        &sink,
+        &config(&sd, ColorFormat::YCbCr422, ColorBitDepth::Depth8),
+        RuleOptions::new().with_ycbcr422_sd_interlaced(Ycbcr422SdInterlaced::Refused),
+    );
+    assert!(default.is_empty(), "{default:?}");
+    assert_eq!(
+        refused,
+        ["[color_encoding] color encoding not supported by sink"]
     );
 }
