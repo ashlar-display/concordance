@@ -218,16 +218,10 @@ where
         for config in self.enumerator.enumerate(sink, source, cable) {
             match self.engine.check(sink, source, cable, &config) {
                 Ok(warnings) => {
-                    // A configuration cannot say compression on TMDS, so such a candidate is
-                    // dropped. The built-in DSC check refuses it first; only a custom engine
-                    // gets it this far.
-                    let link = match FrlRate::try_from(config.frl_rate) {
-                        Ok(rate) => LinkMode::Frl {
-                            rate,
-                            dsc: config.dsc_enabled.then(DscConfig::new),
-                        },
-                        Err(_) if !config.dsc_enabled => LinkMode::Tmds,
-                        Err(_) => continue,
+                    // The built-in DSC check refuses compression on TMDS first; only a custom
+                    // engine gets it this far, and it is dropped.
+                    let Some(link) = link_of(&config) else {
+                        continue;
                     };
                     let mut trace = ReasoningTrace::new();
                     if let Some((rule, order)) = grouping {
@@ -278,6 +272,19 @@ where
 
         let ranked = self.ranker.rank_for_sink(accepted, &self.policy, sink);
         (ranked, rejected)
+    }
+}
+
+/// The link `config` is sent on, or `None` for compression on TMDS, which a configuration
+/// cannot say.
+fn link_of(config: &CandidateConfig<'_>) -> Option<LinkMode> {
+    match FrlRate::try_from(config.frl_rate) {
+        Ok(rate) => Some(LinkMode::Frl {
+            rate,
+            dsc: config.dsc_enabled.then(DscConfig::new),
+        }),
+        Err(_) if config.dsc_enabled => None,
+        Err(_) => Some(LinkMode::Tmds),
     }
 }
 
