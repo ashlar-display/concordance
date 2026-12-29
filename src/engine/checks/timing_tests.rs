@@ -2103,6 +2103,23 @@ fn nvidias_rate_over_the_three_blocks() {
     );
 }
 
+/// Either an HDMI VSDB or a Forum block alone gives NVIDIA's 340 MHz, whatever is assumed for
+/// a sink that states no rate.
+#[test]
+fn nvidias_340mhz_is_not_the_assumed_ceiling() {
+    let rules = RuleOptions::new()
+        .with_tmds_rate_choice(TmdsRateChoice::Nvidia)
+        .with_unstated_hdmi_tmds_mhz(None);
+    let mut vsdb = hdmi_sink();
+    vsdb.hdmi_vsdb = true;
+    assert_eq!(sink_limit_mhz(rules, &vsdb), Some(340));
+    assert_eq!(
+        sink_limit_mhz(rules, &sink_with_hf_tmds_limit(0)),
+        Some(340)
+    );
+    assert_eq!(sink_limit_mhz(rules, &hdmi_sink()), None);
+}
+
 /// A VSDB rate is read by NVIDIA's rule only where the sink has the block.
 #[test]
 fn nvidia_reads_the_vsdbs_rate_only_with_the_vsdb() {

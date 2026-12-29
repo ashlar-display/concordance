@@ -513,7 +513,7 @@ impl<'a> SinkCapabilities<'a> {
     }
 
     /// This sink with `forum` in place of [`forum`][Self::forum].
-    pub fn with_forum(mut self, forum: Option<ForumFacts>) -> Self {
+    pub const fn with_forum(mut self, forum: Option<ForumFacts>) -> Self {
         self.forum = forum;
         self
     }
