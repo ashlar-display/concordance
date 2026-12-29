@@ -40,11 +40,16 @@ fn is_stereo(mode: &VideoMode) -> bool {
 /// on an ordinary mode is not seen, so this neither offers nor refuses it.
 ///
 /// A timing is refused if every declaration that says something about it declares it stereo,
-/// so one the sink also declares without stereo is taken.
+/// so one the sink also declares without stereo is taken. The mode that is driven may still
+/// be an entry that marks it so: `resolved.mode()` can then carry a
+/// [`type_ix_stereo`][display_types::VideoMode::type_ix_stereo] of `Stereo`, and `sources`
+/// names the declarations without it.
 ///
 /// That a source which does not signal 3D refuses the timing is a choice: Linux refuses a
 /// stereo detailed timing as it decodes it (`4dce97c6c265`,
-/// `drivers/gpu/drm/drm_edid.c:3570`–`:3574`).
+/// `drivers/gpu/drm/drm_edid.c:3570`–`:3574`). NVIDIA, Qualcomm and Tegra do not read the
+/// stereo bits, so they send such a timing like any other. `stereo` set to `true` gives their
+/// behaviour as far as offering the timing goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct StereoCheck;
 

@@ -511,9 +511,9 @@ pub enum Ycbcr422SinkRate {
 /// [`RuleOptions::tmds_rate_choice`] says. An HDMI sink that states none is held to
 /// [`RuleOptions::unstated_hdmi_tmds_mhz`] (except under [`TmdsRateChoice::Nvidia`]), and with
 /// [`ScdcRequirement::Above340Mhz`] in [`RuleOptions::scdc_requirement`] a sink that cannot be
-/// scrambled is held to 340 MHz. A [DVI sink][SinkCapabilities::interface] that states no rate is held to
-/// 165 MHz, a single link's. Any other sink with neither block has no ceiling of its own
-/// unless SCDC is required.
+/// scrambled is held to 340 MHz. A [DVI sink][SinkCapabilities::interface] that states no
+/// rate is held to 165 MHz, a single link's. Any other sink with neither block has no ceiling
+/// of its own unless SCDC is required.
 ///
 /// [`Violation::TmdsClockExceeded`] names a ceiling the sink's EDID does not state as
 /// [`LimitSource::SinkAssumed`][crate::LimitSource::SinkAssumed], and one it does as

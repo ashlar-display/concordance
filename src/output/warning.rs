@@ -47,9 +47,11 @@ impl core::fmt::Display for Mhz {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LimitSource {
-    /// The sink is the binding constraint, by a limit it declares.
+    /// The sink is the binding constraint, by a limit it declares. A sink that takes no FRL,
+    /// because it has no HDMI Forum block or is a DVI sink refused FRL, is named so too,
+    /// with a limit of `NotSupported`.
     Sink,
-    /// The sink is the binding constraint, by a limit its EDID does not state: the ceiling
+    /// The sink is the binding constraint, by a TMDS rate its EDID does not state: the ceiling
     /// of an HDMI sink that states no TMDS rate
     /// ([`RuleOptions::unstated_hdmi_tmds_mhz`][crate::RuleOptions::unstated_hdmi_tmds_mhz]),
     /// DVI's 165 MHz, the 340 MHz of

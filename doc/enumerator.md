@@ -129,11 +129,10 @@ a per-encoding array in the iterator; the depth bound changes when the encoding 
 advances.
 
 **FRL rates** — include only rates ≤ `min(source_ceil, sink_ceil, cable_ceil)`, an unknown
-source rate bounding nothing, **highest
-first**, so that the ranker encounters the best bandwidth candidates before lower ones.
-This avoids generating large numbers of candidates that `FrlCeilingCheck` would
-immediately reject. TMDS follows them, once and always: a [`LinkMode`] on TMDS has no
-compression.
+source rate bounding nothing, **highest first**, so that the ranker encounters the best
+bandwidth candidates before lower ones. This avoids generating large numbers of candidates
+that `FrlCeilingCheck` would immediately reject. TMDS follows them, once and always: a
+[`LinkMode`] on TMDS has no compression.
 
 **DSC** — each rate is followed by the same rate compressed only when both source and sink
 support DSC (`dsc_1p2`), or the source's DSC is unknown.
