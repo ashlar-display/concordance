@@ -1,0 +1,23 @@
+conversion warnings:
+
+rejections by first rule:
+color_encoding 6
+tmds_clock_ceiling 2
+
+best_quality: 4
+2560x1440p 59.951 241500 rgb 8 tmds full [dtd:0:0]
+1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [svd:1:0:v16]
+3840x2160p 60.000 594000 ycc420 8 tmds limited aspect=16:9 [svd:1:2:v97]
+3840x2160p 30.000 297000 rgb 8 tmds limited aspect=16:9 [svd:1:1:v95]
+
+best_performance: 4
+2560x1440p 59.951 241500 rgb 8 tmds full [dtd:0:0]
+1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [svd:1:0:v16]
+3840x2160p 60.000 594000 ycc420 8 tmds limited aspect=16:9 [svd:1:2:v97]
+3840x2160p 30.000 297000 rgb 8 tmds limited aspect=16:9 [svd:1:1:v95]
+
+power_saving: 4
+2560x1440p 59.951 241500 rgb 8 tmds full [dtd:0:0]
+1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [svd:1:0:v16]
+3840x2160p 30.000 297000 rgb 8 tmds limited aspect=16:9 [svd:1:1:v95]
+3840x2160p 60.000 594000 ycc420 8 tmds limited aspect=16:9 [svd:1:2:v97]
