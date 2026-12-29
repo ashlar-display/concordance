@@ -397,6 +397,7 @@ fn dsc_enabled_no_dsc_section_rejected() {
 
 #[test]
 fn a_dvi_sink_has_no_frl() {
+    assert_eq!(FrlCeilingCheck::default().dvi_frl, DviFrl::Refused);
     let mut sink = sink_with_frl(HdmiForumFrl::Rate12Gbps4Lanes);
     sink.interface = Some(display_types::SinkInterface::Dvi);
     let refused = check(
