@@ -248,7 +248,8 @@ pub struct SinkCapabilities {
     pub edid_version: Option<display_types::EdidVersion>,
 
     /// The colour depth the EDID base block states, or `None` where it states none. Under
-    /// `ColorDepthSource::DisplayId` the conversion puts a DisplayID block's here instead.
+    /// `ColorDepthSource::DisplayId` the conversion puts a DisplayID 2.x Display Parameters
+    /// block's here instead, where there is one.
     #[cfg_attr(feature = "serde", serde(default))]
     pub base_depth: Option<display_types::ColorBitDepth>,
 
