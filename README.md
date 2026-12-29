@@ -30,20 +30,21 @@ For embedded and firmware targets, the constraint engine is also exposed as a st
 `no_std`-compatible probe:
 
 ```rust
-# use concordance::{CableCapabilities, SinkCapabilities, SourceCapabilities};
+# use concordance::{CableCapabilities, SinkCapabilities, SinkModes, SourceCapabilities};
+# use display_types::SinkInterface;
 # use display_types::cea861::HdmiForumFrl;
 # // A sink that takes 4K60 RGB at 8 bpc over TMDS (HF-SCDB: 600 MHz, SCDC).
 # let hf = display_types::cea861::HdmiForumSinkCap::new(1, 600, true, false, false, false, false, false, false, false,
 #     HdmiForumFrl::Rate12Gbps4Lanes, false, false, false, false, false, false, false, false, false, false, false,
 #     None, None, None);
-# let mut capable = SinkCapabilities::default();
+# let mut capable = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
 # capable.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
 # capable.hdmi_forum = Some(hf);
 # let (source, cable) = (SourceCapabilities::unknown(), CableCapabilities::unconstrained());
 # // The example runs twice: the capable sink takes the `Ok` arm, a sink that declares
 # // nothing the `Err` arm.
 # assert!(probe(&capable, &source, &cable));
-# assert!(!probe(&SinkCapabilities::default(), &source, &cable));
+# assert!(!probe(&SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default()), &source, &cable));
 # fn probe(sink: &SinkCapabilities, source: &SourceCapabilities, cable: &CableCapabilities) -> bool {
 use concordance::{is_config_viable, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities, CableCapabilities};
 use display_types::{ColorBitDepth, ColorFormat, LinkMode};
@@ -79,13 +80,14 @@ For the full ranked pipeline (`alloc`/`std`):
 use concordance::{Inputs, Limit, NegotiatorBuilder, SourceCapabilities, Support};
 use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities};
-# use concordance::{CableCapabilities, SinkCapabilities};
+# use concordance::{CableCapabilities, SinkCapabilities, SinkModes};
+# use display_types::SinkInterface;
 # use display_types::cea861::vic_to_mode;
 # // A sink that declares 4K60 and takes it as RGB at 8 bpc over TMDS.
 # let hf = display_types::cea861::HdmiForumSinkCap::new(1, 600, true, false, false, false, false, false, false, false,
 #     HdmiForumFrl::Rate12Gbps4Lanes, false, false, false, false, false, false, false, false, false, false, false,
 #     None, None, None);
-# let mut sink = SinkCapabilities::default();
+# let mut sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
 # sink.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
 # sink.hdmi_forum = Some(hf);
 # let listed = [vic_to_mode(97).unwrap()];
@@ -125,11 +127,12 @@ unknown, rather than inventing a limit:
 ```rust
 # #[cfg(feature = "alloc")] {
 use concordance::{Inputs, NegotiatorBuilder, SourceCapabilities, Warning};
-# use concordance::{CableCapabilities, SinkCapabilities};
+# use concordance::{CableCapabilities, SinkCapabilities, SinkModes};
+# use display_types::SinkInterface;
 # use display_types::cea861::vic_to_mode;
-# let mut sink = SinkCapabilities::default();
+# let mut sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
 # sink.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
-# let listed = [vic_to_mode(97).unwrap()];
+# let listed = [vic_to_mode(16).unwrap()];
 # sink.modes = concordance::SinkModes::listed(&listed);
 # let cable = CableCapabilities::unconstrained();
 
@@ -155,7 +158,8 @@ Custom constraint rules can be injected without replacing the default engine:
 ```rust
 # #[cfg(feature = "alloc")] {
 use concordance::{Inputs, NegotiatorBuilder};
-# use concordance::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities, Violation};
+# use concordance::{CableCapabilities, CandidateConfig, SinkCapabilities, SinkModes, SourceCapabilities, Violation};
+# use display_types::SinkInterface;
 # use concordance::engine::rule::ConstraintRule;
 # struct PlatformBandwidthRule { max_khz: u32 }
 # impl PlatformBandwidthRule { fn new(max_khz: u32) -> Self { Self { max_khz } } }
@@ -165,7 +169,7 @@ use concordance::{Inputs, NegotiatorBuilder};
 #     fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>,
 #                 _: &mut dyn FnMut(concordance::Warning)) {}
 # }
-# let (sink, source, cable) = (SinkCapabilities::default(), SourceCapabilities::default(), CableCapabilities::default());
+# let (sink, source, cable) = (SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default()), SourceCapabilities::default(), CableCapabilities::default());
 # let limits = 594_000u32;
 
 let configs = NegotiatorBuilder::default()

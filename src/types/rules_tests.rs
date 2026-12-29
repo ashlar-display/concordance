@@ -3,14 +3,15 @@ use crate::engine::checks::{
     DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
     Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
+use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
-use crate::types::{CableCapabilities, Inputs, SinkCapabilities};
+use crate::types::{CableCapabilities, Inputs};
 #[cfg(feature = "serde")]
 use display_types::ColorBitDepth;
 
 #[test]
 fn inputs_carry_the_default_rules_until_given_others() {
-    let sink = SinkCapabilities::default();
+    let sink = hdmi_sink();
     let source = tmds_only_source();
     let cable = CableCapabilities::default();
     let inputs = Inputs::new(&sink, &source, &cable);

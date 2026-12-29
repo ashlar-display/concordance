@@ -45,13 +45,14 @@ pub struct RuleOptions {
     ///
     /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it.
     pub scdc_requirement: ScdcRequirement,
-    /// The ceiling of the TMDS character rate for an HDMI sink that states no maximum: its
-    /// HDMI VSDB has no value or a 0, and its HDMI Forum block
+    /// The ceiling of the TMDS character rate for an HDMI sink
+    /// ([`interface`][crate::SinkCapabilities::interface]) that states no maximum: its HDMI
+    /// VSDB is absent or has no value or a 0, and its HDMI Forum block
     /// ([`HdmiForumSinkCap::max_tmds_rate_mhz`][display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz])
     /// is absent or says 0. `None` sets no ceiling, and so does `Some(0)`: 0 states no value,
     /// as in the EDID.
     ///
-    /// [`TmdsRateChoice::Nvidia`] leaves no such sink, so this has no effect under it. Under
+    /// Under [`TmdsRateChoice::Nvidia`] only a sink with neither block is such a one. Under
     /// [`ScdcRequirement::Above340Mhz`] such a sink cannot be scrambled and is sent at most
     /// 340 MHz, whatever is set here. Under [`Ycbcr422SinkRate::ByDepth`] the value set here
     /// is still held against the multiplied rate.
@@ -71,7 +72,8 @@ pub struct RuleOptions {
     ///
     /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it. Under
     /// [`TmdsRateChoice::Nvidia`],
-    /// [`unstated_hdmi_tmds_mhz`][Self::unstated_hdmi_tmds_mhz] has no effect.
+    /// [`unstated_hdmi_tmds_mhz`][Self::unstated_hdmi_tmds_mhz] applies only to a sink with
+    /// neither block.
     pub tmds_rate_choice: TmdsRateChoice,
     /// The TMDS character rate held against the sink's limit for YCbCr 4:2:2.
     ///

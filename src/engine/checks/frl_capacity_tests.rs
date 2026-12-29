@@ -2,6 +2,7 @@ use super::*;
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
 use crate::frl::{Assumptions, AudioLoad, AudioPacketType, FrlShortfall, UnmodelledAudio};
 use crate::output::warning::TaggedViolation;
+use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, Inputs};
 use alloc::vec::Vec;
@@ -40,7 +41,7 @@ fn rule_warnings(sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> V
 fn no_audio_sink() -> SinkCapabilities<'static> {
     SinkCapabilities {
         audio_loads: Some(Vec::new()),
-        ..Default::default()
+        ..hdmi_sink()
     }
 }
 
@@ -127,7 +128,7 @@ fn sink_audio_bounds_the_audio() {
 
 #[test]
 fn unverifiable_candidates_are_accepted_with_a_warning() {
-    let sink = SinkCapabilities::default();
+    let sink = hdmi_sink();
     let rate = HdmiForumFrl::Rate12Gbps4Lanes;
     let unverified = |w: &[Warning]| match w {
         [Warning::FrlCapacityUnverified { reason, .. }] => Some(*reason),
@@ -194,7 +195,7 @@ fn unmodelled_audio_is_reported() {
 fn unknown_sink_audio_is_reported_and_the_video_still_checked() {
     // A hand-built sink (audio_loads None): no silent "no audio".
     let mode = vic_to_mode(97).unwrap();
-    let sink = SinkCapabilities::default();
+    let sink = hdmi_sink();
     let ok = rgb(&mode, ColorBitDepth::Depth8, HdmiForumFrl::Rate12Gbps4Lanes);
     assert!(matches!(
         rule_warnings(&sink, &ok)[..],

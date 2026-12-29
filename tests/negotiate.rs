@@ -14,7 +14,8 @@ use concordance::{
 };
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{
-    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, LinkMode, RefreshRate, VideoMode,
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, LinkMode, RefreshRate,
+    SinkInterface, VideoMode,
 };
 
 /// A source that states everything and restricts nothing over TMDS: no TMDS limit, no FRL,
@@ -71,7 +72,7 @@ fn hf_sink(max_frl_rate: HdmiForumFrl, max_tmds_rate_mhz: u16) -> HdmiForumSinkC
 
 /// Builds a `SinkCapabilities` with a specific mode list and color map.
 fn sink_with_modes(modes: Vec<VideoMode>, color: ColorCapabilities) -> SinkCapabilities<'static> {
-    let mut sink = SinkCapabilities::default();
+    let mut sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
     // Kept for the whole test run, as the sink borrows it.
     sink.modes = SinkModes::listed(modes.leak());
     sink.color_capabilities = color;
@@ -101,7 +102,7 @@ fn rgb_deep_and_ycbcr444() -> ColorCapabilities {
 /// A sink with no declared video modes produces no negotiated configurations.
 #[test]
 fn empty_sink_yields_no_configs() {
-    let sink = SinkCapabilities::default();
+    let sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
     let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 

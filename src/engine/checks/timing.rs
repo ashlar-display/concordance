@@ -242,9 +242,12 @@ fn inverted_range_of(sink: &SinkCapabilities<'_>) -> Option<(u16, u16)> {
 ///
 /// ```
 /// use concordance::engine::checks::RangeRateComparison;
-/// use concordance::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
+/// use concordance::{
+///     CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SinkModes, SourceCapabilities,
+/// };
+/// use display_types::SinkInterface;
 ///
-/// let sink = SinkCapabilities::default();
+/// let sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
 /// let source = SourceCapabilities::default();
 /// let cable = CableCapabilities::default();
 /// let lenient = RuleOptions::new().with_refresh_rate_comparison(RangeRateComparison::OnePercent);
@@ -457,7 +460,8 @@ pub enum TmdsRateChoice {
     ForumAbove340Mhz,
     /// With a Forum block, the larger of the two and at least 340 MHz; without one, 340 MHz
     /// whatever the VSDB states, so
-    /// [`unstated_hdmi_tmds_mhz`][crate::RuleOptions::unstated_hdmi_tmds_mhz] never applies.
+    /// [`unstated_hdmi_tmds_mhz`][crate::RuleOptions::unstated_hdmi_tmds_mhz] applies only to
+    /// an HDMI sink with neither block.
     ///
     /// NVIDIA does this (open-gpu-kernel-modules `a4b95f6a2db0`,
     /// `src/common/modeset/timing/nvt_edidext_861.c:1488`–`:1508` and
@@ -505,12 +509,12 @@ pub enum Ycbcr422SinkRate {
 /// sent, since scrambling is a matter of that rate.
 ///
 /// The sink's ceiling is taken from its HDMI VSDB and HDMI Forum block as
-/// [`RuleOptions::tmds_rate_choice`] says. An HDMI sink that states none is held to
-/// [`RuleOptions::unstated_hdmi_tmds_mhz`] (except under [`TmdsRateChoice::Nvidia`]), and with
+/// [`RuleOptions::tmds_rate_choice`] says. An HDMI sink
+/// ([`interface`][SinkCapabilities::interface]) that states none is held to
+/// [`RuleOptions::unstated_hdmi_tmds_mhz`], with or without a block that could state one, and
+/// a DVI sink that states none to 165 MHz, a single link's. With
 /// [`ScdcRequirement::Above340Mhz`] in [`RuleOptions::scdc_requirement`] a sink that cannot be
-/// scrambled is held to 340 MHz. A [DVI sink][SinkCapabilities::interface] that states no
-/// rate is held to 165 MHz, a single link's. Any other sink with neither block has no ceiling
-/// of its own unless SCDC is required.
+/// scrambled is held to 340 MHz.
 ///
 /// [`Violation::TmdsClockExceeded`] names a ceiling the sink's EDID does not state as
 /// [`LimitSource::SinkAssumed`][crate::LimitSource::SinkAssumed], and one it does as
@@ -571,8 +575,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         // A sink may state its TMDS ceiling in the HDMI VSDB, the HDMI Forum block, or
         // both (an HDMI 2.0 sink commonly states 300 MHz in the VSDB and 600 MHz in the
         // Forum block), and `tmds_rate_choice` says which is its limit. A 0 in either states no
-        // value, and an HDMI sink that states none is held to `unstated_hdmi_tmds_mhz`. A
-        // sink with neither block gets no limit from them.
+        // value, and an HDMI sink that states none is held to `unstated_hdmi_tmds_mhz`.
         // A VSDB value of 0: i915 `intel_hdmi.c` (4dce97c6c265) 1875-1878 and NVIDIA
         // `nvt_edidext_861.c` (open-gpu-kernel-modules a4b95f6a2db0) 1506-1508 do not take
         // it as a limit of 0.
@@ -583,7 +586,6 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             .as_ref()
             .and_then(|v| v.max_tmds_clock_mhz)
             .filter(|&mhz| mhz > 0);
-        let hdmi_sink = sink.hdmi_vsdb.is_some() || forum.is_some();
         let chosen_mhz = match rules.tmds_rate_choice {
             TmdsRateChoice::ForumWhereStated => forum_mhz.or(vsdb_mhz),
             TmdsRateChoice::ForumAbove340Mhz => forum_mhz
@@ -599,10 +601,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         };
         let stated_mhz = chosen_mhz.or(if sink.is_dvi() {
             Some(DVI_SINGLE_LINK_MHZ)
-        } else if hdmi_sink {
-            rules.unstated_hdmi_tmds_mhz.filter(|&mhz| mhz > 0)
         } else {
-            None
+            rules.unstated_hdmi_tmds_mhz.filter(|&mhz| mhz > 0)
         });
         // A rate chosen from the blocks is stated if one of them holds that number.
         let stated_by_sink =

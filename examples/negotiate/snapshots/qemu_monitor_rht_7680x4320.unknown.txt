@@ -1,16 +1,16 @@
 conversion warnings:
 
 rejections by first rule:
+tmds_clock_ceiling 5
 
-best_quality: 24
-7680x4320p 75.000 3476650 rgb 8 tmds full [did1:2:0] ! source-unknown tmds-rate
-3840x2160p 60.000 594000 rgb 8 tmds full aspect=16:9 [svd:1:5:v97] ! source-unknown tmds-rate
+best_quality: 19
 1920x1440p 60.000 234000 rgb 8 tmds full [est3:0:11.5] ! source-unknown tmds-rate
+2560x1080p 50.000 185625 rgb 8 tmds limited aspect=64:27 [svd:1:3:v89] ! source-unknown tmds-rate
 1856x1392p 60.000 218250 rgb 8 tmds full [est3:0:10.3] ! source-unknown tmds-rate
 1792x1344p 60.000 204750 rgb 8 tmds full [est3:0:10.5] ! source-unknown tmds-rate
 2048x1152p 60.000 162000 rgb 8 tmds full aspect=16:9 [std:0] ! source-unknown tmds-rate
 1920x1200p 60.000 193250 rgb 8 tmds full aspect=16:10 [std:2] ! source-unknown tmds-rate
-1920x1080p 60.000 148500 rgb 8 tmds full aspect=16:9 [std:1] ! source-unknown tmds-rate
+1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [std:1] ! source-unknown tmds-rate
 1600x1200p 60.000 162000 rgb 8 tmds full aspect=4:3 [std:3] ! source-unknown tmds-rate
 1680x1050p 60.000 146250 rgb 8 tmds full aspect=16:10 [std:4] ! source-unknown tmds-rate
 1400x1050p 60.000 121750 rgb 8 tmds full [est3:0:8.1] ! source-unknown tmds-rate
@@ -22,21 +22,16 @@ best_quality: 24
 1024x768p 60.000 65000 rgb 8 tmds full [est:24.3] ! source-unknown tmds-rate
 800x600p 60.000 40000 rgb 8 tmds full [est:23.0] ! source-unknown tmds-rate
 640x480p 60.000 25175 rgb 8 tmds full [est:23.5] ! source-unknown tmds-rate
-5120x2160p 50.000 742500 rgb 8 tmds full aspect=64:27 [svd:1:0:v125] ! source-unknown tmds-rate
-4096x2160p 50.000 594000 rgb 8 tmds full aspect=256:135 [svd:1:1:v101] ! source-unknown tmds-rate
-3840x2160p 50.000 594000 rgb 8 tmds full aspect=16:9 [svd:1:2:v96] ! source-unknown tmds-rate
-2560x1080p 50.000 185625 rgb 8 tmds full aspect=64:27 [svd:1:3:v89] ! source-unknown tmds-rate
-1920x1080p 50.000 148500 rgb 8 tmds full aspect=16:9 [svd:1:4:v31] ! source-unknown tmds-rate
+1920x1080p 50.000 148500 rgb 8 tmds limited aspect=16:9 [svd:1:4:v31] ! source-unknown tmds-rate
 
-best_performance: 24
-7680x4320p 75.000 3476650 rgb 8 tmds full [did1:2:0] ! source-unknown tmds-rate
-3840x2160p 60.000 594000 rgb 8 tmds full aspect=16:9 [svd:1:5:v97] ! source-unknown tmds-rate
+best_performance: 19
 1920x1440p 60.000 234000 rgb 8 tmds full [est3:0:11.5] ! source-unknown tmds-rate
+2560x1080p 50.000 185625 rgb 8 tmds limited aspect=64:27 [svd:1:3:v89] ! source-unknown tmds-rate
 1856x1392p 60.000 218250 rgb 8 tmds full [est3:0:10.3] ! source-unknown tmds-rate
 1792x1344p 60.000 204750 rgb 8 tmds full [est3:0:10.5] ! source-unknown tmds-rate
 2048x1152p 60.000 162000 rgb 8 tmds full aspect=16:9 [std:0] ! source-unknown tmds-rate
 1920x1200p 60.000 193250 rgb 8 tmds full aspect=16:10 [std:2] ! source-unknown tmds-rate
-1920x1080p 60.000 148500 rgb 8 tmds full aspect=16:9 [std:1] ! source-unknown tmds-rate
+1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [std:1] ! source-unknown tmds-rate
 1600x1200p 60.000 162000 rgb 8 tmds full aspect=4:3 [std:3] ! source-unknown tmds-rate
 1680x1050p 60.000 146250 rgb 8 tmds full aspect=16:10 [std:4] ! source-unknown tmds-rate
 1400x1050p 60.000 121750 rgb 8 tmds full [est3:0:8.1] ! source-unknown tmds-rate
@@ -48,26 +43,17 @@ best_performance: 24
 1024x768p 60.000 65000 rgb 8 tmds full [est:24.3] ! source-unknown tmds-rate
 800x600p 60.000 40000 rgb 8 tmds full [est:23.0] ! source-unknown tmds-rate
 640x480p 60.000 25175 rgb 8 tmds full [est:23.5] ! source-unknown tmds-rate
-5120x2160p 50.000 742500 rgb 8 tmds full aspect=64:27 [svd:1:0:v125] ! source-unknown tmds-rate
-4096x2160p 50.000 594000 rgb 8 tmds full aspect=256:135 [svd:1:1:v101] ! source-unknown tmds-rate
-3840x2160p 50.000 594000 rgb 8 tmds full aspect=16:9 [svd:1:2:v96] ! source-unknown tmds-rate
-2560x1080p 50.000 185625 rgb 8 tmds full aspect=64:27 [svd:1:3:v89] ! source-unknown tmds-rate
-1920x1080p 50.000 148500 rgb 8 tmds full aspect=16:9 [svd:1:4:v31] ! source-unknown tmds-rate
+1920x1080p 50.000 148500 rgb 8 tmds limited aspect=16:9 [svd:1:4:v31] ! source-unknown tmds-rate
 
-power_saving: 24
-7680x4320p 75.000 3476650 rgb 8 tmds full [did1:2:0] ! source-unknown tmds-rate
-5120x2160p 50.000 742500 rgb 8 tmds full aspect=64:27 [svd:1:0:v125] ! source-unknown tmds-rate
-4096x2160p 50.000 594000 rgb 8 tmds full aspect=256:135 [svd:1:1:v101] ! source-unknown tmds-rate
-3840x2160p 50.000 594000 rgb 8 tmds full aspect=16:9 [svd:1:2:v96] ! source-unknown tmds-rate
-2560x1080p 50.000 185625 rgb 8 tmds full aspect=64:27 [svd:1:3:v89] ! source-unknown tmds-rate
-1920x1080p 50.000 148500 rgb 8 tmds full aspect=16:9 [svd:1:4:v31] ! source-unknown tmds-rate
-3840x2160p 60.000 594000 rgb 8 tmds full aspect=16:9 [svd:1:5:v97] ! source-unknown tmds-rate
+power_saving: 19
+2560x1080p 50.000 185625 rgb 8 tmds limited aspect=64:27 [svd:1:3:v89] ! source-unknown tmds-rate
 1920x1440p 60.000 234000 rgb 8 tmds full [est3:0:11.5] ! source-unknown tmds-rate
+1920x1080p 50.000 148500 rgb 8 tmds limited aspect=16:9 [svd:1:4:v31] ! source-unknown tmds-rate
 1856x1392p 60.000 218250 rgb 8 tmds full [est3:0:10.3] ! source-unknown tmds-rate
 1792x1344p 60.000 204750 rgb 8 tmds full [est3:0:10.5] ! source-unknown tmds-rate
 2048x1152p 60.000 162000 rgb 8 tmds full aspect=16:9 [std:0] ! source-unknown tmds-rate
 1920x1200p 60.000 193250 rgb 8 tmds full aspect=16:10 [std:2] ! source-unknown tmds-rate
-1920x1080p 60.000 148500 rgb 8 tmds full aspect=16:9 [std:1] ! source-unknown tmds-rate
+1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [std:1] ! source-unknown tmds-rate
 1600x1200p 60.000 162000 rgb 8 tmds full aspect=4:3 [std:3] ! source-unknown tmds-rate
 1680x1050p 60.000 146250 rgb 8 tmds full aspect=16:10 [std:4] ! source-unknown tmds-rate
 1400x1050p 60.000 121750 rgb 8 tmds full [est3:0:8.1] ! source-unknown tmds-rate

@@ -14,10 +14,11 @@ static DEFAULT_RULES: RuleOptions = RuleOptions::new();
 /// ```
 /// use concordance::engine::checks::DviFrl;
 /// use concordance::{
-///     CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities,
+///     CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SinkModes, SourceCapabilities,
 /// };
+/// use display_types::SinkInterface;
 ///
-/// let sink = SinkCapabilities::default();
+/// let sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
 /// let source = SourceCapabilities::default();
 /// let cable = CableCapabilities::default();
 /// let inputs = Inputs::new(&sink, &source, &cable);

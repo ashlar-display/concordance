@@ -79,6 +79,9 @@ not this library.
 ```text
 #[non_exhaustive]
 pub struct SinkCapabilities {
+    // DVI or HDMI: the caller's to say, with no default
+    pub interface: SinkInterface,
+
     // Video modes declared by the display, one entry per declaration
     #[cfg(any(feature = "alloc", feature = "std"))]
     pub supported_modes: SupportedModes,
@@ -97,10 +100,9 @@ pub struct SinkCapabilities {
     // Bit depths per color format
     pub color_capabilities: ColorCapabilities,
 
-    // How deep the sink takes YCbCr 4:2:2, and whether it is DVI (None: not stated)
+    // How deep the sink takes YCbCr 4:2:2
     pub edid_version: Option<EdidVersion>,
     pub base_depth: Option<ColorBitDepth>,
-    pub interface: Option<SinkInterface>,
 
     // HDMI 1.x capabilities (from HDMI VSDB; None if not present)
     pub hdmi_vsdb: Option<HdmiVsdb>,
@@ -317,10 +319,13 @@ and `with_rules` sets others, for the probe, an engine and a negotiation alike:
 
 ```rust
 use concordance::engine::checks::{RangeRateComparison, ScdcRequirement};
-use concordance::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
+use concordance::{
+    CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SinkModes, SourceCapabilities,
+};
+use display_types::SinkInterface;
 
 let (sink, source, cable) = (
-    SinkCapabilities::default(),
+    SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default()),
     SourceCapabilities::default(),
     CableCapabilities::default(),
 );
@@ -501,7 +506,8 @@ A platform-specific caller writes only their rule and passes it in:
 
 ```rust,no_run
 # #[cfg(feature = "alloc")] {
-# use concordance::{NegotiatorBuilder, CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities, Violation};
+# use concordance::{NegotiatorBuilder, CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SinkModes, SourceCapabilities, Violation};
+# use display_types::SinkInterface;
 # use concordance::engine::rule::ConstraintRule;
 # struct PlatformBandwidthRule { max_khz: u32 }
 # impl PlatformBandwidthRule { fn new(max_khz: u32) -> Self { Self { max_khz } } }
@@ -511,7 +517,7 @@ A platform-specific caller writes only their rule and passes it in:
 #     fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>,
 #                 _: &mut dyn FnMut(concordance::Warning)) {}
 # }
-# let (sink, source, cable) = (SinkCapabilities::default(), SourceCapabilities::default(), CableCapabilities::default());
+# let (sink, source, cable) = (SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default()), SourceCapabilities::default(), CableCapabilities::default());
 # let limits = 594_000u32;
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(PlatformBandwidthRule::new(limits))

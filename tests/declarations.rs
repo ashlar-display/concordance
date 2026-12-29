@@ -89,10 +89,10 @@ fn sink(modes: Vec<VideoMode>, mut cea: Cea861Capabilities) -> SinkCapabilities<
     caps.set_extension_data(0x02, cea);
     // Kept for the whole test run, as the sink borrows it.
     let caps = Box::leak(Box::new(caps));
-    let (mut sink, warnings) = SinkCapabilities::from_display(caps, SinkConversion::new());
-    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
     // A television, though no HDMI VSDB is built here.
-    sink.interface = Some(SinkInterface::Hdmi);
+    let (sink, warnings) =
+        SinkCapabilities::from_display(caps, SinkInterface::Hdmi, SinkConversion::new());
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
     sink
 }
 

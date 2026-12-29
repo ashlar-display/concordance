@@ -83,8 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The next display-types is required**, for now pinned to a commit of its develop. Its
   `ResolvedDisplayConfig` is what `NegotiatedConfig::resolved` holds: `frl_rate` and
   `dsc_required` are now `link`, `mode` is read with `mode()`, and `vrr_applicable` is `vrr`.
-  `range` is new: the default of the mode and encoding, on HDMI where the sink has an HDMI
-  block, else on DVI. A 720-pixel-wide mode sent with its pixels repeated is reported at the
+  `range` is new: the default of the mode and encoding on the sink's interface. A 720-pixel-wide mode sent with its pixels repeated is reported at the
   width and clock the link carries, and the TMDS clock, pixel clock and FRL capacity checks
   count it so: they counted the unrepeated clock.
 - **`sink_capabilities_from_display` reads YCbCr 4:4:4 and 4:2:2 from the CTA extension's
@@ -101,13 +100,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **YCbCr 4:2:2 is offered on 480i and 576i**, as on any mode;
   `RuleOptions::ycbcr422_sd_interlaced` set to `Ycbcr422SdInterlaced::Refused` refuses it
   there, as some drivers do.
-- **A DVI sink is offered RGB at 8 bits, on TMDS only.** `RuleOptions::dvi_frl` set to
-  `DviFrl::AsStated` gives it the FRL rates its Forum block states.
-  `SinkCapabilities::interface` says which a sink is: `sink_capabilities_from_display`
-  states DVI for an EDID with no HDMI VSDB, unless its base block states DisplayPort, when
-  it states nothing. A sink that states nothing is restricted by nothing. A DVI sink that
-  states no TMDS rate is held to 165 MHz, which can leave nothing of a mode list that starts
-  above it.
+- **The sink's interface is the caller's and is required.** `SinkCapabilities::new` and
+  `SinkCapabilities::from_display` take it, there is no `Default`, and it is not guessed from
+  the EDID: the documentation of `from_display` says how drivers tell it (HDMI where there is
+  an HDMI VSDB, else DVI). A DVI sink is offered RGB at 8 bits, on TMDS only;
+  `RuleOptions::dvi_frl` set to `DviFrl::AsStated` gives it the FRL rates its Forum block
+  states. A DVI sink that states no TMDS rate is held to 165 MHz, which can leave nothing of
+  a mode list that starts above it.
+- **An HDMI sink that states no TMDS rate is held to `unstated_hdmi_tmds_mhz`** (340 MHz by
+  default), also where it has neither HDMI block: such a sink had no TMDS ceiling.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
   longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size
@@ -232,6 +233,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of `RuleOptions`, `SinkConversion` or `SourceCapabilities` takes its default, which for a
   source's limit is unknown.
 - `SinkCapabilities::edid_version`, `base_depth` and `interface`.
+- `SinkCapabilities::new` and a `with_*` method for each other field.
 - `Violation::NoTmdsRate`.
 
 ### Fixed

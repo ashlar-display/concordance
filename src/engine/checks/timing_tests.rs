@@ -2,6 +2,7 @@ use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
 use crate::types::Limit;
+use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, CandidateConfig, Inputs, RuleOptions, SourceCapabilities};
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags};
@@ -68,7 +69,7 @@ fn sink_with_tmds_limit(max_mhz: u16) -> SinkCapabilities<'static> {
             None,
             None,
         )),
-        ..Default::default()
+        ..hdmi_sink()
     }
 }
 
@@ -110,7 +111,7 @@ fn sink_with_hf_tmds_limit(max_tmds_rate_mhz: u16) -> SinkCapabilities<'static> 
             None,
             None,
         )),
-        ..Default::default()
+        ..hdmi_sink()
     }
 }
 
@@ -127,7 +128,7 @@ fn within_range_passes() {
     let sink = SinkCapabilities {
         min_v_rate: Some(24),
         max_v_rate: Some(144),
-        ..Default::default()
+        ..hdmi_sink()
     };
     assert!(check(&sink, &mode(60)).is_none());
 }
@@ -137,7 +138,7 @@ fn above_max_rejected() {
     let sink = SinkCapabilities {
         min_v_rate: Some(24),
         max_v_rate: Some(60),
-        ..Default::default()
+        ..hdmi_sink()
     };
     assert!(matches!(
         check(&sink, &mode(144)),
@@ -154,7 +155,7 @@ fn below_min_rejected() {
     let sink = SinkCapabilities {
         min_v_rate: Some(48),
         max_v_rate: Some(144),
-        ..Default::default()
+        ..hdmi_sink()
     };
     assert!(matches!(
         check(&sink, &mode(24)),
@@ -170,7 +171,7 @@ fn range_sink(min_v_rate: Option<u16>, max_v_rate: Option<u16>) -> SinkCapabilit
     SinkCapabilities {
         min_v_rate,
         max_v_rate,
-        ..Default::default()
+        ..hdmi_sink()
     }
 }
 
@@ -427,14 +428,14 @@ fn an_accepted_configuration_carries_the_inverted_range() {
 
 #[test]
 fn no_bounds_skips_check() {
-    assert!(check(&SinkCapabilities::default(), &mode(240)).is_none());
+    assert!(check(&hdmi_sink(), &mode(240)).is_none());
 }
 
 #[test]
 fn an_undeclared_end_bounds_nothing_however_high_the_rate() {
     let mut fast = mode(60);
     fast.refresh_rate = Some(display_types::RefreshRate::integral(70_000));
-    assert!(check(&SinkCapabilities::default(), &fast).is_none());
+    assert!(check(&hdmi_sink(), &fast).is_none());
     assert!(check(&range_sink(Some(48), None), &fast).is_none());
     assert!(check(&range_sink(None, Some(75)), &fast).is_some());
 }
@@ -445,7 +446,7 @@ fn ignore_refresh_rate_range_quirk_bypasses_check() {
     let sink = SinkCapabilities {
         min_v_rate: Some(24),
         max_v_rate: Some(60),
-        ..Default::default()
+        ..hdmi_sink()
     };
     let source = SourceCapabilities {
         quirks: QuirkFlags::IGNORE_REFRESH_RATE_RANGE,
@@ -468,7 +469,7 @@ fn at_boundary_passes() {
     let sink = SinkCapabilities {
         min_v_rate: Some(24),
         max_v_rate: Some(144),
-        ..Default::default()
+        ..hdmi_sink()
     };
     assert!(check(&sink, &mode(24)).is_none());
     assert!(check(&sink, &mode(144)).is_none());
@@ -479,15 +480,15 @@ fn at_boundary_passes() {
 
 #[test]
 fn no_pixel_clock_limit_skips_check() {
-    // SinkCapabilities::default() has max_pixel_clock_mhz = None — check is skipped.
-    assert!(pixel_clock_check(&SinkCapabilities::default(), &mode(60)).is_none());
+    // hdmi_sink() has max_pixel_clock_mhz = None — check is skipped.
+    assert!(pixel_clock_check(&hdmi_sink(), &mode(60)).is_none());
 }
 
 #[test]
 fn within_pixel_clock_limit_passes() {
     let sink = SinkCapabilities {
         max_pixel_clock_mhz: Some(165),
-        ..Default::default()
+        ..hdmi_sink()
     };
     assert!(pixel_clock_check(&sink, &mode(60)).is_none());
 }
@@ -496,7 +497,7 @@ fn within_pixel_clock_limit_passes() {
 fn exceeds_pixel_clock_limit_rejected() {
     let sink = SinkCapabilities {
         max_pixel_clock_mhz: Some(100),
-        ..Default::default()
+        ..hdmi_sink()
     };
     assert!(matches!(
         pixel_clock_check(&sink, &mode(60)),
@@ -509,7 +510,7 @@ fn pixel_clock_check_applies_to_frl_candidate() {
     // Unlike TmdsClockCheck, the pixel clock ceiling applies regardless of link type.
     let sink = SinkCapabilities {
         max_pixel_clock_mhz: Some(100),
-        ..Default::default()
+        ..hdmi_sink()
     };
     let m = mode(60);
     let result = ConstraintRule::<Violation>::check(
@@ -560,7 +561,7 @@ fn no_limits_passes() {
     let m = mode(60);
     assert!(
         tmds_check(
-            &SinkCapabilities::default(),
+            &hdmi_sink(),
             &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
@@ -620,7 +621,7 @@ fn exceeds_source_limit_rejected() {
     let m = mode(60);
     assert!(matches!(
         tmds_check(
-            &SinkCapabilities::default(),
+            &hdmi_sink(),
             &source,
             &CableCapabilities::default(),
             &m,
@@ -824,7 +825,7 @@ fn required_scdc_holds_a_sink_that_cannot_be_scrambled_to_340mhz() {
         // SCDC, but no rate above 340 MHz in the Forum block.
         sink_with_both_tmds_limits(600, 0),
         sink_with_tmds_limit(600),
-        SinkCapabilities::default(),
+        hdmi_sink(),
     ] {
         assert!(matches!(
             scdc_verdict(&sink),
@@ -885,9 +886,10 @@ fn a_sink_that_states_no_rate_is_held_as_set() {
         assert_eq!(limit(None, &sink), None);
         assert_eq!(limit(Some(0), &sink), None);
     }
-    // A stated rate is not touched, and a sink with neither block is not an HDMI sink.
+    // A stated rate is not touched, and a sink with neither block is HDMI all the same.
     assert_eq!(limit(Some(300), &sink_with_tmds_limit(600)), Some(600));
-    assert_eq!(limit(Some(300), &SinkCapabilities::default()), None);
+    assert_eq!(limit(Some(300), &hdmi_sink()), Some(300));
+    assert_eq!(limit(None, &hdmi_sink()), None);
 }
 
 #[test]
@@ -922,7 +924,7 @@ fn each_rate_choice_reads_the_two_blocks_as_its_driver() {
     }
     for choice in choices {
         let rules = RuleOptions::new().with_tmds_rate_choice(choice);
-        assert_eq!(sink_limit_mhz(rules, &SinkCapabilities::default()), None);
+        assert_eq!(sink_limit_mhz(rules, &hdmi_sink()), Some(340));
     }
 }
 
@@ -960,8 +962,15 @@ fn hdmi_sink_with_no_tmds_value_is_held_to_340mhz() {
 }
 
 #[test]
-fn sink_with_neither_hdmi_block_has_no_tmds_limit() {
-    assert!(sink_verdict(&SinkCapabilities::default(), &uhd60()).is_none());
+fn an_hdmi_sink_with_neither_block_is_held_to_340mhz() {
+    assert!(matches!(
+        sink_verdict(&hdmi_sink(), &uhd60()),
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 340_000,
+            limit_source: crate::output::warning::LimitSource::SinkAssumed,
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -1033,7 +1042,7 @@ fn tmds_limit_source_is_source_when_source_is_binding() {
     let m = mode(60);
     assert!(matches!(
         tmds_check(
-            &SinkCapabilities::default(),
+            &hdmi_sink(),
             &source,
             &CableCapabilities::default(),
             &m,
@@ -1059,7 +1068,7 @@ fn tmds_limit_source_is_cable_when_cable_is_binding() {
     let m = mode(60);
     assert!(matches!(
         tmds_check(
-            &SinkCapabilities::default(),
+            &hdmi_sink(),
             &tmds_only_source(),
             &cable,
             &m,
@@ -1113,7 +1122,7 @@ fn a_rate_too_large_to_state_is_refused() {
     let m = mode(60).with_pixel_clock(u32::MAX);
     for source in [source_with_tmds_limit(600_000), tmds_only_source()] {
         let v = tmds_check(
-            &SinkCapabilities::default(),
+            &hdmi_sink(),
             &source,
             &CableCapabilities::default(),
             &m,
@@ -1129,15 +1138,13 @@ fn a_rate_too_large_to_state_is_refused() {
 #[test]
 fn the_largest_clock_is_held_to_the_limit() {
     let m = mode(60).with_pixel_clock(u32::MAX);
+    // No ceiling is assumed for the sink, so only the source's counts.
+    let rules = RuleOptions::new().with_unstated_hdmi_tmds_mhz(None);
     let check = |source: &SourceCapabilities| {
-        tmds_check(
-            &SinkCapabilities::default(),
-            source,
-            &CableCapabilities::default(),
-            &m,
-            ColorFormat::Rgb444,
-            ColorBitDepth::Depth8,
-            HdmiForumFrl::NotSupported,
+        ConstraintRule::<Violation>::check(
+            &TmdsClockCheck,
+            Inputs::new(&hdmi_sink(), source, &CableCapabilities::default()).with_rules(&rules),
+            &config(&m),
         )
     };
     assert!(matches!(
@@ -1158,7 +1165,7 @@ fn depths_without_a_tmds_rate_are_refused() {
     let m = mode(60);
     let check = |depth, frl_rate| {
         tmds_check(
-            &SinkCapabilities::default(),
+            &hdmi_sink(),
             &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
@@ -1220,7 +1227,7 @@ fn zero_cable_tmds_limit_is_no_limit() {
     let m = mode(60);
     let check = |source: &SourceCapabilities| {
         tmds_check(
-            &SinkCapabilities::default(),
+            &hdmi_sink(),
             source,
             &cable,
             &m,
@@ -1244,7 +1251,7 @@ fn passes(comparison: RangeRateComparison, rate: display_types::RefreshRate) -> 
     let sink = SinkCapabilities {
         min_v_rate: Some(60),
         max_v_rate: Some(144),
-        ..Default::default()
+        ..hdmi_sink()
     };
     let mode = VideoMode::new(1920, 1080, rate, false);
     ConstraintRule::<Violation>::check(
@@ -1436,7 +1443,7 @@ fn an_inverted_range_is_not_reported_for_a_mode_it_does_not_bound() {
 fn the_pixel_clock_maximum_bounds_a_listed_mode_only_when_asked() {
     let sink = SinkCapabilities {
         max_pixel_clock_mhz: Some(100),
-        ..Default::default()
+        ..hdmi_sink()
     };
     let mut fast = mode(60);
     fast.pixel_clock_khz = Some(148_500);
@@ -1590,7 +1597,7 @@ fn ycbcr422_at_16_bits_is_refused() {
         let v = ConstraintRule::<Violation>::check(
             &TmdsClockCheck,
             Inputs::new(
-                &SinkCapabilities::default(),
+                &hdmi_sink(),
                 &tmds_only_source(),
                 &CableCapabilities::default(),
             )
@@ -1746,7 +1753,7 @@ fn the_tmds_rate_of_a_repeated_mode_counts_the_copies() {
     let mode = unrepeated_480i();
     let check = |source_khz| {
         tmds_check(
-            &SinkCapabilities::default(),
+            &hdmi_sink(),
             &source_with_tmds_limit(source_khz),
             &CableCapabilities::default(),
             &mode,
@@ -1771,7 +1778,7 @@ fn the_pixel_clock_of_a_repeated_mode_counts_the_copies() {
     let check = |max_mhz| {
         let sink = SinkCapabilities {
             max_pixel_clock_mhz: Some(max_mhz),
-            ..SinkCapabilities::default()
+            ..hdmi_sink()
         };
         ConstraintRule::<Violation>::check(
             &PixelClockCheck,
@@ -1817,8 +1824,8 @@ fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
     use display_types::SinkInterface;
 
     let mut sink = SinkCapabilities {
-        interface: Some(SinkInterface::Dvi),
-        ..SinkCapabilities::default()
+        interface: SinkInterface::Dvi,
+        ..hdmi_sink()
     };
     assert_eq!(refused_at(&sink, 165_000), None);
     assert_eq!(
@@ -1827,7 +1834,7 @@ fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
     );
     // A rate it does state is its limit.
     let mut stating = sink_with_tmds_limit(225);
-    stating.interface = Some(SinkInterface::Dvi);
+    stating.interface = SinkInterface::Dvi;
     assert_eq!(refused_at(&stating, 225_000), None);
     assert_eq!(
         refused_at(&stating, 226_000),
@@ -1848,9 +1855,13 @@ fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
         Some((166_000, 165_000, SinkAssumed))
     );
     sink.hdmi_vsdb = None;
-    // A sink that states no interface has no ceiling of its own.
-    sink.interface = None;
-    assert_eq!(refused_at(&sink, 600_000), None);
+    // An HDMI sink that states no rate is held to the one assumed, with no block at all.
+    sink.interface = SinkInterface::Hdmi;
+    assert_eq!(refused_at(&sink, 340_000), None);
+    assert_eq!(
+        refused_at(&sink, 341_000),
+        Some((341_000, 340_000, SinkAssumed))
+    );
 }
 
 #[test]
@@ -1859,7 +1870,7 @@ fn a_repeated_mode_is_listed_at_the_width_the_link_carries() {
     let (sink, listed) = listing(
         SinkCapabilities {
             max_pixel_clock_mhz: Some(20),
-            ..SinkCapabilities::default()
+            ..hdmi_sink()
         },
         unrepeated_480i(),
     );
@@ -1896,7 +1907,7 @@ fn a_known_zero_is_a_limit_and_an_unknown_one_is_none() {
     let m = mode(60);
     let check = |source: &SourceCapabilities| {
         tmds_check(
-            &SinkCapabilities::default(),
+            &hdmi_sink(),
             source,
             &CableCapabilities::unconstrained(),
             &m,
@@ -1962,7 +1973,7 @@ fn stating(vsdb_mhz: Option<u16>, forum_mhz: Option<u16>) -> SinkCapabilities<'s
             None,
             None,
         )),
-        ..SinkCapabilities::default()
+        ..hdmi_sink()
     };
     sink.hdmi_forum = forum_mhz.and_then(|mhz| sink_with_hf_tmds_limit(mhz).hdmi_forum);
     sink

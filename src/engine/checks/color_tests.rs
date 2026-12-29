@@ -1,6 +1,7 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
+use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, CandidateConfig, Inputs, RuleOptions};
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -52,7 +53,7 @@ fn rgb_only_sink() -> SinkCapabilities<'static> {
     caps.rgb444 = ColorBitDepths::BPC_8;
     SinkCapabilities {
         color_capabilities: caps,
-        ..Default::default()
+        ..hdmi_sink()
     }
 }
 
@@ -66,7 +67,7 @@ fn deep_color_sink() -> SinkCapabilities<'static> {
     caps.ycbcr420 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
     SinkCapabilities {
         color_capabilities: caps,
-        ..Default::default()
+        ..hdmi_sink()
     }
 }
 
@@ -77,7 +78,7 @@ fn deep_color_sink() -> SinkCapabilities<'static> {
 fn only_sink() -> SinkCapabilities<'static> {
     SinkCapabilities {
         ycbcr420_only: [16].into_iter().collect(),
-        ..Default::default()
+        ..hdmi_sink()
     }
 }
 
@@ -89,7 +90,7 @@ fn capable_sink() -> SinkCapabilities<'static> {
     SinkCapabilities {
         color_capabilities: caps,
         ycbcr420_capable: [16].into_iter().collect(),
-        ..Default::default()
+        ..hdmi_sink()
     }
 }
 
@@ -153,7 +154,7 @@ fn ycbcr420_rejected_when_mode_absent_from_populated_lists() {
     let sink = SinkCapabilities {
         color_capabilities: caps,
         ycbcr420_only: [97].into_iter().collect(), // 4K, not this mode
-        ..Default::default()
+        ..hdmi_sink()
     };
     let result = ConstraintRule::<Violation>::check(
         &ColorEncodingCheck,
@@ -174,7 +175,7 @@ fn ycbcr420_fallback_to_display_level_caps() {
     caps.ycbcr420 = ColorBitDepths::BPC_8;
     let sink = SinkCapabilities {
         color_capabilities: caps,
-        ..Default::default()
+        ..hdmi_sink()
     };
     let result = check_encoding(&sink, ColorFormat::YCbCr420);
     assert!(
@@ -257,7 +258,7 @@ fn ycbcr422_depths(sink: &SinkCapabilities<'_>) -> [bool; 4] {
 
 /// A sink that takes 4:2:2 and RGB at 8, 10, 12 and 16 bits as `rgb` says.
 fn ycbcr422_sink(rgb: ColorBitDepths) -> SinkCapabilities<'static> {
-    let mut sink = SinkCapabilities::default();
+    let mut sink = hdmi_sink();
     sink.color_capabilities.rgb444 = rgb;
     sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
     sink
@@ -396,11 +397,7 @@ fn a_dvi_sink_takes_rgb_at_8_bits_only() {
     use display_types::SinkInterface;
 
     let mut sink = deep_color_sink();
-    for (interface, rest) in [
-        (None, true),
-        (Some(SinkInterface::Hdmi), true),
-        (Some(SinkInterface::Dvi), false),
-    ] {
+    for (interface, rest) in [(SinkInterface::Hdmi, true), (SinkInterface::Dvi, false)] {
         sink.interface = interface;
         assert!(check_depth(&sink, ColorFormat::Rgb444, ColorBitDepth::Depth8).is_none());
         assert!(check_encoding(&sink, ColorFormat::Rgb444).is_none());
@@ -418,7 +415,7 @@ fn a_dvi_sink_takes_rgb_at_8_bits_only() {
 fn ycbcr422_on_sd_interlaced_is_a_setting() {
     use crate::engine::checks::Ycbcr422SdInterlaced;
 
-    let mut sink = SinkCapabilities::default();
+    let mut sink = hdmi_sink();
     sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8;
     sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
     let refuses = |rules: RuleOptions, mode: &VideoMode, encoding| {

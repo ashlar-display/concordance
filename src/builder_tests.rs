@@ -3,6 +3,7 @@ use crate::engine::checks::RangeLimitScope;
 use crate::engine::{CheckResult, ConstraintEngine};
 use crate::enumerator::SliceEnumerator;
 use crate::output::warning::{Violation, Warning};
+use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, CandidateConfig, RuleOptions, SourceCapabilities};
 use crate::types::{Limit, Support};
@@ -82,7 +83,7 @@ fn rgb8_sink() -> SinkCapabilities<'static> {
     caps.rgb444 = ColorBitDepths::BPC_8;
     SinkCapabilities {
         color_capabilities: caps,
-        ..Default::default()
+        ..hdmi_sink()
     }
 }
 
@@ -162,7 +163,17 @@ fn with_ranker_replaces_ordering() {
         VideoMode::new(3840, 2160, 60u16, false),
         VideoMode::new(1920, 1080, 60u16, false),
     ];
-    let sink = rgb8_sink();
+    // 4K60 needs 594 MHz on TMDS: the sink states 600.
+    let mut sink = rgb8_sink();
+    sink.hdmi_vsdb = Some(display_types::cea861::HdmiVsdb::new(
+        0,
+        display_types::cea861::HdmiVsdbFlags::empty(),
+        Some(600),
+        None,
+        None,
+        None,
+        None,
+    ));
     let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
@@ -564,7 +575,7 @@ fn compressed_configurations_are_on_frl_only() {
 }
 
 /// The range is the default of the mode and encoding: limited for a CE mode on an HDMI sink,
-/// full on a DVI one.
+/// full on a DVI one, whatever blocks the sink has.
 #[test]
 fn the_range_follows_the_sinks_interface() {
     use display_types::SignalRange;
@@ -583,7 +594,7 @@ fn the_range_follows_the_sinks_interface() {
             .range
     };
     let mut sink = rgb8_sink();
-    assert_eq!(range(&sink), SignalRange::Full);
+    assert_eq!(range(&sink), SignalRange::Limited);
     sink.hdmi_vsdb = Some(HdmiVsdb::new(
         0,
         HdmiVsdbFlags::empty(),
@@ -594,38 +605,41 @@ fn the_range_follows_the_sinks_interface() {
         None,
     ));
     assert_eq!(range(&sink), SignalRange::Limited);
-    // A stated interface counts before the VSDB.
-    sink.interface = Some(display_types::SinkInterface::Dvi);
+    sink.interface = display_types::SinkInterface::Dvi;
     assert_eq!(range(&sink), SignalRange::Full);
     sink.hdmi_vsdb = None;
-    sink.interface = Some(display_types::SinkInterface::Hdmi);
-    assert_eq!(range(&sink), SignalRange::Limited);
+    assert_eq!(range(&sink), SignalRange::Full);
 }
 
-/// YCbCr is limited range on either interface.
+/// YCbCr is limited range whether the mode sends RGB limited or full.
 #[test]
 fn the_range_follows_the_encoding() {
     use display_types::cea861::vic_to_mode;
     use display_types::{ColorFormat, SignalRange};
 
-    let mode = vic_to_mode(16).unwrap();
     let mut sink = rgb8_sink();
     sink.color_capabilities.ycbcr444 = ColorBitDepths::BPC_8;
-    let configs = NegotiatorBuilder::default()
-        .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
-        .negotiate(Inputs::new(
-            &sink,
-            &tmds_only_source(),
-            &CableCapabilities::unconstrained(),
-        ));
-    let of = |encoding| {
-        configs
-            .iter()
-            .find(|c| c.resolved.color_encoding == encoding)
-            .map(|c| c.resolved.range)
+    let ranges = |mode: VideoMode| {
+        let configs = NegotiatorBuilder::default()
+            .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
+            .negotiate(Inputs::new(
+                &sink,
+                &tmds_only_source(),
+                &CableCapabilities::unconstrained(),
+            ));
+        [ColorFormat::Rgb444, ColorFormat::YCbCr444].map(|encoding| {
+            configs
+                .iter()
+                .find(|c| c.resolved.color_encoding == encoding)
+                .map(|c| c.resolved.range)
+        })
     };
-    assert_eq!(of(ColorFormat::Rgb444), Some(SignalRange::Full));
-    assert_eq!(of(ColorFormat::YCbCr444), Some(SignalRange::Limited));
+    let limited = Some(SignalRange::Limited);
+    let full = Some(SignalRange::Full);
+    // A CE mode, and one that is in no CE table.
+    assert_eq!(ranges(vic_to_mode(16).unwrap()), [limited, limited]);
+    let it = VideoMode::new(1280, 1024, 60u16, false).with_pixel_clock(108_000);
+    assert_eq!(ranges(it), [full, limited]);
 }
 
 /// 4:2:2 is listed as deep as the sink takes it, though its own depth list only says that it
@@ -681,7 +695,7 @@ fn a_dvi_sink_is_offered_rgb_8_bit_on_tmds() {
         None,
         None,
     ));
-    sink.interface = Some(SinkInterface::Dvi);
+    sink.interface = SinkInterface::Dvi;
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
         .negotiate(Inputs::new(

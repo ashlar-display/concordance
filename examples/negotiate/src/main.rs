@@ -13,9 +13,25 @@ use concordance::{
     CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SinkConversion,
     SourceCapabilities, Support,
 };
-use display_types::cea861::HdmiForumFrl;
-use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities, LinkMode};
+use display_types::cea861::{Cea861Capabilities, HdmiForumFrl};
+use display_types::{
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, DisplayCapabilities, LinkMode, SinkInterface,
+};
 use piaf::{ExtensionLibrary, capabilities_from_edid, parse_edid};
+
+/// How drivers tell the interface from an EDID: HDMI where it has an HDMI VSDB, else DVI. An
+/// HDMI Forum block does not count. Linux (`4dce97c6c265`,
+/// `drivers/gpu/drm/drm_edid.c:6467`–`:6472`), NVIDIA (open-gpu-kernel-modules `a4b95f6a2db0`,
+/// `src/nvidia-modeset/src/nvkms-hdmi.c:222`–`:227`) and Amlogic (`CoreELEC/common_drivers`
+/// `44c281f03228`, `drivers/media/vout/hdmitx_common/hdmitx_edid_parse.c:1501`–`:1509`).
+fn interface_as_drivers_do(caps: &DisplayCapabilities) -> SinkInterface {
+    let cta = caps.get_extension_data::<Cea861Capabilities>(0x02);
+    if cta.is_some_and(|cta| cta.hdmi_vsdb.is_some()) {
+        SinkInterface::Hdmi
+    } else {
+        SinkInterface::Dvi
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Source profile
@@ -95,8 +111,11 @@ fn main() {
                 println!("  Manufacturer: {}", mfr.as_str());
             }
 
-            let (sink, warnings) =
-                SinkCapabilities::from_display(&display_caps, SinkConversion::new());
+            let (sink, warnings) = SinkCapabilities::from_display(
+                &display_caps,
+                interface_as_drivers_do(&display_caps),
+                SinkConversion::new(),
+            );
 
             for w in &warnings {
                 eprintln!("  warning: {w}");

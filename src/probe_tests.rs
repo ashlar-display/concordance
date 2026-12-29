@@ -4,6 +4,7 @@ use crate::engine::checks::{
     Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::types::Limit;
+use crate::types::sink::hdmi_sink as bare_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
 use alloc::string::ToString;
@@ -35,7 +36,7 @@ fn typical_sink() -> SinkCapabilities<'static> {
         color_capabilities: caps,
         min_v_rate: Some(24),
         max_v_rate: Some(144),
-        ..Default::default()
+        ..bare_sink()
     }
 }
 
@@ -170,11 +171,12 @@ fn no_refresh_bounds_skips_refresh_check() {
     // does not reject a config on timing grounds.
     let mut caps = ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8;
+    // It states 600 MHz on TMDS, so that the rate of 240 Hz is not what refuses it.
     let sink = SinkCapabilities {
         color_capabilities: caps,
         min_v_rate: None,
         max_v_rate: None,
-        ..Default::default()
+        ..hdmi_sink(Some(600), None)
     };
     let m = mode(240);
     assert!(probe(&sink, &m, ColorFormat::Rgb444, ColorBitDepth::Depth8).is_ok());
@@ -250,6 +252,8 @@ fn the_probe_reads_the_refresh_rate_scope() {
     // A listed mode above the range.
     let listed = mode(240);
     let mut sink = typical_sink();
+    // It states 600 MHz on TMDS, so that only the refresh rate can refuse the mode.
+    sink.hdmi_vsdb = hdmi_sink(Some(600), None).hdmi_vsdb;
     sink.modes = crate::SinkModes::listed(core::slice::from_ref(&listed));
     let [default, all] = under_both(
         &sink,
@@ -435,7 +439,7 @@ fn the_probe_reads_the_depth_of_ycbcr422() {
 #[test]
 fn the_probe_reads_the_frl_rule_for_a_dvi_sink() {
     let sink = SinkCapabilities {
-        interface: Some(display_types::SinkInterface::Dvi),
+        interface: display_types::SinkInterface::Dvi,
         hdmi_forum: Some(forum(0, HdmiForumFrl::Rate12Gbps4Lanes)),
         ..typical_sink()
     };

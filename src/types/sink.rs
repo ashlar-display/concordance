@@ -296,9 +296,25 @@ pub enum SinkBuildWarning {
 /// same fields. The caller fills it in, or with `alloc` converts a parsed
 /// `DisplayCapabilities` with `SinkCapabilities::from_display`. `OwnedSinkCapabilities` holds
 /// the lists itself, for dumps and fixtures.
+///
+/// There is no default: the interface has to be stated. A sink made with [`new`][Self::new]
+/// takes no format until its colours are stated
+/// ([`with_color_capabilities`][Self::with_color_capabilities]), and states nothing else.
 #[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SinkCapabilities<'a> {
+    /// Whether the sink is driven as DVI or as HDMI: the caller's to say.
+    ///
+    /// A [`Dvi`][SinkInterface::Dvi] sink takes RGB at 8 bits and nothing else, on TMDS only
+    /// unless [`RuleOptions::dvi_frl`][crate::RuleOptions::dvi_frl] gives it the FRL rates a
+    /// Forum block states (Linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/display/drm_hdmi_state_helper.c:425`–`:429`; NVIDIA
+    /// open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/nvidia-modeset/src/nvkms-dpy.c:3782`–`:3795`).
+    ///
+    /// `SinkCapabilities::from_display` says how drivers tell it from an EDID.
+    pub interface: SinkInterface,
+
     /// Video modes declared by the display.
     pub modes: SinkModes<'a>,
 
@@ -344,24 +360,6 @@ pub struct SinkCapabilities<'a> {
     /// block's here instead, where there is one.
     pub base_depth: Option<display_types::ColorBitDepth>,
 
-    /// Whether the sink is driven as DVI or as HDMI, or `None` where that is not stated.
-    ///
-    /// A [`Dvi`][display_types::SinkInterface::Dvi] sink takes RGB at 8 bits and nothing else, on
-    /// TMDS only unless [`RuleOptions::dvi_frl`][crate::RuleOptions::dvi_frl]
-    /// gives it the FRL rates a Forum block states (Linux `4dce97c6c265`,
-    /// `drivers/gpu/drm/display/drm_hdmi_state_helper.c:425`–`:429`; NVIDIA
-    /// open-gpu-kernel-modules `a4b95f6a2db0`, `src/nvidia-modeset/src/nvkms-dpy.c:3782`–`:3795`).
-    /// `None` restricts nothing, and the quantization range then takes a sink with an HDMI
-    /// VSDB for HDMI and any other for DVI.
-    ///
-    /// `SinkCapabilities::from_display` states it: HDMI for an EDID with an HDMI VSDB; nothing
-    /// for one without it whose base block states DisplayPort; else DVI. An HDMI Forum block
-    /// does not make a sink HDMI: Linux (`drivers/gpu/drm/drm_edid.c:6467`–`:6472`), NVIDIA
-    /// (`src/nvidia-modeset/src/nvkms-hdmi.c:222`–`:227`) and Amlogic (`CoreELEC/common_drivers`
-    /// `44c281f03228`, `drivers/media/vout/hdmitx_common/hdmitx_edid_parse.c:1501`–`:1509`)
-    /// each take that from the VSDB alone.
-    pub interface: Option<display_types::SinkInterface>,
-
     /// HDMI 1.x capabilities (from HDMI VSDB; `None` if not present).
     pub hdmi_vsdb: Option<HdmiVsdb>,
 
@@ -401,21 +399,146 @@ pub struct SinkCapabilities<'a> {
     pub preference: SinkPreference<'a>,
 }
 
-impl SinkCapabilities<'_> {
-    /// Whether the sink is stated to be DVI.
-    pub(crate) fn is_dvi(&self) -> bool {
-        self.interface == Some(SinkInterface::Dvi)
-    }
-
-    /// The interface the sink's blocks show: HDMI with an HDMI VSDB, else DVI.
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub(crate) fn interface_by_blocks(vsdb: bool) -> SinkInterface {
-        if vsdb {
-            SinkInterface::Hdmi
-        } else {
-            SinkInterface::Dvi
+impl<'a> SinkCapabilities<'a> {
+    /// A sink driven as `interface` that lists `modes` and states nothing else.
+    pub fn new(interface: SinkInterface, modes: SinkModes<'a>) -> Self {
+        Self {
+            interface,
+            modes,
+            max_pixel_clock_mhz: None,
+            min_v_rate: None,
+            max_v_rate: None,
+            ycbcr420_only: VicSet::new(),
+            ycbcr420_capable: VicSet::new(),
+            color_capabilities: ColorCapabilities::default(),
+            edid_version: None,
+            base_depth: None,
+            hdmi_vsdb: None,
+            hdmi_forum: None,
+            hdr_static: None,
+            colorimetry: None,
+            #[cfg(any(feature = "alloc", feature = "std"))]
+            audio_loads: None,
+            #[cfg(any(feature = "alloc", feature = "std"))]
+            unmodelled_audio: Vec::new(),
+            preference: SinkPreference::new(),
         }
     }
+
+    /// This sink with `max_pixel_clock_mhz` in place of [`max_pixel_clock_mhz`][Self::max_pixel_clock_mhz].
+    pub const fn with_max_pixel_clock_mhz(mut self, max_pixel_clock_mhz: Option<u16>) -> Self {
+        self.max_pixel_clock_mhz = max_pixel_clock_mhz;
+        self
+    }
+
+    /// This sink with `min_v_rate` in place of [`min_v_rate`][Self::min_v_rate].
+    pub const fn with_min_v_rate(mut self, min_v_rate: Option<u16>) -> Self {
+        self.min_v_rate = min_v_rate;
+        self
+    }
+
+    /// This sink with `max_v_rate` in place of [`max_v_rate`][Self::max_v_rate].
+    pub const fn with_max_v_rate(mut self, max_v_rate: Option<u16>) -> Self {
+        self.max_v_rate = max_v_rate;
+        self
+    }
+
+    /// This sink with `ycbcr420_only` in place of [`ycbcr420_only`][Self::ycbcr420_only].
+    pub const fn with_ycbcr420_only(mut self, ycbcr420_only: VicSet) -> Self {
+        self.ycbcr420_only = ycbcr420_only;
+        self
+    }
+
+    /// This sink with `ycbcr420_capable` in place of [`ycbcr420_capable`][Self::ycbcr420_capable].
+    pub const fn with_ycbcr420_capable(mut self, ycbcr420_capable: VicSet) -> Self {
+        self.ycbcr420_capable = ycbcr420_capable;
+        self
+    }
+
+    /// This sink with `color_capabilities` in place of [`color_capabilities`][Self::color_capabilities].
+    pub const fn with_color_capabilities(mut self, color_capabilities: ColorCapabilities) -> Self {
+        self.color_capabilities = color_capabilities;
+        self
+    }
+
+    /// This sink with `edid_version` in place of [`edid_version`][Self::edid_version].
+    pub const fn with_edid_version(
+        mut self,
+        edid_version: Option<display_types::EdidVersion>,
+    ) -> Self {
+        self.edid_version = edid_version;
+        self
+    }
+
+    /// This sink with `base_depth` in place of [`base_depth`][Self::base_depth].
+    pub const fn with_base_depth(
+        mut self,
+        base_depth: Option<display_types::ColorBitDepth>,
+    ) -> Self {
+        self.base_depth = base_depth;
+        self
+    }
+
+    /// This sink with `hdmi_vsdb` in place of [`hdmi_vsdb`][Self::hdmi_vsdb].
+    pub const fn with_hdmi_vsdb(mut self, hdmi_vsdb: Option<HdmiVsdb>) -> Self {
+        self.hdmi_vsdb = hdmi_vsdb;
+        self
+    }
+
+    /// This sink with `hdmi_forum` in place of [`hdmi_forum`][Self::hdmi_forum].
+    pub const fn with_hdmi_forum(mut self, hdmi_forum: Option<HdmiForumSinkCap>) -> Self {
+        self.hdmi_forum = hdmi_forum;
+        self
+    }
+
+    /// This sink with `hdr_static` in place of [`hdr_static`][Self::hdr_static].
+    pub const fn with_hdr_static(mut self, hdr_static: Option<&'a HdrStaticMetadata>) -> Self {
+        self.hdr_static = hdr_static;
+        self
+    }
+
+    /// This sink with `colorimetry` in place of [`colorimetry`][Self::colorimetry].
+    pub const fn with_colorimetry(mut self, colorimetry: Option<ColorimetryBlock>) -> Self {
+        self.colorimetry = colorimetry;
+        self
+    }
+
+    /// This sink with `audio_loads` in place of [`audio_loads`][Self::audio_loads].
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub fn with_audio_loads(mut self, audio_loads: Option<Vec<crate::frl::AudioLoad>>) -> Self {
+        self.audio_loads = audio_loads;
+        self
+    }
+
+    /// This sink with `unmodelled_audio` in place of [`unmodelled_audio`][Self::unmodelled_audio].
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub fn with_unmodelled_audio(
+        mut self,
+        unmodelled_audio: Vec<crate::frl::UnmodelledAudio>,
+    ) -> Self {
+        self.unmodelled_audio = unmodelled_audio;
+        self
+    }
+
+    /// This sink with `preference` in place of [`preference`][Self::preference].
+    pub const fn with_preference(mut self, preference: SinkPreference<'a>) -> Self {
+        self.preference = preference;
+        self
+    }
+}
+
+impl SinkCapabilities<'_> {
+    /// Whether the sink is DVI.
+    pub(crate) fn is_dvi(&self) -> bool {
+        self.interface == SinkInterface::Dvi
+    }
+}
+
+/// An HDMI sink that declares nothing: what a test then sets is all it relies on. Being HDMI,
+/// its TMDS rate is held to [`RuleOptions::unstated_hdmi_tmds_mhz`][crate::RuleOptions].
+#[cfg(test)]
+pub(crate) fn hdmi_sink() -> SinkCapabilities<'static> {
+    SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default())
 }
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -461,12 +584,14 @@ pub struct OwnedSinkPreference {
 ///
 /// Made from a sink with `From`, and lent as one with [`as_sink`][Self::as_sink]. Each field
 /// is the one of the same name there. In serialized data a field that is absent takes its
-/// default.
+/// default, except [`interface`][Self::interface], which has none.
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct OwnedSinkCapabilities {
+    /// [`SinkCapabilities::interface`], which serialized data has to state.
+    pub interface: SinkInterface,
     /// [`SinkCapabilities::modes`]; empty slots are not kept.
     #[cfg_attr(feature = "serde", serde(default))]
     pub modes: Vec<VideoMode>,
@@ -494,9 +619,6 @@ pub struct OwnedSinkCapabilities {
     /// [`SinkCapabilities::base_depth`].
     #[cfg_attr(feature = "serde", serde(default))]
     pub base_depth: Option<display_types::ColorBitDepth>,
-    /// [`SinkCapabilities::interface`].
-    #[cfg_attr(feature = "serde", serde(default))]
-    pub interface: Option<SinkInterface>,
     /// [`SinkCapabilities::hdmi_vsdb`].
     #[cfg_attr(feature = "serde", serde(default))]
     pub hdmi_vsdb: Option<HdmiVsdb>,
@@ -591,14 +713,25 @@ impl<'a> SinkCapabilities<'a> {
     /// Vendor-Specific Data Block when both are present. Where
     /// [`Cea861Capabilities::revision`](display_types::cea861::Cea861Capabilities::revision)
     /// is `None`, as in a value built by hand, the YCbCr flags are read as they stand.
+    ///
+    /// # The interface
+    ///
+    /// `interface` is the caller's: this does not guess it. Drivers take a sink for HDMI
+    /// where the EDID has an HDMI VSDB, and else for DVI. An HDMI Forum block does not make a
+    /// sink HDMI: Linux (`4dce97c6c265`,
+    /// `drivers/gpu/drm/drm_edid.c:6467`–`:6472`), NVIDIA (open-gpu-kernel-modules
+    /// `a4b95f6a2db0`, `src/nvidia-modeset/src/nvkms-hdmi.c:222`–`:227`) and Amlogic
+    /// (`CoreELEC/common_drivers` `44c281f03228`,
+    /// `drivers/media/vout/hdmitx_common/hdmitx_edid_parse.c:1501`–`:1509`) each take that
+    /// from the VSDB alone. A caller that drives a DisplayPort monitor's HDMI input knows
+    /// more than the EDID says.
     pub fn from_display(
         caps: &'a display_types::DisplayCapabilities,
+        interface: SinkInterface,
         choices: SinkConversion,
     ) -> (Self, Vec<SinkBuildWarning>) {
         use display_types::cea861::Cea861Capabilities;
-        use display_types::{
-            ColorBitDepth, ColorBitDepths, VideoInterface, color_capabilities_from_edid,
-        };
+        use display_types::{ColorBitDepth, ColorBitDepths, color_capabilities_from_edid};
 
         let cea = caps.get_extension_data::<Cea861Capabilities>(0x02);
 
@@ -738,6 +871,7 @@ impl<'a> SinkCapabilities<'a> {
 
         (
             SinkCapabilities {
+                interface,
                 modes: SinkModes::listed(caps.supported_modes()),
                 ycbcr420_only,
                 ycbcr420_capable,
@@ -745,15 +879,6 @@ impl<'a> SinkCapabilities<'a> {
                 min_v_rate: caps.min_v_rate,
                 max_v_rate: caps.max_v_rate,
                 color_capabilities,
-                interface: match SinkCapabilities::interface_by_blocks(hdmi_vsdb.is_some()) {
-                    // Without an HDMI VSDB, a DisplayPort monitor is no DVI one.
-                    SinkInterface::Dvi
-                        if caps.video_interface == Some(VideoInterface::DisplayPort) =>
-                    {
-                        None
-                    }
-                    by_blocks => Some(by_blocks),
-                },
                 edid_version: caps.edid_version,
                 base_depth: depth,
                 hdmi_vsdb: cea.and_then(|c| c.hdmi_vsdb.clone()),

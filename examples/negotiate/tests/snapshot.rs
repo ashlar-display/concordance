@@ -18,6 +18,7 @@ use concordance::{
     SinkConversion, SourceCapabilities, Support, UnknownLimits, Warning,
     ranker::policy::NegotiationPolicy,
 };
+use display_types::SinkInterface;
 use display_types::cea861::{
     AudioFormat, AudioFormatInfo, AudioSampleRates, HdmiForumFrl, ShortAudioDescriptor,
 };
@@ -115,7 +116,10 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
         let parsed = parse_edid(&bytes, &library)
             .unwrap_or_else(|error| panic!("{}: {error}", edid.display()));
         let caps = capabilities_from_edid(&parsed, &library);
-        let (sink, warnings) = SinkCapabilities::from_display(&caps, SinkConversion::new());
+        // Every EDID is negotiated as HDMI. Those with no HDMI VSDB state DisplayPort and a
+        // driver would take them as DVI (`doc/testing.md`).
+        let (sink, warnings) =
+            SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
         for source in sources() {
             expected.insert(
                 format!("{stem}.{}.txt", source.name),

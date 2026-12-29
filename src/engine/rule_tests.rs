@@ -2,6 +2,7 @@ use super::*;
 use crate::diagnostic::Diagnostic;
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine, Violations};
 use crate::output::warning::Violation;
+use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{
     CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities,
@@ -24,7 +25,7 @@ fn config(mode: &VideoMode) -> CandidateConfig<'_> {
 }
 
 fn sink() -> SinkCapabilities<'static> {
-    SinkCapabilities::default()
+    hdmi_sink()
 }
 fn source() -> SourceCapabilities {
     tmds_only_source()

@@ -57,6 +57,9 @@ not compress (`hdmi21`: 600 MHz TMDS and FRL at 12 Gbps on four lanes; `tmds340`
 on four lanes, every format and DSC; `unknown` states nothing
 (`SourceCapabilities::unknown()`). The EDIDs are real displays', and `made_*` ones made by
 hand for a case none of them has ([`edids/README.md`](../examples/negotiate/edids/README.md)).
+Every one is negotiated as an HDMI sink. `auo_978f_auo` and the `qemu_*` three have no HDMI
+VSDB and state DisplayPort: a driver would take them as DVI. As HDMI they stay of use, and
+show a sink that states no TMDS rate and has no HDMI block.
 A file holds:
 
 - the warnings of the conversion from the EDID, one per line;
