@@ -169,8 +169,8 @@ pub struct ForumFacts {
 ```
 
 Where both count, SCDC is there if either declares it, the rates are the larger ones, and the
-DSC section is the HF-SCDB's where that declares DSC 1.2, else the HF-VSDB's. These are
-chosen; the documentation of `from_blocks` says what drivers do. 4:2:0 deep colour is that of
+DSC section is the HF-SCDB's where that declares DSC 1.2, else the HF-VSDB's where that
+does, else whichever block has one, the HF-SCDB's first. These are chosen; the documentation of `from_blocks` says what drivers do. 4:2:0 deep colour is that of
 every block that counts, and the conversion puts it in `color_capabilities`.
 
 **The owned form.** `OwnedSinkCapabilities` (`alloc`) has the same fields with `Vec`s and

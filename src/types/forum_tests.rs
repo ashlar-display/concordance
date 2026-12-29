@@ -96,10 +96,11 @@ fn merged_blocks_take_the_larger_rates() {
 }
 
 #[test]
-fn merged_blocks_take_the_scdbs_dsc_where_it_declares_dsc() {
+fn merged_blocks_take_a_dsc_section_that_declares_dsc_the_scdbs_first() {
     let declares = block(0, LOW, false, Some((true, LOW)));
     let other = block(0, LOW, false, Some((true, HIGH)));
     let undeclared = block(0, LOW, false, Some((false, HIGH)));
+    let undeclared_too = block(0, LOW, false, Some((false, LOW)));
     let none = block(0, LOW, false, None);
     // (HF-SCDB, HF-VSDB, whose section)
     for (scdb, vsdb, expected) in [
@@ -109,7 +110,9 @@ fn merged_blocks_take_the_scdbs_dsc_where_it_declares_dsc() {
         (&declares, &undeclared, &declares),
         (&undeclared, &declares, &declares),
         (&none, &declares, &declares),
-        (&undeclared, &none, &none),
+        (&undeclared, &undeclared_too, &undeclared),
+        (&undeclared_too, &undeclared, &undeclared_too),
+        (&undeclared, &none, &undeclared),
         (&none, &undeclared, &undeclared),
         (&none, &none, &none),
     ] {

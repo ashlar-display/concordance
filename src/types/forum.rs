@@ -55,7 +55,8 @@ impl ForumFacts {
     ///
     /// - SCDC is there if either block declares it;
     /// - the TMDS rate and the FRL rate are the larger of the two;
-    /// - the DSC section is the HF-SCDB's where that declares DSC 1.2, else the HF-VSDB's.
+    /// - the DSC section is the HF-SCDB's where that declares DSC 1.2, else the HF-VSDB's
+    ///   where that does, else whichever block has one, the HF-SCDB's first.
     ///
     /// Drivers differ here, and these three are chosen. Linux (`4dce97c6c265`) decodes both
     /// blocks in EDID order into the same fields
@@ -74,10 +75,12 @@ impl ForumFacts {
         let counting = [scdb, vsdb].into_iter().flatten();
         // Nothing counts only where there is no block.
         counting.clone().next()?;
-        let dsc = scdb
-            .and_then(|block| block.dsc.as_ref())
-            .filter(|dsc| vsdb.is_none() || dsc.dsc_1p2)
-            .or_else(|| vsdb.and_then(|block| block.dsc.as_ref()));
+        let sections = [scdb, vsdb].map(|block| block.and_then(|block| block.dsc.as_ref()));
+        let mut present = sections.into_iter().flatten();
+        let dsc = present
+            .clone()
+            .find(|dsc| dsc.dsc_1p2)
+            .or_else(|| present.next());
         Some(Self {
             max_tmds_mhz: counting
                 .clone()
