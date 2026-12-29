@@ -48,6 +48,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   // after
   fn enumerate<'a>(&'a self, inputs: Inputs<'a>) -> Self::Iter<'a>;
   ```
+- **The settings of the built-in rules are fields of `RuleOptions`**, which `Inputs` borrows:
+  `Inputs::new` takes the defaults, and `with_rules` sets others, which `is_config_viable`, an
+  engine and a negotiation then read alike. `RefreshRateCheck` and `TmdsClockCheck` are unit
+  structs, without `new`, `with_*` or fields: a check list writes `&RefreshRateCheck` and
+  `&TmdsClockCheck`, and is needed only to add or leave out a rule.
+
+  | 0.6.0                                                        | `RuleOptions` field       |
+  |--------------------------------------------------------------|---------------------------|
+  | `RefreshRateCheck::comparison`, `with_comparison`            | `refresh_rate_comparison` |
+  | `RefreshRateCheck::inverted_range`, `with_inverted_range`    | `inverted_range`          |
+  | `TmdsClockCheck::scdc`, `with_scdc`                          | `scdc_requirement`        |
+  | `TmdsClockCheck::unstated_hdmi_tmds_mhz` and its `with_`     | `unstated_hdmi_tmds_mhz`  |
+  | `TmdsClockCheck::rate_choice`, `with_rate_choice`            | `tmds_rate_choice`        |
+
+  ```text
+  // before: a copy of DEFAULT_CHECKS with one check replaced
+  &TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz),
+  // after: the default checks
+  let rules = RuleOptions::new().with_scdc_requirement(ScdcRequirement::Above340Mhz);
+  is_config_viable(Inputs::new(&sink, &source, &cable).with_rules(&rules), &config);
+  ```
 - **`DecisionStep::Accepted`, `DecisionStep::Rejected` and `Adjustment` are removed.** Nothing
   recorded them: delete the arms that matched them. A custom component that recorded one itself
   has no replacement; rejected candidates and their violations are what `negotiate_with_log`
@@ -74,17 +95,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   otherwise as deep as RGB. `BitDepthCheck` reads this from the new
   `SinkCapabilities::edid_version` and `base_depth`; `color_capabilities.ycbcr422` now says
   only whether 4:2:2 is taken, so a hand-built sink's own 4:2:2 depths no longer limit it, and
-  the default enumerator offers 8, 10 and 12. `with_ycbcr422_depth` sets `Ycbcr422Depth::Twelve`
-  (12 whatever the sink declares) or `SourceLimit` (the source's own limit).
-- **`BitDepthCheck` has a field**, `ycbcr422_depth`. A check list that wrote `&BitDepthCheck`
-  writes `&BitDepthCheck::new()`.
-- **`ColorEncodingCheck` has a field**, `ycbcr422_sd_interlaced`: written
-  `&ColorEncodingCheck::new()`. 4:2:2 is offered on 480i and 576i by default, as on any mode;
-  `Ycbcr422SdInterlaced::Refused` refuses it there, as some drivers do.
-- **`FrlCeilingCheck` has a field**, `dvi_frl`: written `&FrlCeilingCheck::new()`. A DVI sink
-  gets no FRL by default; `DviFrl::AsStated` gives it the rates its Forum block states.
-- **A DVI sink is offered RGB at 8 bits, on TMDS only** unless `dvi_frl` (above) says otherwise. `SinkCapabilities::interface` says
-  which a sink is: `sink_capabilities_from_display` states DVI for an EDID with no HDMI VSDB,
+  the default enumerator offers 8, 10 and 12. `RuleOptions::ycbcr422_depth` can be
+  `Ycbcr422Depth::Twelve` (12 whatever the sink declares) or `SourceLimit` (the source's own
+  limit).
+- **YCbCr 4:2:2 is offered on 480i and 576i**, as on any mode;
+  `RuleOptions::ycbcr422_sd_interlaced` set to `Ycbcr422SdInterlaced::Refused` refuses it
+  there, as some drivers do.
+- **A DVI sink is offered RGB at 8 bits, on TMDS only.** `RuleOptions::dvi_frl` set to
+  `DviFrl::AsStated` gives it the FRL rates its Forum block states.
+  `SinkCapabilities::interface` says which a sink is: `sink_capabilities_from_display` states DVI for an EDID with no HDMI VSDB,
   unless its base block states DisplayPort, when it states nothing. A sink that states
   nothing is restricted by nothing. A DVI sink that states no TMDS rate is held to 165 MHz, which can leave nothing of a mode list that starts above it.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
@@ -104,18 +123,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (postcard) does not read from data saved by an earlier release.
 - **The range limits no longer remove a mode the sink lists.** `RefreshRateCheck` and
   `PixelClockCheck` hold only other modes to them, so a television declaring 56–76 Hz keeps its
-  24, 25, 30 and 50 Hz modes; `with_scope(RangeLimitScope::All)` holds every mode to them, as
-  before. Since the enumerator offers only listed modes, a negotiation over the sink's own list
+  24, 25, 30 and 50 Hz modes; `RuleOptions::refresh_rate_scope` and `pixel_clock_scope` set to
+  `RangeLimitScope::All` hold every mode to them, as before. Since the enumerator offers only listed modes, a negotiation over the sink's own list
   no longer rejects by these limits or reports `RefreshRateRangeInverted`, and
   `InvertedRange::AsWritten` and `SixtyHz` need `RangeLimitScope::All` to reach a listed mode.
   A listed mode outside the limits can now be picked first, one that states no timing among
   them. A mode of the caller's own is listed only if it matches the sink's entry, pixel clock
   included.
-- **`PixelClockCheck` has a field**, `scope`. A check list that wrote `&PixelClockCheck` writes
-  `&PixelClockCheck::new()`.
 - **YCbCr 4:2:2 is counted at the 8-bit TMDS rate**, which is what is sent, not multiplied by
-  the depth. `with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth)` holds the sink's limit
-  against the multiplied rate, as before, except the 340 MHz of a sink that cannot be
+  the depth. `RuleOptions::ycbcr422_sink_rate` set to `Ycbcr422SinkRate::ByDepth` holds the
+  sink's limit against the multiplied rate, as before, except the 340 MHz of a sink that cannot be
   scrambled (`ScdcRequirement::Above340Mhz`), which is held against the rate sent. So 4:2:2
   at 10 or 12 bits now fits more limits, and a ranking that puts depth before color format places it above
   RGB at 8 bits: `BEST_PERFORMANCE`, and any policy with `prefer_color_fidelity` and
@@ -145,13 +162,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   television on a 340 MHz link gets RGB at 30 Hz rather than 4:2:0 at 60.
 - `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
   `fidelity_order` (`FidelityOrder`).
-- `BitDepthCheck::ycbcr422_depth` (`Ycbcr422Depth`), `new` and `with_ycbcr422_depth`.
-- `ColorEncodingCheck::new` and `with_ycbcr422_sd_interlaced` (`Ycbcr422SdInterlaced`).
-- `FrlCeilingCheck::new` and `with_dvi_frl` (`DviFrl`).
+- `Inputs` and `RuleOptions` (both above). `RuleOptions` has these settings that 0.6.0 had
+  not: `refresh_rate_scope` and `pixel_clock_scope` (`RangeLimitScope`), `ycbcr422_sink_rate`
+  (`Ycbcr422SinkRate`), `ycbcr422_sd_interlaced` (`Ycbcr422SdInterlaced`), `ycbcr422_depth`
+  (`Ycbcr422Depth`) and `dvi_frl` (`DviFrl`).
+- With the `serde` feature, `RuleOptions` and the types of its settings serialize; a field
+  absent from the data takes its default.
 - `SinkCapabilities::edid_version`, `base_depth` and `interface`.
-- `TmdsClockCheck::ycbcr422_sink_rate` (`Ycbcr422SinkRate`) and `with_ycbcr422_sink_rate`.
 - `Violation::NoTmdsRate`.
-- `RangeLimitScope`, and `scope` and `with_scope` on `RefreshRateCheck` and `PixelClockCheck`.
 
 ### Fixed
 
