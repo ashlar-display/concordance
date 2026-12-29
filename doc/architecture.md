@@ -218,6 +218,8 @@ Three checks have a setting for behaviour on which drivers differ:
   replace it with 60 Hz.
 - The pixel clock check holds the same modes as the refresh rate check to the sink's maximum
   pixel clock: unlisted ones by default.
+- A DVI sink is refused FRL by default; `FrlCeilingCheck::with_dvi_frl(DviFrl::AsStated)` gives
+  it the rates its HDMI Forum block states, still RGB at 8 bits.
 - The TMDS clock check takes the sink's stated rate with or without SCDC by default. A DVI
   sink that states none is held to 165 MHz. With
   `ScdcRequirement::Above340Mhz`, a sink whose HDMI Forum block does not declare SCDC and a

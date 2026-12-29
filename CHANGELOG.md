@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Ycbcr422SdInterlaced::Refused` refuses it there, as some drivers do.
 - **`FrlCeilingCheck` has a field**, `dvi_frl`: written `&FrlCeilingCheck::new()`. A DVI sink
   gets no FRL by default; `DviFrl::AsStated` gives it the rates its Forum block states.
-- **A DVI sink is offered RGB at 8 bits on TMDS only.** `SinkCapabilities::interface` says
+- **A DVI sink is offered RGB at 8 bits, on TMDS only** unless `dvi_frl` (above) says otherwise. `SinkCapabilities::interface` says
   which a sink is: `sink_capabilities_from_display` states DVI for an EDID with no HDMI VSDB,
   unless its base block states DisplayPort, when it states nothing. A sink that states
   nothing is restricted by nothing. A DVI sink that states no TMDS rate is held to 165 MHz, which can leave nothing of a mode list that starts above it.
