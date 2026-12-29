@@ -65,7 +65,7 @@ fn sink(modes: Vec<VideoMode>, mut cea: Cea861Capabilities) -> SinkCapabilities 
     let mut caps = DisplayCapabilities::default();
     caps.digital_color_encoding = Some(DigitalColorEncoding::Rgb444YCbCr444);
     caps.color_bit_depth = Some(ColorBitDepth::Depth8);
-    caps.supported_modes = modes;
+    caps.set_modes(modes);
     caps.set_extension_data(0x02, cea);
     let (mut sink, warnings) = sink_capabilities_from_display(&caps);
     assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");

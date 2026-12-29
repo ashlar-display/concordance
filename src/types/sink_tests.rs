@@ -110,7 +110,7 @@ fn displayid_preferred_modes_are_the_marked_ones() {
     let mut other = VideoMode::new(1920, 1080, 60u32, false);
     other.source = Some(source(1));
     let mut caps = DisplayCapabilities::default();
-    caps.supported_modes = vec![other, marked.clone()];
+    caps.set_modes(vec![other, marked.clone()]);
     caps.displayid_preferred.push(source(0));
     let (sink, _) = sink_capabilities_from_display(&caps);
     assert_eq!(sink.displayid_preferred_modes, vec![marked]);
@@ -142,10 +142,10 @@ fn dropped_displayid_preferred_marks_are_warned_about() {
 #[test]
 fn unique_modes_produce_no_warning() {
     let mut caps = DisplayCapabilities::default();
-    caps.supported_modes = alloc::vec![
+    caps.set_modes(alloc::vec![
         VideoMode::new(1920, 1080, 60u16, false),
         VideoMode::new(3840, 2160, 60u16, false),
-    ];
+    ]);
     let (sink, warnings) = sink_capabilities_from_display(&caps);
     assert!(warnings.is_empty());
     assert_eq!(sink.supported_modes.as_slice().len(), 2);
@@ -157,7 +157,7 @@ fn unique_modes_produce_no_warning() {
 fn duplicate_modes_produce_warning() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
     let mut caps = DisplayCapabilities::default();
-    caps.supported_modes = alloc::vec![mode.clone(), mode.clone()];
+    caps.set_modes(alloc::vec![mode.clone(), mode.clone()]);
     let (sink, warnings) = sink_capabilities_from_display(&caps);
     assert_eq!(sink.supported_modes.as_slice().len(), 1);
     assert!(
@@ -290,7 +290,7 @@ fn a_mode_marked_420_keeps_the_depths() {
     with_cea(&mut caps, cea);
     let mut mode = VideoMode::new(3840, 2160, 60u16, false);
     mode.y420 = true;
-    caps.supported_modes = alloc::vec![mode];
+    caps.set_modes(alloc::vec![mode]);
     let (sink, warnings) = sink_capabilities_from_display(&caps);
     assert_eq!(
         sink.color_capabilities.ycbcr420,

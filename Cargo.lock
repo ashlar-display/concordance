@@ -25,7 +25,7 @@ dependencies = [
 [[package]]
 name = "display-types"
 version = "0.8.1"
-source = "git+https://github.com/ashlar-display/display-types?rev=10facc6506a96207ea6bf5b4c1a89ac67555df1a#10facc6506a96207ea6bf5b4c1a89ac67555df1a"
+source = "git+https://github.com/ashlar-display/display-types?rev=8da50e77077de43712ae5cd73bd9186a3487b2f8#8da50e77077de43712ae5cd73bd9186a3487b2f8"
 dependencies = [
  "bitflags",
  "serde",

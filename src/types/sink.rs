@@ -346,7 +346,7 @@ pub fn sink_capabilities_from_display(
     // listed the display-level depths would apply to every mode, so they are dropped.
     let lists_y420 = !ycbcr420_only_vics.is_empty()
         || !ycbcr420_capable_vics.is_empty()
-        || caps.supported_modes.iter().any(|mode| mode.y420);
+        || caps.supported_modes().iter().any(|mode| mode.y420);
     let mut unlisted_y420_depths = None;
     if lists_y420 {
         color_capabilities.ycbcr420 = color_capabilities.ycbcr420.with(ColorBitDepth::Depth8);
@@ -355,7 +355,7 @@ pub fn sink_capabilities_from_display(
         color_capabilities.ycbcr420 = ColorBitDepths::NONE;
     }
 
-    let (supported_modes, duplicates) = SupportedModes::from_vec(caps.supported_modes.clone());
+    let (supported_modes, duplicates) = SupportedModes::from_vec(caps.supported_modes().to_vec());
     let displayid_preferred_modes = supported_modes
         .as_slice()
         .iter()
