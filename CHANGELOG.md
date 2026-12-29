@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **`DecisionStep::Accepted`, `DecisionStep::Rejected` and `Adjustment` are removed.** Nothing
+  recorded them: delete the arms that matched them. A custom component that recorded one itself
+  has no replacement; rejected candidates and their violations are what `negotiate_with_log`
+  returns.
 - **`sink_capabilities_from_display` takes the colour depth from the EDID base block.** A
   depth a DisplayID block states replaced it before, higher or lower;
   `ColorDepthSource::DisplayId` reads the one of a DisplayID 2.x Display Parameters block. A `DisplayCapabilities` built by hand, or stored before the field existed, states

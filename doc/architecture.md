@@ -668,8 +668,6 @@ pub enum Warning {
 impl Diagnostic for Warning {}
 
 pub enum DecisionStep<V = TaggedViolation<Violation>> {
-    Accepted { adjustments: Vec<Adjustment> },
-    Rejected { details: String },
     Grouped { rule: MatchKind, order: OrderKind, declarations: usize },
     DeclarationLeftOut { source: Option<ModeSource>, violations: Vec<V> },
     PreferenceApplied { rule: String },
@@ -681,7 +679,7 @@ pub struct ReasoningTrace<V = TaggedViolation<Violation>> {
 ```
 
 The default pipeline records `Grouped` and `DeclarationLeftOut`, and `DefaultRanker` adds
-`PreferenceApplied`; `Accepted` and `Rejected` are there for custom components.
+`PreferenceApplied`.
 `sources` names the declarations the engine accepts on their own, and each of the others
 has a `DeclarationLeftOut` with the violations it met. Rejected candidates are not in a
 trace: `negotiate_with_log` returns them, with their violations and the sources of the
