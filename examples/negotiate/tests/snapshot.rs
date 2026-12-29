@@ -17,8 +17,8 @@ use concordance::{
 };
 use display_types::cea861::HdmiForumFrl;
 use display_types::{
-    ColorBitDepth, ColorFormat, DescriptorPlace, DisplayIdContainer, DisplayIdTiming, DtdArea,
-    Eotf, FrlRate, LinkMode, ModeSource, PictureAspect, ResolvedDisplayConfig, Scan,
+    ColorBitDepth, ColorFormat, DescriptorPlace, DisplayIdContainer, DisplayIdTiming, DscConfig,
+    DtdArea, Eotf, FrlRate, LinkMode, ModeSource, PictureAspect, ResolvedDisplayConfig, Scan,
     SignalColorimetry, SignalRange, StereoMode, TimingCode, VideoMode, Vrr,
 };
 use piaf::{ExtensionLibrary, capabilities_from_edid, parse_edid};
@@ -218,7 +218,8 @@ fn conversion_warning(warning: &SinkBuildWarning) -> String {
 }
 
 /// One configuration: everything it says but the trace. A value `ResolvedDisplayConfig::new`
-/// would give is left out, as is a mode without stereo or aspect.
+/// would give is left out, as is a mode without stereo or aspect. A configuration with a
+/// value beyond those written here fails the test.
 fn line(config: &ResolvedDisplayConfig, sources: &[ModeSource], warnings: &[Warning]) -> String {
     let mode = config.mode();
     let mut text = format!(
@@ -249,12 +250,25 @@ fn line(config: &ResolvedDisplayConfig, sources: &[ModeSource], warnings: &[Warn
     if config.vrr != default.vrr {
         write!(text, " vrr={}", vrr(config.vrr)).unwrap();
     }
-    if config.pixel_repetition != default.pixel_repetition {
-        match config.pixel_repetition {
-            Some(copies) => write!(text, " repetition={}", copies.get()).unwrap(),
-            None => text.push_str(" repetition=-"),
-        }
+    if config.pixel_repetition != default.pixel_repetition
+        && let Some(copies) = config.pixel_repetition
+    {
+        write!(text, " repetition={}", copies.get()).unwrap();
     }
+    // `ResolvedDisplayConfig` can gain fields: built again from the values written here, it
+    // must be the one given.
+    let mut rebuilt = default
+        .with_colorimetry(config.colorimetry)
+        .with_transfer(config.transfer)
+        .with_allm(config.allm)
+        .with_vrr(config.vrr);
+    if let Some(copies) = config.pixel_repetition {
+        rebuilt = rebuilt.with_pixel_repetition(copies);
+    }
+    assert_eq!(
+        rebuilt, *config,
+        "the configuration has a value with no text"
+    );
     if mode.stereo != StereoMode::None {
         write!(text, " stereo={}", stereo(mode.stereo)).unwrap();
     }
@@ -317,8 +331,11 @@ fn link(link: LinkMode) -> String {
                 FrlRate::Rate12Gbps4Lanes => "12x4",
                 _ => panic!("no text for the FRL rate {rate:?}"),
             };
-            // A `DscConfig` has no fields: compression is on or off.
-            let dsc = if dsc.is_some() { "+dsc" } else { "" };
+            // `DscConfig` can gain fields, which `+dsc` would not show.
+            let dsc = dsc.map_or("", |dsc| {
+                assert_eq!(dsc, DscConfig::new(), "no text for the compression");
+                "+dsc"
+            });
             format!("frl{rate}{dsc}")
         }
         _ => panic!("no text for the link {link:?}"),
@@ -531,7 +548,7 @@ fn a_line_adds_each_value_that_differs() {
         ColorBitDepth::Depth8,
         LinkMode::Frl {
             rate: FrlRate::Rate10Gbps4Lanes,
-            dsc: Some(display_types::DscConfig::new()),
+            dsc: Some(DscConfig::new()),
         },
         SignalRange::Full,
     )

@@ -72,7 +72,10 @@ UPDATE_SNAPSHOTS=1 cargo test --manifest-path examples/negotiate/Cargo.toml
 ```
 
 A pull request that changes a snapshot explains every kind of difference in it. A difference
-nobody meant is a defect. A value the test has no text for fails it: give it one there.
+nobody meant is a defect. A value the test has no text for fails it: give it one there. So
+does a value of `ResolvedDisplayConfig` or `DscConfig` beyond those the test writes. A field
+added to `NegotiatedConfig` or to `VideoMode` is not noticed: add its text to the test by
+hand.
 
 ### Fuzzing
 
