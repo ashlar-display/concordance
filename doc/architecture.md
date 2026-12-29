@@ -807,8 +807,9 @@ the previous optimistic behavior.
 - **Serde on the data types** — behind a `serde` feature flag, the data that owns its
   values (capabilities, settings, policy and results) derives `Serialize` and
   `Deserialize`. A value that only borrows is not deserialized, and the components are not
-  serialized. Enables diagnostic tooling, config persistence, and test fixtures without
-  making serde a required dependency.
+  serialized. The `Warnings` and `Violations` a check returns are not serialized, while a
+  negotiated configuration's warnings and a rejection's violations are. Enables diagnostic
+  tooling, config persistence, and test fixtures without making serde a required dependency.
 - **Attested releases.** From 0.2.0, every release is published through a GitHub Actions
   workflow, with crates.io trusted publishing, that signs the `.crate` package with
   [SLSA Build Level 2](https://slsa.dev) provenance. Verify with
