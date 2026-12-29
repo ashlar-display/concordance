@@ -63,17 +63,16 @@ Available in all feature tiers (bare `no_std`, `alloc`, `std`).
 The caller provides the mode list as a borrowed slice:
 
 ```rust
-let enumerator = SliceEnumerator::new(&sink.supported_modes);
+let enumerator = SliceEnumerator::new(&modes);
 ```
 
 This is the right choice for embedded targets and for tests that want a controlled mode set.
 
 ### `DefaultEnumerator`
 
-Available in `alloc` and `std` tiers only (because `SinkCapabilities::supported_modes`
-requires `Vec`).
+Available in `alloc` and `std` tiers only (its groups and candidates need a `Vec`).
 
-It borrows `sink.supported_modes` inside `enumerate()`. That list holds one entry per
+It borrows `sink.modes` inside `enumerate()`. That list holds one entry per
 declaration, so one timing can be in it several times (a detailed timing descriptor, a Short
 Video Descriptor, the YCbCr 4:2:0 Video Data Block). The enumerator groups them and yields
 each mode once:
@@ -200,17 +199,11 @@ lower ones and TMDS, so the ranker sees the best-bandwidth candidates first.
 
 A sink often declares one timing several times: an established timing, a standard timing,
 a detailed timing and a Short Video Descriptor can all describe the same mode, and each is
-its own entry in `SinkCapabilities::supported_modes`, with its own `ModeSource`.
+its own entry in `SinkCapabilities::modes`, with its own `ModeSource`.
 
-Two steps reduce them, and they do different things:
-
-- `SupportedModes::from_vec` removes entries that are equal in every field, keeping the
-  order of the first occurrences. Declarations from different sources are not equal, so
-  they all survive. `sink_capabilities_from_display` reports what was removed as
-  `SinkBuildWarning::DuplicateModes`.
-- `DefaultEnumerator` groups the remaining entries that its rule calls one mode, and
-  yields one candidate per group (see above). Nothing is removed: the candidate carries
-  every declaration.
+`DefaultEnumerator` groups the entries that its rule calls one mode, and yields one candidate
+per group (see above). Nothing is removed: the list keeps every entry, and the candidate
+carries every declaration of its group.
 
 `SliceEnumerator` does not group.
 

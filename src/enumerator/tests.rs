@@ -303,9 +303,9 @@ fn encoding_order_is_rgb_ycbcr444_ycbcr422_ycbcr420() {
 
 #[test]
 fn no_hf_scdb_yields_only_tmds() {
-    // A sink with no hdmi_forum block has no FRL support; only NotSupported should appear.
+    // A sink with no Forum block has no FRL support; only NotSupported should appear.
     let modes = [mode(60)];
-    let sink = rgb8_sink(); // no hdmi_forum
+    let sink = rgb8_sink(); // no Forum block
     let source = frl6_source();
     let cable = CableCapabilities::unconstrained();
     let candidates = collect_from(&modes, &sink, &source, &cable);

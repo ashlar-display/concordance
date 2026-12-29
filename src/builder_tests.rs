@@ -95,7 +95,7 @@ fn rgb8_sink() -> SinkCapabilities<'static> {
 #[test]
 fn with_enumerator_overrides_sink_modes() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
-    let sink = rgb8_sink(); // no supported_modes
+    let sink = rgb8_sink(); // no modes
     let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 

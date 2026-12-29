@@ -30,39 +30,41 @@ For embedded and firmware targets, the constraint engine is also exposed as a st
 `no_std`-compatible probe:
 
 ```rust
-# use concordance::{CableCapabilities, SinkCapabilities, SinkModes, SourceCapabilities};
-# use display_types::SinkInterface;
-# use display_types::cea861::HdmiForumFrl;
-# // A sink that takes 4K60 RGB at 8 bpc over TMDS (an HDMI Forum block: 600 MHz, SCDC).
-# let mut forum = concordance::ForumFacts::new();
-# forum.max_tmds_mhz = Some(600);
-# forum.scdc_present = true;
-# forum.max_frl_rate = HdmiForumFrl::Rate12Gbps4Lanes;
-# let mut capable = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
-# capable.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
-# capable.forum = Some(forum);
-# let (source, cable) = (SourceCapabilities::unknown(), CableCapabilities::unconstrained());
-# // The example runs twice: the capable sink takes the `Ok` arm, a sink that declares
-# // nothing the `Err` arm.
-# assert!(probe(&capable, &source, &cable));
-# assert!(!probe(&SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default()), &source, &cable));
-# fn probe(sink: &SinkCapabilities, source: &SourceCapabilities, cable: &CableCapabilities) -> bool {
-use concordance::{is_config_viable, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities, CableCapabilities};
-use display_types::{ColorBitDepth, ColorFormat, LinkMode};
+use concordance::{
+    CableCapabilities, CandidateConfig, ForumFacts, Inputs, SinkCapabilities, SinkModes,
+    SourceCapabilities, is_config_viable,
+};
 use display_types::cea861::vic_to_mode;
+use display_types::{
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, LinkMode, SinkInterface,
+};
 
 // For standard CTA modes, use vic_to_mode — it carries the exact pixel clock from
 // the CEA-861 timing table, so bandwidth ceiling checks are precise.
-// VIC 97 = 3840×2160 @ 60 Hz (594 MHz). Other common VICs: 16 = 1080p@60, 97 = 4K@60.
-let mode = vic_to_mode(97).unwrap();
+// VIC 97 = 3840×2160 @ 60 Hz (594 MHz). Other common VICs: 16 = 1080p@60.
+let modes = [vic_to_mode(97).unwrap()];
+
+// The sink, built by hand and borrowing its modes: an HDMI sink (the interface is always
+// stated) that takes RGB at 8 bpc and has an HDMI Forum block stating 600 MHz and SCDC.
+let mut colors = ColorCapabilities::default();
+colors.rgb444 = ColorBitDepths::BPC_8;
+let mut forum = ForumFacts::new();
+forum.max_tmds_mhz = Some(600);
+forum.scdc_present = true;
+let sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::listed(&modes))
+    .with_color_capabilities(colors)
+    .with_forum(Some(forum));
+
+let source = SourceCapabilities::unknown();
+let cable = CableCapabilities::unconstrained();
 let config = CandidateConfig::new(
-    &mode,
+    &modes[0],
     ColorFormat::Rgb444,
     ColorBitDepth::Depth8,
     LinkMode::Tmds,
 );
 
-let inputs = Inputs::new(sink, source, cable);
+let inputs = Inputs::new(&sink, &source, &cable);
 match is_config_viable(inputs, &config) {
     Ok(_warnings) => println!("viable"),
     Err(violations) => {
@@ -70,31 +72,36 @@ match is_config_viable(inputs, &config) {
         for v in violations.iter() { eprintln!("rejected: {v}"); }
     }
 }
-# is_config_viable(inputs, &config).is_ok()
-# }
+# // Both arms run: a sink that declares nothing takes the other.
+# assert!(is_config_viable(inputs, &config).is_ok());
+# let bare = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
+# assert!(is_config_viable(Inputs::new(&bare, &source, &cable), &config).is_err());
 ```
 
-For the full ranked pipeline (`alloc`/`std`):
+For the full ranked pipeline (`alloc`/`std`), here again with a sink built by hand (from a
+parsed EDID, `SinkCapabilities::from_display` builds it):
 
 ```rust
 # #[cfg(feature = "alloc")] {
-use concordance::{Inputs, Limit, NegotiatorBuilder, SourceCapabilities, Support};
-use display_types::cea861::HdmiForumFrl;
-use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities};
-# use concordance::{CableCapabilities, SinkCapabilities, SinkModes};
-# use display_types::SinkInterface;
-# use display_types::cea861::vic_to_mode;
-# // A sink that declares 4K60 and takes it as RGB at 8 bpc over TMDS.
-# let mut forum = concordance::ForumFacts::new();
-# forum.max_tmds_mhz = Some(600);
-# forum.scdc_present = true;
-# forum.max_frl_rate = HdmiForumFrl::Rate12Gbps4Lanes;
-# let mut sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
-# sink.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
-# sink.forum = Some(forum);
-# let listed = [vic_to_mode(97).unwrap()];
-# sink.modes = concordance::SinkModes::listed(&listed);
-# let cable = CableCapabilities::unconstrained();
+use concordance::{
+    CableCapabilities, ForumFacts, Inputs, Limit, NegotiatorBuilder, SinkCapabilities,
+    SinkModes, SourceCapabilities, Support,
+};
+use display_types::cea861::{HdmiForumFrl, vic_to_mode};
+use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities, SinkInterface};
+
+// An HDMI sink that lists 4K60 and takes it as RGB at 8 bpc over TMDS.
+let modes = [vic_to_mode(97).unwrap()];
+let mut colors = ColorCapabilities::default();
+colors.rgb444 = ColorBitDepths::BPC_8;
+let mut forum = ForumFacts::new();
+forum.max_tmds_mhz = Some(600);
+forum.scdc_present = true;
+forum.max_frl_rate = HdmiForumFrl::Rate12Gbps4Lanes;
+let sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::listed(&modes))
+    .with_color_capabilities(colors)
+    .with_forum(Some(forum));
+let cable = CableCapabilities::unconstrained();
 
 // A source whose limits are known: 600 MHz on TMDS, no FRL, no DSC, and RGB and
 // YCbCr 4:4:4 at 8 and 10 bits.

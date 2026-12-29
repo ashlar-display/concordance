@@ -19,7 +19,8 @@
 //!   a rejection's violations are.
 //!
 //! Without `alloc`, [`is_config_viable`], [`enumerator::CandidateEnumerator`], and
-//! [`SliceEnumerator`][enumerator::SliceEnumerator] are available.
+//! [`SliceEnumerator`][enumerator::SliceEnumerator] are available. The capability types hold
+//! the same fields and every check gives the same verdict in every build.
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
