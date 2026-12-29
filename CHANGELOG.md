@@ -175,7 +175,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   |------------------------------------|--------------------------------------------------------|
   | `new(tmds_khz, frl, dsc)`          | `new(tmds_khz, frl).with_dsc(...)`                     |
   | `max_tmds_clock: khz`              | `max_tmds_clock_khz: Limit::Known(khz)`                |
-  | `max_tmds_clock: 0` (no limit)     | `max_tmds_clock_khz: Limit::Unknown`                   |
+  | `max_tmds_clock: 0` (no limit)     | `Limit::Known(u32::MAX)`, or `Limit::Unknown`          |
   | `max_frl_rate: rate`               | `max_frl_rate: Limit::Known(rate)`                     |
   | `dsc: None`                        | `dsc: Support::No`                                     |
   | `dsc: Some(caps)`                  | `dsc: Support::Yes(caps)`                              |
@@ -188,7 +188,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Warning::SourceUnknown`**, from the new `SourceUnknownCheck` in `DEFAULT_CHECKS`. `new`
   leaves `formats` and `dsc` unknown, so a source built with it alone warns on anything but
   RGB at 8 bits, and on compression.
-
 - **A source that cannot output a mode refuses it.** `interlace` set to `false` refuses
   interlaced modes (`Violation::InterlaceUnsupported`).
 - **Stereo timings are refused unless the source signals 3D.** A timing the sink declares as
