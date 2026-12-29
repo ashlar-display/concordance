@@ -44,7 +44,8 @@ The following are out of scope:
 
 **Output:** A ranked list of `NegotiatedConfig`, each entry containing:
 - `resolved: ResolvedDisplayConfig` — the hardware-ready output: `VideoMode`, color format
-  and bit depth, FRL tier (or TMDS), DSC required flag, VRR applicability
+  and bit depth, link (TMDS, or an FRL rate with or without DSC), quantization range, and the
+  signalling fields, among them VRR, at their defaults
 - `sources` — the sources of the mode's declarations that permit this configuration
 - `warnings` — non-fatal warnings about the accepted configuration
 - `trace` — a `ReasoningTrace`

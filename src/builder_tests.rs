@@ -636,6 +636,38 @@ fn the_range_follows_the_sinks_interface() {
         None,
     ));
     assert_eq!(range(&sink), SignalRange::Limited);
+    // A stated interface counts before the VSDB.
+    sink.interface = Some(display_types::SinkInterface::Dvi);
+    assert_eq!(range(&sink), SignalRange::Full);
+    sink.hdmi_vsdb = None;
+    sink.interface = Some(display_types::SinkInterface::Hdmi);
+    assert_eq!(range(&sink), SignalRange::Limited);
+}
+
+/// YCbCr is limited range on either interface.
+#[test]
+fn the_range_follows_the_encoding() {
+    use display_types::cea861::vic_to_mode;
+    use display_types::{ColorFormat, SignalRange};
+
+    let mode = vic_to_mode(16).unwrap();
+    let mut sink = rgb8_sink();
+    sink.color_capabilities.ycbcr444 = ColorBitDepths::BPC_8;
+    let configs = NegotiatorBuilder::default()
+        .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
+        .negotiate(
+            &sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::unconstrained(),
+        );
+    let of = |encoding| {
+        configs
+            .iter()
+            .find(|c| c.resolved.color_encoding == encoding)
+            .map(|c| c.resolved.range)
+    };
+    assert_eq!(of(ColorFormat::Rgb444), Some(SignalRange::Full));
+    assert_eq!(of(ColorFormat::YCbCr444), Some(SignalRange::Limited));
 }
 
 /// Enumerator of one RGB 8-bit candidate on TMDS.

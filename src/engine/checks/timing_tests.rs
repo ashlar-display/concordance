@@ -1675,6 +1675,18 @@ fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
     stating.interface = Some(SinkInterface::Dvi);
     assert_eq!(refused_at(&stating, 225_000), None);
     assert_eq!(refused_at(&stating, 226_000), Some((226, 225)));
+    // An HDMI VSDB beside a stated DVI changes nothing.
+    sink.hdmi_vsdb = Some(HdmiVsdb::new(
+        0,
+        HdmiVsdbFlags::empty(),
+        None,
+        None,
+        None,
+        None,
+        None,
+    ));
+    assert_eq!(refused_at(&sink, 166_000), Some((166, 165)));
+    sink.hdmi_vsdb = None;
     // A sink that states no interface has no ceiling of its own.
     sink.interface = None;
     assert_eq!(refused_at(&sink, 600_000), None);
