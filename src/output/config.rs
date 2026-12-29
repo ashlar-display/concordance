@@ -27,7 +27,7 @@ pub struct NegotiatedConfig<W = Warning, V = TaggedViolation<Violation>> {
     ///
     /// Contains the video mode, color encoding, bit depth, link (with compression) and
     /// quantization range, and the signalling fields. The range is the default of the mode and
-    /// encoding on the sink's interface (HDMI where the sink has an HDMI block, else DVI). The
+    /// encoding on the sink's interface (HDMI where the sink has an HDMI VSDB, else DVI). The
     /// signalling fields stay at their defaults: VRR (`resolved.vrr`) is always `Vrr::No` in the
     /// current release; see the roadmap.
     pub resolved: ResolvedDisplayConfig,
