@@ -1,4 +1,5 @@
 use super::*;
+use crate::types::{CableCapabilities, Inputs, SinkCapabilities, SourceCapabilities};
 use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, VideoMode};
 
@@ -39,9 +40,11 @@ fn probe(
     depth: ColorBitDepth,
 ) -> Result<(), alloc::vec::Vec<TaggedViolation<Violation>>> {
     is_config_viable(
-        sink,
-        &SourceCapabilities::default(),
-        &CableCapabilities::default(),
+        Inputs::new(
+            sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+        ),
         &config(mode, encoding, depth),
     )
     .map(|_| ())

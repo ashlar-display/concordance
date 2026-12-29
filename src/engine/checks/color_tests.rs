@@ -1,7 +1,7 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
-use crate::types::{CableCapabilities, CandidateConfig, SourceCapabilities};
+use crate::types::{CableCapabilities, CandidateConfig, Inputs, SourceCapabilities};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::Vic;
 use display_types::cea861::HdmiForumFrl;
@@ -30,9 +30,11 @@ fn check_encoding(sink: &SinkCapabilities, encoding: ColorFormat) -> Option<Viol
     let m = mode();
     ConstraintRule::<Violation>::check(
         &ColorEncodingCheck::new(),
-        sink,
-        &SourceCapabilities::default(),
-        &CableCapabilities::default(),
+        Inputs::new(
+            sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+        ),
         &config(&m, encoding, ColorBitDepth::Depth8),
     )
 }
@@ -45,9 +47,11 @@ fn check_depth(
     let m = mode();
     ConstraintRule::<Violation>::check(
         &BitDepthCheck::new(),
-        sink,
-        &SourceCapabilities::default(),
-        &CableCapabilities::default(),
+        Inputs::new(
+            sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+        ),
         &config(&m, encoding, depth),
     )
 }
@@ -162,9 +166,11 @@ fn ycbcr420_rejected_when_mode_absent_from_populated_lists() {
     };
     let result = ConstraintRule::<Violation>::check(
         &ColorEncodingCheck::new(),
-        &sink,
-        &SourceCapabilities::default(),
-        &CableCapabilities::default(),
+        Inputs::new(
+            &sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+        ),
         &config(&other_mode, ColorFormat::YCbCr420, ColorBitDepth::Depth8),
     );
     assert!(
@@ -341,9 +347,11 @@ fn ycbcr422_depths_by(sink: &SinkCapabilities, rule: Ycbcr422Depth) -> [bool; 4]
     .map(|depth| {
         ConstraintRule::<Violation>::check(
             &BitDepthCheck::new().with_ycbcr422_depth(rule),
-            sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
+            Inputs::new(
+                sink,
+                &SourceCapabilities::default(),
+                &CableCapabilities::default(),
+            ),
             &config(&m, ColorFormat::YCbCr422, depth),
         )
         .is_none()
@@ -436,9 +444,11 @@ fn ycbcr422_on_sd_interlaced_is_a_setting() {
         );
         ConstraintRule::<Violation>::check(
             &check,
-            &sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
+            Inputs::new(
+                &sink,
+                &SourceCapabilities::default(),
+                &CableCapabilities::default(),
+            ),
             &config,
         )
         .is_some()

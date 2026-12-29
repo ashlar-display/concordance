@@ -9,6 +9,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **The sink, source and cable are one `Inputs` value.** `is_config_viable`,
+  `NegotiatorBuilder::negotiate` and `negotiate_with_log`, `ConstraintEngine::check`,
+  `ConstraintRule::check` and `warnings`, `CandidateEnumerator::enumerate` and
+  `FrlCapacityCheck::report` take `Inputs` in place of the three references (`report` took the
+  sink alone). `ConfigRanker` is unchanged. A call:
+
+  ```text
+  // before
+  builder.negotiate(&sink, &source, &cable);
+  is_config_viable(&sink, &source, &cable, &config);
+  // after
+  builder.negotiate(Inputs::new(&sink, &source, &cable));
+  is_config_viable(Inputs::new(&sink, &source, &cable), &config);
+  ```
+
+  A custom rule:
+
+  ```text
+  // before
+  fn check(&self, sink: &SinkCapabilities, source: &SourceCapabilities,
+           cable: &CableCapabilities, config: &CandidateConfig<'_>) -> Option<V>;
+  fn warnings(&self, sink: &SinkCapabilities, source: &SourceCapabilities,
+              cable: &CableCapabilities, config: &CandidateConfig<'_>,
+              warn: &mut dyn FnMut(W));
+  // after: `inputs.sink`, `inputs.source`, `inputs.cable`
+  fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V>;
+  fn warnings(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>,
+              warn: &mut dyn FnMut(W));
+  ```
+
+  A custom enumerator:
+
+  ```text
+  // before
+  fn enumerate<'a>(&'a self, sink: &'a SinkCapabilities, source: &'a SourceCapabilities,
+                   cable: &'a CableCapabilities) -> Self::Iter<'a>;
+  // after
+  fn enumerate<'a>(&'a self, inputs: Inputs<'a>) -> Self::Iter<'a>;
+  ```
 - **`DecisionStep::Accepted`, `DecisionStep::Rejected` and `Adjustment` are removed.** Nothing
   recorded them: delete the arms that matched them. A custom component that recorded one itself
   has no replacement; rejected candidates and their violations are what `negotiate_with_log`

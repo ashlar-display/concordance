@@ -3,7 +3,7 @@
 use crate::diagnostic::Diagnostic;
 use crate::engine::CheckResult;
 use crate::output::warning::{TaggedViolation, Warning};
-use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+use crate::types::{CandidateConfig, Inputs};
 
 /// A static slice of constraint rules, used as the check list for [`DefaultConstraintEngine`][crate::engine::DefaultConstraintEngine].
 ///
@@ -55,31 +55,18 @@ pub trait ConstraintRule<V: Diagnostic, W: Diagnostic = Warning> {
     /// string (e.g. `"frl_ceiling"`).
     fn display_name(&self) -> &'static str;
 
-    /// Evaluates this rule against the supplied capabilities.
+    /// Evaluates this rule against the supplied inputs.
     ///
     /// Returns `Some(violation)` if the candidate fails this constraint, `None` if
     /// it passes.
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V>;
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V>;
 
     /// Reports non-fatal findings for a candidate, through `warn`.
     ///
     /// The engine calls it only for candidates no rule rejected. Required, so that a rule
     /// states it has nothing to report (an empty body) and a wrapper cannot forget to
     /// forward the rule it wraps.
-    fn warnings(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-        warn: &mut dyn FnMut(W),
-    );
+    fn warnings(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>, warn: &mut dyn FnMut(W));
 }
 
 /// Wraps a [`ConstraintRule<V>`] so it produces a [`ConstraintRule<TaggedViolation<V>>`],
@@ -109,28 +96,19 @@ where
 
     fn check(
         &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
+        inputs: Inputs<'_>,
         config: &CandidateConfig<'_>,
     ) -> Option<TaggedViolation<V>> {
         self.0
-            .check(sink, source, cable, config)
+            .check(inputs, config)
             .map(|violation| TaggedViolation {
                 rule: self.0.display_name(),
                 violation,
             })
     }
 
-    fn warnings(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-        warn: &mut dyn FnMut(W),
-    ) {
-        self.0.warnings(sink, source, cable, config, warn);
+    fn warnings(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>, warn: &mut dyn FnMut(W)) {
+        self.0.warnings(inputs, config, warn);
     }
 }
 
@@ -183,28 +161,15 @@ where
         "layered"
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
         self.base
-            .check(sink, source, cable, config)
-            .or_else(|| self.extra.check(sink, source, cable, config))
+            .check(inputs, config)
+            .or_else(|| self.extra.check(inputs, config))
     }
 
-    fn warnings(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-        warn: &mut dyn FnMut(W),
-    ) {
-        self.base.warnings(sink, source, cable, config, warn);
-        self.extra.warnings(sink, source, cable, config, warn);
+    fn warnings(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>, warn: &mut dyn FnMut(W)) {
+        self.base.warnings(inputs, config, warn);
+        self.extra.warnings(inputs, config, warn);
     }
 }
 
@@ -226,28 +191,26 @@ where
 
     fn check(
         &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
+        inputs: Inputs<'_>,
         config: &CandidateConfig<'_>,
     ) -> CheckResult<Self::Warning, Self::Violation> {
-        match self.base.check(sink, source, cable, config) {
+        match self.base.check(inputs, config) {
             // A complete base pass collects the extra rule's violation too; one that
             // stopped early (no alloc) is passed on as it is.
             Err(mut violations) => {
                 if violations.is_complete() {
-                    if let Some(v) = self.extra.check(sink, source, cable, config) {
+                    if let Some(v) = self.extra.check(inputs, config) {
                         violations.push(v);
                     }
                 }
                 Err(violations)
             }
             Ok(mut warnings) => {
-                if let Some(v) = self.extra.check(sink, source, cable, config) {
+                if let Some(v) = self.extra.check(inputs, config) {
                     Err(super::Violations::new(v))
                 } else {
                     self.extra
-                        .warnings(sink, source, cable, config, &mut |w| warnings.push(w));
+                        .warnings(inputs, config, &mut |w| warnings.push(w));
                     Ok(warnings)
                 }
             }

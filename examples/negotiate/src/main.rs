@@ -10,7 +10,7 @@ use std::fs;
 use std::path::Path;
 
 use concordance::{
-    CableCapabilities, NegotiatorBuilder, SinkBuildWarning, SourceCapabilities,
+    CableCapabilities, Inputs, NegotiatorBuilder, SinkBuildWarning, SourceCapabilities,
     sink_capabilities_from_display,
 };
 use display_types::LinkMode;
@@ -118,7 +118,8 @@ fn main() {
                 println!("  HDR:          static metadata present");
             }
 
-            let configs = NegotiatorBuilder::default().negotiate(&sink, &source, &cable);
+            let configs =
+                NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
 
             if configs.is_empty() {
                 println!("  Negotiated:   no configurations");

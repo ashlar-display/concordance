@@ -2,7 +2,7 @@ use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
 use crate::types::source::QuirkFlags;
-use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::VideoMode;
 use display_types::{ColorFormat, pixel_clock_khz, repeated_form, tmds_character_rate_khz};
@@ -321,12 +321,11 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
 
     fn warnings(
         &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        _: &CableCapabilities,
+        inputs: Inputs<'_>,
         config: &CandidateConfig<'_>,
         warn: &mut dyn FnMut(Warning),
     ) {
+        let Inputs { sink, source, .. } = inputs;
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
@@ -342,13 +341,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         }
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        _cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let Inputs { sink, source, .. } = inputs;
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
@@ -411,21 +405,14 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        _source: &SourceCapabilities,
-        _cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let Inputs { sink, .. } = inputs;
         let limit_mhz = sink.max_pixel_clock_mhz? as u32;
         if !self.scope.applies(sink, config) {
             return None;
@@ -642,21 +629,19 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let Inputs {
+            sink,
+            source,
+            cable,
+            ..
+        } = inputs;
         // Skip FRL candidates — TMDS clock is not relevant for FRL links.
         use display_types::cea861::HdmiForumFrl;
         if config.frl_rate != HdmiForumFrl::NotSupported {

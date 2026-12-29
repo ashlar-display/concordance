@@ -10,9 +10,7 @@ use display_types::{
     DetailOrder, ExactTiming, GroupSlot, MatchKind, ModeMatch, ModeOrder, OrderKind, group_modes,
 };
 
-use crate::types::{
-    CableCapabilities, CandidateConfig, Declarations, SinkCapabilities, SourceCapabilities,
-};
+use crate::types::{CandidateConfig, Declarations, Inputs};
 
 /// Generates all candidate configurations from the intersection of capabilities.
 ///
@@ -30,13 +28,8 @@ pub trait CandidateEnumerator {
     where
         Self: 'a;
 
-    /// Enumerates all candidate configurations from the given capability triple.
-    fn enumerate<'a>(
-        &'a self,
-        sink: &'a SinkCapabilities,
-        source: &'a SourceCapabilities,
-        cable: &'a CableCapabilities,
-    ) -> Self::Iter<'a>;
+    /// Enumerates all candidate configurations from the given inputs.
+    fn enumerate<'a>(&'a self, inputs: Inputs<'a>) -> Self::Iter<'a>;
 
     /// The rule and order this enumerator groups a sink's declarations by, for the trace;
     /// `None`, the default, for an enumerator that does not group.
@@ -174,13 +167,15 @@ impl<'a> Iterator for EnumeratorIter<'a> {
 
 impl ExactSizeIterator for EnumeratorIter<'_> {}
 
-/// Constructs an [`EnumeratorIter`] from the modes to walk and the capability triple.
-fn build_iter<'a>(
-    modes: Modes<'a>,
-    sink: &SinkCapabilities,
-    source: &SourceCapabilities,
-    cable: &CableCapabilities,
-) -> EnumeratorIter<'a> {
+/// Constructs an [`EnumeratorIter`] from the modes to walk and the inputs.
+fn build_iter<'a>(modes: Modes<'a>, inputs: Inputs<'_>) -> EnumeratorIter<'a> {
+    let Inputs {
+        sink,
+        source,
+        cable,
+        ..
+    } = inputs;
+
     const ALL_FORMATS: [ColorFormat; 4] = [
         ColorFormat::Rgb444,
         ColorFormat::YCbCr444,
@@ -312,20 +307,15 @@ impl<'modes> CandidateEnumerator for SliceEnumerator<'modes> {
     where
         Self: 'a;
 
-    fn enumerate<'a>(
-        &'a self,
-        sink: &'a SinkCapabilities,
-        source: &'a SourceCapabilities,
-        cable: &'a CableCapabilities,
-    ) -> Self::Iter<'a> {
-        build_iter(Modes::Slice(self.modes), sink, source, cable)
+    fn enumerate<'a>(&'a self, inputs: Inputs<'a>) -> Self::Iter<'a> {
+        build_iter(Modes::Slice(self.modes), inputs)
     }
 }
 
 /// Default candidate enumerator.
 ///
 /// Groups the sink's declarations into modes and generates the full Cartesian product of
-/// those modes, color encodings, bit depths, and FRL tiers implied by the capability triple.
+/// those modes, color encodings, bit depths, and FRL tiers implied by the inputs.
 ///
 /// A sink's list holds one entry per declaration, so one timing can be in it several times.
 /// Entries the rule `M` calls the same mode are one candidate mode: the entry that comes
@@ -389,14 +379,9 @@ impl<M: ModeMatch, O: ModeOrder> CandidateEnumerator for DefaultEnumerator<M, O>
     where
         Self: 'a;
 
-    fn enumerate<'a>(
-        &'a self,
-        sink: &'a SinkCapabilities,
-        source: &'a SourceCapabilities,
-        cable: &'a CableCapabilities,
-    ) -> Self::Iter<'a> {
-        let groups = self.group(sink.supported_modes.as_slice());
-        build_iter(Modes::Grouped(groups), sink, source, cable)
+    fn enumerate<'a>(&'a self, inputs: Inputs<'a>) -> Self::Iter<'a> {
+        let groups = self.group(inputs.sink.supported_modes.as_slice());
+        build_iter(Modes::Grouped(groups), inputs)
     }
 
     fn grouping(&self) -> Option<(MatchKind, OrderKind)> {

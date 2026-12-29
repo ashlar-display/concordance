@@ -8,7 +8,7 @@ use display_types::{ColorBitDepth, ColorFormat};
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
-use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
 
 /// The VIC `declaration` is: the one its source names, or for a declaration that names none
 /// (a detailed timing descriptor, say) the lowest VIC the sink lists with its timing.
@@ -159,21 +159,14 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        _source: &SourceCapabilities,
-        _cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let Inputs { sink, .. } = inputs;
         if sink.is_dvi() && config.color_encoding != ColorFormat::Rgb444 {
             return Some(Violation::ColorEncodingUnsupported.into());
         }
@@ -329,21 +322,14 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for BitDepthCheck {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        _source: &SourceCapabilities,
-        _cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let Inputs { sink, .. } = inputs;
         let depths = sink.color_capabilities.for_format(config.color_encoding);
         let supported = if config.color_encoding == ColorFormat::YCbCr422 {
             !depths.is_empty() && takes_ycbcr422_at(sink, config.bit_depth, self.ycbcr422_depth)

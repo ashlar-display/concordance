@@ -3,9 +3,9 @@
 use crate::engine::ConstraintEngine;
 use crate::engine::DefaultConstraintEngine;
 use crate::output::warning::{TaggedViolation, Violation, Warning};
-use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+use crate::types::{CandidateConfig, Inputs};
 
-/// Determines whether a specific configuration is viable for the given capabilities.
+/// Determines whether a specific configuration is viable for the given inputs.
 ///
 /// Returns structured violations rather than a boolean, giving the caller enough
 /// information to surface specific rejection reasons.
@@ -20,15 +20,14 @@ use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceC
 /// rest counted in `dropped()`) and the first violation, the pass stopping there
 /// (`is_complete()` is `false`).
 ///
-/// Callers without cable information may pass [`CableCapabilities::unconstrained()`]
-/// to recover the previous optimistic behavior.
+/// Callers without cable information may build the inputs with
+/// [`CableCapabilities::unconstrained()`][crate::CableCapabilities::unconstrained] to
+/// recover the previous optimistic behavior.
 pub fn is_config_viable(
-    sink: &SinkCapabilities,
-    source: &SourceCapabilities,
-    cable: &CableCapabilities,
+    inputs: Inputs<'_>,
     config: &CandidateConfig<'_>,
 ) -> crate::engine::CheckResult<Warning, TaggedViolation<Violation>> {
-    DefaultConstraintEngine::default().check(sink, source, cable, config)
+    DefaultConstraintEngine::default().check(inputs, config)
 }
 
 #[cfg(all(test, any(feature = "alloc", feature = "std")))]

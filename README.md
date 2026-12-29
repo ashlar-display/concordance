@@ -45,7 +45,7 @@ For embedded and firmware targets, the constraint engine is also exposed as a st
 # assert!(probe(&capable, &source, &cable));
 # assert!(!probe(&SinkCapabilities::default(), &source, &cable));
 # fn probe(sink: &SinkCapabilities, source: &SourceCapabilities, cable: &CableCapabilities) -> bool {
-use concordance::{is_config_viable, SinkCapabilities, SourceCapabilities, CableCapabilities, CandidateConfig};
+use concordance::{is_config_viable, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities, CableCapabilities};
 use display_types::{ColorBitDepth, ColorFormat};
 use display_types::cea861::{HdmiForumFrl, vic_to_mode};
 
@@ -61,14 +61,15 @@ let config = CandidateConfig::new(
     false,
 );
 
-match is_config_viable(&sink, &source, &cable, &config) {
+let inputs = Inputs::new(sink, source, cable);
+match is_config_viable(inputs, &config) {
     Ok(_warnings) => println!("viable"),
     Err(violations) => {
         // Each violation is a TaggedViolation<Violation>: Display shows "[rule] message".
         for v in violations.iter() { eprintln!("rejected: {v}"); }
     }
 }
-# is_config_viable(sink, source, cable, &config).is_ok()
+# is_config_viable(inputs, &config).is_ok()
 # }
 ```
 
@@ -76,7 +77,7 @@ For the full ranked pipeline (`alloc`/`std`):
 
 ```rust
 # #[cfg(feature = "alloc")] {
-use concordance::NegotiatorBuilder;
+use concordance::{Inputs, NegotiatorBuilder};
 # use concordance::{CableCapabilities, SinkCapabilities, SourceCapabilities};
 # use display_types::cea861::{HdmiForumFrl, vic_to_mode};
 # // A sink that declares 4K60 and takes it as RGB at 8 bpc over TMDS.
@@ -90,7 +91,7 @@ use concordance::NegotiatorBuilder;
 # let (source, cable) = (SourceCapabilities::default(), CableCapabilities::unconstrained());
 
 let configs = NegotiatorBuilder::default()
-    .negotiate(&sink, &source, &cable);
+    .negotiate(Inputs::new(&sink, &source, &cable));
 
 for cfg in &configs {
     let mode = cfg.resolved.mode();
@@ -109,24 +110,23 @@ Custom constraint rules can be injected without replacing the default engine:
 
 ```rust
 # #[cfg(feature = "alloc")] {
-use concordance::NegotiatorBuilder;
+use concordance::{Inputs, NegotiatorBuilder};
 # use concordance::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities, Violation};
 # use concordance::engine::rule::ConstraintRule;
 # struct PlatformBandwidthRule { max_khz: u32 }
 # impl PlatformBandwidthRule { fn new(max_khz: u32) -> Self { Self { max_khz } } }
 # impl ConstraintRule<Violation> for PlatformBandwidthRule {
 #     fn display_name(&self) -> &'static str { "platform_bandwidth" }
-#     fn check(&self, _: &SinkCapabilities, _: &SourceCapabilities,
-#              _: &CableCapabilities, _: &CandidateConfig<'_>) -> Option<Violation> { None }
-#     fn warnings(&self, _: &SinkCapabilities, _: &SourceCapabilities, _: &CableCapabilities,
-#                 _: &CandidateConfig<'_>, _: &mut dyn FnMut(concordance::Warning)) {}
+#     fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> Option<Violation> { None }
+#     fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>,
+#                 _: &mut dyn FnMut(concordance::Warning)) {}
 # }
 # let (sink, source, cable) = (SinkCapabilities::default(), SourceCapabilities::default(), CableCapabilities::default());
 # let limits = 594_000u32;
 
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(PlatformBandwidthRule::new(limits))
-    .negotiate(&sink, &source, &cable);
+    .negotiate(Inputs::new(&sink, &source, &cable));
 # }
 ```
 

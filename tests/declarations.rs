@@ -9,8 +9,8 @@
 use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use concordance::output::trace::DecisionStep;
 use concordance::{
-    CableCapabilities, NegotiatorBuilder, SinkCapabilities, SourceCapabilities, TaggedViolation,
-    Violation, sink_capabilities_from_display,
+    CableCapabilities, Inputs, NegotiatorBuilder, SinkCapabilities, SourceCapabilities,
+    TaggedViolation, Violation, sink_capabilities_from_display,
 };
 use display_types::SinkInterface;
 use display_types::cea861::{Cea861Capabilities, Cea861Flags, vic_to_mode};
@@ -77,11 +77,11 @@ fn sink(modes: Vec<VideoMode>, mut cea: Cea861Capabilities) -> SinkCapabilities 
 /// Asserts that negotiation accepts the sink's one timing in exactly the color encodings
 /// `expected`.
 fn assert_encodings(sink: &SinkCapabilities, expected: &[ColorFormat]) {
-    let configs = NegotiatorBuilder::default().negotiate(
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         sink,
         &SourceCapabilities::default(),
         &CableCapabilities::unconstrained(),
-    );
+    ));
     let mut accepted: Vec<ColorFormat> = Vec::new();
     for config in &configs {
         if !accepted.contains(&config.resolved.color_encoding) {
@@ -109,11 +109,11 @@ fn one_timing_declared_twice_is_ranked_once() {
     cea.vics = vec![(16, false)];
     let sink = sink(vec![dtd(16), svd(0, 16)], cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
         &SourceCapabilities::default(),
         &CableCapabilities::unconstrained(),
-    );
+    ));
     let mut seen = Vec::new();
     for config in &configs {
         let mut resolved = config.resolved.clone();
@@ -182,7 +182,9 @@ fn assert_dtd_joins_its_vic(mode: VideoMode, vic: u8) {
     let cable = CableCapabilities::unconstrained();
 
     let enumerator = DefaultEnumerator::default();
-    let mut candidates = enumerator.enumerate(&sink, &source, &cable).peekable();
+    let mut candidates = enumerator
+        .enumerate(Inputs::new(&sink, &source, &cable))
+        .peekable();
     assert!(candidates.peek().is_some());
     for candidate in candidates {
         assert_eq!(candidate.declarations.iter().count(), 2);
@@ -266,11 +268,11 @@ fn a_configuration_names_the_declarations_that_permit_it() {
     let sources: Vec<ModeSource> = declared.iter().filter_map(|mode| mode.source).collect();
     let sink = sink(declared, cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
         &SourceCapabilities::default(),
         &CableCapabilities::unconstrained(),
-    );
+    ));
     assert!(!configs.is_empty());
     for config in &configs {
         let expected = match config.resolved.color_encoding {
@@ -294,11 +296,11 @@ fn the_trace_records_the_group_and_what_was_left_out() {
     cea.y420_vics = vec![69];
     let sink = sink(vec![svd(0, 4), y420_vdb(0, 69)], cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
         &SourceCapabilities::default(),
         &CableCapabilities::unconstrained(),
-    );
+    ));
     let rgb = configs
         .iter()
         .find(|c| c.resolved.color_encoding == ColorFormat::Rgb444)
@@ -356,11 +358,11 @@ fn a_declaration_without_a_timing_does_not_decide_a_driven_timings_colour() {
     let shared = vec![standard.source.unwrap(), reduced.source.unwrap()];
     let sink = sink(vec![standard, reduced, y420_vdb(0, 63)], cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
         &SourceCapabilities::default(),
         &CableCapabilities::unconstrained(),
-    );
+    ));
     assert!(!configs.is_empty());
     for config in &configs {
         let (clock, sources) = match config.resolved.color_encoding {
@@ -386,11 +388,11 @@ fn assert_not_vic_4(other: VideoMode) {
     let own = vec![other.source.expect("a source")];
     let sink = sink(vec![y420_vdb(0, 4), other], cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
         &SourceCapabilities::default(),
         &CableCapabilities::unconstrained(),
-    );
+    ));
     assert!(configs.iter().any(|c| c.sources == own), "{configs:?}");
     for config in &configs {
         let expected = match config.resolved.color_encoding {
@@ -438,11 +440,11 @@ fn the_detailed_timing_is_driven_though_listed_after_its_svd() {
     let driven = dtd(4).source;
     let sink = sink(vec![svd(0, 4), dtd(4)], cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
         &SourceCapabilities::default(),
         &CableCapabilities::unconstrained(),
-    );
+    ));
     assert!(!configs.is_empty());
     for config in &configs {
         assert_eq!(config.resolved.mode().source, driven);
@@ -458,11 +460,11 @@ fn a_y420_flag_on_one_mode_offers_no_other() {
     cea.vics = vec![(4, false), (16, false)];
     let sink = sink(vec![flagged, svd(1, 16)], cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
         &SourceCapabilities::default(),
         &CableCapabilities::unconstrained(),
-    );
+    ));
     let mut heights: Vec<u16> = configs
         .iter()
         .filter(|c| c.resolved.color_encoding == ColorFormat::YCbCr420)
@@ -479,11 +481,11 @@ fn a_rejection_names_the_lowest_restricting_vic() {
     cea.y420_vics = vec![3, 2];
     let sink = sink(vec![y420_vdb(0, 3), y420_vdb(1, 2)], cea);
 
-    let (_, rejected) = NegotiatorBuilder::default().negotiate_with_log(
+    let (_, rejected) = NegotiatorBuilder::default().negotiate_with_log(Inputs::new(
         &sink,
         &SourceCapabilities::default(),
         &CableCapabilities::unconstrained(),
-    );
+    ));
     let named: Vec<Vic> = rejected
         .iter()
         .flat_map(|r| &r.violations)
@@ -524,11 +526,11 @@ fn a_rejection_names_every_declaration_of_its_mode() {
     let sources: Vec<ModeSource> = declared.iter().filter_map(|mode| mode.source).collect();
     let sink = sink(declared, cea);
 
-    let (_, rejected) = NegotiatorBuilder::default().negotiate_with_log(
+    let (_, rejected) = NegotiatorBuilder::default().negotiate_with_log(Inputs::new(
         &sink,
         &SourceCapabilities::default(),
         &CableCapabilities::unconstrained(),
-    );
+    ));
     assert!(!rejected.is_empty());
     for rejection in &rejected {
         assert_eq!(rejection.sources, sources);

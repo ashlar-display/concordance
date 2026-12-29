@@ -2,6 +2,7 @@ use super::*;
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
 use crate::frl::{Assumptions, AudioLoad, AudioPacketType, FrlShortfall, UnmodelledAudio};
 use crate::output::warning::TaggedViolation;
+use crate::types::{CableCapabilities, Inputs, SourceCapabilities};
 use alloc::vec::Vec;
 use display_types::cea861::vic_to_mode;
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
@@ -9,9 +10,11 @@ use display_types::{ColorBitDepth, ColorFormat, VideoMode};
 fn rule_check(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> Option<Violation> {
     <FrlCapacityCheck as ConstraintRule<Violation>>::check(
         &FrlCapacityCheck,
-        sink,
-        &SourceCapabilities::default(),
-        &CableCapabilities::unconstrained(),
+        Inputs::new(
+            sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::unconstrained(),
+        ),
         config,
     )
 }
@@ -20,9 +23,11 @@ fn rule_warnings(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> Vec<W
     let mut out = Vec::new();
     <FrlCapacityCheck as ConstraintRule<Violation>>::warnings(
         &FrlCapacityCheck,
-        sink,
-        &SourceCapabilities::default(),
-        &CableCapabilities::unconstrained(),
+        Inputs::new(
+            sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::unconstrained(),
+        ),
         config,
         &mut |w| out.push(w),
     );
@@ -206,14 +211,14 @@ fn default_engine_collects_warnings_of_accepted_candidates() {
     let source = SourceCapabilities::default();
     let cable = CableCapabilities::unconstrained();
     let rejected: crate::engine::CheckResult<Warning, TaggedViolation<Violation>> =
-        engine.check(&sink, &source, &cable, &config);
+        engine.check(Inputs::new(&sink, &source, &cable), &config);
     assert!(rejected.is_err());
 
     // A rule list with only the capacity check accepts it, with the warning.
     static ONLY_CAPACITY: crate::engine::CheckList<Violation> = &[&FrlCapacityCheck];
     let engine = DefaultConstraintEngine::with_checks(ONLY_CAPACITY);
     let warnings = engine
-        .check(&sink, &source, &cable, &config)
+        .check(Inputs::new(&sink, &source, &cable), &config)
         .unwrap()
         .into_vec();
     assert!(matches!(

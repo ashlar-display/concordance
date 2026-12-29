@@ -37,7 +37,7 @@ The following are out of scope:
 
 ## Inputs and Output
 
-**Inputs:**
+**Inputs**, given as one [`Inputs`](#inputs) value:
 - `SinkCapabilities` — a struct defined in this library, filled in by the caller
 - `SourceCapabilities` — a struct defined in this library, filled in by the caller
 - `CableCapabilities` — a struct defined in this library, filled in by the caller
@@ -49,6 +49,23 @@ The following are out of scope:
 - `sources` — the sources of the mode's declarations that permit this configuration
 - `warnings` — non-fatal warnings about the accepted configuration
 - `trace` — a `ReasoningTrace`
+
+## Inputs
+
+`Inputs` borrows the three capability structs. One value is what `is_config_viable`, the
+constraint engine and its rules, the candidate enumerator and the negotiation pipeline take,
+so a check, a probe and a negotiation of the same value see the same inputs.
+
+```text
+#[non_exhaustive]
+pub struct Inputs<'a> {
+    pub sink: &'a SinkCapabilities,
+    pub source: &'a SourceCapabilities,
+    pub cable: &'a CableCapabilities,
+}
+```
+
+`Inputs::new(sink, source, cable)` builds one.
 
 ## SinkCapabilities
 
@@ -265,13 +282,11 @@ let engine = DefaultConstraintEngine::with_checks(MY_CHECKS);
 The list is the default one with two checks replaced; it does not follow checks added to
 `DEFAULT_CHECKS` later, so copy it again when upgrading.
 
-This is also exposed directly as the `no_std`-compatible binary probe:
+The default engine is also exposed directly as the `no_std`-compatible binary probe:
 
 ```text
 pub fn is_config_viable(
-    sink: &SinkCapabilities,
-    source: &SourceCapabilities,
-    cable: &CableCapabilities,
+    inputs: Inputs<'_>,
     config: &CandidateConfig,
 ) -> CheckResult<Warning, TaggedViolation<Violation>>  // Warnings or Violations, same type in every build
 ```
@@ -347,7 +362,7 @@ A candidate whose capacity cannot be checked (a mode without `h_blank` or an exa
 clock, a DSC candidate) or not fully (an audio format no implementation models; no audio
 data without alloc) is accepted with `Warning::FrlCapacityUnverified { rate, reason }`,
 never silently. The violation and warnings carry what explains the outcome;
-`FrlCapacityCheck::report(sink, config)` returns the full report on demand, deterministic,
+`FrlCapacityCheck::report(inputs, config)` returns the full report on demand, deterministic,
 so a driver can compare it with its own vendor check, or replace the rule.
 
 **Audio.** Audio travels in the blanking. The sink bounds it: a source may send only the
@@ -434,22 +449,21 @@ A platform-specific caller writes only their rule and passes it in:
 
 ```rust,no_run
 # #[cfg(feature = "alloc")] {
-# use concordance::{NegotiatorBuilder, CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities, Violation};
+# use concordance::{NegotiatorBuilder, CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities, Violation};
 # use concordance::engine::rule::ConstraintRule;
 # struct PlatformBandwidthRule { max_khz: u32 }
 # impl PlatformBandwidthRule { fn new(max_khz: u32) -> Self { Self { max_khz } } }
 # impl ConstraintRule<Violation> for PlatformBandwidthRule {
 #     fn display_name(&self) -> &'static str { "platform_bandwidth" }
-#     fn check(&self, _: &SinkCapabilities, _: &SourceCapabilities,
-#              _: &CableCapabilities, _: &CandidateConfig<'_>) -> Option<Violation> { None }
-#     fn warnings(&self, _: &SinkCapabilities, _: &SourceCapabilities, _: &CableCapabilities,
-#                 _: &CandidateConfig<'_>, _: &mut dyn FnMut(concordance::Warning)) {}
+#     fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> Option<Violation> { None }
+#     fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>,
+#                 _: &mut dyn FnMut(concordance::Warning)) {}
 # }
 # let (sink, source, cable) = (SinkCapabilities::default(), SourceCapabilities::default(), CableCapabilities::default());
 # let limits = 594_000u32;
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(PlatformBandwidthRule::new(limits))
-    .negotiate(&sink, &source, &cable);
+    .negotiate(Inputs::new(&sink, &source, &cable));
 # }
 ```
 
@@ -474,11 +488,11 @@ struct MinResolutionRule { min_pixels: u32 }
 
 impl ConstraintRule<MyViolation> for MinResolutionRule {
     fn display_name(&self) -> &'static str { "min_resolution" }
-    fn check(&self, ..., config: &CandidateConfig<'_>) -> Option<MyViolation> {
+    fn check(&self, _: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<MyViolation> {
         let pixels = config.mode.width as u32 * config.mode.height as u32;
         if pixels < self.min_pixels { Some(MyViolation::ResolutionBelowMinimum) } else { None }
     }
-    fn warnings(&self, ..., _: &mut dyn FnMut(Warning)) {} // nothing to warn about
+    fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, _: &mut dyn FnMut(Warning)) {} // nothing to warn about
 }
 
 // Exclude interlaced modes entirely.
@@ -486,16 +500,16 @@ struct NoInterlacedRule;
 
 impl ConstraintRule<MyViolation> for NoInterlacedRule {
     fn display_name(&self) -> &'static str { "no_interlaced" }
-    fn check(&self, ..., config: &CandidateConfig<'_>) -> Option<MyViolation> {
+    fn check(&self, _: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<MyViolation> {
         if config.mode.is_interlaced() { Some(MyViolation::InterlacedNotPermitted) } else { None }
     }
-    fn warnings(&self, ..., _: &mut dyn FnMut(Warning)) {}
+    fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, _: &mut dyn FnMut(Warning)) {}
 }
 
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(MinResolutionRule { min_pixels: 1920 * 1080 })
     .with_extra_rule(NoInterlacedRule)
-    .negotiate(&sink, &source, &cable);
+    .negotiate(Inputs::new(&sink, &source, &cable));
 ```
 
 Soft preferences — preferring a specific refresh rate, or ranking RGB above YCbCr within the
