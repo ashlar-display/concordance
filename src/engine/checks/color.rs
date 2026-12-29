@@ -3,7 +3,7 @@ use display_types::cea861::{VicSet, vic_to_mode};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::{Vic, VideoMode};
 
-use display_types::{ColorBitDepth, ColorFormat};
+use display_types::{ColorBitDepth, ColorFormat, DigitalColorEncoding};
 
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
@@ -224,8 +224,9 @@ pub enum Ycbcr422Depth {
     /// (`kernel-open/nvidia-modeset/nvidia-modeset-linux.c:95`).
     ///
     /// On EDID 1.4 that driver also sends 4:2:2 only where the base block itself declares it
-    /// (`nvkms-dpy.c:3633`–`:3636`). This setting does not ask that: the sink capabilities do
-    /// not say whether the base block or the CTA extension declared it.
+    /// (`nvkms-dpy.c:3633`–`:3636`), so this refuses it at every depth, 8 included, where
+    /// the sink's [`base_encoding`][crate::SinkCapabilities::base_encoding] is known and
+    /// lacks it.
     SourceLimit(ColorBitDepth),
 }
 
@@ -252,6 +253,16 @@ fn takes_ycbcr422_at(
                 .any(|deep| rgb.supports(deep) && deep.bits_per_primary() >= needed)
         }
     };
+    // NVIDIA's driver asks the base block of an EDID 1.4 sink.
+    let base_lacks_it = sink.base_encoding.is_some_and(|base| {
+        !matches!(
+            base,
+            DigitalColorEncoding::Rgb444YCbCr422 | DigitalColorEncoding::Rgb444YCbCr444YCbCr422
+        )
+    });
+    if matches!(rule, Ycbcr422Depth::SourceLimit(_)) && edid_1_4 && base_lacks_it {
+        return false;
+    }
     match depth {
         Depth8 => true,
         Depth10 | Depth12 => match rule {

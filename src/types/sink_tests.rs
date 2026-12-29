@@ -748,6 +748,7 @@ fn a_sink_is_built_by_hand() {
         .with_color_capabilities(full.color_capabilities)
         .with_edid_version(full.edid_version)
         .with_base_depth(full.base_depth)
+        .with_base_encoding(full.base_encoding)
         .with_hdmi_vsdb(full.hdmi_vsdb)
         .with_vsdb_max_tmds_mhz(full.vsdb_max_tmds_mhz)
         .with_forum(full.forum.clone())
@@ -855,6 +856,7 @@ fn full_owned_sink() -> OwnedSinkCapabilities {
         revision: 4,
     });
     sink.base_depth = Some(ColorBitDepth::Depth10);
+    sink.base_encoding = Some(display_types::DigitalColorEncoding::Rgb444YCbCr422);
     sink.hdmi_vsdb = true;
     sink.vsdb_max_tmds_mhz = Some(300);
     sink.forum = crate::types::forum::hf_vsdb_facts(hf_sink(600));
@@ -910,4 +912,26 @@ fn an_owned_sink_without_an_interface_is_refused() {
     // Every other field can be left out.
     let bare: OwnedSinkCapabilities = serde_json::from_str(r#"{"interface":"Hdmi"}"#).unwrap();
     assert_eq!(bare, owned);
+}
+
+/// The base block's encodings are kept apart from the ones the CTA extension adds.
+#[test]
+fn the_base_blocks_encodings_are_kept() {
+    let mut caps = DisplayCapabilities::default();
+    let read = |caps: &DisplayCapabilities| {
+        let (sink, _) =
+            SinkCapabilities::from_display(caps, SinkInterface::Hdmi, SinkConversion::new());
+        (
+            sink.base_encoding,
+            sink.color_capabilities.ycbcr422.is_empty(),
+        )
+    };
+    caps.digital_color_encoding = Some(display_types::DigitalColorEncoding::Rgb444);
+    with_cea(&mut caps, Cea861Capabilities::new(Cea861Flags::YCBCR_422));
+    assert_eq!(
+        read(&caps),
+        (Some(display_types::DigitalColorEncoding::Rgb444), false)
+    );
+    caps.digital_color_encoding = None;
+    assert_eq!(read(&caps), (None, false));
 }

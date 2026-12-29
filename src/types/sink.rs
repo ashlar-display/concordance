@@ -8,7 +8,8 @@ use crate::types::ForumFacts;
 use display_types::cea861::ForumBlocks;
 use display_types::cea861::{ColorimetryBlock, HdrStaticMetadata, VicSet};
 use display_types::{
-    ColorCapabilities, DISPLAYID_PREFERRED_CAPACITY, SinkInterface, SourceList, VideoMode,
+    ColorCapabilities, DISPLAYID_PREFERRED_CAPACITY, DigitalColorEncoding, SinkInterface,
+    SourceList, VideoMode,
 };
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -366,6 +367,14 @@ pub struct SinkCapabilities<'a> {
     /// block's here instead, where there is one.
     pub base_depth: Option<display_types::ColorBitDepth>,
 
+    /// The encodings the base block itself declares, apart from any the CTA extension adds,
+    /// which [`color_capabilities`][Self::color_capabilities] holds with them. `None`: not
+    /// known, or the base block declares none (an EDID before 1.4).
+    ///
+    /// [`Ycbcr422Depth::SourceLimit`][crate::engine::checks::Ycbcr422Depth::SourceLimit]
+    /// reads it.
+    pub base_encoding: Option<DigitalColorEncoding>,
+
     /// The sink has an HDMI VSDB, the block HDMI 1.x sinks declare themselves with.
     pub hdmi_vsdb: bool,
 
@@ -423,6 +432,7 @@ impl<'a> SinkCapabilities<'a> {
             color_capabilities: ColorCapabilities::default(),
             edid_version: None,
             base_depth: None,
+            base_encoding: None,
             hdmi_vsdb: false,
             vsdb_max_tmds_mhz: None,
             forum: None,
@@ -487,6 +497,12 @@ impl<'a> SinkCapabilities<'a> {
         base_depth: Option<display_types::ColorBitDepth>,
     ) -> Self {
         self.base_depth = base_depth;
+        self
+    }
+
+    /// This sink with `base_encoding` in place of [`base_encoding`][Self::base_encoding].
+    pub const fn with_base_encoding(mut self, base_encoding: Option<DigitalColorEncoding>) -> Self {
+        self.base_encoding = base_encoding;
         self
     }
 
@@ -636,6 +652,9 @@ pub struct OwnedSinkCapabilities {
     /// [`SinkCapabilities::base_depth`].
     #[cfg_attr(feature = "serde", serde(default))]
     pub base_depth: Option<display_types::ColorBitDepth>,
+    /// [`SinkCapabilities::base_encoding`].
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub base_encoding: Option<DigitalColorEncoding>,
     /// [`SinkCapabilities::hdmi_vsdb`].
     #[cfg_attr(feature = "serde", serde(default))]
     pub hdmi_vsdb: bool,
@@ -676,6 +695,7 @@ impl OwnedSinkCapabilities {
             color_capabilities: self.color_capabilities,
             edid_version: self.edid_version,
             base_depth: self.base_depth,
+            base_encoding: self.base_encoding,
             interface: self.interface,
             hdmi_vsdb: self.hdmi_vsdb,
             vsdb_max_tmds_mhz: self.vsdb_max_tmds_mhz,
@@ -706,6 +726,7 @@ impl From<SinkCapabilities<'_>> for OwnedSinkCapabilities {
             color_capabilities: sink.color_capabilities,
             edid_version: sink.edid_version,
             base_depth: sink.base_depth,
+            base_encoding: sink.base_encoding,
             interface: sink.interface,
             hdmi_vsdb: sink.hdmi_vsdb,
             vsdb_max_tmds_mhz: sink.vsdb_max_tmds_mhz,
@@ -912,6 +933,7 @@ impl<'a> SinkCapabilities<'a> {
                 color_capabilities,
                 edid_version: caps.edid_version,
                 base_depth: depth,
+                base_encoding: caps.digital_color_encoding,
                 hdmi_vsdb: hdmi_vsdb.is_some(),
                 vsdb_max_tmds_mhz: hdmi_vsdb.and_then(|v| v.max_tmds_clock_mhz),
                 forum,

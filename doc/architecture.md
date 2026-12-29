@@ -103,6 +103,8 @@ pub struct SinkCapabilities {
     // How deep the sink takes YCbCr 4:2:2
     pub edid_version: Option<EdidVersion>,
     pub base_depth: Option<ColorBitDepth>,
+    // The encodings the base block itself declares
+    pub base_encoding: Option<DigitalColorEncoding>,
 
     // The HDMI VSDB: whether there is one, and the maximum TMDS clock it states
     pub hdmi_vsdb: bool,

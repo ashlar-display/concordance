@@ -453,3 +453,49 @@ fn ycbcr422_on_sd_interlaced_is_a_setting() {
         assert!(!refuses(strict, &mode, ColorFormat::Rgb444));
     }
 }
+
+/// NVIDIA sends 4:2:2 to an EDID 1.4 sink only where the base block itself declares it.
+#[test]
+fn source_limit_asks_an_edid_1_4_base_block_for_ycbcr422() {
+    use display_types::DigitalColorEncoding::{
+        Rgb444, Rgb444YCbCr422, Rgb444YCbCr444, Rgb444YCbCr444YCbCr422,
+    };
+
+    let limit = Ycbcr422Depth::SourceLimit(ColorBitDepth::Depth10);
+    let mut sink = ycbcr422_sink(ColorBitDepths::BPC_8);
+    sink.base_depth = Some(ColorBitDepth::Depth10);
+    let by = |sink: &SinkCapabilities<'_>, revision, base_encoding, rule| {
+        let mut sink = sink.clone();
+        sink.edid_version = Some(display_types::EdidVersion {
+            version: 1,
+            revision,
+        });
+        sink.base_encoding = base_encoding;
+        ycbcr422_depths_by(&sink, rule)
+    };
+    let taken = [true, true, false, false];
+    let refused = [false; 4];
+    for (base_encoding, expected) in [
+        (None, taken),
+        (Some(Rgb444), refused),
+        (Some(Rgb444YCbCr444), refused),
+        (Some(Rgb444YCbCr422), taken),
+        (Some(Rgb444YCbCr444YCbCr422), taken),
+    ] {
+        assert_eq!(
+            by(&sink, 4, base_encoding, limit),
+            expected,
+            "{base_encoding:?}"
+        );
+    }
+    // An older version is not asked, nor is any by another rule.
+    assert_eq!(by(&sink, 3, Some(Rgb444), limit), taken);
+    assert_eq!(
+        by(&sink, 4, Some(Rgb444), Ycbcr422Depth::AsDeclared),
+        [true, true, false, false]
+    );
+    assert_eq!(
+        by(&sink, 4, Some(Rgb444), Ycbcr422Depth::Twelve),
+        [true, true, true, false]
+    );
+}

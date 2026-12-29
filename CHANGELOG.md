@@ -117,6 +117,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`TmdsRateChoice::Nvidia` is NVIDIA's rule throughout**: with an HF-SCDB, its rate alone;
   and an HF-VSDB without an HDMI VSDB gives 340 MHz, not its own rate. Both at least
   340 MHz.
+- **`Ycbcr422Depth::SourceLimit` asks the base block of an EDID 1.4 sink for 4:2:2**, as
+  NVIDIA's driver does: where `SinkCapabilities::base_encoding` is known and lacks it, 4:2:2
+  is refused at every depth, 8 included.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
   longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size
