@@ -43,7 +43,7 @@ fn dsc_source() -> SourceCapabilities {
     }
 }
 
-fn dsc_sink() -> SinkCapabilities {
+fn dsc_sink() -> SinkCapabilities<'static> {
     let dsc = HdmiForumDsc::new(
         true,  // dsc_1p2
         false, // native_420
@@ -91,7 +91,7 @@ fn dsc_sink() -> SinkCapabilities {
 }
 
 fn check(
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
     source: &SourceCapabilities,
     dsc_enabled: bool,
 ) -> Option<Violation> {

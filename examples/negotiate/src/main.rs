@@ -10,8 +10,8 @@ use std::fs;
 use std::path::Path;
 
 use concordance::{
-    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkBuildWarning, SourceCapabilities,
-    Support, sink_capabilities_from_display,
+    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SinkConversion,
+    SourceCapabilities, Support,
 };
 use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities, LinkMode};
@@ -95,20 +95,16 @@ fn main() {
                 println!("  Manufacturer: {}", mfr.as_str());
             }
 
-            let (sink, warnings) = sink_capabilities_from_display(&display_caps);
+            let (sink, warnings) =
+                SinkCapabilities::from_display(&display_caps, SinkConversion::new());
 
             for w in &warnings {
-                match w {
-                    SinkBuildWarning::DuplicateModes(dups) => {
-                        eprintln!("  warning: {} duplicate mode(s) removed", dups.len());
-                    }
-                    _ => eprintln!("  warning: {w}"),
-                }
+                eprintln!("  warning: {w}");
             }
 
             println!(
                 "  Modes:        {} supported, pixel clock max: {}",
-                sink.supported_modes.as_slice().len(),
+                sink.modes.len(),
                 sink.max_pixel_clock_mhz
                     .map(|c| format!("{c} MHz"))
                     .unwrap_or_else(|| "unspecified".into()),

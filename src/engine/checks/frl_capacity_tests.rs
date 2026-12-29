@@ -9,7 +9,7 @@ use display_types::cea861::vic_to_mode;
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
 use display_types::{DscConfig, FrlRate, LinkMode};
 
-fn rule_check(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> Option<Violation> {
+fn rule_check(sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> Option<Violation> {
     <FrlCapacityCheck as ConstraintRule<Violation>>::check(
         &FrlCapacityCheck,
         Inputs::new(
@@ -21,7 +21,7 @@ fn rule_check(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> Option<V
     )
 }
 
-fn rule_warnings(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> Vec<Warning> {
+fn rule_warnings(sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> Vec<Warning> {
     let mut out = Vec::new();
     <FrlCapacityCheck as ConstraintRule<Violation>>::warnings(
         &FrlCapacityCheck,
@@ -37,7 +37,7 @@ fn rule_warnings(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> Vec<W
 }
 
 /// A sink known to declare no audio (`audio_loads: Some(empty)`).
-fn no_audio_sink() -> SinkCapabilities {
+fn no_audio_sink() -> SinkCapabilities<'static> {
     SinkCapabilities {
         audio_loads: Some(Vec::new()),
         ..Default::default()

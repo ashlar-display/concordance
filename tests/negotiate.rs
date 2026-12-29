@@ -9,8 +9,8 @@
 
 use concordance::ranker::policy::NegotiationPolicy;
 use concordance::{
-    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SourceCapabilities,
-    Support, SupportedModes, Warning,
+    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SinkModes,
+    SourceCapabilities, Support, Warning,
 };
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{
@@ -70,10 +70,10 @@ fn hf_sink(max_frl_rate: HdmiForumFrl, max_tmds_rate_mhz: u16) -> HdmiForumSinkC
 }
 
 /// Builds a `SinkCapabilities` with a specific mode list and color map.
-fn sink_with_modes(modes: Vec<VideoMode>, color: ColorCapabilities) -> SinkCapabilities {
-    let (supported_modes, _) = SupportedModes::from_vec(modes);
+fn sink_with_modes(modes: Vec<VideoMode>, color: ColorCapabilities) -> SinkCapabilities<'static> {
     let mut sink = SinkCapabilities::default();
-    sink.supported_modes = supported_modes;
+    // Kept for the whole test run, as the sink borrows it.
+    sink.modes = SinkModes::listed(modes.leak());
     sink.color_capabilities = color;
     sink
 }

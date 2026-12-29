@@ -191,7 +191,7 @@ where
         inputs: Inputs<'_>,
         collect_rejections: bool,
     ) -> NegotiationLog<E::Warning, E::Violation> {
-        let sink: &SinkCapabilities = inputs.sink;
+        let sink: &SinkCapabilities<'_> = inputs.sink;
         let mut accepted: Vec<NegotiatedConfig<E::Warning, E::Violation>> = Vec::new();
         let grouping = self.enumerator.grouping();
         let mut rejected: Vec<RejectedConfig<E::Violation>> = Vec::new();

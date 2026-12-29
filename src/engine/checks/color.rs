@@ -1,5 +1,5 @@
 #[cfg(any(feature = "alloc", feature = "std"))]
-use display_types::cea861::vic_to_mode;
+use display_types::cea861::{VicSet, vic_to_mode};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::{Vic, VideoMode};
 
@@ -13,15 +13,18 @@ use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
 /// The VIC `declaration` is: the one its source names, or for a declaration that names none
 /// (a detailed timing descriptor, say) the lowest VIC the sink lists with its timing.
 #[cfg(any(feature = "alloc", feature = "std"))]
-fn vic_of(sink: &SinkCapabilities, declaration: &VideoMode) -> Option<Vic> {
+fn vic_of(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> Option<Vic> {
     let named = |mode: &VideoMode| mode.source.and_then(|source| source.vic());
     named(declaration).or_else(|| {
-        sink.supported_modes
-            .as_slice()
+        sink.modes
             .iter()
             .filter_map(named)
-            .chain(sink.ycbcr420_only_vics.iter().copied())
-            .chain(sink.ycbcr420_capable_vics.iter().copied())
+            .chain(
+                sink.ycbcr420_only
+                    .iter()
+                    .chain(sink.ycbcr420_capable.iter())
+                    .map(|vic| Vic::new(vic.into())),
+            )
             .filter(|&vic| has_timing_of(declaration, vic))
             .min()
     })
@@ -54,28 +57,33 @@ fn has_timing_of(mode: &VideoMode, vic: Vic) -> bool {
         && (mode.pixel_clock_khz.is_none() || blanking(mode) == blanking(&of_vic))
 }
 
+/// Whether `set` holds `vic`.
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn holds(set: VicSet, vic: Vic) -> bool {
+    u8::try_from(vic.get()).is_ok_and(|vic| set.contains(vic))
+}
+
 /// Whether `declaration` takes YCbCr 4:2:0 and nothing else.
 #[cfg(any(feature = "alloc", feature = "std"))]
-fn only_ycbcr420(sink: &SinkCapabilities, declaration: &VideoMode) -> bool {
-    vic_of(sink, declaration).is_some_and(|vic| sink.ycbcr420_only_vics.contains(&vic))
+fn only_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool {
+    vic_of(sink, declaration).is_some_and(|vic| holds(sink.ycbcr420_only, vic))
 }
 
 /// Whether `declaration` takes YCbCr 4:2:0, alone or beside other encodings.
 #[cfg(any(feature = "alloc", feature = "std"))]
-fn takes_ycbcr420(sink: &SinkCapabilities, declaration: &VideoMode) -> bool {
+fn takes_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool {
     declaration.y420
-        || vic_of(sink, declaration).is_some_and(|vic| {
-            sink.ycbcr420_only_vics.contains(&vic) || sink.ycbcr420_capable_vics.contains(&vic)
-        })
+        || vic_of(sink, declaration)
+            .is_some_and(|vic| holds(sink.ycbcr420_only, vic) || holds(sink.ycbcr420_capable, vic))
 }
 
 /// Whether the sink says per mode what takes YCbCr 4:2:0; if not, the display-level colour
 /// capabilities decide.
 #[cfg(any(feature = "alloc", feature = "std"))]
-fn says_which_modes_take_ycbcr420(sink: &SinkCapabilities) -> bool {
-    !sink.ycbcr420_only_vics.is_empty()
-        || !sink.ycbcr420_capable_vics.is_empty()
-        || sink.supported_modes.as_slice().iter().any(|mode| mode.y420)
+fn says_which_modes_take_ycbcr420(sink: &SinkCapabilities<'_>) -> bool {
+    !sink.ycbcr420_only.is_empty()
+        || !sink.ycbcr420_capable.is_empty()
+        || sink.modes.iter().any(|mode| mode.y420)
 }
 
 /// The widths of a standard-definition interlaced mode: as listed, and as the link carries it.
@@ -222,7 +230,11 @@ pub enum Ycbcr422Depth {
 }
 
 /// Whether a sink that takes YCbCr 4:2:2 takes it at `depth`, by `rule`.
-fn takes_ycbcr422_at(sink: &SinkCapabilities, depth: ColorBitDepth, rule: Ycbcr422Depth) -> bool {
+fn takes_ycbcr422_at(
+    sink: &SinkCapabilities<'_>,
+    depth: ColorBitDepth,
+    rule: Ycbcr422Depth,
+) -> bool {
     use ColorBitDepth::{Depth8, Depth10, Depth12, Depth14, Depth16};
 
     let needed = depth.bits_per_primary();

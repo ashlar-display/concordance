@@ -88,7 +88,8 @@ use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities};
 # let mut sink = SinkCapabilities::default();
 # sink.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
 # sink.hdmi_forum = Some(hf);
-# sink.supported_modes = concordance::types::SupportedModes::from_vec(vec![vic_to_mode(97).unwrap()]).0;
+# let listed = [vic_to_mode(97).unwrap()];
+# sink.modes = concordance::SinkModes::listed(&listed);
 # let cable = CableCapabilities::unconstrained();
 
 // A source whose limits are known: 600 MHz on TMDS, no FRL, no DSC, and RGB and
@@ -128,7 +129,8 @@ use concordance::{Inputs, NegotiatorBuilder, SourceCapabilities, Warning};
 # use display_types::cea861::vic_to_mode;
 # let mut sink = SinkCapabilities::default();
 # sink.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
-# sink.supported_modes = concordance::types::SupportedModes::from_vec(vec![vic_to_mode(97).unwrap()]).0;
+# let listed = [vic_to_mode(97).unwrap()];
+# sink.modes = concordance::SinkModes::listed(&listed);
 # let cable = CableCapabilities::unconstrained();
 
 let source = SourceCapabilities::unknown();
@@ -256,7 +258,7 @@ flowchart LR
     integ["integration layer\n(GPU / cable discovery)"]
 
     piaf --> dc
-    dc -->|"sink_capabilities_from_display"| sink
+    dc -->|"SinkCapabilities::from_display"| sink
     sink --> nb
     integ -->|"SourceCapabilities\nCableCapabilities"| nb
     nb --> out
@@ -265,7 +267,7 @@ flowchart LR
 All types in `SinkCapabilities` — `VideoMode`, `HdmiForumSinkCap`, `HdmiVsdb`,
 `ColorCapabilities`, etc. — are from
 [`display-types`](https://crates.io/crates/display-types), the shared vocabulary crate.
-`sink_capabilities_from_display` in concordance bridges a parsed `DisplayCapabilities`
+`SinkCapabilities::from_display` in concordance bridges a parsed `DisplayCapabilities`
 directly into `SinkCapabilities`; the integration layer only needs to supply source and
 cable capabilities.
 

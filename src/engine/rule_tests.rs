@@ -23,7 +23,7 @@ fn config(mode: &VideoMode) -> CandidateConfig<'_> {
     }
 }
 
-fn sink() -> SinkCapabilities {
+fn sink() -> SinkCapabilities<'static> {
     SinkCapabilities::default()
 }
 fn source() -> SourceCapabilities {

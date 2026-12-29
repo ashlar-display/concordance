@@ -12,6 +12,8 @@ use display_types::{
     DetailOrder, ExactTiming, GroupSlot, MatchKind, ModeMatch, ModeOrder, OrderKind, group_modes,
 };
 
+#[cfg(any(feature = "alloc", feature = "std"))]
+use crate::types::SinkModes;
 use crate::types::{CandidateConfig, Declarations, Inputs};
 
 /// Generates all candidate configurations from the intersection of capabilities.
@@ -350,10 +352,10 @@ impl<M: ModeMatch, O: ModeOrder> DefaultEnumerator<M, O> {
     }
 
     /// The groups of `modes`, in the order of their first entries.
-    fn group<'a>(&self, modes: &'a [VideoMode]) -> Vec<(&'a VideoMode, Declarations<'a>)> {
+    fn group<'a>(&self, modes: SinkModes<'a>) -> Vec<(&'a VideoMode, Declarations<'a>)> {
         let mut slots = vec![GroupSlot::EMPTY; modes.len()];
-        let groups = group_modes(modes, &self.rule, slots.as_mut_slice());
-        let ungrouped = modes.len() - groups.ungrouped();
+        let groups = group_modes(modes.iter(), &self.rule, slots.as_mut_slice());
+        let grouped = modes.len() - groups.ungrouped();
         groups
             .iter()
             .map(|group| {
@@ -365,8 +367,9 @@ impl<M: ModeMatch, O: ModeOrder> DefaultEnumerator<M, O> {
             })
             // A list longer than a group slot can index: the rest stay one candidate each.
             .chain(
-                modes[ungrouped..]
+                modes
                     .iter()
+                    .skip(grouped)
                     .map(|mode| (mode, Declarations::of(mode))),
             )
             .collect()
@@ -381,7 +384,7 @@ impl<M: ModeMatch, O: ModeOrder> CandidateEnumerator for DefaultEnumerator<M, O>
         Self: 'a;
 
     fn enumerate<'a>(&'a self, inputs: Inputs<'a>) -> Self::Iter<'a> {
-        let groups = self.group(inputs.sink.supported_modes.as_slice());
+        let groups = self.group(inputs.sink.modes);
         build_iter(Modes::Grouped(groups), inputs)
     }
 

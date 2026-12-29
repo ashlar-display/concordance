@@ -28,7 +28,7 @@ fn link(frl_rate: HdmiForumFrl) -> LinkMode {
 }
 
 fn tmds_check(
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
     source: &SourceCapabilities,
     cable: &CableCapabilities,
     mode: &VideoMode,
@@ -49,7 +49,7 @@ fn tmds_check(
     )
 }
 
-fn pixel_clock_check(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violation> {
+fn pixel_clock_check(sink: &SinkCapabilities<'_>, mode: &VideoMode) -> Option<Violation> {
     ConstraintRule::<Violation>::check(
         &PixelClockCheck,
         Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default()),
@@ -57,7 +57,7 @@ fn pixel_clock_check(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violat
     )
 }
 
-fn sink_with_tmds_limit(max_mhz: u16) -> SinkCapabilities {
+fn sink_with_tmds_limit(max_mhz: u16) -> SinkCapabilities<'static> {
     SinkCapabilities {
         hdmi_vsdb: Some(HdmiVsdb::new(
             0,
@@ -81,7 +81,7 @@ fn source_with_tmds_limit(max_khz: u32) -> SourceCapabilities {
 
 /// Sink with an HF-SCDB carrying `max_tmds_rate_mhz` but no VSDB.
 /// Pass `0` for a Forum block that states no rate.
-fn sink_with_hf_tmds_limit(max_tmds_rate_mhz: u16) -> SinkCapabilities {
+fn sink_with_hf_tmds_limit(max_tmds_rate_mhz: u16) -> SinkCapabilities<'static> {
     SinkCapabilities {
         hdmi_forum: Some(HdmiForumSinkCap::new(
             1,
@@ -114,7 +114,7 @@ fn sink_with_hf_tmds_limit(max_tmds_rate_mhz: u16) -> SinkCapabilities {
     }
 }
 
-fn check(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violation> {
+fn check(sink: &SinkCapabilities<'_>, mode: &VideoMode) -> Option<Violation> {
     ConstraintRule::<Violation>::check(
         &RefreshRateCheck,
         Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default()),
@@ -166,7 +166,7 @@ fn below_min_rejected() {
     ));
 }
 
-fn range_sink(min_v_rate: Option<u16>, max_v_rate: Option<u16>) -> SinkCapabilities {
+fn range_sink(min_v_rate: Option<u16>, max_v_rate: Option<u16>) -> SinkCapabilities<'static> {
     SinkCapabilities {
         min_v_rate,
         max_v_rate,
@@ -237,7 +237,7 @@ fn assert_message(value: &dyn core::fmt::Display, expected: &str) {
 #[test]
 fn the_message_says_which_end_is_not_declared() {
     let violation =
-        |sink: &SinkCapabilities, hz: u16| check(sink, &mode(hz)).expect("out of range");
+        |sink: &SinkCapabilities<'_>, hz: u16| check(sink, &mode(hz)).expect("out of range");
     assert_message(
         &violation(&range_sink(None, Some(75)), 144),
         "refresh rate 144.000 Hz outside sink range [none, 75] Hz",
@@ -253,7 +253,10 @@ fn the_message_says_which_end_is_not_declared() {
 }
 
 /// How many inverted-range warnings the refresh check raises, and the range it reports.
-fn inverted_warnings(sink: &SinkCapabilities, source: &SourceCapabilities) -> (usize, u16, u16) {
+fn inverted_warnings(
+    sink: &SinkCapabilities<'_>,
+    source: &SourceCapabilities,
+) -> (usize, u16, u16) {
     let mut seen = (0, 0, 0);
     ConstraintRule::<Violation>::warnings(
         &RefreshRateCheck,
@@ -337,7 +340,7 @@ fn an_inverted_range_can_be_replaced_with_sixty_hertz() {
     let sink = range_sink(Some(75), Some(50));
     let fbdev = RuleOptions::new().with_inverted_range(InvertedRange::SixtyHz);
     let source = tmds_only_source();
-    let verdict = |sink: &SinkCapabilities, hz: u16| {
+    let verdict = |sink: &SinkCapabilities<'_>, hz: u16| {
         ConstraintRule::<Violation>::check(
             &RefreshRateCheck,
             Inputs::new(sink, &source, &CableCapabilities::default()).with_rules(&fbdev),
@@ -712,7 +715,7 @@ fn hf_scdb_nonzero_rate_is_ceiling() {
 // --- TmdsClockCheck: VSDB and HDMI Forum block together ---
 
 /// Both blocks, the Forum one declaring SCDC.
-fn sink_with_both_tmds_limits(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities {
+fn sink_with_both_tmds_limits(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities<'static> {
     let mut sink = sink_without_scdc(vsdb_mhz, forum_mhz);
     if let Some(forum) = sink.hdmi_forum.as_mut() {
         forum.scdc_present = true;
@@ -720,7 +723,7 @@ fn sink_with_both_tmds_limits(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities
     sink
 }
 
-fn sink_without_scdc(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities {
+fn sink_without_scdc(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities<'static> {
     SinkCapabilities {
         hdmi_vsdb: sink_with_tmds_limit(vsdb_mhz).hdmi_vsdb,
         ..sink_with_hf_tmds_limit(forum_mhz)
@@ -728,7 +731,7 @@ fn sink_without_scdc(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities {
 }
 
 /// The sink's verdict on an 8-bit RGB TMDS candidate, with no source or cable limit.
-fn sink_verdict(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violation> {
+fn sink_verdict(sink: &SinkCapabilities<'_>, mode: &VideoMode) -> Option<Violation> {
     tmds_check(
         sink,
         &tmds_only_source(),
@@ -803,7 +806,7 @@ fn forum_rate_counts_without_scdc_by_default() {
 }
 
 /// The verdict on 4K60 RGB of a check that requires SCDC above 340 MHz.
-fn scdc_verdict(sink: &SinkCapabilities) -> Option<Violation> {
+fn scdc_verdict(sink: &SinkCapabilities<'_>) -> Option<Violation> {
     let mode = uhd60();
     ConstraintRule::<Violation>::check(
         &TmdsClockCheck,
@@ -859,7 +862,7 @@ fn required_scdc_leaves_other_limits() {
 }
 
 /// The limit a check holds a sink to, in MHz, read from its refusal of a 2 GHz mode.
-fn sink_limit_mhz(rules: RuleOptions, sink: &SinkCapabilities) -> Option<u32> {
+fn sink_limit_mhz(rules: RuleOptions, sink: &SinkCapabilities<'_>) -> Option<u32> {
     let mode = VideoMode::new(3840, 2160, 60u32, false).with_pixel_clock(2_000_000);
     ConstraintRule::<Violation>::check(
         &TmdsClockCheck,
@@ -874,7 +877,7 @@ fn sink_limit_mhz(rules: RuleOptions, sink: &SinkCapabilities) -> Option<u32> {
 
 #[test]
 fn a_sink_that_states_no_rate_is_held_as_set() {
-    let limit = |mhz, sink: &SinkCapabilities| {
+    let limit = |mhz, sink: &SinkCapabilities<'_>| {
         sink_limit_mhz(RuleOptions::new().with_unstated_hdmi_tmds_mhz(mhz), sink)
     };
     for sink in [sink_with_tmds_limit(0), sink_with_hf_tmds_limit(0)] {
@@ -1289,19 +1292,28 @@ fn a_rate_that_rounds_to_the_lower_limit_fails_only_when_truncated() {
 }
 
 /// A sink whose range is 56 to 76 Hz, as a television that lists 24 and 50 Hz modes states.
-fn narrow_sink() -> SinkCapabilities {
+fn narrow_sink() -> SinkCapabilities<'static> {
     range_sink(Some(56), Some(76))
+}
+
+/// A list of `modes`, kept for the whole test run.
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn listed_modes(modes: alloc::vec::Vec<VideoMode>) -> crate::SinkModes<'static> {
+    crate::SinkModes::listed(modes.leak())
 }
 
 /// `sink` listing `mode`, and the mode as the sink lists it: in its list, and naming a source,
 /// which is what a build without a list goes by.
-fn listing(sink: SinkCapabilities, mut mode: VideoMode) -> (SinkCapabilities, VideoMode) {
+fn listing(
+    sink: SinkCapabilities<'static>,
+    mut mode: VideoMode,
+) -> (SinkCapabilities<'static>, VideoMode) {
     mode.source = Some(display_types::ModeSource::Established {
         timing: display_types::EstablishedTiming::M640x480At60,
     });
     #[cfg(any(feature = "alloc", feature = "std"))]
     let sink = SinkCapabilities {
-        supported_modes: crate::types::SupportedModes::from_vec(alloc::vec![mode.clone()]).0,
+        modes: listed_modes(alloc::vec![mode.clone()]),
         ..sink
     };
     (sink, mode)
@@ -1342,8 +1354,7 @@ fn a_mode_in_the_sinks_list_is_not_held_to_the_range() {
         mode.v_front_porch = 4;
         mode
     };
-    sink.supported_modes =
-        crate::types::SupportedModes::from_vec(alloc::vec![timed(24, 297_000), mode(50)]).0;
+    sink.modes = listed_modes(alloc::vec![timed(24, 297_000), mode(50)]);
     assert!(check(&sink, &timed(24, 297_000)).is_none());
     // The 23.976 Hz form: the rate rounds to the same hertz, the clock is 1000/1001 of it.
     let mut ntsc = timed(24, 296_700);
@@ -1363,8 +1374,7 @@ fn a_mode_differing_from_the_entry_is_not_listed() {
     let mut untimed = mode(50);
     untimed.pixel_clock_khz = None;
     let mut sink = narrow_sink();
-    sink.supported_modes =
-        crate::types::SupportedModes::from_vec(alloc::vec![entry.clone(), untimed]).0;
+    sink.modes = listed_modes(alloc::vec![entry.clone(), untimed]);
     let changed = |change: fn(&mut VideoMode)| {
         let mut mode = entry.clone();
         change(&mut mode);
@@ -1781,7 +1791,7 @@ fn the_pixel_clock_of_a_repeated_mode_counts_the_copies() {
 
 /// The refusal of RGB 8-bit at `clock_khz`, as (required, limit) in kHz.
 fn refused_at(
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
     clock_khz: u32,
 ) -> Option<(u32, u32, crate::output::warning::LimitSource)> {
     let mut driven = mode(60);
@@ -1908,7 +1918,7 @@ fn a_known_zero_is_a_limit_and_an_unknown_one_is_none() {
 
 /// Who a refusal of RGB 8-bit at `clock_khz` names, and at which limit.
 fn named_at(
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
     rules: &RuleOptions,
     source_khz: u32,
     cable_khz: u32,
@@ -1941,7 +1951,7 @@ fn named_at(
 
 /// A sink with an HDMI VSDB stating `vsdb_mhz` and, if `forum_mhz` is given, a Forum block
 /// stating it.
-fn stating(vsdb_mhz: Option<u16>, forum_mhz: Option<u16>) -> SinkCapabilities {
+fn stating(vsdb_mhz: Option<u16>, forum_mhz: Option<u16>) -> SinkCapabilities<'static> {
     let mut sink = SinkCapabilities {
         hdmi_vsdb: Some(HdmiVsdb::new(
             0,
@@ -1965,8 +1975,9 @@ fn a_ceiling_the_sink_does_not_state_is_assumed() {
 
     let default = RuleOptions::new();
     let nvidia = default.with_tmds_rate_choice(Nvidia);
-    let named =
-        |sink: &SinkCapabilities, rules: &RuleOptions| named_at(sink, rules, u32::MAX, 0, 700_000);
+    let named = |sink: &SinkCapabilities<'_>, rules: &RuleOptions| {
+        named_at(sink, rules, u32::MAX, 0, 700_000)
+    };
 
     // No rate at all: the default for an unstated one.
     assert_eq!(
@@ -2033,7 +2044,7 @@ fn a_stated_limit_is_named_over_an_equal_assumed_one_and_both_after_source_and_c
     use crate::output::warning::LimitSource::{Cable, Sink, SinkAssumed, Source};
 
     let required = RuleOptions::new().with_scdc_requirement(ScdcRequirement::Above340Mhz);
-    let named = |sink: &SinkCapabilities, source_khz, cable_khz| {
+    let named = |sink: &SinkCapabilities<'_>, source_khz, cable_khz| {
         named_at(sink, &required, source_khz, cable_khz, 700_000)
     };
     // The cap equals what the sink states.

@@ -159,7 +159,7 @@ pub struct FrlCapacityCheck;
 
 impl FrlCapacityCheck {
     /// The sink's audio bound, or `None` when it is unknown.
-    fn sink_audio(sink: &SinkCapabilities) -> Option<FrlAudio<'_>> {
+    fn sink_audio<'a>(sink: &'a SinkCapabilities<'_>) -> Option<FrlAudio<'a>> {
         #[cfg(any(feature = "alloc", feature = "std"))]
         return sink.frl_audio();
         #[cfg(not(any(feature = "alloc", feature = "std")))]

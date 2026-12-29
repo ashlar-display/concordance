@@ -77,7 +77,7 @@ impl crate::engine::rule::ConstraintRule<Violation> for AlwaysRejectRule {
 // ── helpers ───────────────────────────────────────────────────────────────
 
 /// Sink with RGB 8 bpc and no declared modes (modes come from the enumerator).
-fn rgb8_sink() -> SinkCapabilities {
+fn rgb8_sink() -> SinkCapabilities<'static> {
     let mut caps = ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8;
     SinkCapabilities {
@@ -189,7 +189,7 @@ fn the_ranker_reads_the_sink_it_negotiates_for() {
         VideoMode::new(2560, 1440, 60u16, false),
     ];
     let mut sink = rgb8_sink();
-    sink.preferred_mode = Some(modes[1].clone());
+    sink.preference.preferred = Some(&modes[1]);
 
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&modes))
@@ -571,7 +571,7 @@ fn the_range_follows_the_sinks_interface() {
     use display_types::cea861::{HdmiVsdb, HdmiVsdbFlags, vic_to_mode};
 
     let mode = vic_to_mode(16).unwrap(); // 1920x1080 at 60 Hz
-    let range = |sink: &SinkCapabilities| {
+    let range = |sink: &SinkCapabilities<'_>| {
         NegotiatorBuilder::default()
             .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
             .negotiate(Inputs::new(
@@ -738,11 +738,11 @@ fn an_added_rule_reads_the_callers_rules() {
         timing: EstablishedTiming::M640x480At67,
     };
     let mut sink = rgb8_sink();
-    sink.supported_modes = crate::types::SupportedModes::from_vec(alloc::vec![
+    let listed = [
         declared(EstablishedTiming::M640x480At60),
         declared(EstablishedTiming::M640x480At67),
-    ])
-    .0;
+    ];
+    sink.modes = crate::SinkModes::listed(&listed);
     let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
     let builder = NegotiatorBuilder::default().with_extra_rule(ReadsTheRules { refused: second });
@@ -771,10 +771,8 @@ fn an_added_rule_reads_the_callers_rules() {
 
     // Alone, the declaration's candidate is refused outright.
     let mut alone = sink.clone();
-    alone.supported_modes = crate::types::SupportedModes::from_vec(alloc::vec![declared(
-        EstablishedTiming::M640x480At67
-    )])
-    .0;
+    let second_alone = [declared(EstablishedTiming::M640x480At67)];
+    alone.modes = crate::SinkModes::listed(&second_alone);
     let (configs, rejected) =
         builder.negotiate_with_log(Inputs::new(&alone, &source, &cable).with_rules(&rules));
     assert!(configs.is_empty());

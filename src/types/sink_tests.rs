@@ -56,7 +56,7 @@ fn with_cea(caps: &mut DisplayCapabilities, cea: Cea861Capabilities) {
 #[test]
 fn no_cea_extension_yields_defaults() {
     let caps = DisplayCapabilities::default();
-    let (sink, warnings) = sink_capabilities_from_display(&caps);
+    let (sink, warnings) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert!(warnings.is_empty());
     assert!(sink.hdmi_forum.is_none());
     assert!(sink.hdmi_vsdb.is_none());
@@ -71,7 +71,7 @@ fn scalar_fields_are_copied() {
     caps.max_pixel_clock_mhz = Some(300);
     caps.min_v_rate = Some(24);
     caps.max_v_rate = Some(144);
-    let (sink, _) = sink_capabilities_from_display(&caps);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert_eq!(sink.max_pixel_clock_mhz, Some(300));
     assert_eq!(sink.min_v_rate, Some(24));
     assert_eq!(sink.max_v_rate, Some(144));
@@ -82,21 +82,20 @@ fn scalar_fields_are_copied() {
 #[test]
 fn preferred_mode_and_native_pixels_are_copied() {
     let mut caps = DisplayCapabilities::default();
-    let (sink, _) = sink_capabilities_from_display(&caps);
-    assert_eq!(sink.preferred_mode, None);
-    assert_eq!(sink.native_pixels, None);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
+    assert_eq!(sink.preference, SinkPreference::new());
 
     let preferred = VideoMode::new(1920, 1080, 60u32, false);
     caps.preferred_timing = Some(preferred.clone());
     caps.native_pixels = Some((3840, 2160));
-    let (sink, _) = sink_capabilities_from_display(&caps);
-    assert_eq!(sink.preferred_mode, Some(preferred));
-    assert_eq!(sink.native_pixels, Some((3840, 2160)));
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
+    assert_eq!(sink.preference.preferred, Some(&preferred));
+    assert_eq!(sink.preference.native, Some((3840, 2160)));
 }
 
-/// The modes whose source the DisplayID data marks preferred are copied, and no others.
+/// The DisplayID marks are copied as the parser holds them.
 #[test]
-fn displayid_preferred_modes_are_the_marked_ones() {
+fn the_displayid_preferred_marks_are_copied() {
     use display_types::{DisplayIdContainer, DisplayIdTiming, ModeSource};
     let source = |index| ModeSource::DisplayId {
         block: 1,
@@ -110,10 +109,10 @@ fn displayid_preferred_modes_are_the_marked_ones() {
     let mut other = VideoMode::new(1920, 1080, 60u32, false);
     other.source = Some(source(1));
     let mut caps = DisplayCapabilities::default();
-    caps.set_modes(vec![other, marked.clone()]);
+    caps.set_modes(vec![other, marked]);
     caps.displayid_preferred.push(source(0));
-    let (sink, _) = sink_capabilities_from_display(&caps);
-    assert_eq!(sink.displayid_preferred_modes, vec![marked]);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
+    assert!(sink.preference.displayid_preferred.iter().eq([&source(0)]));
 }
 
 /// Marks the parser had no room for are reported.
@@ -131,7 +130,7 @@ fn dropped_displayid_preferred_marks_are_warned_about() {
             code: None,
         });
     }
-    let (_, warnings) = sink_capabilities_from_display(&caps);
+    let (_, warnings) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert_eq!(
         warnings,
         vec![SinkBuildWarning::DisplayIdPreferredDropped(2)]
@@ -146,26 +145,24 @@ fn unique_modes_produce_no_warning() {
         VideoMode::new(1920, 1080, 60u16, false),
         VideoMode::new(3840, 2160, 60u16, false),
     ]);
-    let (sink, warnings) = sink_capabilities_from_display(&caps);
+    let (sink, warnings) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert!(warnings.is_empty());
-    assert_eq!(sink.supported_modes.as_slice().len(), 2);
+    assert_eq!(sink.modes.len(), 2);
 }
 
-/// A duplicate mode in the input triggers a `DuplicateModes` warning and the
-/// deduplicated list contains only the first occurrence.
+/// The list is borrowed as it stands: equal entries stay, for grouping to merge.
 #[test]
-fn duplicate_modes_produce_warning() {
+fn equal_entries_stay_in_the_list() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
     let mut caps = DisplayCapabilities::default();
     caps.set_modes(alloc::vec![mode.clone(), mode.clone()]);
-    let (sink, warnings) = sink_capabilities_from_display(&caps);
-    assert_eq!(sink.supported_modes.as_slice().len(), 1);
-    assert!(
-        warnings
-            .iter()
-            .any(|w| matches!(w, SinkBuildWarning::DuplicateModes(_))),
-        "expected a DuplicateModes warning"
-    );
+    let (sink, warnings) = SinkCapabilities::from_display(&caps, SinkConversion::new());
+    assert!(warnings.is_empty());
+    assert!(sink.modes.iter().eq([&mode, &mode]));
+    assert!(core::ptr::eq(
+        sink.modes.iter().next().unwrap(),
+        &caps.supported_modes()[0]
+    ));
 }
 
 /// When the CEA block carries an HF-SCDB, it is used as `hdmi_forum`.
@@ -175,7 +172,7 @@ fn cea_hf_scdb_populates_hdmi_forum() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.hf_scdb = Some(hf_sink(600));
     with_cea(&mut caps, cea);
-    let (sink, _) = sink_capabilities_from_display(&caps);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert!(sink.hdmi_forum.is_some());
     assert_eq!(sink.hdmi_forum.as_ref().unwrap().max_tmds_rate_mhz, 600);
 }
@@ -187,7 +184,7 @@ fn cea_hf_vsdb_used_when_scdb_absent() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.hf_vsdb = Some(hf_sink(340));
     with_cea(&mut caps, cea);
-    let (sink, _) = sink_capabilities_from_display(&caps);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert!(sink.hdmi_forum.is_some());
     assert_eq!(sink.hdmi_forum.as_ref().unwrap().max_tmds_rate_mhz, 340);
 }
@@ -200,7 +197,7 @@ fn hf_scdb_preferred_over_hf_vsdb() {
     cea.hf_scdb = Some(hf_sink(600)); // HDMI 2.1 — should win
     cea.hf_vsdb = Some(hf_sink(340)); // HDMI 2.0
     with_cea(&mut caps, cea);
-    let (sink, _) = sink_capabilities_from_display(&caps);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert_eq!(
         sink.hdmi_forum.as_ref().unwrap().max_tmds_rate_mhz,
         600,
@@ -215,7 +212,7 @@ fn cea_hdmi_vsdb_is_propagated() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.hdmi_vsdb = Some(vsdb());
     with_cea(&mut caps, cea);
-    let (sink, _) = sink_capabilities_from_display(&caps);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert!(sink.hdmi_vsdb.is_some());
 }
 
@@ -227,7 +224,7 @@ fn y420_vics_adds_baseline_ycbcr420() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.y420_vics = alloc::vec![96]; // 4K@60 VIC
     with_cea(&mut caps, cea);
-    let (sink, _) = sink_capabilities_from_display(&caps);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert!(
         sink.color_capabilities
             .ycbcr420
@@ -244,7 +241,7 @@ fn y420_capability_map_adds_baseline_ycbcr420() {
     cea.vics = alloc::vec![(97, false)];
     cea.y420_capability_map = Some(alloc::vec![0xFF]);
     with_cea(&mut caps, cea);
-    let (sink, _) = sink_capabilities_from_display(&caps);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert!(
         sink.color_capabilities
             .ycbcr420
@@ -267,7 +264,7 @@ fn y420_depths_without_a_listed_mode_are_dropped_with_a_warning() {
         cea.vics = alloc::vec![(97, false)];
         cea.y420_capability_map = map;
         with_cea(&mut caps, cea);
-        let (sink, warnings) = sink_capabilities_from_display(&caps);
+        let (sink, warnings) = SinkCapabilities::from_display(&caps, SinkConversion::new());
         assert_eq!(sink.color_capabilities.ycbcr420, ColorBitDepths::NONE);
         assert_eq!(
             warnings,
@@ -291,7 +288,7 @@ fn a_mode_marked_420_keeps_the_depths() {
     let mut mode = VideoMode::new(3840, 2160, 60u16, false);
     mode.y420 = true;
     caps.set_modes(alloc::vec![mode]);
-    let (sink, warnings) = sink_capabilities_from_display(&caps);
+    let (sink, warnings) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert_eq!(
         sink.color_capabilities.ycbcr420,
         ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10)
@@ -309,8 +306,8 @@ fn entries_that_are_not_vics_are_skipped() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.y420_vics = not_vics.clone();
     with_cea(&mut caps, cea.clone());
-    let (sink, warnings) = sink_capabilities_from_display(&caps);
-    assert!(sink.ycbcr420_only_vics.is_empty());
+    let (sink, warnings) = SinkCapabilities::from_display(&caps, SinkConversion::new());
+    assert!(sink.ycbcr420_only.is_empty());
     assert!(
         !sink
             .color_capabilities
@@ -323,8 +320,8 @@ fn entries_that_are_not_vics_are_skipped() {
     cea.vics.push((97, false));
     cea.y420_capability_map = Some(alloc::vec![0b0010_0001]); // entries 0 and 5
     with_cea(&mut caps, cea);
-    let (sink, warnings) = sink_capabilities_from_display(&caps);
-    assert_eq!(sink.ycbcr420_capable_vics, [Vic::new(97)]);
+    let (sink, warnings) = SinkCapabilities::from_display(&caps, SinkConversion::new());
+    assert!(sink.ycbcr420_capable.iter().eq([97]));
     assert!(warnings.is_empty());
 }
 
@@ -342,7 +339,7 @@ fn hdr_static_metadata_is_propagated() {
         None,
     ));
     with_cea(&mut caps, cea);
-    let (sink, _) = sink_capabilities_from_display(&caps);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert!(sink.hdr_static.is_some());
 }
 
@@ -353,9 +350,9 @@ fn y420_vics_are_the_only_420_vics() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.y420_vics = alloc::vec![97]; // 4K@60 Hz
     with_cea(&mut caps, cea);
-    let (sink, _) = sink_capabilities_from_display(&caps);
-    assert_eq!(sink.ycbcr420_only_vics, [Vic::new(97)]);
-    assert!(sink.ycbcr420_capable_vics.is_empty());
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
+    assert!(sink.ycbcr420_only.iter().eq([97]));
+    assert!(sink.ycbcr420_capable.is_empty());
 }
 
 /// A set bit N in `y420_capability_map` makes `vics[N]` 4:2:0-capable.
@@ -368,9 +365,9 @@ fn y420_capability_map_names_the_capable_vics() {
     // Bit 0 of byte 0 set → vics[0] = VIC 16 supports 4:2:0 additionally.
     cea.y420_capability_map = Some(alloc::vec![0b0000_0001]);
     with_cea(&mut caps, cea);
-    let (sink, _) = sink_capabilities_from_display(&caps);
-    assert_eq!(sink.ycbcr420_capable_vics, [Vic::new(16)]);
-    assert!(sink.ycbcr420_only_vics.is_empty());
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
+    assert!(sink.ycbcr420_capable.iter().eq([16]));
+    assert!(sink.ycbcr420_only.is_empty());
 }
 
 /// A clear bit in `y420_capability_map` must not produce an entry.
@@ -382,8 +379,8 @@ fn y420_capability_map_clear_bit_excluded() {
     // Bit 0 clear, bit 1 set → only vics[1] = VIC 97 is 4:2:0 capable.
     cea.y420_capability_map = Some(alloc::vec![0b0000_0010]);
     with_cea(&mut caps, cea);
-    let (sink, _) = sink_capabilities_from_display(&caps);
-    assert_eq!(sink.ycbcr420_capable_vics, [Vic::new(97)]);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
+    assert!(sink.ycbcr420_capable.iter().eq([97]));
 }
 
 /// Colorimetry data in the CEA block is propagated to `colorimetry`.
@@ -394,7 +391,7 @@ fn colorimetry_is_propagated() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.colorimetry = Some(ColorimetryBlock::new(ColorimetryFlags::empty(), 0));
     with_cea(&mut caps, cea);
-    let (sink, _) = sink_capabilities_from_display(&caps);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert!(sink.colorimetry.is_some());
 }
 
@@ -414,7 +411,7 @@ fn vsdb_deep_color_flags_populate_color_capabilities() {
         None,
     ));
     with_cea(&mut caps, cea);
-    let (sink, _) = sink_capabilities_from_display(&caps);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert!(
         sink.color_capabilities
             .rgb444
@@ -460,7 +457,7 @@ fn audio_loads_from_the_audio_data_block_and_basic_audio() {
         None,
     ));
     with_cea(&mut caps, cea);
-    let (sink, warnings) = sink_capabilities_from_display(&caps);
+    let (sink, warnings) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert_eq!(
         sink.audio_loads.as_deref(),
         Some(
@@ -495,7 +492,8 @@ fn audio_loads_from_the_audio_data_block_and_basic_audio() {
 
 #[test]
 fn no_cta_block_means_no_audio() {
-    let (sink, _) = sink_capabilities_from_display(&DisplayCapabilities::default());
+    let caps = DisplayCapabilities::default();
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert_eq!(sink.audio_loads.as_deref(), Some(&[][..]));
     assert!(sink.unmodelled_audio.is_empty());
 }
@@ -510,11 +508,12 @@ fn a_hand_built_sink_has_unknown_audio() {
 #[cfg(feature = "serde")]
 #[test]
 fn sink_without_audio_fields_deserializes_as_unknown_audio() {
-    let mut json = serde_json::to_value(SinkCapabilities::default()).unwrap();
+    let owned = OwnedSinkCapabilities::from(SinkCapabilities::default());
+    let mut json = serde_json::to_value(owned).unwrap();
     let fields = json.as_object_mut().unwrap();
     fields.remove("audio_loads");
     fields.remove("unmodelled_audio");
-    let sink: SinkCapabilities = serde_json::from_value(json).unwrap();
+    let sink: OwnedSinkCapabilities = serde_json::from_value(json).unwrap();
     assert_eq!(sink.audio_loads, None);
 }
 
@@ -526,12 +525,12 @@ fn a_vic_both_only_420_and_unrestricted_is_reported() {
     cea.vics = alloc::vec![(16, false), (97, false)];
     cea.y420_vics = alloc::vec![97, 97, 96]; // 97 twice over, 96 has no SVD
     with_cea(&mut caps, cea);
-    let (sink, warnings) = sink_capabilities_from_display(&caps);
+    let (sink, warnings) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert_eq!(
         warnings,
         [SinkBuildWarning::ContradictoryYcbcr420(Vic::new(97))]
     );
-    assert!(sink.ycbcr420_only_vics.contains(&Vic::new(97)));
+    assert!(sink.ycbcr420_only.contains(97));
 }
 
 #[test]
@@ -542,7 +541,7 @@ fn the_cta_flags_declare_ycbcr_444_and_422() {
         Cea861Capabilities::new(Cea861Flags::YCBCR_444 | Cea861Flags::YCBCR_422),
     );
 
-    let (sink, _) = sink_capabilities_from_display(&caps);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
 
     let eight = display_types::ColorBitDepths::BPC_8;
     assert_eq!(sink.color_capabilities.ycbcr444, eight);
@@ -553,7 +552,7 @@ fn the_cta_flags_declare_ycbcr_444_and_422() {
 /// revision's are read as they stand.
 #[test]
 fn the_ycbcr_flags_are_read_from_revision_2() {
-    use crate::{SinkConversion, YcbcrFlagsRevision, sink_capabilities_from_display_with};
+    use crate::{SinkConversion, YcbcrFlagsRevision};
 
     let read = |revision: Option<u8>, rule: YcbcrFlagsRevision| {
         let mut caps = DisplayCapabilities::default();
@@ -562,7 +561,7 @@ fn the_ycbcr_flags_are_read_from_revision_2() {
         with_cea(&mut caps, cea);
         let mut choices = SinkConversion::new();
         choices.ycbcr_flags = rule;
-        let (sink, _) = sink_capabilities_from_display_with(&caps, choices);
+        let (sink, _) = SinkCapabilities::from_display(&caps, choices);
         let colors = sink.color_capabilities;
         (!colors.ycbcr444.is_empty(), !colors.ycbcr422.is_empty())
     };
@@ -580,7 +579,7 @@ fn the_ycbcr_flags_are_read_from_revision_2() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::YCBCR_444);
     cea.revision = Some(1);
     with_cea(&mut caps, cea);
-    let (sink, _) = sink_capabilities_from_display(&caps);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert!(sink.color_capabilities.ycbcr444.is_empty());
 }
 
@@ -588,7 +587,7 @@ fn the_ycbcr_flags_are_read_from_revision_2() {
 /// depth. The depth a parser mirrors into `color_bit_depth` is not: it may be a 1.x block's.
 #[test]
 fn the_colour_depth_is_the_base_blocks_unless_displayid_is_chosen() {
-    use crate::{ColorDepthSource, SinkConversion, sink_capabilities_from_display_with};
+    use crate::{ColorDepthSource, SinkConversion};
     use display_types::DisplayIdCapabilities;
     use display_types::displayid::DisplayParamsV2;
 
@@ -604,7 +603,7 @@ fn the_colour_depth_is_the_base_blocks_unless_displayid_is_chosen() {
             did.display_params_v2 = Some(block);
             caps.set_extension_data(0x70, did);
         }
-        let (sink, _) = sink_capabilities_from_display_with(&caps, choices);
+        let (sink, _) = SinkCapabilities::from_display(&caps, choices);
         let rgb = sink.color_capabilities.rgb444;
         let deepest = [
             ColorBitDepth::Depth16,
@@ -647,7 +646,7 @@ fn the_edid_version_and_base_depth_are_copied() {
     caps.color_bit_depth = Some(ColorBitDepth::Depth12);
     caps.base_color_bit_depth = Some(ColorBitDepth::Depth10);
 
-    let (sink, _) = sink_capabilities_from_display(&caps);
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
 
     assert_eq!(sink.edid_version, Some(version));
     assert_eq!(sink.base_depth, Some(ColorBitDepth::Depth10));
@@ -664,7 +663,9 @@ fn the_interface_is_told_by_the_hdmi_vsdb() {
     let interface = |cea: Cea861Capabilities| {
         let mut caps = DisplayCapabilities::default();
         with_cea(&mut caps, cea);
-        sink_capabilities_from_display(&caps).0.interface
+        SinkCapabilities::from_display(&caps, SinkConversion::new())
+            .0
+            .interface
     };
     let cea = || Cea861Capabilities::new(Cea861Flags::empty());
     assert_eq!(interface(cea()), Some(SinkInterface::Dvi));
@@ -675,7 +676,8 @@ fn the_interface_is_told_by_the_hdmi_vsdb() {
     with_forum.hf_vsdb = Some(hf_sink(600));
     assert_eq!(interface(with_forum), Some(SinkInterface::Dvi));
     // Without a CEA extension at all.
-    let (sink, _) = sink_capabilities_from_display(&DisplayCapabilities::default());
+    let caps = DisplayCapabilities::default();
+    let (sink, _) = SinkCapabilities::from_display(&caps, SinkConversion::new());
     assert_eq!(sink.interface, Some(SinkInterface::Dvi));
 }
 
@@ -689,7 +691,9 @@ fn a_displayport_edid_states_no_interface() {
         let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
         cea.hdmi_vsdb = vsdb_too.then(vsdb);
         with_cea(&mut caps, cea);
-        sink_capabilities_from_display(&caps).0.interface
+        SinkCapabilities::from_display(&caps, SinkConversion::new())
+            .0
+            .interface
     };
     let displayport = Some(VideoInterface::DisplayPort);
     assert_eq!(interface(displayport, false), None);
@@ -732,5 +736,103 @@ fn the_conversions_choices_serialize_and_an_absent_one_is_its_default() {
             ycbcr_flags: YcbcrFlagsRevision::FromRevision2,
             ..choices
         }
+    );
+}
+
+#[test]
+fn sink_modes_are_the_filled_slots_in_order() {
+    let first = VideoMode::new(1920, 1080, 60u16, false);
+    let second = VideoMode::new(1280, 720, 60u16, false);
+    let slots = [None, Some(first.clone()), None, Some(second.clone()), None];
+    let listed = [first.clone(), second.clone()];
+    let slotted = SinkModes::from(&slots[..]);
+    assert!(slotted.iter().eq([&first, &second]));
+    assert!(slotted.iter().clone().eq([&first, &second]));
+    assert_eq!(slotted.len(), 2);
+    assert!(!slotted.is_empty());
+    assert_eq!(slotted, SinkModes::from(&listed[..]));
+    assert_ne!(slotted, SinkModes::listed(&listed[..1]));
+    assert_ne!(SinkModes::listed(&listed[..1]), slotted);
+
+    let empty = [None, None];
+    assert_eq!(SinkModes::slots(&empty).len(), 0);
+    assert!(SinkModes::slots(&empty).is_empty());
+    assert_eq!(SinkModes::default(), SinkModes::slots(&empty));
+    assert_eq!(alloc::format!("{:?}", SinkModes::default()), "[]");
+    assert!(alloc::format!("{slotted:?}").starts_with("[VideoMode"));
+}
+
+/// An owned sink with no field left at its default.
+// Non-exhaustive types are filled field by field, as outside the crate.
+#[allow(clippy::field_reassign_with_default)]
+fn full_owned_sink() -> OwnedSinkCapabilities {
+    use crate::frl::{AudioLoad, UnmodelledAudio};
+    use display_types::cea861::{ColorimetryBlock, ColorimetryFlags, HdrEotf, HdrStaticMetadata};
+    use display_types::{DisplayIdContainer, DisplayIdTiming, EdidVersion, ModeSource};
+
+    let mut preference = OwnedSinkPreference::default();
+    preference.preferred = Some(VideoMode::new(1920, 1080, 60u16, false));
+    preference.displayid_preferred.push(ModeSource::DisplayId {
+        block: 1,
+        container: DisplayIdContainer::Section,
+        timing: DisplayIdTiming::TypeI,
+        index: 0,
+        code: None,
+    });
+    preference.native = Some((3840, 2160));
+    let mut color = ColorCapabilities::default();
+    color.rgb444 = display_types::ColorBitDepths::BPC_8;
+
+    let mut sink = OwnedSinkCapabilities::from(SinkCapabilities::default());
+    sink.modes = vec![VideoMode::new(3840, 2160, 60u16, false)];
+    sink.max_pixel_clock_mhz = Some(600);
+    sink.min_v_rate = Some(24);
+    sink.max_v_rate = Some(120);
+    sink.ycbcr420_only = [96].into_iter().collect();
+    sink.ycbcr420_capable = [97].into_iter().collect();
+    sink.color_capabilities = color;
+    sink.edid_version = Some(EdidVersion {
+        version: 1,
+        revision: 4,
+    });
+    sink.base_depth = Some(ColorBitDepth::Depth10);
+    sink.interface = Some(SinkInterface::Hdmi);
+    sink.hdmi_vsdb = Some(vsdb());
+    sink.hdmi_forum = Some(hf_sink(600));
+    sink.hdr_static = Some(HdrStaticMetadata::new(
+        HdrEotf::empty(),
+        1,
+        None,
+        None,
+        None,
+    ));
+    sink.colorimetry = Some(ColorimetryBlock::new(ColorimetryFlags::empty(), 1));
+    sink.audio_loads = Some(vec![AudioLoad::BASIC]);
+    sink.unmodelled_audio = vec![UnmodelledAudio::MultiStream { max_streams: 2 }];
+    sink.preference = preference;
+    sink
+}
+
+#[test]
+fn an_owned_sink_lends_every_field_and_takes_it_back() {
+    let owned = full_owned_sink();
+    let sink = owned.as_sink();
+    assert!(sink.modes.iter().eq(&owned.modes));
+    assert_eq!(
+        sink.preference.preferred,
+        owned.preference.preferred.as_ref()
+    );
+    assert_eq!(sink.hdr_static, owned.hdr_static.as_ref());
+    assert_eq!(OwnedSinkCapabilities::from(sink), owned);
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn an_owned_sink_round_trips_through_serde() {
+    let owned = full_owned_sink();
+    let json = serde_json::to_string(&owned).unwrap();
+    assert_eq!(
+        serde_json::from_str::<OwnedSinkCapabilities>(&json).unwrap(),
+        owned
     );
 }

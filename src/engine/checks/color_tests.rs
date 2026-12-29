@@ -25,7 +25,7 @@ fn config<'a>(
     }
 }
 
-fn check_encoding(sink: &SinkCapabilities, encoding: ColorFormat) -> Option<Violation> {
+fn check_encoding(sink: &SinkCapabilities<'_>, encoding: ColorFormat) -> Option<Violation> {
     let m = mode();
     ConstraintRule::<Violation>::check(
         &ColorEncodingCheck,
@@ -35,7 +35,7 @@ fn check_encoding(sink: &SinkCapabilities, encoding: ColorFormat) -> Option<Viol
 }
 
 fn check_depth(
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
     encoding: ColorFormat,
     depth: ColorBitDepth,
 ) -> Option<Violation> {
@@ -47,7 +47,7 @@ fn check_depth(
     )
 }
 
-fn rgb_only_sink() -> SinkCapabilities {
+fn rgb_only_sink() -> SinkCapabilities<'static> {
     let mut caps = ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8;
     SinkCapabilities {
@@ -56,7 +56,7 @@ fn rgb_only_sink() -> SinkCapabilities {
     }
 }
 
-fn deep_color_sink() -> SinkCapabilities {
+fn deep_color_sink() -> SinkCapabilities<'static> {
     let mut caps = ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8
         .with(ColorBitDepth::Depth10)
@@ -74,21 +74,21 @@ fn deep_color_sink() -> SinkCapabilities {
 
 /// A sink that takes VIC 16, the timing of [`mode`], only in YCbCr 4:2:0.
 #[cfg(any(feature = "alloc", feature = "std"))]
-fn only_sink() -> SinkCapabilities {
+fn only_sink() -> SinkCapabilities<'static> {
     SinkCapabilities {
-        ycbcr420_only_vics: alloc::vec![Vic::new(16)],
+        ycbcr420_only: [16].into_iter().collect(),
         ..Default::default()
     }
 }
 
 /// A sink that takes RGB, and VIC 16 in YCbCr 4:2:0 too.
 #[cfg(any(feature = "alloc", feature = "std"))]
-fn capable_sink() -> SinkCapabilities {
+fn capable_sink() -> SinkCapabilities<'static> {
     let mut caps = ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8;
     SinkCapabilities {
         color_capabilities: caps,
-        ycbcr420_capable_vics: alloc::vec![Vic::new(16)],
+        ycbcr420_capable: [16].into_iter().collect(),
         ..Default::default()
     }
 }
@@ -152,7 +152,7 @@ fn ycbcr420_rejected_when_mode_absent_from_populated_lists() {
     caps.ycbcr420 = ColorBitDepths::BPC_8; // display-level claim
     let sink = SinkCapabilities {
         color_capabilities: caps,
-        ycbcr420_only_vics: alloc::vec![Vic::new(97)], // 4K, not this mode
+        ycbcr420_only: [97].into_iter().collect(), // 4K, not this mode
         ..Default::default()
     };
     let result = ConstraintRule::<Violation>::check(
@@ -245,7 +245,7 @@ fn depth_checked_per_format() {
 }
 
 /// The depths of 8 to 16 at which `sink` takes YCbCr 4:2:2.
-fn ycbcr422_depths(sink: &SinkCapabilities) -> [bool; 4] {
+fn ycbcr422_depths(sink: &SinkCapabilities<'_>) -> [bool; 4] {
     [
         ColorBitDepth::Depth8,
         ColorBitDepth::Depth10,
@@ -256,7 +256,7 @@ fn ycbcr422_depths(sink: &SinkCapabilities) -> [bool; 4] {
 }
 
 /// A sink that takes 4:2:2 and RGB at 8, 10, 12 and 16 bits as `rgb` says.
-fn ycbcr422_sink(rgb: ColorBitDepths) -> SinkCapabilities {
+fn ycbcr422_sink(rgb: ColorBitDepths) -> SinkCapabilities<'static> {
     let mut sink = SinkCapabilities::default();
     sink.color_capabilities.rgb444 = rgb;
     sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
@@ -323,7 +323,7 @@ fn ycbcr422_the_sink_does_not_take_has_no_depth() {
 }
 
 /// The depths of 8 to 16 at which `sink` takes YCbCr 4:2:2 by `rule`.
-fn ycbcr422_depths_by(sink: &SinkCapabilities, rule: Ycbcr422Depth) -> [bool; 4] {
+fn ycbcr422_depths_by(sink: &SinkCapabilities<'_>, rule: Ycbcr422Depth) -> [bool; 4] {
     let m = mode();
     [
         ColorBitDepth::Depth8,
@@ -343,7 +343,10 @@ fn ycbcr422_depths_by(sink: &SinkCapabilities, rule: Ycbcr422Depth) -> [bool; 4]
 }
 
 /// A sink that takes RGB at 8 bits only, on EDID 1.4 with `base_depth` or on 1.3.
-fn shallow_ycbcr422_sink(revision: u8, base_depth: Option<ColorBitDepth>) -> SinkCapabilities {
+fn shallow_ycbcr422_sink(
+    revision: u8,
+    base_depth: Option<ColorBitDepth>,
+) -> SinkCapabilities<'static> {
     let mut sink = ycbcr422_sink(ColorBitDepths::BPC_8);
     sink.edid_version = Some(display_types::EdidVersion {
         version: 1,

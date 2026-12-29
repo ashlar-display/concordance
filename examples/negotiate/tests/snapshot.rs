@@ -15,8 +15,8 @@ use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio
 use concordance::types::source::DscCapabilities;
 use concordance::{
     CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkBuildWarning, SinkCapabilities,
-    SourceCapabilities, Support, UnknownLimits, Warning, ranker::policy::NegotiationPolicy,
-    sink_capabilities_from_display,
+    SinkConversion, SourceCapabilities, Support, UnknownLimits, Warning,
+    ranker::policy::NegotiationPolicy,
 };
 use display_types::cea861::{
     AudioFormat, AudioFormatInfo, AudioSampleRates, HdmiForumFrl, ShortAudioDescriptor,
@@ -114,8 +114,8 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
         let bytes = fs::read(edid).expect("readable EDID");
         let parsed = parse_edid(&bytes, &library)
             .unwrap_or_else(|error| panic!("{}: {error}", edid.display()));
-        let (sink, warnings) =
-            sink_capabilities_from_display(&capabilities_from_edid(&parsed, &library));
+        let caps = capabilities_from_edid(&parsed, &library);
+        let (sink, warnings) = SinkCapabilities::from_display(&caps, SinkConversion::new());
         for source in sources() {
             expected.insert(
                 format!("{stem}.{}.txt", source.name),
@@ -313,8 +313,7 @@ fn conversion_warning(warning: &SinkBuildWarning) -> String {
                 format_info(descriptor.format_info),
             )
         }
-        SinkBuildWarning::DuplicateModes(_)
-        | SinkBuildWarning::ContradictoryYcbcr420(_)
+        SinkBuildWarning::ContradictoryYcbcr420(_)
         | SinkBuildWarning::DisplayIdPreferredDropped(_)
         | SinkBuildWarning::Ycbcr420DepthsWithoutModes(_) => warning.to_string(),
         _ => panic!("no text for the conversion warning {warning:?}"),

@@ -113,7 +113,7 @@ pub enum InvertedRange {
 /// Which modes a sink's range limits bound.
 ///
 /// The mode the candidate drives is listed if it matches an entry of
-/// `SinkCapabilities::supported_modes`: the same size, scan, stereo mode and refresh rate to
+/// `SinkCapabilities::modes`: the same size, scan, stereo mode and refresh rate to
 /// the whole hertz. Where the mode gives a pixel clock, the entry must give one too, with the
 /// same blanking and a clock within 1000/1001 of it, so that 59.94 Hz matches 60 Hz; an entry
 /// without a timing lists no particular one.
@@ -142,7 +142,7 @@ pub enum RangeLimitScope {
 
 impl RangeLimitScope {
     /// Whether the limits bound the mode `config` asks for.
-    fn applies(self, sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> bool {
+    fn applies(self, sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> bool {
         match self {
             Self::Unlisted => !is_listed(sink, config),
             Self::All => true,
@@ -152,15 +152,12 @@ impl RangeLimitScope {
 
 /// Whether the sink lists the mode, as [`RangeLimitScope`] says.
 #[cfg(any(feature = "alloc", feature = "std"))]
-fn is_listed(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> bool {
-    sink.supported_modes
-        .as_slice()
-        .iter()
-        .any(|entry| same_mode(entry, config.mode))
+fn is_listed(sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> bool {
+    sink.modes.iter().any(|entry| same_mode(entry, config.mode))
 }
 
 #[cfg(not(any(feature = "alloc", feature = "std")))]
-fn is_listed(_: &SinkCapabilities, config: &CandidateConfig<'_>) -> bool {
+fn is_listed(_: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> bool {
     config.mode.source.is_some()
 }
 
@@ -219,7 +216,7 @@ fn same_mode(entry: &VideoMode, mode: &VideoMode) -> bool {
 const FBDEV_FALLBACK_HZ: u16 = 60;
 
 /// The sink's range where its minimum is above its maximum.
-fn inverted_range_of(sink: &SinkCapabilities) -> Option<(u16, u16)> {
+fn inverted_range_of(sink: &SinkCapabilities<'_>) -> Option<(u16, u16)> {
     let range = (sink.min_v_rate?, sink.max_v_rate?);
     (range.0 > range.1).then_some(range)
 }
@@ -264,7 +261,7 @@ pub struct RefreshRateCheck;
 impl RefreshRateCheck {
     /// The limits a rate is compared with: the sink's, or what `rule` makes of an inverted
     /// range.
-    fn limits(sink: &SinkCapabilities, rule: InvertedRange) -> (Option<u16>, Option<u16>) {
+    fn limits(sink: &SinkCapabilities<'_>, rule: InvertedRange) -> (Option<u16>, Option<u16>) {
         let declared = (sink.min_v_rate, sink.max_v_rate);
         if inverted_range_of(sink).is_none() {
             return declared;

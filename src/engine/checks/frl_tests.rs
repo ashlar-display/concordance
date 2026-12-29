@@ -44,7 +44,7 @@ fn hf_sink(max_frl_rate: HdmiForumFrl) -> HdmiForumSinkCap {
     )
 }
 
-fn sink_with_frl(max_frl_rate: HdmiForumFrl) -> SinkCapabilities {
+fn sink_with_frl(max_frl_rate: HdmiForumFrl) -> SinkCapabilities<'static> {
     SinkCapabilities {
         hdmi_forum: Some(hf_sink(max_frl_rate)),
         ..Default::default()
@@ -53,7 +53,10 @@ fn sink_with_frl(max_frl_rate: HdmiForumFrl) -> SinkCapabilities {
 
 /// Sink whose non-DSC FRL ceiling is `max_frl_rate` but whose DSC transport
 /// ceiling is the lower `dsc_frl_rate`.
-fn sink_with_dsc_frl(max_frl_rate: HdmiForumFrl, dsc_frl_rate: HdmiForumFrl) -> SinkCapabilities {
+fn sink_with_dsc_frl(
+    max_frl_rate: HdmiForumFrl,
+    dsc_frl_rate: HdmiForumFrl,
+) -> SinkCapabilities<'static> {
     use display_types::cea861::{HdmiDscMaxSlices, HdmiForumDsc};
     let dsc = HdmiForumDsc::new(
         true,
@@ -128,7 +131,7 @@ fn link(frl_rate: HdmiForumFrl, dsc_enabled: bool) -> LinkMode {
 }
 
 fn check(
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
     source: &SourceCapabilities,
     cable: &CableCapabilities,
     frl_rate: HdmiForumFrl,
@@ -137,7 +140,7 @@ fn check(
 }
 
 fn check_dsc(
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
     source: &SourceCapabilities,
     cable: &CableCapabilities,
     frl_rate: HdmiForumFrl,

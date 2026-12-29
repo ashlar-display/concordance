@@ -111,10 +111,10 @@ pub enum FidelityOrder {
 pub enum NativeSize {
     /// The first of these that some accepted configuration has:
     ///
-    /// 1. the sink's stated [`native_pixels`][crate::types::SinkCapabilities::native_pixels];
-    /// 2. the size of its [`preferred_mode`][crate::types::SinkCapabilities::preferred_mode],
+    /// 1. the sink's stated [`native`][crate::types::SinkPreference::native] size;
+    /// 2. the size of its [`preferred`][crate::types::SinkPreference::preferred] mode,
     ///    or of a larger one among its
-    ///    [`displayid_preferred_modes`][crate::types::SinkCapabilities::displayid_preferred_modes]
+    ///    [`displayid_preferred`][crate::types::SinkPreference::displayid_preferred] modes
     ///    (larger than the preferred mode itself, accepted or not; a sink with no preferred
     ///    mode has its marked modes in that place).
     ///    Where the preferred mode itself is a CE format

@@ -30,7 +30,7 @@ static DEFAULT_RULES: RuleOptions = RuleOptions::new();
 #[derive(Debug, Clone, Copy)]
 pub struct Inputs<'a> {
     /// What the display declares.
-    pub sink: &'a SinkCapabilities,
+    pub sink: &'a SinkCapabilities<'a>,
     /// What the source can send.
     pub source: &'a SourceCapabilities,
     /// What the cable carries.
@@ -42,7 +42,7 @@ pub struct Inputs<'a> {
 impl<'a> Inputs<'a> {
     /// The inputs of a source driving `sink` over `cable`, with the default rules.
     pub const fn new(
-        sink: &'a SinkCapabilities,
+        sink: &'a SinkCapabilities<'a>,
         source: &'a SourceCapabilities,
         cable: &'a CableCapabilities,
     ) -> Self {

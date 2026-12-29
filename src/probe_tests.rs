@@ -25,7 +25,7 @@ fn config(mode: &'_ VideoMode, encoding: ColorFormat, depth: ColorBitDepth) -> C
 }
 
 /// Sink with RGB 8 bpc and a 24–144 Hz refresh range.
-fn typical_sink() -> SinkCapabilities {
+fn typical_sink() -> SinkCapabilities<'static> {
     let mut caps = ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8
         .with(ColorBitDepth::Depth10)
@@ -40,7 +40,7 @@ fn typical_sink() -> SinkCapabilities {
 }
 
 fn probe(
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
     mode: &VideoMode,
     encoding: ColorFormat,
     depth: ColorBitDepth,
@@ -185,7 +185,7 @@ fn no_refresh_bounds_skips_refresh_check() {
 /// What the probe says of `config` under the default rules and under `rules`: the
 /// violations of each, none for a viable configuration.
 fn under_both(
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
     config: &CandidateConfig<'_>,
     rules: RuleOptions,
 ) -> [alloc::vec::Vec<alloc::string::String>; 2] {
@@ -250,7 +250,7 @@ fn the_probe_reads_the_refresh_rate_scope() {
     // A listed mode above the range.
     let listed = mode(240);
     let mut sink = typical_sink();
-    sink.supported_modes = crate::types::SupportedModes::from_vec(alloc::vec![listed.clone()]).0;
+    sink.modes = crate::SinkModes::listed(core::slice::from_ref(&listed));
     let [default, all] = under_both(
         &sink,
         &rgb8(&listed),
@@ -269,7 +269,7 @@ fn the_probe_reads_the_pixel_clock_scope() {
     let listed = mode(60).with_pixel_clock(148_500);
     let mut sink = typical_sink();
     sink.max_pixel_clock_mhz = Some(100);
-    sink.supported_modes = crate::types::SupportedModes::from_vec(alloc::vec![listed.clone()]).0;
+    sink.modes = crate::SinkModes::listed(core::slice::from_ref(&listed));
     let [default, all] = under_both(
         &sink,
         &rgb8(&listed),
@@ -284,7 +284,7 @@ fn the_probe_reads_the_pixel_clock_scope() {
 
 /// A sink whose HDMI VSDB states `vsdb_mhz` and whose HDMI Forum block states `forum_mhz`,
 /// without SCDC.
-fn hdmi_sink(vsdb_mhz: Option<u16>, forum_mhz: Option<u16>) -> SinkCapabilities {
+fn hdmi_sink(vsdb_mhz: Option<u16>, forum_mhz: Option<u16>) -> SinkCapabilities<'static> {
     SinkCapabilities {
         hdmi_vsdb: Some(HdmiVsdb::new(
             0,

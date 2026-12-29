@@ -53,7 +53,7 @@ pub use output::warning::{LimitSource, TaggedViolation, UnknownLimits, Violation
 pub use probe::is_config_viable;
 pub use types::{
     CableCapabilities, CandidateConfig, Declarations, Inputs, Limit, RuleOptions, SinkCapabilities,
-    SourceCapabilities, Support,
+    SinkModes, SinkPreference, SourceCapabilities, Support,
 };
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -66,8 +66,8 @@ pub use output::rejection::RejectedConfig;
 pub use output::trace::ReasoningTrace;
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use types::{
-    ColorDepthSource, SinkBuildWarning, SinkConversion, SupportedModes, YcbcrFlagsRevision,
-    sink_capabilities_from_display, sink_capabilities_from_display_with,
+    ColorDepthSource, OwnedSinkCapabilities, OwnedSinkPreference, SinkBuildWarning, SinkConversion,
+    YcbcrFlagsRevision,
 };
 
 // Compiles and runs the README's examples as doctests.
