@@ -13,16 +13,18 @@ use std::path::{Path, PathBuf};
 
 use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
 use concordance::{
-    CableCapabilities, Inputs, NegotiatorBuilder, SinkBuildWarning, SinkCapabilities,
-    SourceCapabilities, Warning, ranker::policy::NegotiationPolicy, sink_capabilities_from_display,
+    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkBuildWarning, SinkCapabilities,
+    SourceCapabilities, Support, UnknownLimits, Warning, ranker::policy::NegotiationPolicy,
+    sink_capabilities_from_display,
 };
 use display_types::cea861::{
     AudioFormat, AudioFormatInfo, AudioSampleRates, HdmiForumFrl, ShortAudioDescriptor,
 };
 use display_types::{
-    ColorBitDepth, ColorFormat, DescriptorPlace, DisplayIdContainer, DisplayIdTiming, DscConfig,
-    DtdArea, Eotf, FrlRate, LinkMode, ModeSource, PictureAspect, ResolvedDisplayConfig, Scan,
-    SignalColorimetry, SignalRange, StereoMode, TimingCode, VideoMode, Vrr,
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DescriptorPlace,
+    DisplayIdContainer, DisplayIdTiming, DscConfig, DtdArea, Eotf, FrlRate, LinkMode, ModeSource,
+    PictureAspect, ResolvedDisplayConfig, Scan, SignalColorimetry, SignalRange, StereoMode,
+    TimingCode, VideoMode, Vrr,
 };
 use piaf::{ExtensionLibrary, capabilities_from_edid, parse_edid};
 
@@ -79,7 +81,9 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
         let (sink, warnings) =
             sink_capabilities_from_display(&capabilities_from_edid(&parsed, &library));
         for (name, max_tmds_khz, max_frl) in SOURCES {
-            let source = SourceCapabilities::new(max_tmds_khz, max_frl, None);
+            let source = SourceCapabilities::new(max_tmds_khz, max_frl)
+                .with_formats(Limit::Known(every_format()))
+                .with_dsc(Support::No);
             expected.insert(
                 format!("{stem}.{name}.txt"),
                 snapshot(&sink, &warnings, &source),
@@ -130,6 +134,22 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
         failures.is_empty(),
         "\n{failures}\nTo rewrite the snapshots: {UPDATE_COMMAND}\n"
     );
+}
+
+/// Every encoding at every depth.
+fn every_format() -> ColorCapabilities {
+    let depths = ColorBitDepths::BPC_8
+        .with(ColorBitDepth::Depth6)
+        .with(ColorBitDepth::Depth10)
+        .with(ColorBitDepth::Depth12)
+        .with(ColorBitDepth::Depth14)
+        .with(ColorBitDepth::Depth16);
+    let mut formats = ColorCapabilities::default();
+    formats.rgb444 = depths;
+    formats.ycbcr444 = depths;
+    formats.ycbcr422 = depths;
+    formats.ycbcr420 = depths;
+    formats
 }
 
 /// The files of `directory`, sorted.
@@ -400,11 +420,32 @@ fn warning(warning: &Warning) -> String {
         Warning::FrlCapacityUnverified { rate, reason } => {
             format!("frl-unverified {} {}", frl_rate(rate), unverified(reason))
         }
+        Warning::SourceUnknown { limits } => format!("source-unknown {}", unknown(limits)),
         Warning::RefreshRateRangeInverted { min_hz, max_hz } => {
             format!("refresh-range-inverted {min_hz}-{max_hz}")
         }
         _ => panic!("no text for the warning {warning:?}"),
     }
+}
+
+/// The names of the limits set, joined by commas.
+fn unknown(limits: UnknownLimits) -> String {
+    const NAMES: [(UnknownLimits, &str); 4] = [
+        (UnknownLimits::TMDS_RATE, "tmds-rate"),
+        (UnknownLimits::FRL_RATE, "frl-rate"),
+        (UnknownLimits::DSC, "dsc"),
+        (UnknownLimits::FORMATS, "formats"),
+    ];
+    let mut unnamed = limits;
+    let mut names = Vec::new();
+    for (flag, name) in NAMES {
+        if limits.contains(flag) {
+            names.push(name);
+            unnamed.remove(flag);
+        }
+    }
+    assert!(unnamed.is_empty(), "no text for the limits {unnamed:?}");
+    names.join(",")
 }
 
 fn shortfall(shortfall: FrlShortfall) -> String {
@@ -765,6 +806,12 @@ fn each_warning_has_a_text_with_its_values() {
         ),
         (unverified, "frl-unverified 12x4 audio-unknown"),
         (inverted, "refresh-range-inverted 76-56"),
+        (
+            Warning::SourceUnknown {
+                limits: UnknownLimits::all(),
+            },
+            "source-unknown tmds-rate,frl-rate,dsc,formats",
+        ),
     ] {
         assert_eq!(warning(&given), text);
     }

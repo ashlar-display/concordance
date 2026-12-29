@@ -1,0 +1,116 @@
+use super::*;
+use crate::output::warning::Violation;
+use crate::types::source::{DscCapabilities, tmds_only_source};
+use crate::types::{CableCapabilities, SinkCapabilities, SourceCapabilities};
+use display_types::{DscConfig, FrlRate, VideoMode};
+
+const TMDS: LinkMode = LinkMode::Tmds;
+
+fn frl(dsc: bool) -> LinkMode {
+    LinkMode::Frl {
+        rate: FrlRate::Rate6Gbps4Lanes,
+        dsc: dsc.then(DscConfig::new),
+    }
+}
+
+/// The limits the rule warns of, `None` where it warns of nothing.
+fn unknown_of(
+    source: &SourceCapabilities,
+    encoding: ColorFormat,
+    depth: ColorBitDepth,
+    link: LinkMode,
+) -> Option<UnknownLimits> {
+    let sink = SinkCapabilities::default();
+    let cable = CableCapabilities::unconstrained();
+    let inputs = Inputs::new(&sink, source, &cable);
+    let mode = VideoMode::new(1920, 1080, 60u16, false);
+    let config = CandidateConfig::new(&mode, encoding, depth, link);
+    assert!(ConstraintRule::<Violation>::check(&SourceUnknownCheck, inputs, &config).is_none());
+
+    let mut found = None;
+    ConstraintRule::<Violation>::warnings(&SourceUnknownCheck, inputs, &config, &mut |warning| {
+        let Warning::SourceUnknown { limits } = warning else {
+            panic!("another warning: {warning:?}");
+        };
+        assert!(found.replace(limits).is_none(), "more than one warning");
+    });
+    found
+}
+
+fn rgb8(source: &SourceCapabilities, link: LinkMode) -> Option<UnknownLimits> {
+    unknown_of(source, ColorFormat::Rgb444, ColorBitDepth::Depth8, link)
+}
+
+#[test]
+fn a_source_that_states_everything_is_warned_of_nothing() {
+    let source = SourceCapabilities {
+        max_frl_rate: Limit::Known(display_types::cea861::HdmiForumFrl::Rate12Gbps4Lanes),
+        dsc: Support::Yes(DscCapabilities::new(true, 4, 128)),
+        ..tmds_only_source()
+    };
+    for link in [TMDS, frl(false), frl(true)] {
+        assert_eq!(
+            unknown_of(&source, ColorFormat::YCbCr420, ColorBitDepth::Depth10, link),
+            None
+        );
+    }
+}
+
+#[test]
+fn each_limit_alone() {
+    let mut source = tmds_only_source();
+    source.max_tmds_clock_khz = Limit::Unknown;
+    assert_eq!(rgb8(&source, TMDS), Some(UnknownLimits::TMDS_RATE));
+    // The TMDS rate says nothing about FRL, and the other way round.
+    assert_eq!(rgb8(&source, frl(false)), None);
+
+    let mut source = tmds_only_source();
+    source.max_frl_rate = Limit::Unknown;
+    assert_eq!(rgb8(&source, frl(false)), Some(UnknownLimits::FRL_RATE));
+    assert_eq!(rgb8(&source, TMDS), None);
+
+    let mut source = tmds_only_source();
+    source.dsc = Support::Unknown;
+    assert_eq!(rgb8(&source, frl(true)), Some(UnknownLimits::DSC));
+    assert_eq!(rgb8(&source, frl(false)), None);
+    assert_eq!(rgb8(&source, TMDS), None);
+
+    let mut source = tmds_only_source();
+    source.formats = Limit::Unknown;
+    assert_eq!(rgb8(&source, TMDS), None);
+    for (encoding, depth) in [
+        (ColorFormat::Rgb444, ColorBitDepth::Depth10),
+        (ColorFormat::YCbCr444, ColorBitDepth::Depth8),
+        (ColorFormat::YCbCr420, ColorBitDepth::Depth12),
+    ] {
+        assert_eq!(
+            unknown_of(&source, encoding, depth, TMDS),
+            Some(UnknownLimits::FORMATS),
+            "{encoding:?} {depth:?}"
+        );
+    }
+}
+
+#[test]
+fn limits_the_candidate_depends_on_share_one_warning() {
+    let source = SourceCapabilities::unknown();
+    assert_eq!(
+        unknown_of(&source, ColorFormat::YCbCr422, ColorBitDepth::Depth10, TMDS),
+        Some(UnknownLimits::TMDS_RATE | UnknownLimits::FORMATS)
+    );
+    assert_eq!(
+        unknown_of(
+            &source,
+            ColorFormat::YCbCr444,
+            ColorBitDepth::Depth8,
+            frl(true)
+        ),
+        Some(UnknownLimits::FRL_RATE | UnknownLimits::DSC | UnknownLimits::FORMATS)
+    );
+}
+
+#[test]
+fn the_rule_is_named() {
+    let rule: &dyn ConstraintRule<Violation> = &SourceUnknownCheck;
+    assert_eq!(rule.display_name(), "source_unknown");
+}

@@ -39,7 +39,7 @@ For embedded and firmware targets, the constraint engine is also exposed as a st
 # let mut capable = SinkCapabilities::default();
 # capable.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
 # capable.hdmi_forum = Some(hf);
-# let (source, cable) = (SourceCapabilities::default(), CableCapabilities::unconstrained());
+# let (source, cable) = (SourceCapabilities::unknown(), CableCapabilities::unconstrained());
 # // The example runs twice: the capable sink takes the `Ok` arm, a sink that declares
 # // nothing the `Err` arm.
 # assert!(probe(&capable, &source, &cable));
@@ -76,9 +76,11 @@ For the full ranked pipeline (`alloc`/`std`):
 
 ```rust
 # #[cfg(feature = "alloc")] {
-use concordance::{Inputs, NegotiatorBuilder};
-# use concordance::{CableCapabilities, SinkCapabilities, SourceCapabilities};
-# use display_types::cea861::{HdmiForumFrl, vic_to_mode};
+use concordance::{Inputs, Limit, NegotiatorBuilder, SourceCapabilities, Support};
+use display_types::cea861::HdmiForumFrl;
+use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities};
+# use concordance::{CableCapabilities, SinkCapabilities};
+# use display_types::cea861::vic_to_mode;
 # // A sink that declares 4K60 and takes it as RGB at 8 bpc over TMDS.
 # let hf = display_types::cea861::HdmiForumSinkCap::new(1, 600, true, false, false, false, false, false, false, false,
 #     HdmiForumFrl::Rate12Gbps4Lanes, false, false, false, false, false, false, false, false, false, false, false,
@@ -87,7 +89,17 @@ use concordance::{Inputs, NegotiatorBuilder};
 # sink.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
 # sink.hdmi_forum = Some(hf);
 # sink.supported_modes = concordance::types::SupportedModes::from_vec(vec![vic_to_mode(97).unwrap()]).0;
-# let (source, cable) = (SourceCapabilities::default(), CableCapabilities::unconstrained());
+# let cable = CableCapabilities::unconstrained();
+
+// A source whose limits are known: 600 MHz on TMDS, no FRL, no DSC, and RGB and
+// YCbCr 4:4:4 at 8 and 10 bits.
+let deep = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
+let mut formats = ColorCapabilities::default();
+formats.rgb444 = deep;
+formats.ycbcr444 = deep;
+let source = SourceCapabilities::new(600_000, HdmiForumFrl::NotSupported)
+    .with_formats(Limit::Known(formats))
+    .with_dsc(Support::No);
 
 let configs = NegotiatorBuilder::default()
     .negotiate(Inputs::new(&sink, &source, &cable));
@@ -102,8 +114,39 @@ for cfg in &configs {
 }
 # assert_eq!(configs.len(), 1);
 # assert_eq!(configs[0].resolved.mode().refresh_rate, Some(display_types::RefreshRate::integral(60)));
+# assert!(configs[0].warnings.is_empty());
 # }
 ```
+
+A compositor often learns little of its GPU. It states what it knows and leaves the rest
+unknown, rather than inventing a limit:
+
+```rust
+# #[cfg(feature = "alloc")] {
+use concordance::{Inputs, NegotiatorBuilder, SourceCapabilities, Warning};
+# use concordance::{CableCapabilities, SinkCapabilities};
+# use display_types::cea861::vic_to_mode;
+# let mut sink = SinkCapabilities::default();
+# sink.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
+# sink.supported_modes = concordance::types::SupportedModes::from_vec(vec![vic_to_mode(97).unwrap()]).0;
+# let cable = CableCapabilities::unconstrained();
+
+let source = SourceCapabilities::unknown();
+let configs = NegotiatorBuilder::default()
+    .negotiate(Inputs::new(&sink, &source, &cable));
+
+for warning in &configs[0].warnings {
+    if let Warning::SourceUnknown { limits } = warning {
+        println!("not checked against the source: {limits}");
+    }
+}
+# assert!(matches!(configs[0].warnings[..], [Warning::SourceUnknown { .. }]));
+# }
+```
+
+An unknown limit refuses nothing and ranks nothing, so **the first entry may not be
+programmable**: try the entries in order (a KMS caller with a test commit), or state the
+limits you know.
 
 Custom constraint rules can be injected without replacing the default engine:
 

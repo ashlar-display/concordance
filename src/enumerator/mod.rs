@@ -225,8 +225,9 @@ fn build_iter<'a>(modes: Modes<'a>, inputs: Inputs<'_>) -> EnumeratorIter<'a> {
         dep_lens[i] = d;
     }
 
-    // DSC: compressed links only when both source and sink support DSC 1.2.
-    let dsc_supported = source.dsc.is_some_and(|d| d.dsc_1p2)
+    // DSC: compressed links only when the sink supports DSC 1.2 and the source does, or its
+    // DSC is unknown.
+    let dsc_supported = source.may_compress()
         && sink
             .hdmi_forum
             .as_ref()
@@ -238,9 +239,10 @@ fn build_iter<'a>(modes: Modes<'a>, inputs: Inputs<'_>) -> EnumeratorIter<'a> {
         .hdmi_forum
         .as_ref()
         .map_or(HdmiForumFrl::NotSupported, |hf| hf.max_frl_rate);
-    let effective_ceil = sink_frl_ceil
-        .min(source.max_frl_rate)
-        .min(cable.max_frl_rate);
+    let mut effective_ceil = sink_frl_ceil.min(cable.max_frl_rate);
+    if let Some(source_ceil) = source.max_frl_rate.known() {
+        effective_ceil = effective_ceil.min(source_ceil);
+    }
     let mut links = [LinkMode::Tmds; LINKS];
     let mut link_len = 0usize;
     for &rate in &ALL_FRL_DESC {

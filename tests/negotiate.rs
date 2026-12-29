@@ -9,13 +9,32 @@
 
 use concordance::ranker::policy::NegotiationPolicy;
 use concordance::{
-    CableCapabilities, Inputs, NegotiatorBuilder, SinkCapabilities, SourceCapabilities,
-    SupportedModes,
+    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SourceCapabilities,
+    Support, SupportedModes, Warning,
 };
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{
     ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, LinkMode, RefreshRate, VideoMode,
 };
+
+/// A source that states everything and restricts nothing over TMDS: no TMDS limit, no FRL,
+/// no DSC, every format at every depth.
+fn tmds_only_source() -> SourceCapabilities {
+    let every_depth = ColorBitDepths::BPC_8
+        .with(ColorBitDepth::Depth6)
+        .with(ColorBitDepth::Depth10)
+        .with(ColorBitDepth::Depth12)
+        .with(ColorBitDepth::Depth14)
+        .with(ColorBitDepth::Depth16);
+    let mut formats = ColorCapabilities::default();
+    formats.rgb444 = every_depth;
+    formats.ycbcr444 = every_depth;
+    formats.ycbcr422 = every_depth;
+    formats.ycbcr420 = every_depth;
+    SourceCapabilities::new(u32::MAX, HdmiForumFrl::NotSupported)
+        .with_formats(Limit::Known(formats))
+        .with_dsc(Support::No)
+}
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -83,7 +102,7 @@ fn rgb_deep_and_ycbcr444() -> ColorCapabilities {
 #[test]
 fn empty_sink_yields_no_configs() {
     let sink = SinkCapabilities::default();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
@@ -103,7 +122,7 @@ fn single_tmds_mode_accepted() {
     // Source: default — TMDS only, max_tmds_clock=0 (no source clock limit).
     // No limits anywhere → pixel clock ≈ 136 MHz passes through unchecked.
     let sink = sink_with_modes(vec![VideoMode::new(1920, 1080, 60u16, false)], rgb8());
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
@@ -126,8 +145,8 @@ fn single_tmds_mode_accepted() {
 fn source_tmds_ceiling_rejects_all_modes() {
     // 1080p@60 RGB 8 bpc TMDS clock ≈ 136 MHz; source ceiling = 50 MHz → all rejected.
     let sink = sink_with_modes(vec![VideoMode::new(1920, 1080, 60u16, false)], rgb8());
-    let mut source = SourceCapabilities::default();
-    source.max_tmds_clock = 50_000; // 50 MHz — below 1080p@60 8 bpc TMDS clock
+    let mut source = tmds_only_source();
+    source.max_tmds_clock_khz = Limit::Known(50_000); // 50 MHz — below 1080p@60 8 bpc TMDS clock
     let cable = CableCapabilities::unconstrained();
 
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
@@ -153,9 +172,9 @@ fn full_hdmi21_native_resolution_ranks_first() {
     );
     // HDMI 2.1 HF-SCDB: FRL up to 12G4L; TMDS ceiling 600 MHz.
     sink.hdmi_forum = Some(hf_sink(HdmiForumFrl::Rate12Gbps4Lanes, 600));
-    let mut source = SourceCapabilities::default();
-    source.max_tmds_clock = 600_000;
-    source.max_frl_rate = HdmiForumFrl::Rate12Gbps4Lanes;
+    let mut source = tmds_only_source();
+    source.max_tmds_clock_khz = Limit::Known(600_000);
+    source.max_frl_rate = Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes);
     let cable = CableCapabilities::unconstrained();
 
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
@@ -184,9 +203,9 @@ fn full_hdmi21_native_resolution_ranks_first() {
 fn cable_frl_ceiling_is_binding_constraint() {
     let mut sink = sink_with_modes(vec![VideoMode::new(1920, 1080, 60u16, false)], rgb8());
     sink.hdmi_forum = Some(hf_sink(HdmiForumFrl::Rate12Gbps4Lanes, 600));
-    let mut source = SourceCapabilities::default();
-    source.max_tmds_clock = 600_000;
-    source.max_frl_rate = HdmiForumFrl::Rate12Gbps4Lanes;
+    let mut source = tmds_only_source();
+    source.max_tmds_clock_khz = Limit::Known(600_000);
+    source.max_frl_rate = Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes);
     // Cable caps FRL at tier 3 (6G 4-lane); source and sink support up to tier 6.
     let mut cable = CableCapabilities::unconstrained();
     cable.max_frl_rate = HdmiForumFrl::Rate6Gbps4Lanes;
@@ -216,7 +235,7 @@ fn performance_policy_ranks_high_refresh_first() {
         ],
         rgb8(),
     );
-    let source = SourceCapabilities::default(); // TMDS only, no clock limit
+    let source = tmds_only_source(); // TMDS only, no clock limit
     let cable = CableCapabilities::unconstrained();
 
     let configs = NegotiatorBuilder::default()
@@ -243,8 +262,8 @@ fn best_quality_prefers_higher_bit_depth() {
         .with(ColorBitDepth::Depth12);
     let sink = sink_with_modes(vec![VideoMode::new(1920, 1080, 60u16, false)], caps);
     // 1080p@60 12 bpc TMDS clock ≈ 204 MHz (pixel_clock × 6/4); supply 250 MHz headroom.
-    let mut source = SourceCapabilities::default();
-    source.max_tmds_clock = 250_000;
+    let mut source = tmds_only_source();
+    source.max_tmds_clock_khz = Limit::Known(250_000);
     let cable = CableCapabilities::unconstrained();
 
     let configs = NegotiatorBuilder::default()
@@ -269,8 +288,8 @@ fn best_quality_prefers_rgb_over_ycbcr444_at_same_depth() {
         rgb_deep_and_ycbcr444(),
     );
     // Supply enough TMDS headroom for all deep-color combinations at 1080p@60.
-    let mut source = SourceCapabilities::default();
-    source.max_tmds_clock = 300_000;
+    let mut source = tmds_only_source();
+    source.max_tmds_clock_khz = Limit::Known(300_000);
     let cable = CableCapabilities::unconstrained();
 
     let configs = NegotiatorBuilder::default()
@@ -284,4 +303,39 @@ fn best_quality_prefers_rgb_over_ycbcr444_at_same_depth() {
         "BEST_QUALITY should prefer RGB over YCbCr 4:4:4; got {:?}",
         configs[0].resolved.color_encoding,
     );
+}
+
+/// An unknown limit does not rank: a source that states nothing gets the order of one that
+/// states limits the sink's modes all meet, with only the warnings added.
+#[test]
+fn an_unknown_source_ranks_as_a_capable_one_does() {
+    let mut sink = sink_with_modes(
+        vec![
+            VideoMode::new(1920, 1080, 60u16, false),
+            VideoMode::new(1280, 720, 60u16, false),
+        ],
+        rgb8(),
+    );
+    sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
+    sink.color_capabilities.ycbcr444 = ColorBitDepths::BPC_8;
+    sink.hdmi_forum = Some(hf_sink(HdmiForumFrl::Rate6Gbps4Lanes, 600));
+    let cable = CableCapabilities::unconstrained();
+    let mut capable = tmds_only_source();
+    capable.max_frl_rate = Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes);
+
+    let negotiate = |source: &SourceCapabilities| {
+        NegotiatorBuilder::default().negotiate(Inputs::new(&sink, source, &cable))
+    };
+    let known = negotiate(&capable);
+    let unknown = negotiate(&SourceCapabilities::unknown());
+    assert!(known.len() > 4);
+    assert_eq!(known.len(), unknown.len());
+    for (known, unknown) in known.iter().zip(&unknown) {
+        assert_eq!(known.resolved, unknown.resolved);
+        assert_eq!(unknown.warnings.len(), known.warnings.len() + 1);
+        assert!(matches!(
+            unknown.warnings.last(),
+            Some(Warning::SourceUnknown { .. })
+        ));
+    }
 }

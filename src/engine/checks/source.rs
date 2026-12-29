@@ -1,0 +1,74 @@
+use display_types::{ColorBitDepth, ColorFormat, LinkMode};
+
+use crate::diagnostic::Diagnostic;
+use crate::engine::rule::ConstraintRule;
+use crate::output::warning::{UnknownLimits, Violation, Warning};
+use crate::types::{CandidateConfig, Inputs, Limit, Support};
+
+/// Reports the limits of the source that the candidate depends on and the source does not
+/// state, in one [`Warning::SourceUnknown`]. It refuses nothing.
+///
+/// A candidate depends on the maximum TMDS rate if it is on TMDS, on the maximum FRL rate if
+/// it is on FRL, on DSC if it is compressed, and on the output formats unless it is RGB at
+/// 8 bits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SourceUnknownCheck;
+
+impl SourceUnknownCheck {
+    /// The unstated limits `config` depends on.
+    fn unknown(inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> UnknownLimits {
+        let source = inputs.source;
+        let mut limits = UnknownLimits::empty();
+        match config.link {
+            LinkMode::Tmds => limits.set(
+                UnknownLimits::TMDS_RATE,
+                source.max_tmds_clock_khz == Limit::Unknown,
+            ),
+            LinkMode::Frl { dsc, .. } => {
+                limits.set(
+                    UnknownLimits::FRL_RATE,
+                    source.max_frl_rate == Limit::Unknown,
+                );
+                limits.set(
+                    UnknownLimits::DSC,
+                    dsc.is_some() && source.dsc == Support::Unknown,
+                );
+            }
+            // A link added later depends on no limit named here.
+            _ => {}
+        }
+        let rgb8 = config.color_encoding == ColorFormat::Rgb444
+            && config.bit_depth == ColorBitDepth::Depth8;
+        limits.set(
+            UnknownLimits::FORMATS,
+            !rgb8 && source.formats == Limit::Unknown,
+        );
+        limits
+    }
+}
+
+impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for SourceUnknownCheck {
+    fn display_name(&self) -> &'static str {
+        "source_unknown"
+    }
+
+    fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> Option<V> {
+        None
+    }
+
+    fn warnings(
+        &self,
+        inputs: Inputs<'_>,
+        config: &CandidateConfig<'_>,
+        warn: &mut dyn FnMut(Warning),
+    ) {
+        let limits = Self::unknown(inputs, config);
+        if !limits.is_empty() {
+            warn(Warning::SourceUnknown { limits });
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "source_tests.rs"]
+mod tests;

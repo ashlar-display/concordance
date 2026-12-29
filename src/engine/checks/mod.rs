@@ -1,11 +1,13 @@
 mod color;
 mod dsc;
 mod frl;
+mod source;
 mod timing;
 
 pub use color::{BitDepthCheck, ColorEncodingCheck, Ycbcr422Depth, Ycbcr422SdInterlaced};
 pub use dsc::DscCheck;
 pub use frl::{DviFrl, FrlCapacityCheck, FrlCeilingCheck};
+pub use source::SourceUnknownCheck;
 pub(crate) use timing::SCRAMBLED_ABOVE_MHZ;
 pub use timing::{
     InvertedRange, PixelClockCheck, RangeLimitScope, RangeRateComparison, RefreshRateCheck,
@@ -19,6 +21,9 @@ use crate::output::warning::Violation;
 ///
 /// Rules are evaluated in declaration order. In alloc mode all violations are
 /// collected; in no-alloc mode the engine short-circuits on the first failure.
+///
+/// [`SourceUnknownCheck`] refuses nothing: it reports what the source does not state. A list
+/// without it loses [`Warning::SourceUnknown`][crate::Warning::SourceUnknown].
 pub static DEFAULT_CHECKS: CheckList<Violation> = &[
     &FrlCeilingCheck,
     &RefreshRateCheck,
@@ -27,7 +32,8 @@ pub static DEFAULT_CHECKS: CheckList<Violation> = &[
     &ColorEncodingCheck,
     &BitDepthCheck,
     &DscCheck,
-    // Last: the costliest check, and a candidate an earlier rule rejects for a more basic
-    // reason (encoding, depth, DSC) is reported for that reason.
+    // The costliest check comes after the others, so that a candidate an earlier rule
+    // rejects for a more basic reason (encoding, depth, DSC) is reported for that reason.
     &FrlCapacityCheck,
+    &SourceUnknownCheck,
 ];

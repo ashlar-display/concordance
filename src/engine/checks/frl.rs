@@ -99,22 +99,25 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
                     hf.max_frl_rate
                 }
             });
-        let source_rate = source.max_frl_rate;
+        // An unknown source rate limits nothing.
+        let source_rate = source.max_frl_rate.known();
         let cable_rate = cable.max_frl_rate;
 
         let sink_max = frl_tier(sink_rate);
-        let source_max = frl_tier(source_rate);
+        let source_max = source_rate.map(frl_tier);
         let cable_max = frl_tier(cable_rate);
 
-        let effective_max = sink_max.min(source_max).min(cable_max);
+        let other_max = sink_max.min(cable_max);
+        let effective_max = source_max.map_or(other_max, |max| max.min(other_max));
 
         if requested > effective_max {
             use crate::output::warning::LimitSource;
             // Cable takes priority over source over sink when multiple parties share
             // the binding limit — cable replacement is the most actionable fix.
+            let binding_source = source_rate.filter(|_| source_max == Some(effective_max));
             let (limit, limit_source) = if cable_max == effective_max {
                 (cable_rate, LimitSource::Cable)
-            } else if source_max == effective_max {
+            } else if let Some(source_rate) = binding_source {
                 (source_rate, LimitSource::Source)
             } else {
                 (sink_rate, LimitSource::Sink)

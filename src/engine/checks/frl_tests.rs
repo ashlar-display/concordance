@@ -1,6 +1,8 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
+use crate::types::Limit;
+use crate::types::source::tmds_only_source;
 use crate::types::{
     CableCapabilities, CandidateConfig, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities,
 };
@@ -104,8 +106,8 @@ fn sink_with_dsc_frl(max_frl_rate: HdmiForumFrl, dsc_frl_rate: HdmiForumFrl) -> 
 
 fn source_with_frl(max_frl_rate: HdmiForumFrl) -> SourceCapabilities {
     SourceCapabilities {
-        max_frl_rate,
-        ..Default::default()
+        max_frl_rate: Limit::Known(max_frl_rate),
+        ..tmds_only_source()
     }
 }
 
@@ -162,7 +164,7 @@ fn tmds_candidate_skips_check() {
     assert!(
         check(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             HdmiForumFrl::NotSupported
         )
@@ -464,4 +466,36 @@ fn a_dvi_sink_has_no_frl() {
         ),
     );
     assert!(allows_6.is_some());
+}
+
+#[test]
+fn an_unknown_source_rate_limits_nothing() {
+    let sink = sink_with_frl(HdmiForumFrl::Rate12Gbps4Lanes);
+    let cable = CableCapabilities::unconstrained();
+    let unknown = SourceCapabilities::unknown();
+    assert!(check(&sink, &unknown, &cable, HdmiForumFrl::Rate12Gbps4Lanes).is_none());
+
+    // The sink's and the cable's still hold, and are what is named.
+    let sink = sink_with_frl(HdmiForumFrl::Rate6Gbps3Lanes);
+    assert!(matches!(
+        check(&sink, &unknown, &cable, HdmiForumFrl::Rate8Gbps4Lanes),
+        Some(Violation::FrlRateExceeded {
+            limit: HdmiForumFrl::Rate6Gbps3Lanes,
+            limit_source: crate::output::warning::LimitSource::Sink,
+            ..
+        })
+    ));
+    assert!(matches!(
+        check(
+            &sink_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+            &unknown,
+            &cable_with_frl(HdmiForumFrl::Rate3Gbps3Lanes),
+            HdmiForumFrl::Rate6Gbps3Lanes,
+        ),
+        Some(Violation::FrlRateExceeded {
+            limit: HdmiForumFrl::Rate3Gbps3Lanes,
+            limit_source: crate::output::warning::LimitSource::Cable,
+            ..
+        })
+    ));
 }

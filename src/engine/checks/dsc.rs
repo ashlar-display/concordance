@@ -4,8 +4,8 @@ use crate::output::warning::Violation;
 use crate::types::{CandidateConfig, Inputs};
 use display_types::LinkMode;
 
-/// Checks that a compressed candidate is one both the sink and the source declare DSC for.
-/// A [`LinkMode`] has compression on FRL only.
+/// Checks that a compressed candidate is one the sink declares DSC for, and that the source
+/// does not say it lacks. A [`LinkMode`] has compression on FRL only.
 pub struct DscCheck;
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for DscCheck {
@@ -27,7 +27,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for DscCheck {
             return None;
         }
 
-        let source_ok = source.dsc.is_some_and(|d| d.dsc_1p2);
+        let source_ok = source.may_compress();
         let sink_ok = sink
             .hdmi_forum
             .as_ref()

@@ -174,3 +174,25 @@ fn types_with_a_tagged_violation_deserialize_from_borrowed_input() {
             .is_err()
     );
 }
+
+#[test]
+fn unknown_limits_are_named_in_words() {
+    let message = |limits| format!("{}", Warning::SourceUnknown { limits });
+    let prefix = "not checked against the source, which does not state: ";
+    for (limits, names) in [
+        (UnknownLimits::TMDS_RATE, "maximum TMDS rate"),
+        (UnknownLimits::FRL_RATE, "maximum FRL rate"),
+        (UnknownLimits::DSC, "DSC support"),
+        (UnknownLimits::FORMATS, "output formats"),
+        (
+            UnknownLimits::all(),
+            "maximum TMDS rate, maximum FRL rate, DSC support, output formats",
+        ),
+        (
+            UnknownLimits::TMDS_RATE | UnknownLimits::FORMATS,
+            "maximum TMDS rate, output formats",
+        ),
+    ] {
+        assert_eq!(message(limits), format!("{prefix}{names}"));
+    }
+}

@@ -1,5 +1,7 @@
 use super::*;
+use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, SinkCapabilities, SourceCapabilities};
+use crate::types::{Limit, Support};
 use display_types::cea861::{HdmiDscMaxSlices, HdmiForumDsc, HdmiForumSinkCap};
 use display_types::{ColorBitDepths, VideoMode};
 
@@ -103,8 +105,8 @@ fn frl6_sink() -> SinkCapabilities {
 
 fn frl6_source() -> SourceCapabilities {
     SourceCapabilities {
-        max_frl_rate: HdmiForumFrl::Rate6Gbps4Lanes,
-        ..Default::default()
+        max_frl_rate: Limit::Known(HdmiForumFrl::Rate6Gbps4Lanes),
+        ..tmds_only_source()
     }
 }
 
@@ -121,13 +123,13 @@ fn dsc_sink() -> SinkCapabilities {
 fn dsc_source() -> SourceCapabilities {
     use crate::types::source::DscCapabilities;
     SourceCapabilities {
-        max_frl_rate: HdmiForumFrl::Rate6Gbps4Lanes,
-        dsc: Some(DscCapabilities {
+        max_frl_rate: Limit::Known(HdmiForumFrl::Rate6Gbps4Lanes),
+        dsc: Support::Yes(DscCapabilities {
             dsc_1p2: true,
             max_slices: 4,
             max_bpp_x16: 128,
         }),
-        ..Default::default()
+        ..tmds_only_source()
     }
 }
 
@@ -152,7 +154,7 @@ fn collect_from<'a>(
 #[test]
 fn empty_mode_list_yields_nothing() {
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
     assert!(collect_from(&[], &sink, &source, &cable).is_empty());
 }
@@ -161,7 +163,7 @@ fn empty_mode_list_yields_nothing() {
 fn no_usable_encoding_yields_nothing() {
     let modes = [mode(60)];
     let sink = SinkCapabilities::default();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
     assert!(collect_from(&modes, &sink, &source, &cable).is_empty());
 }
@@ -170,7 +172,7 @@ fn no_usable_encoding_yields_nothing() {
 fn tmds_only_single_mode_rgb8() {
     let modes = [mode(60)];
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
     let candidates = collect_from(&modes, &sink, &source, &cable);
     // 1 mode × 1 encoding × 1 depth × 1 FRL (NotSupported) × 1 DSC (false)
@@ -272,7 +274,7 @@ fn encoding_order_is_rgb_ycbcr444_ycbcr422_ycbcr420() {
         ..Default::default()
     };
     let modes = [mode(60)];
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
     let candidates = collect_from(&modes, &sink, &source, &cable);
 
@@ -337,8 +339,8 @@ fn all_seven_frl_tiers_when_ceiling_is_max() {
         ..Default::default()
     };
     let source = SourceCapabilities {
-        max_frl_rate: HdmiForumFrl::Rate12Gbps4Lanes,
-        ..Default::default()
+        max_frl_rate: Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes),
+        ..tmds_only_source()
     };
     let modes = [mode(60)];
     let cable = CableCapabilities::unconstrained();
@@ -360,13 +362,13 @@ fn each_rate_is_followed_by_itself_compressed_and_tmds_comes_last() {
         ..rgb8_sink()
     };
     let source = SourceCapabilities {
-        max_frl_rate: HdmiForumFrl::Rate12Gbps4Lanes,
-        dsc: Some(DscCapabilities {
+        max_frl_rate: Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes),
+        dsc: Support::Yes(DscCapabilities {
             dsc_1p2: true,
             max_slices: 4,
             max_bpp_x16: 128,
         }),
-        ..Default::default()
+        ..tmds_only_source()
     };
     let modes = [mode(60)];
     let cable = CableCapabilities::unconstrained();
@@ -405,7 +407,7 @@ fn multiple_encodings_all_emitted() {
         ..Default::default()
     };
     let modes = [mode(60)];
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
     let candidates = collect_from(&modes, &sink, &source, &cable);
     let has_rgb = candidates
@@ -430,7 +432,7 @@ fn per_encoding_depths_are_independent() {
         ..Default::default()
     };
     let modes = [mode(60)];
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
     let candidates = collect_from(&modes, &sink, &source, &cable);
 
@@ -470,13 +472,13 @@ fn odometer_sequence_within_mode() {
         ..Default::default()
     };
     let source = SourceCapabilities {
-        max_frl_rate: HdmiForumFrl::Rate3Gbps3Lanes,
-        dsc: Some(DscCapabilities {
+        max_frl_rate: Limit::Known(HdmiForumFrl::Rate3Gbps3Lanes),
+        dsc: Support::Yes(DscCapabilities {
             dsc_1p2: true,
             max_slices: 4,
             max_bpp_x16: 128,
         }),
-        ..Default::default()
+        ..tmds_only_source()
     };
     let modes = [mode(60)];
     let cable = CableCapabilities::unconstrained();
@@ -506,7 +508,7 @@ fn mode_is_slowest_dimension() {
     // All candidates for mode[0] must precede all candidates for mode[1].
     let modes = [mode(60), mode(30)];
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
     let candidates = collect_from(&modes, &sink, &source, &cable);
     let switch = candidates
@@ -527,7 +529,7 @@ fn mode_is_slowest_dimension() {
 fn all_candidates_borrow_from_mode_slice() {
     let modes = [mode(60), mode(30)];
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
     let candidates = collect_from(&modes, &sink, &source, &cable);
     let mid = candidates.len() / 2;
@@ -561,7 +563,7 @@ fn slice_enumerator_uses_provided_slice_not_sink_modes() {
         supported_modes,
         ..Default::default()
     };
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
 
     let enumerator = SliceEnumerator::new(core::slice::from_ref(&slice_mode));
@@ -580,7 +582,7 @@ fn slice_enumerator_enumerate_is_repeatable() {
     // enumerate() takes &self, so calling it twice must produce the same sequence.
     let modes = [mode(60), mode(30)];
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
     let enumerator = SliceEnumerator::new(&modes);
 
@@ -598,7 +600,7 @@ fn slice_enumerator_enumerate_is_repeatable() {
 fn default_enumerator_empty_supported_modes_yields_nothing() {
     // SinkCapabilities::default() has an empty SupportedModes list.
     let sink = rgb8_sink(); // supported_modes is default (empty)
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
     let enumerator = DefaultEnumerator::default();
     let candidates: alloc::vec::Vec<_> =
@@ -641,7 +643,7 @@ fn size_hint_equals_collect_len() {
     // Initial size_hint must match the total number of candidates produced.
     let modes = [mode(60), mode(30)];
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
     let mut iter = build_iter(Modes::Slice(&modes), Inputs::new(&sink, &source, &cable));
     let (lo, hi) = iter.size_hint();
@@ -655,7 +657,7 @@ fn size_hint_decrements_on_each_next() {
     // size_hint must decrease by exactly 1 after each call to next().
     let modes = [mode(60)];
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
     let mut iter = build_iter(Modes::Slice(&modes), Inputs::new(&sink, &source, &cable));
     let total = iter.len();
@@ -689,7 +691,7 @@ fn default_enumerator_groups_by_its_rule() {
         supported_modes,
         ..rgb8_sink()
     };
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::default();
 
     let grouping = DefaultEnumerator::default();
@@ -707,4 +709,30 @@ fn default_enumerator_groups_by_its_rule() {
         .collect();
     assert_eq!(each.len(), 3);
     assert!(each.iter().all(|c| c.declarations.iter().eq([c.mode])));
+}
+
+/// An unknown source is offered every rate the sink and cable allow, compressed where the
+/// sink takes it.
+#[test]
+fn an_unknown_source_is_offered_what_the_sink_and_cable_allow() {
+    let modes = [mode(60)];
+    let sink = dsc_sink();
+    let source = SourceCapabilities::unknown();
+    let cable = CableCapabilities::unconstrained();
+    let candidates = collect_from(&modes, &sink, &source, &cable);
+    // 3 FRL rates up to the sink's, each uncompressed and compressed, and TMDS.
+    assert_eq!(candidates.len(), 7);
+    assert_eq!(frl_rate(&candidates[0]), HdmiForumFrl::Rate6Gbps4Lanes);
+    assert!(compressed(&candidates[1]));
+
+    let cable = CableCapabilities {
+        max_frl_rate: HdmiForumFrl::Rate3Gbps3Lanes,
+        ..CableCapabilities::unconstrained()
+    };
+    assert_eq!(collect_from(&modes, &sink, &source, &cable).len(), 3);
+
+    let without_dsc = source.with_dsc(Support::No);
+    let candidates = collect_from(&modes, &sink, &without_dsc, &cable);
+    assert_eq!(candidates.len(), 2);
+    assert!(candidates.iter().all(|c| !compressed(c)));
 }

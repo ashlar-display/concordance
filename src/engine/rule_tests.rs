@@ -2,6 +2,7 @@ use super::*;
 use crate::diagnostic::Diagnostic;
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine, Violations};
 use crate::output::warning::Violation;
+use crate::types::source::tmds_only_source;
 use crate::types::{
     CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities,
 };
@@ -26,7 +27,7 @@ fn sink() -> SinkCapabilities {
     SinkCapabilities::default()
 }
 fn source() -> SourceCapabilities {
-    SourceCapabilities::default()
+    tmds_only_source()
 }
 fn cable() -> CableCapabilities {
     CableCapabilities::default()

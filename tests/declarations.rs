@@ -9,16 +9,36 @@
 use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use concordance::output::trace::DecisionStep;
 use concordance::{
-    CableCapabilities, Inputs, NegotiatorBuilder, SinkCapabilities, SourceCapabilities,
-    TaggedViolation, Violation, sink_capabilities_from_display,
+    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SourceCapabilities,
+    Support, TaggedViolation, Violation, sink_capabilities_from_display,
 };
 use display_types::SinkInterface;
-use display_types::cea861::{Cea861Capabilities, Cea861Flags, vic_to_mode};
+use display_types::cea861::{Cea861Capabilities, Cea861Flags, HdmiForumFrl, vic_to_mode};
 use display_types::{
-    ColorBitDepth, ColorFormat, DigitalColorEncoding, DisplayCapabilities, DtdArea,
-    DtdBorderReading, DtdInterlaceReading, InterlaceDecoding, InterlaceReading, MatchKind,
-    ModeSource, OrderKind, RefreshRate, SyncDefinition, Vic, VideoMode,
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DigitalColorEncoding,
+    DisplayCapabilities, DtdArea, DtdBorderReading, DtdInterlaceReading, InterlaceDecoding,
+    InterlaceReading, MatchKind, ModeSource, OrderKind, RefreshRate, SyncDefinition, Vic,
+    VideoMode,
 };
+
+/// A source that states everything and restricts nothing over TMDS: no TMDS limit, no FRL,
+/// no DSC, every format at every depth.
+fn tmds_only_source() -> SourceCapabilities {
+    let every_depth = ColorBitDepths::BPC_8
+        .with(ColorBitDepth::Depth6)
+        .with(ColorBitDepth::Depth10)
+        .with(ColorBitDepth::Depth12)
+        .with(ColorBitDepth::Depth14)
+        .with(ColorBitDepth::Depth16);
+    let mut formats = ColorCapabilities::default();
+    formats.rgb444 = every_depth;
+    formats.ycbcr444 = every_depth;
+    formats.ycbcr422 = every_depth;
+    formats.ycbcr420 = every_depth;
+    SourceCapabilities::new(u32::MAX, HdmiForumFrl::NotSupported)
+        .with_formats(Limit::Known(formats))
+        .with_dsc(Support::No)
+}
 
 // ── declarations ──────────────────────────────────────────────────────────────
 
@@ -79,7 +99,7 @@ fn sink(modes: Vec<VideoMode>, mut cea: Cea861Capabilities) -> SinkCapabilities 
 fn assert_encodings(sink: &SinkCapabilities, expected: &[ColorFormat]) {
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         sink,
-        &SourceCapabilities::default(),
+        &tmds_only_source(),
         &CableCapabilities::unconstrained(),
     ));
     let mut accepted: Vec<ColorFormat> = Vec::new();
@@ -111,7 +131,7 @@ fn one_timing_declared_twice_is_ranked_once() {
 
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
-        &SourceCapabilities::default(),
+        &tmds_only_source(),
         &CableCapabilities::unconstrained(),
     ));
     let mut seen = Vec::new();
@@ -178,7 +198,7 @@ fn assert_dtd_joins_its_vic(mode: VideoMode, vic: u8) {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.vics = vec![(vic, false)];
     let sink = sink(vec![mode, svd(0, vic)], cea);
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
     let enumerator = DefaultEnumerator::default();
@@ -270,7 +290,7 @@ fn a_configuration_names_the_declarations_that_permit_it() {
 
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
-        &SourceCapabilities::default(),
+        &tmds_only_source(),
         &CableCapabilities::unconstrained(),
     ));
     assert!(!configs.is_empty());
@@ -298,7 +318,7 @@ fn the_trace_records_the_group_and_what_was_left_out() {
 
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
-        &SourceCapabilities::default(),
+        &tmds_only_source(),
         &CableCapabilities::unconstrained(),
     ));
     let rgb = configs
@@ -360,7 +380,7 @@ fn a_declaration_without_a_timing_does_not_decide_a_driven_timings_colour() {
 
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
-        &SourceCapabilities::default(),
+        &tmds_only_source(),
         &CableCapabilities::unconstrained(),
     ));
     assert!(!configs.is_empty());
@@ -390,7 +410,7 @@ fn assert_not_vic_4(other: VideoMode) {
 
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
-        &SourceCapabilities::default(),
+        &tmds_only_source(),
         &CableCapabilities::unconstrained(),
     ));
     assert!(configs.iter().any(|c| c.sources == own), "{configs:?}");
@@ -442,7 +462,7 @@ fn the_detailed_timing_is_driven_though_listed_after_its_svd() {
 
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
-        &SourceCapabilities::default(),
+        &tmds_only_source(),
         &CableCapabilities::unconstrained(),
     ));
     assert!(!configs.is_empty());
@@ -462,7 +482,7 @@ fn a_y420_flag_on_one_mode_offers_no_other() {
 
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         &sink,
-        &SourceCapabilities::default(),
+        &tmds_only_source(),
         &CableCapabilities::unconstrained(),
     ));
     let mut heights: Vec<u16> = configs
@@ -483,7 +503,7 @@ fn a_rejection_names_the_lowest_restricting_vic() {
 
     let (_, rejected) = NegotiatorBuilder::default().negotiate_with_log(Inputs::new(
         &sink,
-        &SourceCapabilities::default(),
+        &tmds_only_source(),
         &CableCapabilities::unconstrained(),
     ));
     let named: Vec<Vic> = rejected
@@ -528,7 +548,7 @@ fn a_rejection_names_every_declaration_of_its_mode() {
 
     let (_, rejected) = NegotiatorBuilder::default().negotiate_with_log(Inputs::new(
         &sink,
-        &SourceCapabilities::default(),
+        &tmds_only_source(),
         &CableCapabilities::unconstrained(),
     ));
     assert!(!rejected.is_empty());

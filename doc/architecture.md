@@ -150,26 +150,54 @@ nothing, since it could be any timing of that size and rate. It is still named i
 
 ## SourceCapabilities
 
-`SourceCapabilities` is a plain struct the caller fills in manually. Populating it from
-actual GPU hardware is the concern of the source capability discovery library in the
+`SourceCapabilities` says what the source can send, as far as the caller knows. Populating
+it from actual GPU hardware is the concern of the source capability discovery library in the
 integration layer, not this library.
 
 ```text
+pub enum Limit<T> { Known(T), Unknown }
+pub enum Support<T> { No, Yes(T), Unknown }
+
 #[non_exhaustive]
 pub struct SourceCapabilities {
-    pub max_tmds_clock: u32,
-    pub max_frl_rate: HdmiForumFrl,
-    pub dsc: Option<DscCapabilities>,
+    pub max_tmds_clock_khz: Limit<u32>,          // Known(0): no TMDS
+    pub max_frl_rate: Limit<HdmiForumFrl>,       // Known(NotSupported): TMDS only
+    pub formats: Limit<ColorCapabilities>,       // encodings and depths it outputs
+    pub dsc: Support<DscCapabilities>,
+    pub scrambling: bool,                        // true unless stated
+    pub stereo: bool,                            // false unless stated
+    pub interlace: bool,                         // true unless stated
     pub quirks: QuirkFlags,
-    // ...
 }
 ```
 
+`new(max_tmds_clock_khz, max_frl_rate)` knows the two link rates and leaves `formats` and
+`dsc` unknown; a `with_*` method sets each other field. `unknown()`, which `Default` is too,
+states nothing. The fields are public, so a caller that knows one rate alone assigns it.
 `HdmiForumFrl` is from `display-types`. FRL rates are cumulative — declaring a maximum
 implies support for all lower tiers — so a single `max_frl_rate` is the right
-representation. `HdmiForumFrl::NotSupported` indicates a TMDS-only source.
-`#[non_exhaustive]` is used for forward compatibility. This struct represents real hardware
-limits and may include vendor quirks.
+representation.
+
+A source that knows little of its hardware (a compositor, from DRM) leaves the rest unknown
+rather than inventing a limit, which would be acted on without a word. **An unknown limit
+refuses nothing and ranks nothing**: the FRL ceiling, TMDS clock and DSC checks do not hold
+a candidate to it, and the enumerator offers the FRL rates the sink and cable allow, and
+compression where the sink takes it. A candidate that depends on an unknown limit carries
+one `Warning::SourceUnknown { limits }`, naming each it depends on:
+
+| `UnknownLimits` | Candidates that depend on it |
+|-----------------|------------------------------|
+| `TMDS_RATE`     | those on TMDS                |
+| `FRL_RATE`      | those on FRL                 |
+| `DSC`           | compressed ones              |
+| `FORMATS`       | all but RGB at 8 bits        |
+
+Ranking such a candidate down would put every TMDS mode above every FRL mode, so it does
+not: between two otherwise equal configurations the lower link rate wins, as for a known
+source. So **the first entry may not be programmable** (an old source and a 4K60 sink): the
+caller tries the entries in order, a KMS caller with a test commit, or states the limits it
+knows. The cable is not made unknown: `CableCapabilities::unconstrained()` stays the default,
+and its `max_tmds_clock` of 0 states no limit, unlike a source's `Known(0)`.
 
 ## CableCapabilities
 
@@ -218,8 +246,10 @@ Returns structured violations, not just a boolean.
 
 The default implementation enforces HDMI rules, in this order
 (`engine::checks::DEFAULT_CHECKS`): FRL ceiling, refresh rate range, pixel clock ceiling,
-TMDS clock ceiling, colour encoding, bit depth, DSC, and last FRL capacity (the costliest,
-and a candidate rejected for a more basic reason is reported for that reason). Callers can wrap or
+TMDS clock ceiling, colour encoding, bit depth, DSC, FRL capacity (the costliest, and a
+candidate rejected for a more basic reason is reported for that reason), and last the
+unknown limits of the source, a rule that refuses nothing: a check list without it loses
+`Warning::SourceUnknown`. Callers can wrap or
 replace it to add vendor-specific constraint rules (e.g. platform bandwidth caps, quirk
 overrides) without touching the rest of the pipeline.
 
@@ -678,6 +708,7 @@ pub enum Warning {
     CableBandwidthMarginal,
     FrlCapacityMarginal { rate, deciding, shortfall },
     FrlCapacityUnverified { rate, reason },
+    SourceUnknown { limits: UnknownLimits },
     // ...
 }
 impl Diagnostic for Warning {}

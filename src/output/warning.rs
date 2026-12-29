@@ -65,6 +65,42 @@ impl core::fmt::Display for LimitSource {
     }
 }
 
+bitflags::bitflags! {
+    /// The limits of the source that a candidate depends on and the source does not state.
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct UnknownLimits: u8 {
+        /// The maximum TMDS character rate, for a candidate on TMDS.
+        const TMDS_RATE = 1 << 0;
+        /// The maximum FRL rate, for a candidate on FRL.
+        const FRL_RATE = 1 << 1;
+        /// Whether the source compresses, for a compressed candidate.
+        const DSC = 1 << 2;
+        /// The encodings and depths the source outputs, for anything but RGB at 8 bits.
+        const FORMATS = 1 << 3;
+    }
+}
+
+/// The limits in words, separated by commas.
+impl core::fmt::Display for UnknownLimits {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        const NAMES: [(UnknownLimits, &str); 4] = [
+            (UnknownLimits::TMDS_RATE, "maximum TMDS rate"),
+            (UnknownLimits::FRL_RATE, "maximum FRL rate"),
+            (UnknownLimits::DSC, "DSC support"),
+            (UnknownLimits::FORMATS, "output formats"),
+        ];
+        let mut separator = "";
+        for (limit, name) in NAMES {
+            if self.contains(limit) {
+                write!(f, "{separator}{name}")?;
+                separator = ", ";
+            }
+        }
+        Ok(())
+    }
+}
+
 /// The type of [`TaggedViolation::rule`], behind an alias because serde's derive takes a
 /// field written `&'static str` to borrow from its input, and would then deserialize it,
 /// and every type holding it, from `'static` input only.
@@ -157,6 +193,16 @@ pub enum Warning {
         rate: display_types::FrlRate,
         /// What is missing.
         reason: crate::frl::FrlUnverified,
+    },
+
+    /// The candidate depends on a limit the source does not state, so it was not held to
+    /// it: the source may be unable to send this configuration.
+    ///
+    /// Reported by [`SourceUnknownCheck`][crate::engine::checks::SourceUnknownCheck].
+    #[error("not checked against the source, which does not state: {limits}")]
+    SourceUnknown {
+        /// The unstated limits the candidate depends on; never empty.
+        limits: UnknownLimits,
     },
 
     /// The sink's minimum refresh rate is above its maximum, so the range was not applied.
@@ -253,7 +299,8 @@ pub enum Violation {
     #[error("bit depth not supported by sink")]
     BitDepthUnsupported,
 
-    /// The candidate is compressed, and the sink or the source does not declare DSC.
+    /// The candidate is compressed, and the sink does not declare DSC, or the source states
+    /// that it lacks it.
     #[error("DSC needs sink and source support")]
     DscUnsupported,
 

@@ -128,14 +128,15 @@ say (`BitDepthCheck`). This is stored as
 a per-encoding array in the iterator; the depth bound changes when the encoding index
 advances.
 
-**FRL rates** — include only rates ≤ `min(source_ceil, sink_ceil, cable_ceil)`, **highest
+**FRL rates** — include only rates ≤ `min(source_ceil, sink_ceil, cable_ceil)`, an unknown
+source rate bounding nothing, **highest
 first**, so that the ranker encounters the best bandwidth candidates before lower ones.
 This avoids generating large numbers of candidates that `FrlCeilingCheck` would
 immediately reject. TMDS follows them, once and always: a [`LinkMode`] on TMDS has no
 compression.
 
 **DSC** — each rate is followed by the same rate compressed only when both source and sink
-support DSC (`dsc_1p2`).
+support DSC (`dsc_1p2`), or the source's DSC is unknown.
 
 If `enc_len == 0` after filtering (the sink declares no usable color capabilities),
 `enumerate()` constructs the iterator with `mode_idx = modes.len()`, making it

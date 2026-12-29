@@ -17,4 +17,4 @@ pub use sink::{
     ColorDepthSource, SinkBuildWarning, SinkConversion, SupportedModes, YcbcrFlagsRevision,
     sink_capabilities_from_display, sink_capabilities_from_display_with,
 };
-pub use source::SourceCapabilities;
+pub use source::{Limit, SourceCapabilities, Support};

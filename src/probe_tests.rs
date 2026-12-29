@@ -3,6 +3,8 @@ use crate::engine::checks::{
     DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
     Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
+use crate::types::Limit;
+use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
 use alloc::string::ToString;
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags};
@@ -44,11 +46,7 @@ fn probe(
     depth: ColorBitDepth,
 ) -> Result<(), alloc::vec::Vec<TaggedViolation<Violation>>> {
     is_config_viable(
-        Inputs::new(
-            sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        ),
+        Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default()),
         &config(mode, encoding, depth),
     )
     .map(|_| ())
@@ -192,8 +190,8 @@ fn under_both(
     rules: RuleOptions,
 ) -> [alloc::vec::Vec<alloc::string::String>; 2] {
     let source = SourceCapabilities {
-        max_frl_rate: HdmiForumFrl::Rate12Gbps4Lanes,
-        ..SourceCapabilities::default()
+        max_frl_rate: Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes),
+        ..tmds_only_source()
     };
     let cable = CableCapabilities::unconstrained();
     let inputs = Inputs::new(sink, &source, &cable);

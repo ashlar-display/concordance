@@ -1,6 +1,8 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
+use crate::types::Limit;
+use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, CandidateConfig, Inputs, RuleOptions, SourceCapabilities};
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags};
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
@@ -50,11 +52,7 @@ fn tmds_check(
 fn pixel_clock_check(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violation> {
     ConstraintRule::<Violation>::check(
         &PixelClockCheck,
-        Inputs::new(
-            sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        ),
+        Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default()),
         &config(mode),
     )
 }
@@ -76,8 +74,8 @@ fn sink_with_tmds_limit(max_mhz: u16) -> SinkCapabilities {
 
 fn source_with_tmds_limit(max_khz: u32) -> SourceCapabilities {
     SourceCapabilities {
-        max_tmds_clock: max_khz,
-        ..Default::default()
+        max_tmds_clock_khz: Limit::Known(max_khz),
+        ..tmds_only_source()
     }
 }
 
@@ -119,11 +117,7 @@ fn sink_with_hf_tmds_limit(max_tmds_rate_mhz: u16) -> SinkCapabilities {
 fn check(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violation> {
     ConstraintRule::<Violation>::check(
         &RefreshRateCheck,
-        Inputs::new(
-            sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        ),
+        Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default()),
         &config(mode),
     )
 }
@@ -280,10 +274,7 @@ fn an_inverted_range_is_not_applied_and_is_reported() {
     for hz in [24, 60, 144] {
         assert!(check(&sink, &mode(hz)).is_none(), "{hz} Hz");
     }
-    assert_eq!(
-        inverted_warnings(&sink, &SourceCapabilities::default()),
-        (1, 75, 50)
-    );
+    assert_eq!(inverted_warnings(&sink, &tmds_only_source()), (1, 75, 50));
 }
 
 #[test]
@@ -291,17 +282,14 @@ fn a_range_of_one_rate_is_not_inverted() {
     let sink = range_sink(Some(60), Some(60));
     assert!(check(&sink, &mode(60)).is_none());
     assert!(check(&sink, &mode(50)).is_some());
-    assert_eq!(
-        inverted_warnings(&sink, &SourceCapabilities::default()).0,
-        0
-    );
+    assert_eq!(inverted_warnings(&sink, &tmds_only_source()).0, 0);
 }
 
 #[test]
 fn a_source_that_ignores_the_range_is_not_told_it_is_inverted() {
     let source = SourceCapabilities {
         quirks: crate::types::source::QuirkFlags::IGNORE_REFRESH_RATE_RANGE,
-        ..Default::default()
+        ..tmds_only_source()
     };
     let sink = range_sink(Some(75), Some(50));
     assert_eq!(inverted_warnings(&sink, &source).0, 0);
@@ -318,7 +306,7 @@ fn an_inverted_range_can_be_compared_as_written() {
             &config(&mode(hz)),
         )
     };
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     for hz in [24, 60, 144] {
         assert!(matches!(
             verdict(&source, hz),
@@ -339,7 +327,7 @@ fn an_inverted_range_can_be_compared_as_written() {
     // Ignoring the range wins over comparing it.
     let ignoring = SourceCapabilities {
         quirks: crate::types::source::QuirkFlags::IGNORE_REFRESH_RATE_RANGE,
-        ..Default::default()
+        ..tmds_only_source()
     };
     assert!(verdict(&ignoring, 60).is_none());
 }
@@ -348,7 +336,7 @@ fn an_inverted_range_can_be_compared_as_written() {
 fn an_inverted_range_can_be_replaced_with_sixty_hertz() {
     let sink = range_sink(Some(75), Some(50));
     let fbdev = RuleOptions::new().with_inverted_range(InvertedRange::SixtyHz);
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let verdict = |sink: &SinkCapabilities, hz: u16| {
         ConstraintRule::<Violation>::check(
             &RefreshRateCheck,
@@ -458,7 +446,7 @@ fn ignore_refresh_rate_range_quirk_bypasses_check() {
     };
     let source = SourceCapabilities {
         quirks: QuirkFlags::IGNORE_REFRESH_RATE_RANGE,
-        ..Default::default()
+        ..tmds_only_source()
     };
     // 144 Hz would normally be rejected (above declared max of 60 Hz).
     let result = ConstraintRule::<Violation>::check(
@@ -523,11 +511,7 @@ fn pixel_clock_check_applies_to_frl_candidate() {
     let m = mode(60);
     let result = ConstraintRule::<Violation>::check(
         &PixelClockCheck,
-        Inputs::new(
-            &sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        ),
+        Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default()),
         &CandidateConfig {
             mode: &m,
             declarations: crate::Declarations::of(&m),
@@ -556,7 +540,7 @@ fn frl_candidate_skips_tmds_check() {
     assert!(
         tmds_check(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::Rgb444,
@@ -574,7 +558,7 @@ fn no_limits_passes() {
     assert!(
         tmds_check(
             &SinkCapabilities::default(),
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::Rgb444,
@@ -593,7 +577,7 @@ fn within_sink_limit_passes() {
     assert!(
         tmds_check(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::Rgb444,
@@ -612,7 +596,7 @@ fn exceeds_sink_limit_rejected() {
     assert!(matches!(
         tmds_check(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::Rgb444,
@@ -656,7 +640,7 @@ fn deep_color_10bpc_increases_clock() {
     assert!(
         tmds_check(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::Rgb444,
@@ -668,7 +652,7 @@ fn deep_color_10bpc_increases_clock() {
     assert!(matches!(
         tmds_check(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::Rgb444,
@@ -692,7 +676,7 @@ fn hf_scdb_zero_rate_applies_340mhz_ceiling() {
     assert!(
         tmds_check(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::Rgb444,
@@ -711,7 +695,7 @@ fn hf_scdb_nonzero_rate_is_ceiling() {
     assert!(matches!(
         tmds_check(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::Rgb444,
@@ -747,7 +731,7 @@ fn sink_without_scdc(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities {
 fn sink_verdict(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violation> {
     tmds_check(
         sink,
-        &SourceCapabilities::default(),
+        &tmds_only_source(),
         &CableCapabilities::default(),
         mode,
         ColorFormat::Rgb444,
@@ -823,12 +807,8 @@ fn scdc_verdict(sink: &SinkCapabilities) -> Option<Violation> {
     let mode = uhd60();
     ConstraintRule::<Violation>::check(
         &TmdsClockCheck,
-        Inputs::new(
-            sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        )
-        .with_rules(&RuleOptions::new().with_scdc_requirement(ScdcRequirement::Above340Mhz)),
+        Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default())
+            .with_rules(&RuleOptions::new().with_scdc_requirement(ScdcRequirement::Above340Mhz)),
         &config(&mode),
     )
 }
@@ -883,12 +863,7 @@ fn sink_limit_mhz(rules: RuleOptions, sink: &SinkCapabilities) -> Option<u32> {
     let mode = VideoMode::new(3840, 2160, 60u32, false).with_pixel_clock(2_000_000);
     ConstraintRule::<Violation>::check(
         &TmdsClockCheck,
-        Inputs::new(
-            sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        )
-        .with_rules(&rules),
+        Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default()).with_rules(&rules),
         &config(&mode),
     )
     .map(|violation| match violation {
@@ -1010,7 +985,7 @@ fn twelve_bits_cost_half_as_much_again() {
     let verdict = |max_mhz| {
         tmds_check(
             &sink_with_tmds_limit(max_mhz),
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &uhd30,
             ColorFormat::Rgb444,
@@ -1033,7 +1008,7 @@ fn tmds_limit_source_is_sink_when_sink_is_binding() {
     assert!(matches!(
         tmds_check(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::Rgb444,
@@ -1082,7 +1057,7 @@ fn tmds_limit_source_is_cable_when_cable_is_binding() {
     assert!(matches!(
         tmds_check(
             &SinkCapabilities::default(),
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &cable,
             &m,
             ColorFormat::Rgb444,
@@ -1105,7 +1080,7 @@ fn ycbcr420_halves_clock_stays_within_limit() {
     assert!(matches!(
         tmds_check(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::Rgb444,
@@ -1117,7 +1092,7 @@ fn ycbcr420_halves_clock_stays_within_limit() {
     assert!(
         tmds_check(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::YCbCr420,
@@ -1133,10 +1108,7 @@ fn ycbcr420_halves_clock_stays_within_limit() {
 #[test]
 fn a_rate_too_large_to_state_is_refused() {
     let m = mode(60).with_pixel_clock(u32::MAX);
-    for source in [
-        source_with_tmds_limit(600_000),
-        SourceCapabilities::default(),
-    ] {
+    for source in [source_with_tmds_limit(600_000), tmds_only_source()] {
         let v = tmds_check(
             &SinkCapabilities::default(),
             &source,
@@ -1173,7 +1145,7 @@ fn the_largest_clock_is_held_to_the_limit() {
             ..
         })
     ));
-    assert!(check(&SourceCapabilities::default()).is_none());
+    assert!(check(&tmds_only_source()).is_none());
 }
 
 /// TMDS carries neither 6 nor 14 bits, so they are refused without any limit; on FRL the
@@ -1184,7 +1156,7 @@ fn depths_without_a_tmds_rate_are_refused() {
     let check = |depth, frl_rate| {
         tmds_check(
             &SinkCapabilities::default(),
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &m,
             ColorFormat::Rgb444,
@@ -1214,7 +1186,7 @@ fn a_rate_a_fraction_above_the_limit_is_refused() {
     let check = |clock_khz| {
         tmds_check(
             &sink_with_tmds_limit(340),
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             &mode(60).with_pixel_clock(clock_khz),
             ColorFormat::Rgb444,
@@ -1262,7 +1234,7 @@ fn zero_cable_tmds_limit_is_no_limit() {
             ..
         })
     ));
-    assert!(check(&SourceCapabilities::default()).is_none());
+    assert!(check(&tmds_only_source()).is_none());
 }
 
 fn passes(comparison: RangeRateComparison, rate: display_types::RefreshRate) -> bool {
@@ -1274,12 +1246,8 @@ fn passes(comparison: RangeRateComparison, rate: display_types::RefreshRate) -> 
     let mode = VideoMode::new(1920, 1080, rate, false);
     ConstraintRule::<Violation>::check(
         &RefreshRateCheck,
-        Inputs::new(
-            &sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        )
-        .with_rules(&RuleOptions::new().with_refresh_rate_comparison(comparison)),
+        Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default())
+            .with_rules(&RuleOptions::new().with_refresh_rate_comparison(comparison)),
         &config(&mode),
     )
     .is_none()
@@ -1432,12 +1400,7 @@ fn the_range_can_bound_listed_modes_too() {
     let (sink, listed) = listing(narrow_sink(), mode(24));
     let violation = ConstraintRule::<Violation>::check(
         &RefreshRateCheck,
-        Inputs::new(
-            &sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        )
-        .with_rules(&rules),
+        Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default()).with_rules(&rules),
         &config(&listed),
     );
     assert!(violation.is_some());
@@ -1450,12 +1413,8 @@ fn an_inverted_range_is_not_reported_for_a_mode_it_does_not_bound() {
         let mut warned = 0;
         ConstraintRule::<Violation>::warnings(
             &RefreshRateCheck,
-            Inputs::new(
-                &sink,
-                &SourceCapabilities::default(),
-                &CableCapabilities::default(),
-            )
-            .with_rules(&RuleOptions::new().with_refresh_rate_scope(scope)),
+            Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default())
+                .with_rules(&RuleOptions::new().with_refresh_rate_scope(scope)),
             &config(&listed),
             &mut |_| warned += 1,
         );
@@ -1476,12 +1435,8 @@ fn the_pixel_clock_maximum_bounds_a_listed_mode_only_when_asked() {
     assert!(pixel_clock_check(&sink, &listed).is_none());
     let violation = ConstraintRule::<Violation>::check(
         &PixelClockCheck,
-        Inputs::new(
-            &sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        )
-        .with_rules(&RuleOptions::new().with_pixel_clock_scope(RangeLimitScope::All)),
+        Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default())
+            .with_rules(&RuleOptions::new().with_pixel_clock_scope(RangeLimitScope::All)),
         &config(&listed),
     );
     assert!(violation.is_some());
@@ -1581,7 +1536,7 @@ fn by_depth_at_300_mhz(
     TmdsClockCheck.check(
         Inputs::new(
             &sink_with_tmds_limit(300),
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
         )
         .with_rules(&rules),
@@ -1626,7 +1581,7 @@ fn ycbcr422_at_16_bits_is_refused() {
             &TmdsClockCheck,
             Inputs::new(
                 &SinkCapabilities::default(),
-                &SourceCapabilities::default(),
+                &tmds_only_source(),
                 &CableCapabilities::default(),
             )
             .with_rules(&RuleOptions::new().with_ycbcr422_sink_rate(rate)),
@@ -1810,11 +1765,7 @@ fn the_pixel_clock_of_a_repeated_mode_counts_the_copies() {
         };
         ConstraintRule::<Violation>::check(
             &PixelClockCheck,
-            Inputs::new(
-                &sink,
-                &SourceCapabilities::default(),
-                &CableCapabilities::default(),
-            ),
+            Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default()),
             &config(&mode),
         )
     };
@@ -1834,11 +1785,7 @@ fn refused_at(sink: &SinkCapabilities, clock_khz: u32) -> Option<(u32, u32)> {
     driven.pixel_clock_khz = Some(clock_khz);
     ConstraintRule::<Violation>::check(
         &TmdsClockCheck,
-        Inputs::new(
-            sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        ),
+        Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default()),
         &config(&driven),
     )
     .map(|violation| match violation {
@@ -1899,11 +1846,7 @@ fn a_repeated_mode_is_listed_at_the_width_the_link_carries() {
         assert!(
             ConstraintRule::<Violation>::check(
                 &PixelClockCheck,
-                Inputs::new(
-                    &sink,
-                    &SourceCapabilities::default(),
-                    &CableCapabilities::default()
-                ),
+                Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default()),
                 &config(driven)
             )
             .is_none()
@@ -1922,4 +1865,30 @@ fn only_a_whole_multiple_of_a_width_may_be_its_repetition() {
     assert!(!may_repeat(1440, 1440));
     assert!(!may_repeat(1280, 1920));
     assert!(!may_repeat(0, 1440));
+}
+
+/// A known TMDS limit of 0 refuses every rate; an unknown one refuses none.
+#[test]
+fn a_known_zero_is_a_limit_and_an_unknown_one_is_none() {
+    let m = mode(60);
+    let check = |source: &SourceCapabilities| {
+        tmds_check(
+            &SinkCapabilities::default(),
+            source,
+            &CableCapabilities::unconstrained(),
+            &m,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth8,
+            HdmiForumFrl::NotSupported,
+        )
+    };
+    assert!(matches!(
+        check(&source_with_tmds_limit(0)),
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 0,
+            limit_source: crate::output::warning::LimitSource::Source,
+            ..
+        })
+    ));
+    assert!(check(&SourceCapabilities::unknown()).is_none());
 }

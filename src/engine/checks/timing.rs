@@ -606,11 +606,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             _ => u32::MAX,
         };
         let sink_limit = stated_mhz.map_or(u32::MAX, |mhz| u32::from(mhz) * 1000);
-        let source_limit = if source.max_tmds_clock > 0 {
-            source.max_tmds_clock
-        } else {
-            u32::MAX
-        };
+        // A known 0 is a limit of 0; an unknown limit is none.
+        let source_limit = source.max_tmds_clock_khz.known().unwrap_or(u32::MAX);
         let cable_limit = if cable.max_tmds_clock > 0 {
             cable.max_tmds_clock
         } else {

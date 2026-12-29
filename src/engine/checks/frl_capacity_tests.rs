@@ -2,7 +2,8 @@ use super::*;
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
 use crate::frl::{Assumptions, AudioLoad, AudioPacketType, FrlShortfall, UnmodelledAudio};
 use crate::output::warning::TaggedViolation;
-use crate::types::{CableCapabilities, Inputs, SourceCapabilities};
+use crate::types::source::tmds_only_source;
+use crate::types::{CableCapabilities, Inputs};
 use alloc::vec::Vec;
 use display_types::cea861::vic_to_mode;
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
@@ -13,7 +14,7 @@ fn rule_check(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> Option<V
         &FrlCapacityCheck,
         Inputs::new(
             sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::unconstrained(),
         ),
         config,
@@ -26,7 +27,7 @@ fn rule_warnings(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> Vec<W
         &FrlCapacityCheck,
         Inputs::new(
             sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::unconstrained(),
         ),
         config,
@@ -216,7 +217,7 @@ fn default_engine_collects_warnings_of_accepted_candidates() {
     let sink = no_audio_sink();
     let config = rgb(&mode, ColorBitDepth::Depth10, HdmiForumFrl::Rate3Gbps3Lanes);
     let engine = DefaultConstraintEngine::default();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
     let rejected: crate::engine::CheckResult<Warning, TaggedViolation<Violation>> =
         engine.check(Inputs::new(&sink, &source, &cable), &config);

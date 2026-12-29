@@ -165,9 +165,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `FrlCapacityMarginal` and `FrlCapacityUnverified`. `FrlRateExceeded::limit` stays
   `HdmiForumFrl`, since a limit can be no FRL at all. The names are the same, so a serialized
   value and a message read as before.
+- **`SourceCapabilities` can say that a limit is unknown**, with `Limit` and `Support`, and
+  an unknown limit refuses nothing. **`Default` changed meaning**: it was a source with no
+  TMDS limit, no FRL and no DSC, and is now `unknown()`, which states nothing, so it is
+  offered FRL and compression where the sink and cable take them. State what your source
+  lacks.
+
+  | 0.6.0                              | Now                                                    |
+  |------------------------------------|--------------------------------------------------------|
+  | `new(tmds_khz, frl, dsc)`          | `new(tmds_khz, frl).with_dsc(...)`                     |
+  | `max_tmds_clock: khz`              | `max_tmds_clock_khz: Limit::Known(khz)`                |
+  | `max_tmds_clock: 0` (no limit)     | `max_tmds_clock_khz: Limit::Unknown`                   |
+  | `max_frl_rate: rate`               | `max_frl_rate: Limit::Known(rate)`                     |
+  | `dsc: None`                        | `dsc: Support::No`                                     |
+  | `dsc: Some(caps)`                  | `dsc: Support::Yes(caps)`                              |
+  | (none)                             | `formats`, `scrambling`, `stereo`, `interlace`         |
+  | `Default`                          | `new(u32::MAX, HdmiForumFrl::NotSupported).with_dsc(Support::No)`, with `formats` as known |
+
+  A `max_tmds_clock_khz` of `Known(0)` is now a limit of 0, a source that sends no TMDS. The
+  cable's 0 still states no limit.
+- **A candidate that depends on a limit the source does not state carries
+  `Warning::SourceUnknown`**, from the new `SourceUnknownCheck` in `DEFAULT_CHECKS`. `new`
+  leaves `formats` and `dsc` unknown, so a source built with it alone warns on anything but
+  RGB at 8 bits, and on compression.
 
 ### Added
 
+- `Limit`, `Support`, `UnknownLimits` and `SourceUnknownCheck`; `SourceCapabilities::unknown`
+  and its `with_*` methods; `DscCapabilities::new`.
 - `sink_capabilities_from_display_with` and `SinkConversion`, the conversion's choices:
   `ycbcr_flags` (`YcbcrFlagsRevision`), from which CTA extension revision the YCbCr flags are
   read, from 2 by default; and `color_depth` (`ColorDepthSource`), the base block's by
