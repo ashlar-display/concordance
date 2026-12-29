@@ -1,5 +1,8 @@
 use super::*;
-use crate::engine::checks::{InvertedRange, RangeLimitScope, RangeRateComparison};
+use crate::engine::checks::{
+    InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
+    Ycbcr422SinkRate,
+};
 use crate::types::{CableCapabilities, Inputs, SinkCapabilities, SourceCapabilities};
 
 #[test]
@@ -26,6 +29,11 @@ fn the_defaults_are_those_of_the_types() {
         inverted_range: InvertedRange::default(),
         refresh_rate_scope: RangeLimitScope::default(),
         pixel_clock_scope: RangeLimitScope::default(),
+        scdc_requirement: ScdcRequirement::default(),
+        // Not a type of its own: above 340 MHz a link is scrambled.
+        unstated_hdmi_tmds_mhz: Some(340),
+        tmds_rate_choice: TmdsRateChoice::default(),
+        ycbcr422_sink_rate: Ycbcr422SinkRate::default(),
     };
     assert_eq!(RuleOptions::new(), of_the_types);
     assert_eq!(RuleOptions::default(), of_the_types);

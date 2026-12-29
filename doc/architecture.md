@@ -255,7 +255,7 @@ The settings are in `RuleOptions`, which `Inputs` borrows: `Inputs::new` takes t
 and `with_rules` sets others, for the probe, an engine and a negotiation alike:
 
 ```rust
-use concordance::engine::checks::RangeRateComparison;
+use concordance::engine::checks::{RangeRateComparison, ScdcRequirement};
 use concordance::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
 
 let (sink, source, cable) = (
@@ -263,7 +263,9 @@ let (sink, source, cable) = (
     SourceCapabilities::default(),
     CableCapabilities::default(),
 );
-let rules = RuleOptions::new().with_refresh_rate_comparison(RangeRateComparison::OnePercent);
+let rules = RuleOptions::new()
+    .with_refresh_rate_comparison(RangeRateComparison::OnePercent)
+    .with_scdc_requirement(ScdcRequirement::Above340Mhz);
 let inputs = Inputs::new(&sink, &source, &cable).with_rules(&rules);
 ```
 

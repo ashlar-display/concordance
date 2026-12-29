@@ -1,8 +1,11 @@
 use super::*;
-use crate::engine::checks::{InvertedRange, RangeLimitScope, RangeRateComparison};
+use crate::engine::checks::{
+    InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
+    Ycbcr422SinkRate,
+};
 use crate::types::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
 use alloc::string::ToString;
-use display_types::cea861::HdmiForumFrl;
+use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags};
 use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, VideoMode};
 
 fn mode(refresh_rate: u16) -> VideoMode {
@@ -276,5 +279,123 @@ fn the_probe_reads_the_pixel_clock_scope() {
     assert_eq!(
         all,
         ["[pixel_clock_ceiling] pixel clock 148 MHz exceeds sink limit of 100 MHz"]
+    );
+}
+
+/// A sink whose HDMI VSDB states `vsdb_mhz` and whose HDMI Forum block states `forum_mhz`,
+/// without SCDC.
+fn hdmi_sink(vsdb_mhz: Option<u16>, forum_mhz: Option<u16>) -> SinkCapabilities {
+    SinkCapabilities {
+        hdmi_vsdb: Some(HdmiVsdb::new(
+            0,
+            HdmiVsdbFlags::empty(),
+            vsdb_mhz,
+            None,
+            None,
+            None,
+            None,
+        )),
+        hdmi_forum: forum_mhz.map(|mhz| forum(mhz, HdmiForumFrl::NotSupported)),
+        ..typical_sink()
+    }
+}
+
+/// An HDMI Forum block with these rates and nothing else.
+fn forum(max_tmds_rate_mhz: u16, max_frl_rate: HdmiForumFrl) -> HdmiForumSinkCap {
+    HdmiForumSinkCap::new(
+        1,
+        max_tmds_rate_mhz,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        max_frl_rate,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        None,
+        None,
+        None,
+    )
+}
+
+/// 3840×2160 at 60 Hz, a 594 MHz pixel clock.
+fn uhd60() -> VideoMode {
+    mode(60).with_pixel_clock(594_000)
+}
+
+#[test]
+fn the_probe_reads_the_scdc_requirement() {
+    let [default, required] = under_both(
+        &hdmi_sink(Some(600), None),
+        &rgb8(&uhd60()),
+        RuleOptions::new().with_scdc_requirement(ScdcRequirement::Above340Mhz),
+    );
+    assert!(default.is_empty(), "{default:?}");
+    assert_eq!(
+        required,
+        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds sink limit of 340 MHz"]
+    );
+}
+
+#[test]
+fn the_probe_reads_the_ceiling_of_a_sink_that_states_no_rate() {
+    let [default, unbounded] = under_both(
+        &hdmi_sink(None, None),
+        &rgb8(&uhd60()),
+        RuleOptions::new().with_unstated_hdmi_tmds_mhz(None),
+    );
+    assert_eq!(
+        default,
+        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds sink limit of 340 MHz"]
+    );
+    assert!(unbounded.is_empty(), "{unbounded:?}");
+}
+
+#[test]
+fn the_probe_reads_the_tmds_rate_choice() {
+    let [default, nvidia] = under_both(
+        &hdmi_sink(Some(600), Some(350)),
+        &rgb8(&uhd60()),
+        RuleOptions::new().with_tmds_rate_choice(TmdsRateChoice::Nvidia),
+    );
+    assert_eq!(
+        default,
+        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds sink limit of 350 MHz"]
+    );
+    assert!(nvidia.is_empty(), "{nvidia:?}");
+}
+
+#[test]
+fn the_probe_reads_the_sink_rate_of_ycbcr422() {
+    let mut sink = hdmi_sink(Some(165), None);
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    sink.edid_version = Some(display_types::EdidVersion {
+        version: 1,
+        revision: 4,
+    });
+    sink.base_depth = Some(ColorBitDepth::Depth12);
+    let driven = mode(60).with_pixel_clock(148_500);
+    let [default, by_depth] = under_both(
+        &sink,
+        &config(&driven, ColorFormat::YCbCr422, ColorBitDepth::Depth12),
+        RuleOptions::new().with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth),
+    );
+    assert!(default.is_empty(), "{default:?}");
+    assert_eq!(
+        by_depth,
+        ["[tmds_clock_ceiling] TMDS rate 222.75 MHz exceeds sink limit of 165 MHz"]
     );
 }

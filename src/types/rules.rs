@@ -1,6 +1,9 @@
 //! The settings of the built-in rules.
 
-use crate::engine::checks::{InvertedRange, RangeLimitScope, RangeRateComparison};
+use crate::engine::checks::{
+    InvertedRange, RangeLimitScope, RangeRateComparison, SCRAMBLED_ABOVE_MHZ, ScdcRequirement,
+    TmdsRateChoice, Ycbcr422SinkRate,
+};
 
 /// The settings of the built-in constraint rules, for behaviour on which implementations
 /// differ.
@@ -25,8 +28,8 @@ pub struct RuleOptions {
     pub refresh_rate_comparison: RangeRateComparison,
     /// What is done with a range whose minimum is above its maximum.
     ///
-    /// [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck] reads it. It acts only on the
-    /// modes [`refresh_rate_scope`][Self::refresh_rate_scope] says the range bounds.
+    /// [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck] reads it. It acts only on
+    /// the modes [`refresh_rate_scope`][Self::refresh_rate_scope] says the range bounds.
     pub inverted_range: InvertedRange,
     /// Which modes the range bounds.
     ///
@@ -37,6 +40,41 @@ pub struct RuleOptions {
     /// [`PixelClockCheck`][crate::engine::checks::PixelClockCheck] reads it. It is apart from
     /// [`refresh_rate_scope`][Self::refresh_rate_scope]: the two can differ.
     pub pixel_clock_scope: RangeLimitScope,
+    /// Whether a rate above 340 MHz needs the sink's SCDC.
+    ///
+    /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it.
+    pub scdc_requirement: ScdcRequirement,
+    /// The ceiling of an HDMI sink that states no maximum TMDS rate: its HDMI VSDB has no
+    /// value or a 0, and its HDMI Forum block
+    /// ([`HdmiForumSinkCap::max_tmds_rate_mhz`][display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz])
+    /// is absent or says 0. `None` sets no ceiling, and so does `Some(0)`: 0 states no value,
+    /// as in the EDID.
+    ///
+    /// [`TmdsRateChoice::Nvidia`] leaves no such sink, so this has no effect under it. Under
+    /// [`ScdcRequirement::Above340Mhz`] such a sink cannot be scrambled and is sent at most
+    /// 340 MHz, whatever is set here. Under [`Ycbcr422SinkRate::ByDepth`] the value set here
+    /// is still held against the multiplied rate.
+    ///
+    /// Implementations do not agree, and `Some(340)` is chosen: nouveau (Linux
+    /// `4dce97c6c265`, `drivers/gpu/drm/nouveau/nouveau_connector.c:1126`–`:1132`, without
+    /// scrambling support), NVIDIA (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/nvidia-modeset/src/nvkms-hdmi.c:2444`–`:2458`) and Rockchip (rockchip-linux
+    /// `1ba51b059f25`, `drivers/gpu/drm/rockchip/dw_hdmi-rockchip.c:1968`–`:1976`) hold such
+    /// a sink to 340 MHz, HiSilicon (`1ee91262fff0`, `drv_hdmi_intf.c:653`–`:658`) to 300,
+    /// and i915, amdgpu, meson, Linux's DRM helper and Qualcomm set no limit.
+    ///
+    /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it.
+    pub unstated_hdmi_tmds_mhz: Option<u16>,
+    /// Which of the HDMI VSDB's and the HDMI Forum block's rates is the sink's limit.
+    ///
+    /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it. Under
+    /// [`TmdsRateChoice::Nvidia`],
+    /// [`unstated_hdmi_tmds_mhz`][Self::unstated_hdmi_tmds_mhz] has no effect.
+    pub tmds_rate_choice: TmdsRateChoice,
+    /// The rate held against the sink's limit for YCbCr 4:2:2.
+    ///
+    /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it.
+    pub ycbcr422_sink_rate: Ycbcr422SinkRate,
 }
 
 impl RuleOptions {
@@ -47,6 +85,10 @@ impl RuleOptions {
             inverted_range: InvertedRange::NotApplied,
             refresh_rate_scope: RangeLimitScope::Unlisted,
             pixel_clock_scope: RangeLimitScope::Unlisted,
+            scdc_requirement: ScdcRequirement::NotRequired,
+            unstated_hdmi_tmds_mhz: Some(SCRAMBLED_ABOVE_MHZ),
+            tmds_rate_choice: TmdsRateChoice::ForumWhereStated,
+            ycbcr422_sink_rate: Ycbcr422SinkRate::AsSent,
         }
     }
 
@@ -74,6 +116,33 @@ impl RuleOptions {
     /// Sets [`pixel_clock_scope`][Self::pixel_clock_scope].
     pub const fn with_pixel_clock_scope(mut self, pixel_clock_scope: RangeLimitScope) -> Self {
         self.pixel_clock_scope = pixel_clock_scope;
+        self
+    }
+
+    /// Sets [`scdc_requirement`][Self::scdc_requirement].
+    pub const fn with_scdc_requirement(mut self, scdc_requirement: ScdcRequirement) -> Self {
+        self.scdc_requirement = scdc_requirement;
+        self
+    }
+
+    /// Sets [`unstated_hdmi_tmds_mhz`][Self::unstated_hdmi_tmds_mhz].
+    pub const fn with_unstated_hdmi_tmds_mhz(
+        mut self,
+        unstated_hdmi_tmds_mhz: Option<u16>,
+    ) -> Self {
+        self.unstated_hdmi_tmds_mhz = unstated_hdmi_tmds_mhz;
+        self
+    }
+
+    /// Sets [`tmds_rate_choice`][Self::tmds_rate_choice].
+    pub const fn with_tmds_rate_choice(mut self, tmds_rate_choice: TmdsRateChoice) -> Self {
+        self.tmds_rate_choice = tmds_rate_choice;
+        self
+    }
+
+    /// Sets [`ycbcr422_sink_rate`][Self::ycbcr422_sink_rate].
+    pub const fn with_ycbcr422_sink_rate(mut self, ycbcr422_sink_rate: Ycbcr422SinkRate) -> Self {
+        self.ycbcr422_sink_rate = ycbcr422_sink_rate;
         self
     }
 }

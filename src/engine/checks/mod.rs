@@ -6,6 +6,7 @@ mod timing;
 pub use color::{BitDepthCheck, ColorEncodingCheck, Ycbcr422Depth, Ycbcr422SdInterlaced};
 pub use dsc::DscCheck;
 pub use frl::{DviFrl, FrlCapacityCheck, FrlCeilingCheck};
+pub(crate) use timing::SCRAMBLED_ABOVE_MHZ;
 pub use timing::{
     InvertedRange, PixelClockCheck, RangeLimitScope, RangeRateComparison, RefreshRateCheck,
     ScdcRequirement, TmdsClockCheck, TmdsRateChoice, Ycbcr422SinkRate,
@@ -22,7 +23,7 @@ pub static DEFAULT_CHECKS: CheckList<Violation> = &[
     &FrlCeilingCheck::new(),
     &RefreshRateCheck,
     &PixelClockCheck,
-    &TmdsClockCheck::new(),
+    &TmdsClockCheck,
     &ColorEncodingCheck::new(),
     &BitDepthCheck::new(),
     &DscCheck,
