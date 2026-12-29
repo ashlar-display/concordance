@@ -1800,8 +1800,10 @@ fn a_repeated_mode_the_sink_prefers_is_the_native_size() {
     };
     assert_eq!(first(&preferred), (1440, 480));
 
-    let mut marked = SinkCapabilities::default();
-    marked.displayid_preferred_modes = vec![sd(720)];
+    let marked = SinkCapabilities {
+        displayid_preferred_modes: vec![sd(720)],
+        ..SinkCapabilities::default()
+    };
     assert_eq!(first(&marked), (1440, 480));
 
     let mut stated = SinkCapabilities {
