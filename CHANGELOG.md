@@ -195,10 +195,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stereo (`VideoMode::stereo`, or `type_ix_stereo` `Stereo`) was offered like any other; now
   `Violation::StereoUnsupported` refuses it. Set `stereo` if your source adds the 3D
   signalling itself, which no configuration carries.
+- **A source that cannot scramble** (`scrambling` `false`) refuses TMDS rates above 340 MHz
+  (`Violation::ScramblingUnsupported`).
 
 ### Added
 
-- `InterlaceCheck` and `StereoCheck`.
+- `InterlaceCheck`, `StereoCheck` and `ScramblingCheck`.
 - `Limit`, `Support`, `UnknownLimits` and `SourceUnknownCheck`; `SourceCapabilities::unknown`
   and its `with_*` methods; `DscCapabilities::new`.
 - `sink_capabilities_from_display_with` and `SinkConversion`, the conversion's choices:

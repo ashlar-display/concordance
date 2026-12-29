@@ -3,10 +3,9 @@ use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
 use crate::types::source::QuirkFlags;
 use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
-#[cfg(any(feature = "alloc", feature = "std"))]
-use display_types::VideoMode;
 use display_types::{
-    ColorFormat, LinkMode, pixel_clock_khz, repeated_form, tmds_character_rate_khz,
+    ColorBitDepth, ColorFormat, LinkMode, VideoMode, pixel_clock_khz, repeated_form,
+    tmds_character_rate_khz,
 };
 
 /// How a mode's refresh rate is compared with a sink's range limits, which are whole hertz.
@@ -399,6 +398,18 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
 // Linux `intel_hdmi.c` (4dce97c6c265) 2437 and `nouveau_connector.c` 1126-1132.
 pub(crate) const SCRAMBLED_ABOVE_MHZ: u16 = 340;
 
+/// The TMDS character rate `mode` is sent at, in kHz and rounded up; `None` where there is
+/// none for the encoding and depth, or none a `u32` holds. A mode sent with its pixels
+/// repeated counts the copies.
+pub(super) fn tmds_rate_khz(
+    mode: &VideoMode,
+    encoding: ColorFormat,
+    depth: ColorBitDepth,
+) -> Option<u32> {
+    let pixel_clock_khz = pixel_clock_khz(&repeated_form(mode));
+    tmds_character_rate_khz(pixel_clock_khz, encoding, depth)
+}
+
 /// The ceiling of a DVI sink that states none: the single link's. A source that drives a dual
 /// link is not modelled.
 // Linux `intel_hdmi.c` (4dce97c6c265) 1875-1880 and NVIDIA `nvkms-dpy.c` (open-gpu-kernel-modules
@@ -537,11 +548,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             return None;
         }
 
-        // A mode sent with its pixels repeated counts the copies.
-        let pixel_clock_khz = pixel_clock_khz(&repeated_form(config.mode));
-
-        let rate_khz =
-            |encoding| tmds_character_rate_khz(pixel_clock_khz, encoding, config.bit_depth);
+        let rate_khz = |encoding| tmds_rate_khz(config.mode, encoding, config.bit_depth);
         let Some(tmds_khz) = rate_khz(config.color_encoding) else {
             return Some(
                 Violation::NoTmdsRate {

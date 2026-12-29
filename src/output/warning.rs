@@ -266,6 +266,14 @@ pub enum Violation {
         limit_source: LimitSource,
     },
 
+    /// The TMDS character rate is above 340 MHz, where the link is scrambled, and the source
+    /// cannot scramble.
+    #[error("TMDS rate {} MHz needs scrambling, which the source lacks", Mhz(*required_khz))]
+    ScramblingUnsupported {
+        /// The TMDS character rate in kHz, rounded up.
+        required_khz: u32,
+    },
+
     /// The candidate is on TMDS, which has no character rate for its encoding and depth: 6 or
     /// 14 bits, or YCbCr 4:2:2 at 16. A rate too large for a `u32` of kHz is reported so too.
     #[error(

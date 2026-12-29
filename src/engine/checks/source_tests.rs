@@ -213,3 +213,48 @@ fn a_timing_is_stereo_if_every_declaration_that_describes_it_says_so() {
     // Where none describes the timing, all of them decide.
     assert!(!refused(&[&untimed]));
 }
+
+#[test]
+fn a_source_that_cannot_scramble_is_held_to_340_mhz_on_tmds() {
+    use ColorBitDepth::{Depth8, Depth10, Depth12};
+    use ColorFormat::{Rgb444, YCbCr420, YCbCr422};
+
+    let at = |khz| {
+        let mut mode = VideoMode::new(3840, 2160, 60u16, false);
+        mode.pixel_clock_khz = Some(khz);
+        mode
+    };
+    let refusal = |source: &SourceCapabilities, khz, encoding, depth, link| {
+        let sink = SinkCapabilities::default();
+        let cable = CableCapabilities::unconstrained();
+        let mode = at(khz);
+        let config = CandidateConfig::new(&mode, encoding, depth, link);
+        ConstraintRule::<Violation>::check(
+            &ScramblingCheck,
+            Inputs::new(&sink, source, &cable),
+            &config,
+        )
+    };
+    let without = tmds_only_source().with_scrambling(false);
+    let required = |khz, encoding, depth| match refusal(&without, khz, encoding, depth, TMDS) {
+        Some(Violation::ScramblingUnsupported { required_khz }) => Some(required_khz),
+        None => None,
+        Some(other) => panic!("{other:?}"),
+    };
+    assert_eq!(required(340_000, Rgb444, Depth8), None);
+    assert_eq!(required(340_001, Rgb444, Depth8), Some(340_001));
+    // The rate sent: half for 4:2:0, the 8-bit one for 4:2:2, by the depth otherwise.
+    assert_eq!(required(594_000, YCbCr420, Depth8), None);
+    assert_eq!(required(594_000, YCbCr420, Depth10), Some(371_250));
+    assert_eq!(required(297_000, YCbCr422, Depth12), None);
+    assert_eq!(required(297_000, Rgb444, Depth10), Some(371_250));
+    // Without a rate, the TMDS clock check refuses; FRL has no TMDS rate.
+    assert_eq!(required(594_000, YCbCr422, ColorBitDepth::Depth16), None);
+    assert!(refusal(&without, 594_000, Rgb444, Depth8, frl(false)).is_none());
+    // A source scrambles unless it says it cannot.
+    for source in [tmds_only_source(), SourceCapabilities::unknown()] {
+        assert!(refusal(&source, 594_000, Rgb444, Depth8, TMDS).is_none());
+    }
+    let name: &dyn ConstraintRule<Violation> = &ScramblingCheck;
+    assert_eq!(name.display_name(), "scrambling");
+}

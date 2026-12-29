@@ -3,6 +3,7 @@ use display_types::{
 };
 
 use crate::diagnostic::Diagnostic;
+use crate::engine::checks::timing::{SCRAMBLED_ABOVE_MHZ, tmds_rate_khz};
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{UnknownLimits, Violation, Warning};
 use crate::types::{CandidateConfig, Inputs, Limit, Support};
@@ -55,6 +56,33 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for StereoCheck {
     fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
         (!inputs.source.stereo && config.deciding().all(is_stereo))
             .then(|| Violation::StereoUnsupported.into())
+    }
+
+    fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, _: &mut dyn FnMut(Warning)) {}
+}
+
+/// Refuses a TMDS character rate above 340 MHz, where the link is scrambled, for a source
+/// whose [`scrambling`][crate::SourceCapabilities::scrambling] is `false`.
+///
+/// The rate is the one sent, rounded up to the next kHz. A candidate without a rate is
+/// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck]'s to refuse. Whether the sink
+/// needs SCDC for such a rate is
+/// [`RuleOptions::scdc_requirement`][crate::RuleOptions::scdc_requirement]'s.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ScramblingCheck;
+
+impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ScramblingCheck {
+    fn display_name(&self) -> &'static str {
+        "scrambling"
+    }
+
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        if inputs.source.scrambling || config.link != LinkMode::Tmds {
+            return None;
+        }
+        let required_khz = tmds_rate_khz(config.mode, config.color_encoding, config.bit_depth)?;
+        (required_khz > u32::from(SCRAMBLED_ABOVE_MHZ) * 1000)
+            .then(|| Violation::ScramblingUnsupported { required_khz }.into())
     }
 
     fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, _: &mut dyn FnMut(Warning)) {}

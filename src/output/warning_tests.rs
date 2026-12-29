@@ -196,3 +196,16 @@ fn unknown_limits_are_named_in_words() {
         assert_eq!(message(limits), format!("{prefix}{names}"));
     }
 }
+
+#[test]
+fn a_rate_that_needs_scrambling_is_shown_in_mhz() {
+    assert_eq!(
+        format!(
+            "{}",
+            Violation::ScramblingUnsupported {
+                required_khz: 340_001
+            }
+        ),
+        "TMDS rate 340.001 MHz needs scrambling, which the source lacks"
+    );
+}

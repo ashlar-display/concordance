@@ -246,7 +246,7 @@ Returns structured violations, not just a boolean.
 
 The default implementation enforces HDMI rules, in this order
 (`engine::checks::DEFAULT_CHECKS`): the source's interlace and stereo, FRL ceiling, refresh rate range, pixel clock ceiling,
-TMDS clock ceiling, colour encoding, bit depth, DSC, FRL capacity (the costliest, and a
+TMDS clock ceiling, scrambling, colour encoding, bit depth, DSC, FRL capacity (the costliest, and a
 candidate rejected for a more basic reason is reported for that reason), and last the
 unknown limits of the source, a rule that refuses nothing: a check list without it loses
 `Warning::SourceUnknown`. Callers can wrap or
@@ -259,6 +259,7 @@ What a source states it cannot do is refused, each by a rule of its own:
 |------------------|------------------------------------------------|-----------------------|
 | `InterlaceCheck` | an interlaced mode, where `interlace` is false | `InterlaceUnsupported` |
 | `StereoCheck`    | a stereo timing, where `stereo` is false       | `StereoUnsupported`   |
+| `ScramblingCheck` | a TMDS rate above 340 MHz as sent, where `scrambling` is false | `ScramblingUnsupported { required_khz }` |
 
 A stereo timing is one that `stereo` or a `type_ix_stereo` of `Stereo` marks. `source.stereo`
 means that the source adds the 3D signalling itself, since the configuration does not carry
