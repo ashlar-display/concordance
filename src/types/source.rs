@@ -100,6 +100,9 @@ impl DscCapabilities {
 /// What a caller does not know it leaves unknown, rather than inventing a limit:
 /// [`unknown`][Self::unknown] states nothing, and [`new`][Self::new] the two link rates.
 ///
+/// Serialized data without a field takes that field's default, the one
+/// [`unknown`][Self::unknown] has: what is not stated is unknown.
+///
 /// ```
 /// use concordance::{Limit, SourceCapabilities, Support};
 /// use display_types::cea861::HdmiForumFrl;
@@ -115,8 +118,12 @@ impl DscCapabilities {
 /// assert_eq!(source, SourceCapabilities::default());
 /// ```
 #[non_exhaustive]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
 pub struct SourceCapabilities {
     /// Maximum TMDS character rate the source can output, in kHz.
     ///

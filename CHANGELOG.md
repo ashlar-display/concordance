@@ -229,7 +229,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`Ycbcr422Depth`) and `dvi_frl` (`DviFrl`).
 - With the `serde` feature, `RuleOptions` and the types of its settings serialize, as do
   `SinkConversion`, `YcbcrFlagsRevision` and `ColorDepthSource`; a field absent from the data
-  of `RuleOptions` or `SinkConversion` takes its default.
+  of `RuleOptions`, `SinkConversion` or `SourceCapabilities` takes its default, which for a
+  source's limit is unknown.
 - `SinkCapabilities::edid_version`, `base_depth` and `interface`.
 - `Violation::NoTmdsRate`.
 

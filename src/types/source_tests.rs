@@ -107,3 +107,33 @@ fn a_source_round_trips_through_serde() {
         assert_eq!(read, source);
     }
 }
+
+#[cfg(feature = "serde")]
+#[test]
+fn a_field_absent_from_serialized_data_takes_its_default() {
+    let src: SourceCapabilities = serde_json::from_str("{}").unwrap();
+    assert_eq!(src, SourceCapabilities::unknown());
+
+    let src: SourceCapabilities = serde_json::from_str(r#"{"interlace":false}"#).unwrap();
+    assert_eq!(src, SourceCapabilities::unknown().with_interlace(false));
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn every_field_survives_a_round_trip() {
+    let mut formats = ColorCapabilities::default();
+    formats.rgb444 = display_types::ColorBitDepths::BPC_8;
+    let src = SourceCapabilities::new(600_000, HdmiForumFrl::Rate12Gbps4Lanes)
+        .with_formats(Limit::Known(formats))
+        .with_dsc(Support::Yes(DscCapabilities::new(true, 4, 128)))
+        .with_scrambling(false)
+        .with_stereo(true)
+        .with_interlace(false)
+        .with_quirks(QuirkFlags::IGNORE_REFRESH_RATE_RANGE);
+
+    let written = serde_json::to_string(&src).unwrap();
+    assert_eq!(
+        serde_json::from_str::<SourceCapabilities>(&written).unwrap(),
+        src
+    );
+}
