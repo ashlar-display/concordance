@@ -68,6 +68,12 @@ pub enum YcbcrFlagsRevision {
 #[cfg(any(feature = "alloc", feature = "std"))]
 const YCBCR_FLAGS_REVISION: u8 = 2;
 
+/// The CTA header flags [`YcbcrFlagsRevision`] is about.
+#[cfg(any(feature = "alloc", feature = "std"))]
+const YCBCR_FLAGS: display_types::cea861::Cea861Flags =
+    display_types::cea861::Cea861Flags::YCBCR_444
+        .union(display_types::cea861::Cea861Flags::YCBCR_422);
+
 /// Warning produced by [`sink_capabilities_from_display`] during EDID parsing.
 ///
 /// Returned alongside [`SinkCapabilities`] to surface construction-time anomalies
@@ -305,6 +311,10 @@ fn is_vic(entry: u8) -> bool {
 /// Vendor-Specific Data Block when both are present (the former is the HDMI 2.1
 /// mechanism; the latter is the older HDMI 2.0 mechanism for the same data).
 ///
+/// The CTA extension's YCbCr flags are read from revision 2
+/// ([`YcbcrFlagsRevision::FromRevision2`]); [`sink_capabilities_from_display_with`] takes
+/// another choice.
+///
 /// The colour depth is the EDID base block's,
 /// [`base_color_bit_depth`](display_types::DisplayCapabilities::base_color_bit_depth):
 /// `color_bit_depth`, which a DisplayID block may replace, is not read.
@@ -324,7 +334,7 @@ pub fn sink_capabilities_from_display_with(
     caps: &display_types::DisplayCapabilities,
     ycbcr_flags: YcbcrFlagsRevision,
 ) -> (SinkCapabilities, Vec<SinkBuildWarning>) {
-    use display_types::cea861::{Cea861Capabilities, Cea861Flags};
+    use display_types::cea861::Cea861Capabilities;
     use display_types::{
         ColorBitDepth, ColorBitDepths, VideoInterface, color_capabilities_from_edid,
     };
@@ -339,7 +349,7 @@ pub fn sink_capabilities_from_display_with(
         let too_old = ycbcr_flags == YcbcrFlagsRevision::FromRevision2
             && c.revision.is_some_and(|r| r < YCBCR_FLAGS_REVISION);
         if too_old {
-            c.flags - (Cea861Flags::YCBCR_444 | Cea861Flags::YCBCR_422)
+            c.flags - YCBCR_FLAGS
         } else {
             c.flags
         }

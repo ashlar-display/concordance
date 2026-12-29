@@ -17,8 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   width and clock the link carries, and the TMDS clock, pixel clock and FRL capacity checks
   count it so: they counted the unrepeated clock.
 - **`sink_capabilities_from_display` reads YCbCr 4:4:4 and 4:2:2 from the CTA extension's
-  flags** as well as the base block, so an ordinary HDMI television now yields them, and the
-  list holds those configurations. `POWER_SAVING`, which prefers the simpler format, can now
+  flags**, from extension revision 2, as well as the base block, so an ordinary HDMI
+  television now yields them, and the list holds those configurations. `POWER_SAVING`, which prefers the simpler format, can now
   put one first.
 - **YCbCr 4:2:2 is offered above 8 bits**, up to 12: on EDID 1.4 up to the base block's depth,
   otherwise as deep as RGB. `BitDepthCheck` reads this from the new
@@ -75,7 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `sink_capabilities_from_display_with` and `YcbcrFlagsRevision`: from which CTA extension
   revision the YCbCr 4:4:4 and 4:2:2 flags are read. From revision 2 by default, which
-  `sink_capabilities_from_display` now applies; `AnyRevision` reads them as before.
+  `sink_capabilities_from_display` applies; `AnyRevision` reads them at any revision.
 - `SinkCapabilities::preferred_mode`, `displayid_preferred_modes` and `native_pixels`, which
   `sink_capabilities_from_display` fills.
 - `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the
