@@ -1717,3 +1717,16 @@ fn a_repeated_mode_is_listed_at_the_width_the_link_carries() {
         );
     }
 }
+
+#[test]
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn only_a_whole_multiple_of_a_width_may_be_its_repetition() {
+    use super::may_repeat;
+
+    assert!(may_repeat(720, 1440));
+    assert!(may_repeat(1440, 720));
+    assert!(may_repeat(720, 2880));
+    assert!(!may_repeat(1440, 1440));
+    assert!(!may_repeat(1280, 1920));
+    assert!(!may_repeat(0, 1440));
+}

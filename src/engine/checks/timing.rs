@@ -160,12 +160,28 @@ fn is_listed(_: &SinkCapabilities, config: &CandidateConfig<'_>) -> bool {
 #[cfg(any(feature = "alloc", feature = "std"))]
 const PIXEL_CLOCK_STEP_KHZ: u32 = 10;
 
+/// Whether widths `a` and `b` differ as a pixel-repeated mode's two widths do.
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn may_repeat(a: u16, b: u16) -> bool {
+    let (narrow, wide) = (a.min(b), a.max(b));
+    narrow != wide && narrow != 0 && wide % narrow == 0
+}
+
 /// Whether `mode` is the mode the sink's `entry` lists.
 #[cfg(any(feature = "alloc", feature = "std"))]
 fn same_mode(entry: &VideoMode, mode: &VideoMode) -> bool {
+    if entry.height != mode.height {
+        return false;
+    }
     // A pixel-repeated mode matches its entry at either width: a negotiated configuration
-    // holds the one the link carries, whatever the sink lists.
-    let (entry, mode) = (&repeated_form(entry), &repeated_form(mode));
+    // holds the one the link carries, whatever the sink lists. Widening looks the timing up,
+    // and this runs for every candidate against every entry, so it is done only where one
+    // width is a multiple of the other.
+    let widened =
+        may_repeat(entry.width, mode.width).then(|| (repeated_form(entry), repeated_form(mode)));
+    let (entry, mode) = widened
+        .as_ref()
+        .map_or((entry, mode), |(entry, mode)| (entry, mode));
     let shape = |m: &VideoMode| {
         (
             m.width,
