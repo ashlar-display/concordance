@@ -259,3 +259,22 @@ fn the_probe_reads_the_refresh_rate_scope() {
         ["[refresh_rate_range] refresh rate 240.000 Hz outside sink range [24, 144] Hz"]
     );
 }
+
+#[test]
+fn the_probe_reads_the_pixel_clock_scope() {
+    // A listed mode above the maximum pixel clock.
+    let listed = mode(60).with_pixel_clock(148_500);
+    let mut sink = typical_sink();
+    sink.max_pixel_clock_mhz = Some(100);
+    sink.supported_modes = crate::types::SupportedModes::from_vec(alloc::vec![listed.clone()]).0;
+    let [default, all] = under_both(
+        &sink,
+        &rgb8(&listed),
+        RuleOptions::new().with_pixel_clock_scope(RangeLimitScope::All),
+    );
+    assert!(default.is_empty(), "{default:?}");
+    assert_eq!(
+        all,
+        ["[pixel_clock_ceiling] pixel clock 148 MHz exceeds sink limit of 100 MHz"]
+    );
+}

@@ -21,7 +21,7 @@ use crate::output::warning::Violation;
 pub static DEFAULT_CHECKS: CheckList<Violation> = &[
     &FrlCeilingCheck::new(),
     &RefreshRateCheck,
-    &PixelClockCheck::new(),
+    &PixelClockCheck,
     &TmdsClockCheck::new(),
     &ColorEncodingCheck::new(),
     &BitDepthCheck::new(),

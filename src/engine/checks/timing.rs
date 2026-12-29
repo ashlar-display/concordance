@@ -349,29 +349,11 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
 /// clock ceiling is independent of encoding, bit depth, and whether the link is TMDS
 /// or FRL.
 ///
-/// By default the maximum bounds only a mode the sink does not list; [`scope`][Self::scope]
-/// says which modes it bounds.
-#[non_exhaustive]
+/// By default the maximum bounds only a mode the sink does not list;
+/// [`RuleOptions::pixel_clock_scope`][crate::RuleOptions::pixel_clock_scope] says which modes
+/// it bounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct PixelClockCheck {
-    /// Which modes the maximum bounds.
-    pub scope: RangeLimitScope,
-}
-
-impl PixelClockCheck {
-    /// The check with the default scope, [`RangeLimitScope::Unlisted`].
-    pub const fn new() -> Self {
-        Self {
-            scope: RangeLimitScope::Unlisted,
-        }
-    }
-
-    /// Sets which modes the maximum bounds, returning the updated check.
-    pub const fn with_scope(mut self, scope: RangeLimitScope) -> Self {
-        self.scope = scope;
-        self
-    }
-}
+pub struct PixelClockCheck;
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
     fn display_name(&self) -> &'static str {
@@ -387,9 +369,9 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
     }
 
     fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
-        let Inputs { sink, .. } = inputs;
+        let Inputs { sink, rules, .. } = inputs;
         let limit_mhz = sink.max_pixel_clock_mhz? as u32;
-        if !self.scope.applies(sink, config) {
+        if !rules.pixel_clock_scope.applies(sink, config) {
             return None;
         }
         // A mode sent with its pixels repeated counts the copies.

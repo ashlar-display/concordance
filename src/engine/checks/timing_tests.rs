@@ -45,7 +45,7 @@ fn tmds_check(
 
 fn pixel_clock_check(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violation> {
     ConstraintRule::<Violation>::check(
-        &PixelClockCheck::new(),
+        &PixelClockCheck,
         Inputs::new(
             sink,
             &SourceCapabilities::default(),
@@ -518,7 +518,7 @@ fn pixel_clock_check_applies_to_frl_candidate() {
     };
     let m = mode(60);
     let result = ConstraintRule::<Violation>::check(
-        &PixelClockCheck::new(),
+        &PixelClockCheck,
         Inputs::new(
             &sink,
             &SourceCapabilities::default(),
@@ -1475,12 +1475,13 @@ fn the_pixel_clock_maximum_bounds_a_listed_mode_only_when_asked() {
     let (sink, listed) = listing(sink, fast);
     assert!(pixel_clock_check(&sink, &listed).is_none());
     let violation = ConstraintRule::<Violation>::check(
-        &PixelClockCheck::new().with_scope(RangeLimitScope::All),
+        &PixelClockCheck,
         Inputs::new(
             &sink,
             &SourceCapabilities::default(),
             &CableCapabilities::default(),
-        ),
+        )
+        .with_rules(&RuleOptions::new().with_pixel_clock_scope(RangeLimitScope::All)),
         &config(&listed),
     );
     assert!(violation.is_some());
@@ -1805,7 +1806,7 @@ fn the_pixel_clock_of_a_repeated_mode_counts_the_copies() {
             ..SinkCapabilities::default()
         };
         ConstraintRule::<Violation>::check(
-            &PixelClockCheck::new(),
+            &PixelClockCheck,
             Inputs::new(
                 &sink,
                 &SourceCapabilities::default(),
@@ -1894,7 +1895,7 @@ fn a_repeated_mode_is_listed_at_the_width_the_link_carries() {
     for driven in [&listed, &carried] {
         assert!(
             ConstraintRule::<Violation>::check(
-                &PixelClockCheck::new(),
+                &PixelClockCheck,
                 Inputs::new(
                     &sink,
                     &SourceCapabilities::default(),

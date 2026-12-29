@@ -32,6 +32,11 @@ pub struct RuleOptions {
     ///
     /// [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck] reads it.
     pub refresh_rate_scope: RangeLimitScope,
+    /// Which modes the sink's maximum pixel clock bounds.
+    ///
+    /// [`PixelClockCheck`][crate::engine::checks::PixelClockCheck] reads it. It is apart from
+    /// [`refresh_rate_scope`][Self::refresh_rate_scope]: the two can differ.
+    pub pixel_clock_scope: RangeLimitScope,
 }
 
 impl RuleOptions {
@@ -41,6 +46,7 @@ impl RuleOptions {
             refresh_rate_comparison: RangeRateComparison::RoundedHz,
             inverted_range: InvertedRange::NotApplied,
             refresh_rate_scope: RangeLimitScope::Unlisted,
+            pixel_clock_scope: RangeLimitScope::Unlisted,
         }
     }
 
@@ -62,6 +68,12 @@ impl RuleOptions {
     /// Sets [`refresh_rate_scope`][Self::refresh_rate_scope].
     pub const fn with_refresh_rate_scope(mut self, refresh_rate_scope: RangeLimitScope) -> Self {
         self.refresh_rate_scope = refresh_rate_scope;
+        self
+    }
+
+    /// Sets [`pixel_clock_scope`][Self::pixel_clock_scope].
+    pub const fn with_pixel_clock_scope(mut self, pixel_clock_scope: RangeLimitScope) -> Self {
+        self.pixel_clock_scope = pixel_clock_scope;
         self
     }
 }

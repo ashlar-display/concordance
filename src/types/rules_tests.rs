@@ -25,6 +25,7 @@ fn the_defaults_are_those_of_the_types() {
         refresh_rate_comparison: RangeRateComparison::default(),
         inverted_range: InvertedRange::default(),
         refresh_rate_scope: RangeLimitScope::default(),
+        pixel_clock_scope: RangeLimitScope::default(),
     };
     assert_eq!(RuleOptions::new(), of_the_types);
     assert_eq!(RuleOptions::default(), of_the_types);
