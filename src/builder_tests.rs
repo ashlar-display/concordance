@@ -1,8 +1,9 @@
 use super::*;
+use crate::engine::checks::RangeLimitScope;
 use crate::engine::{CheckResult, ConstraintEngine};
 use crate::enumerator::SliceEnumerator;
 use crate::output::warning::{Violation, Warning};
-use crate::types::{CableCapabilities, CandidateConfig, SourceCapabilities};
+use crate::types::{CableCapabilities, CandidateConfig, RuleOptions, SourceCapabilities};
 use display_types::{ColorBitDepths, ColorCapabilities, LinkMode, VideoMode};
 
 // ── stubs ─────────────────────────────────────────────────────────────────
@@ -739,4 +740,89 @@ fn a_dvi_sink_is_offered_rgb_8_bit_on_tmds() {
     assert_eq!(resolved.bit_depth, ColorBitDepth::Depth8);
     assert_eq!(resolved.link, LinkMode::Tmds);
     assert_eq!(resolved.range, SignalRange::Full);
+}
+
+/// Under rules that hold the pixel clock maximum to every mode, warns, and refuses a
+/// candidate declared by `refused` alone.
+struct ReadsTheRules {
+    refused: display_types::ModeSource,
+}
+
+impl crate::engine::rule::ConstraintRule<Violation> for ReadsTheRules {
+    fn display_name(&self) -> &'static str {
+        "reads_the_rules"
+    }
+
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<Violation> {
+        let sources = config.declarations.iter().map(|mode| mode.source);
+        (inputs.rules.pixel_clock_scope == RangeLimitScope::All && sources.eq([Some(self.refused)]))
+            .then_some(Violation::ColorEncodingUnsupported)
+    }
+
+    fn warnings(&self, inputs: Inputs<'_>, _: &CandidateConfig<'_>, warn: &mut dyn FnMut(Warning)) {
+        if inputs.rules.pixel_clock_scope == RangeLimitScope::All {
+            warn(Warning::CableBandwidthMarginal);
+        }
+    }
+}
+
+/// The caller's rules reach an added rule: on the candidate, in its warnings, and on each
+/// declaration checked alone.
+#[test]
+fn an_added_rule_reads_the_callers_rules() {
+    use display_types::{EstablishedTiming, ModeSource};
+    let declared = |timing| {
+        let mut mode = VideoMode::new(640, 480, 60u16, false);
+        mode.source = Some(ModeSource::Established { timing });
+        mode
+    };
+    let first = ModeSource::Established {
+        timing: EstablishedTiming::M640x480At60,
+    };
+    let second = ModeSource::Established {
+        timing: EstablishedTiming::M640x480At67,
+    };
+    let mut sink = rgb8_sink();
+    sink.supported_modes = crate::types::SupportedModes::from_vec(alloc::vec![
+        declared(EstablishedTiming::M640x480At60),
+        declared(EstablishedTiming::M640x480At67),
+    ])
+    .0;
+    let source = SourceCapabilities::default();
+    let cable = CableCapabilities::unconstrained();
+    let builder = NegotiatorBuilder::default().with_extra_rule(ReadsTheRules { refused: second });
+    let inputs = Inputs::new(&sink, &source, &cable);
+
+    let (configs, rejected) = builder.negotiate_with_log(inputs);
+    assert!(rejected.is_empty());
+    assert_eq!(configs.len(), 1);
+    assert_eq!(configs[0].sources, [first, second]);
+    assert!(configs[0].warnings.is_empty());
+
+    let rules = RuleOptions::new().with_pixel_clock_scope(RangeLimitScope::All);
+    let (configs, rejected) = builder.negotiate_with_log(inputs.with_rules(&rules));
+    assert!(rejected.is_empty());
+    assert_eq!(configs.len(), 1);
+    assert_eq!(configs[0].sources, [first]);
+    assert!(matches!(
+        configs[0].warnings[..],
+        [Warning::CableBandwidthMarginal]
+    ));
+    assert!(configs[0].trace.steps.iter().any(|step| matches!(
+        step,
+        DecisionStep::DeclarationLeftOut { source, violations, .. }
+            if *source == Some(second) && violations[0].rule == "reads_the_rules"
+    )));
+
+    // Alone, the declaration's candidate is refused outright.
+    let mut alone = sink.clone();
+    alone.supported_modes = crate::types::SupportedModes::from_vec(alloc::vec![declared(
+        EstablishedTiming::M640x480At67
+    )])
+    .0;
+    let (configs, rejected) =
+        builder.negotiate_with_log(Inputs::new(&alone, &source, &cable).with_rules(&rules));
+    assert!(configs.is_empty());
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0].violations[0].rule, "reads_the_rules");
 }

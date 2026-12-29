@@ -4,6 +4,8 @@ use crate::engine::checks::{
     Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::types::{CableCapabilities, Inputs, SinkCapabilities, SourceCapabilities};
+#[cfg(feature = "serde")]
+use display_types::ColorBitDepth;
 
 #[test]
 fn inputs_carry_the_default_rules_until_given_others() {
@@ -49,5 +51,41 @@ fn a_field_absent_from_the_data_is_its_default() {
     assert_eq!(
         rules,
         RuleOptions::new().with_inverted_range(InvertedRange::SixtyHz)
+    );
+}
+
+/// Every setting survives serialization under its field's name.
+#[cfg(feature = "serde")]
+#[test]
+fn every_setting_is_read_back() {
+    let rules = RuleOptions::new()
+        .with_refresh_rate_comparison(RangeRateComparison::OnePercent)
+        .with_inverted_range(InvertedRange::AsWritten)
+        .with_refresh_rate_scope(RangeLimitScope::All)
+        .with_pixel_clock_scope(RangeLimitScope::All)
+        .with_scdc_requirement(ScdcRequirement::Above340Mhz)
+        .with_unstated_hdmi_tmds_mhz(None)
+        .with_tmds_rate_choice(TmdsRateChoice::Nvidia)
+        .with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth)
+        .with_ycbcr422_sd_interlaced(Ycbcr422SdInterlaced::Refused)
+        .with_ycbcr422_depth(Ycbcr422Depth::SourceLimit(ColorBitDepth::Depth10))
+        .with_dvi_frl(DviFrl::AsStated);
+    let written = serde_json::json!({
+        "refresh_rate_comparison": "OnePercent",
+        "inverted_range": "AsWritten",
+        "refresh_rate_scope": "All",
+        "pixel_clock_scope": "All",
+        "scdc_requirement": "Above340Mhz",
+        "unstated_hdmi_tmds_mhz": null,
+        "tmds_rate_choice": "Nvidia",
+        "ycbcr422_sink_rate": "ByDepth",
+        "ycbcr422_sd_interlaced": "Refused",
+        "ycbcr422_depth": { "SourceLimit": "Depth10" },
+        "dvi_frl": "AsStated",
+    });
+    assert_eq!(serde_json::to_value(rules).unwrap(), written);
+    assert_eq!(
+        serde_json::from_value::<RuleOptions>(written).unwrap(),
+        rules
     );
 }
