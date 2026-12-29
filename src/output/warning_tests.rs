@@ -209,3 +209,30 @@ fn a_rate_that_needs_scrambling_is_shown_in_mhz() {
         "TMDS rate 340.001 MHz needs scrambling, which the source lacks"
     );
 }
+
+#[test]
+fn what_a_source_cannot_do_is_said_in_words() {
+    for (violation, message) in [
+        (
+            Violation::InterlaceUnsupported,
+            "interlaced mode; the source outputs none",
+        ),
+        (
+            Violation::StereoUnsupported,
+            "stereo timing; the source does not signal 3D",
+        ),
+        (
+            Violation::SourceFormatUnsupported {
+                color_encoding: display_types::ColorFormat::YCbCr420,
+                bit_depth: display_types::ColorBitDepth::Depth10,
+            },
+            "source does not output YCbCr420 at 10 bits",
+        ),
+        (
+            Violation::DscUnsupported,
+            "DSC needs sink and source support",
+        ),
+    ] {
+        assert_eq!(format!("{violation}"), message);
+    }
+}

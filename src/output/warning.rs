@@ -316,6 +316,18 @@ pub enum Violation {
     #[error("bit depth not supported by sink")]
     BitDepthUnsupported,
 
+    /// The source does not output this encoding at this depth.
+    #[error(
+        "source does not output {color_encoding:?} at {} bits",
+        bit_depth.bits_per_primary()
+    )]
+    SourceFormatUnsupported {
+        /// The candidate's color encoding.
+        color_encoding: display_types::ColorFormat,
+        /// The candidate's bit depth.
+        bit_depth: display_types::ColorBitDepth,
+    },
+
     /// The candidate is compressed, and the sink does not declare DSC, or the source states
     /// that it lacks it.
     #[error("DSC needs sink and source support")]

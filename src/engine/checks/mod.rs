@@ -7,7 +7,9 @@ mod timing;
 pub use color::{BitDepthCheck, ColorEncodingCheck, Ycbcr422Depth, Ycbcr422SdInterlaced};
 pub use dsc::DscCheck;
 pub use frl::{DviFrl, FrlCapacityCheck, FrlCeilingCheck};
-pub use source::{InterlaceCheck, ScramblingCheck, SourceUnknownCheck, StereoCheck};
+pub use source::{
+    InterlaceCheck, ScramblingCheck, SourceFormatCheck, SourceUnknownCheck, StereoCheck,
+};
 pub(crate) use timing::SCRAMBLED_ABOVE_MHZ;
 pub use timing::{
     InvertedRange, PixelClockCheck, RangeLimitScope, RangeRateComparison, RefreshRateCheck,
@@ -34,6 +36,7 @@ pub static DEFAULT_CHECKS: CheckList<Violation> = &[
     &ScramblingCheck,
     &ColorEncodingCheck,
     &BitDepthCheck,
+    &SourceFormatCheck,
     &DscCheck,
     // The costliest check comes after the others, so that a candidate an earlier rule
     // rejects for a more basic reason (encoding, depth, DSC) is reported for that reason.

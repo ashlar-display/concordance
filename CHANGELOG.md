@@ -197,10 +197,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   signalling itself, which no configuration carries.
 - **A source that cannot scramble** (`scrambling` `false`) refuses TMDS rates above 340 MHz
   (`Violation::ScramblingUnsupported`).
+- **Known `formats` are a limit**: an encoding or depth they lack is refused with
+  `Violation::SourceFormatUnsupported`.
 
 ### Added
 
-- `InterlaceCheck`, `StereoCheck` and `ScramblingCheck`.
+- `InterlaceCheck`, `StereoCheck`, `ScramblingCheck` and `SourceFormatCheck`.
 - `Limit`, `Support`, `UnknownLimits` and `SourceUnknownCheck`; `SourceCapabilities::unknown`
   and its `with_*` methods; `DscCapabilities::new`.
 - `sink_capabilities_from_display_with` and `SinkConversion`, the conversion's choices:

@@ -88,6 +88,31 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ScramblingCheck {
     fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, _: &mut dyn FnMut(Warning)) {}
 }
 
+/// Refuses an encoding or depth that the source's known
+/// [`formats`][crate::SourceCapabilities::formats] lack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SourceFormatCheck;
+
+impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for SourceFormatCheck {
+    fn display_name(&self) -> &'static str {
+        "source_format"
+    }
+
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let formats = inputs.source.formats.known()?;
+        let (color_encoding, bit_depth) = (config.color_encoding, config.bit_depth);
+        (!formats.for_format(color_encoding).supports(bit_depth)).then(|| {
+            Violation::SourceFormatUnsupported {
+                color_encoding,
+                bit_depth,
+            }
+            .into()
+        })
+    }
+
+    fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, _: &mut dyn FnMut(Warning)) {}
+}
+
 /// Reports the limits of the source that the candidate depends on and the source does not
 /// state, in one [`Warning::SourceUnknown`]. It refuses nothing.
 ///

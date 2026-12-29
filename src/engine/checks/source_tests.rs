@@ -258,3 +258,71 @@ fn a_source_that_cannot_scramble_is_held_to_340_mhz_on_tmds() {
     let name: &dyn ConstraintRule<Violation> = &ScramblingCheck;
     assert_eq!(name.display_name(), "scrambling");
 }
+
+#[test]
+fn a_known_source_format_list_refuses_what_it_lacks() {
+    use display_types::{ColorBitDepths, ColorCapabilities};
+
+    let mut formats = ColorCapabilities::default();
+    formats.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
+    formats.ycbcr444 = ColorBitDepths::BPC_8;
+    let refused = |source: &SourceCapabilities, encoding, depth| {
+        let sink = SinkCapabilities::default();
+        let cable = CableCapabilities::unconstrained();
+        let mode = VideoMode::new(1920, 1080, 60u16, false);
+        let config = CandidateConfig::new(&mode, encoding, depth, TMDS);
+        match ConstraintRule::<Violation>::check(
+            &SourceFormatCheck,
+            Inputs::new(&sink, source, &cable),
+            &config,
+        ) {
+            None => false,
+            Some(Violation::SourceFormatUnsupported {
+                color_encoding,
+                bit_depth,
+            }) => {
+                assert_eq!((color_encoding, bit_depth), (encoding, depth));
+                true
+            }
+            Some(other) => panic!("{other:?}"),
+        }
+    };
+    let source = SourceCapabilities::unknown().with_formats(Limit::Known(formats));
+    assert!(!refused(
+        &source,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8
+    ));
+    assert!(!refused(
+        &source,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth10
+    ));
+    assert!(refused(
+        &source,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth12
+    ));
+    assert!(!refused(
+        &source,
+        ColorFormat::YCbCr444,
+        ColorBitDepth::Depth8
+    ));
+    assert!(refused(
+        &source,
+        ColorFormat::YCbCr444,
+        ColorBitDepth::Depth10
+    ));
+    assert!(refused(
+        &source,
+        ColorFormat::YCbCr420,
+        ColorBitDepth::Depth8
+    ));
+    assert!(!refused(
+        &SourceCapabilities::unknown(),
+        ColorFormat::YCbCr420,
+        ColorBitDepth::Depth16
+    ));
+    let name: &dyn ConstraintRule<Violation> = &SourceFormatCheck;
+    assert_eq!(name.display_name(), "source_format");
+}
