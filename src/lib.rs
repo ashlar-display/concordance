@@ -12,7 +12,9 @@
 //!
 //! - **`std`** *(default)* — enables `std`-dependent types; implies `alloc`.
 //! - **`alloc`** — enables the ranked iterator, `ReasoningTrace`, and `DefaultEnumerator`.
-//! - **`serde`** — derives `Serialize`/`Deserialize` for all public types.
+//! - **`serde`** — the data that owns its values (capabilities, settings, policy and
+//!   results) derives `Serialize` and `Deserialize`. A value that only borrows is not
+//!   deserialized, and the components are not serialized.
 //!
 //! Without `alloc`, [`is_config_viable`], [`enumerator::CandidateEnumerator`], and
 //! [`SliceEnumerator`][enumerator::SliceEnumerator] are available.

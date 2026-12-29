@@ -176,8 +176,9 @@ provided for callers without cable information.
 - `no_std + alloc`: the ranked pipeline and `ReasoningTrace` are available.
 - `std`: full feature set, additive on top of `alloc`.
 
-**Serde on all public types.** Every public type derives `Serialize`/`Deserialize` behind
-the `serde` feature flag, covering inputs, outputs, and policy types.
+**Serde on the data types.** Behind the `serde` feature flag, the data that owns its
+values (capabilities, settings, policy and results) derives `Serialize` and `Deserialize`.
+A value that only borrows is not deserialized, and the components are not serialized.
 
 ## Feature flags
 
@@ -185,7 +186,7 @@ the `serde` feature flag, covering inputs, outputs, and policy types.
 |---------|---------|----------------------------------------------------------|
 | `std`   | yes     | Enables the ranked pipeline and `ReasoningTrace`; implies `alloc` |
 | `alloc` | no      | Enables the ranked pipeline without `std`                |
-| `serde` | no      | Derives `Serialize`/`Deserialize` on all public types    |
+| `serde` | no      | `Serialize`/`Deserialize` on the data types (see above)  |
 
 Without `alloc` or `std`, `is_config_viable` and the enumerators (`CandidateEnumerator`,
 `SliceEnumerator`) are available. The three input structs and

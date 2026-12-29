@@ -801,9 +801,11 @@ the previous optimistic behavior.
   outside `ConstraintRule` reports the built-in violations and warnings, their payloads
   included, and a caller builds a sink's audio by hand.
 - **No unsafe code** — `#![forbid(unsafe_code)]` is a hard constraint, not a guideline.
-- **Serde on all public types** — every public type derives `Serialize`/`Deserialize` behind
-  a `serde` feature flag, covering inputs, outputs, and policy types. Enables diagnostic
-  tooling, config persistence, and test fixtures without making serde a required dependency.
+- **Serde on the data types** — behind a `serde` feature flag, the data that owns its
+  values (capabilities, settings, policy and results) derives `Serialize` and
+  `Deserialize`. A value that only borrows is not deserialized, and the components are not
+  serialized. Enables diagnostic tooling, config persistence, and test fixtures without
+  making serde a required dependency.
 - **Attested releases.** From 0.2.0, every release is published through a GitHub Actions
   workflow, with crates.io trusted publishing, that signs the `.crate` package with
   [SLSA Build Level 2](https://slsa.dev) provenance. Verify with
