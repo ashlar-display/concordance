@@ -79,6 +79,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gives no rate (6 or 14 bits, YCbCr 4:2:2 at 16, or a rate too large for a `u32` of kHz) is
   refused with the new `Violation::NoTmdsRate`, whatever the limits; 6 and 14 bits were counted
   as 8, and 4:2:2 at 16 at twice the pixel clock.
+- **`Violation::TmdsClockExceeded` states its rate and limit in kHz**, as `required_khz` and
+  `limit_khz`, which were `required_mhz` and `limit_mhz` with the rest cut off. The message
+  still shows MHz, now with decimals where there are any: 340.001 MHz against a limit of 340.
 
 ### Added
 

@@ -14,6 +14,21 @@ impl core::fmt::Display for RangeEnd {
     }
 }
 
+/// A rate in kHz as a message shows it: in MHz, with the decimals it needs and no more.
+struct Mhz(u32);
+
+impl core::fmt::Display for Mhz {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let (mhz, khz) = (self.0 / 1000, self.0 % 1000);
+        match khz {
+            0 => write!(f, "{mhz}"),
+            _ if khz % 100 == 0 => write!(f, "{mhz}.{}", khz / 100),
+            _ if khz % 10 == 0 => write!(f, "{mhz}.{:02}", khz / 10),
+            _ => write!(f, "{mhz}.{khz:03}"),
+        }
+    }
+}
+
 /// Identifies which party imposed the binding limit in a bandwidth violation.
 ///
 /// When a bandwidth check fails, this value tells the caller *which* end of the
@@ -175,16 +190,20 @@ pub enum Violation {
     },
 
     /// Required TMDS character rate exceeds what the sink, source, or cable supports.
-    #[error("TMDS clock {required_mhz} MHz exceeds {limit_source} limit of {limit_mhz} MHz")]
+    #[error(
+        "TMDS rate {} MHz exceeds {limit_source} limit of {} MHz",
+        Mhz(*required_khz),
+        Mhz(*limit_khz)
+    )]
     TmdsClockExceeded {
-        /// The TMDS character rate in MHz that exceeds the limit. Under
+        /// The TMDS character rate in kHz that exceeds the limit, rounded up. Under
         /// [`Ycbcr422SinkRate::ByDepth`][crate::engine::checks::Ycbcr422SinkRate::ByDepth] the
         /// sink's stated or unstated ceiling is compared with a 4:2:2 rate multiplied by the
         /// depth, which is not sent, and this is then that rate. The 340 MHz of a sink that
         /// cannot be scrambled is compared with the rate sent.
-        required_mhz: u32,
-        /// Binding limit in MHz.
-        limit_mhz: u32,
+        required_khz: u32,
+        /// Binding limit in kHz.
+        limit_khz: u32,
         /// Which party imposed the binding limit.
         limit_source: LimitSource,
     },

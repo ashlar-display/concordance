@@ -622,7 +622,10 @@ fn exceeds_sink_limit_rejected() {
             ColorBitDepth::Depth8,
             HdmiForumFrl::NotSupported,
         ),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 100, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 100_000,
+            ..
+        })
     ));
 }
 
@@ -641,7 +644,10 @@ fn exceeds_source_limit_rejected() {
             ColorBitDepth::Depth8,
             HdmiForumFrl::NotSupported,
         ),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 100, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 100_000,
+            ..
+        })
     ));
 }
 
@@ -672,7 +678,10 @@ fn deep_color_10bpc_increases_clock() {
             ColorBitDepth::Depth10,
             HdmiForumFrl::NotSupported,
         ),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 165, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 165_000,
+            ..
+        })
     ));
 }
 
@@ -712,7 +721,10 @@ fn hf_scdb_nonzero_rate_is_ceiling() {
             ColorBitDepth::Depth8,
             HdmiForumFrl::NotSupported,
         ),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 100, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 100_000,
+            ..
+        })
     ));
 }
 
@@ -761,7 +773,10 @@ fn forum_rate_above_vsdb_raises_the_limit() {
 fn forum_rate_below_vsdb_is_the_limit() {
     assert!(matches!(
         sink_verdict(&sink_with_both_tmds_limits(600, 350), &uhd60()),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 350, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 350_000,
+            ..
+        })
     ));
 }
 
@@ -769,7 +784,10 @@ fn forum_rate_below_vsdb_is_the_limit() {
 fn forum_rate_of_340mhz_or_less_below_vsdb_is_the_limit() {
     assert!(matches!(
         sink_verdict(&sink_with_both_tmds_limits(600, 300), &uhd60()),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 300, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 300_000,
+            ..
+        })
     ));
 }
 
@@ -784,7 +802,10 @@ fn zero_forum_rate_leaves_the_vsdb_value() {
     assert!(sink_verdict(&sink_with_both_tmds_limits(600, 0), &uhd60()).is_none());
     assert!(matches!(
         sink_verdict(&sink_with_both_tmds_limits(165, 0), &uhd60()),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 165, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 165_000,
+            ..
+        })
     ));
 }
 
@@ -793,7 +814,10 @@ fn forum_rate_counts_without_scdc_by_default() {
     assert!(sink_verdict(&sink_without_scdc(300, 600), &uhd60()).is_none());
     assert!(matches!(
         sink_verdict(&sink_without_scdc(165, 300), &uhd60()),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 300, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 300_000,
+            ..
+        })
     ));
 }
 
@@ -821,7 +845,10 @@ fn required_scdc_holds_a_sink_that_cannot_be_scrambled_to_340mhz() {
     ] {
         assert!(matches!(
             scdc_verdict(&sink),
-            Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
+            Some(Violation::TmdsClockExceeded {
+                limit_khz: 340_000,
+                ..
+            })
         ));
     }
 }
@@ -844,7 +871,10 @@ fn required_scdc_leaves_other_limits() {
     assert!(scdc_verdict(&sink_with_both_tmds_limits(300, 600)).is_none());
     assert!(matches!(
         scdc_verdict(&sink_without_scdc(165, 0)),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 165, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 165_000,
+            ..
+        })
     ));
 }
 
@@ -859,7 +889,7 @@ fn sink_limit_mhz(check: TmdsClockCheck, sink: &SinkCapabilities) -> Option<u32>
         &config(&mode),
     )
     .map(|violation| match violation {
-        Violation::TmdsClockExceeded { limit_mhz, .. } => limit_mhz,
+        Violation::TmdsClockExceeded { limit_khz, .. } => limit_khz / 1000,
         other => panic!("unexpected violation: {other}"),
     })
 }
@@ -929,7 +959,10 @@ fn zero_vsdb_limit_is_not_a_limit_of_zero() {
 fn zero_vsdb_limit_leaves_the_forum_rate() {
     assert!(matches!(
         sink_verdict(&sink_with_both_tmds_limits(0, 100), &mode(60)),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 100, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 100_000,
+            ..
+        })
     ));
 }
 
@@ -941,7 +974,10 @@ fn hdmi_sink_with_no_tmds_value_is_held_to_340mhz() {
     }
     assert!(matches!(
         sink_verdict(&sink, &uhd60()),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 340_000,
+            ..
+        })
     ));
     let uhd30 = VideoMode::new(3840, 2160, 30u32, false).with_pixel_clock(297_000);
     assert!(sink_verdict(&sink, &uhd30).is_none());
@@ -961,7 +997,10 @@ fn zero_rates_alone_are_held_to_340mhz() {
     ] {
         assert!(matches!(
             sink_verdict(&sink, &uhd60()),
-            Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
+            Some(Violation::TmdsClockExceeded {
+                limit_khz: 340_000,
+                ..
+            })
         ));
     }
 }
@@ -1131,8 +1170,8 @@ fn the_largest_clock_is_held_to_the_limit() {
     assert!(matches!(
         check(&source_with_tmds_limit(600_000)),
         Some(Violation::TmdsClockExceeded {
-            required_mhz: 4_294_967,
-            limit_mhz: 600,
+            required_khz: u32::MAX,
+            limit_khz: 600_000,
             ..
         })
     ));
@@ -1188,7 +1227,11 @@ fn a_rate_a_fraction_above_the_limit_is_refused() {
     assert!(check(226_666).is_none());
     assert!(matches!(
         check(226_667),
-        Some(Violation::TmdsClockExceeded { limit_mhz: 340, .. })
+        Some(Violation::TmdsClockExceeded {
+            required_khz: 340_001,
+            limit_khz: 340_000,
+            ..
+        })
     ));
 }
 
@@ -1216,7 +1259,7 @@ fn zero_cable_tmds_limit_is_no_limit() {
     assert!(matches!(
         check(&source_with_tmds_limit(100_000)),
         Some(Violation::TmdsClockExceeded {
-            limit_mhz: 100,
+            limit_khz: 100_000,
             limit_source: LimitSource::Source,
             ..
         })
@@ -1470,10 +1513,10 @@ fn ycbcr422_with_cable(
     )
     .map(|violation| match violation {
         Violation::TmdsClockExceeded {
-            required_mhz,
-            limit_mhz,
+            required_khz,
+            limit_khz,
             limit_source,
-        } => (required_mhz, limit_mhz, limit_source),
+        } => (required_khz / 1000, limit_khz / 1000, limit_source),
         other => panic!("{other:?}"),
     })
 }
@@ -1574,10 +1617,10 @@ fn unscrambled_ycbcr422(
     )
     .map(|violation| match violation {
         Violation::TmdsClockExceeded {
-            required_mhz,
-            limit_mhz,
+            required_khz,
+            limit_khz,
             limit_source,
-        } => (required_mhz, limit_mhz, limit_source),
+        } => (required_khz / 1000, limit_khz / 1000, limit_source),
         other => panic!("{other:?}"),
     })
 }
@@ -1686,7 +1729,7 @@ fn the_tmds_rate_of_a_repeated_mode_counts_the_copies() {
     assert!(matches!(
         check(26_999),
         Some(Violation::TmdsClockExceeded {
-            required_mhz: 27,
+            required_khz: 27_000,
             ..
         })
     ));
@@ -1731,10 +1774,10 @@ fn refused_at(sink: &SinkCapabilities, clock_khz: u32) -> Option<(u32, u32)> {
     )
     .map(|violation| match violation {
         Violation::TmdsClockExceeded {
-            required_mhz,
-            limit_mhz,
+            required_khz,
+            limit_khz,
             limit_source: crate::output::warning::LimitSource::Sink,
-        } => (required_mhz, limit_mhz),
+        } => (required_khz / 1000, limit_khz / 1000),
         other => panic!("{other:?}"),
     })
 }

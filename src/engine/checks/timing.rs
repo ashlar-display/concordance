@@ -743,9 +743,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             u32::MAX
         };
         // Each limit the rate compared with it exceeds (`u32::MAX`, no limit, never is); the
-        // lowest of them is reported. Cable
-        // takes priority over source over sink where they share it: cable replacement is the
-        // most actionable fix.
+        // lowest of them is reported. Cable takes priority over source over sink where they
+        // share it: cable replacement is the most actionable fix.
         use crate::output::warning::LimitSource;
         [
             (cable_limit, tmds_khz, LimitSource::Cable),
@@ -758,8 +757,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         .min_by_key(|&(limit_khz, ..)| limit_khz)
         .map(|(limit_khz, required_khz, limit_source)| {
             Violation::TmdsClockExceeded {
-                required_mhz: required_khz / 1000,
-                limit_mhz: limit_khz / 1000,
+                required_khz,
+                limit_khz,
                 limit_source,
             }
             .into()
