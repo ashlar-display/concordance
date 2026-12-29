@@ -86,13 +86,20 @@ fn size(mode: &VideoMode) -> (u16, u16) {
 /// in that form, so a size the sink lists a pixel-repeated mode at is widened as the mode is.
 fn stated_size(sink: &SinkCapabilities) -> Option<(u16, u16)> {
     let stated = sink.native_pixels?;
-    let listed = sink
-        .preferred_mode
-        .iter()
-        .chain(&sink.displayid_preferred_modes)
-        .chain(sink.supported_modes.as_slice())
-        .find(|mode| size(mode) == stated);
-    Some(listed.map_or(stated, |mode| size(&repeated_form(mode))))
+    let listed = || {
+        sink.preferred_mode
+            .iter()
+            .chain(&sink.displayid_preferred_modes)
+            .chain(sink.supported_modes.as_slice())
+            .filter(|mode| size(mode) == stated)
+    };
+    // Widened only if every mode listed at the size is: a 720-wide panel that takes a mode
+    // sent as listed is matched at its own size, whatever the list's order.
+    let carried = || listed().map(|mode| size(&repeated_form(mode)));
+    if carried().any(|carried| carried == stated) {
+        return Some(stated);
+    }
+    Some(carried().next().unwrap_or(stated))
 }
 
 /// Which rule of [`NativeSize`] gave the native size, for the trace.

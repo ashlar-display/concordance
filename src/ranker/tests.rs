@@ -1813,3 +1813,37 @@ fn a_repeated_mode_the_sink_prefers_is_the_native_size() {
     stated.supported_modes = crate::SupportedModes::from_vec(vec![sd(720)]).0;
     assert_eq!(first(&stated), (1440, 480));
 }
+
+/// A stated 720-wide size is widened only if every mode listed at it is, in either order.
+#[test]
+fn a_stated_size_does_not_depend_on_the_lists_order() {
+    let mut interlaced = VideoMode::new(720, 480, 60u16, true);
+    interlaced.pixel_clock_khz = Some(13_500);
+    (
+        interlaced.h_front_porch,
+        interlaced.h_sync_width,
+        interlaced.h_blank,
+    ) = (19, 62, Some(138));
+    (
+        interlaced.v_front_porch,
+        interlaced.v_sync_width,
+        interlaced.v_blank,
+    ) = (4, 3, Some(22));
+    let progressive = VideoMode::new(720, 480, 60u16, false);
+    assert_eq!(
+        size(&display_types::repeated_form(&interlaced)),
+        (1440, 480)
+    );
+
+    for listed in [
+        vec![interlaced.clone(), progressive.clone()],
+        vec![progressive.clone(), interlaced.clone()],
+    ] {
+        let mut sink = SinkCapabilities {
+            native_pixels: Some((720, 480)),
+            ..SinkCapabilities::default()
+        };
+        sink.supported_modes = crate::SupportedModes::from_vec(listed).0;
+        assert_eq!(super::stated_size(&sink), Some((720, 480)));
+    }
+}
