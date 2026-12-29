@@ -55,7 +55,7 @@ Important expectations:
 ## Feature sets
 
 CI runs the tests with the default features, with `serde`, with `alloc` only and with no
-default features, on stable and on the MSRV. Without `alloc` the builder and the ranker do
+default features, on stable and on the MSRV, and with `serde` and no `alloc` on stable. Without `alloc` the builder and the ranker do
 not exist, so their tests are gated on `alloc` like the code they test, as are the
 enumerator's. The tests of the engine, `is_config_viable`, the rules and the FRL capacity
 model need `alloc` too; in every build run the tests of the individual constraint checks,
