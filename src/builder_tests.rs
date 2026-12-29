@@ -449,8 +449,7 @@ fn with_extra_rule_accepts_a_rule_for_a_custom_warning_type() {
         &mode,
         display_types::ColorFormat::Rgb444,
         display_types::ColorBitDepth::Depth8,
-        display_types::cea861::HdmiForumFrl::NotSupported,
-        false,
+        display_types::LinkMode::Tmds,
     );
     let warnings = builder
         .engine
@@ -562,30 +561,6 @@ fn compressed_configurations_are_on_frl_only() {
     assert!(!compressed.contains(&HdmiForumFrl::NotSupported));
 }
 
-/// A configuration cannot say compression on TMDS, so a custom engine that accepts such a
-/// candidate does not get it into the list.
-#[test]
-fn compression_on_tmds_is_dropped() {
-    let mode = VideoMode::new(1920, 1080, 60u32, false);
-    let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
-    let negotiate = |dsc_enabled| {
-        NegotiatorBuilder::default()
-            .with_engine(AcceptAllEngine)
-            .with_enumerator(OneCandidate {
-                mode: mode.clone(),
-                dsc_enabled,
-            })
-            .negotiate(Inputs::new(
-                &sink,
-                &source,
-                &CableCapabilities::unconstrained(),
-            ))
-    };
-    assert_eq!(negotiate(false).len(), 1);
-    assert!(negotiate(true).is_empty());
-}
-
 /// The range is the default of the mode and encoding: limited for a CE mode on an HDMI sink,
 /// full on a DVI one.
 #[test]
@@ -649,28 +624,6 @@ fn the_range_follows_the_encoding() {
     };
     assert_eq!(of(ColorFormat::Rgb444), Some(SignalRange::Full));
     assert_eq!(of(ColorFormat::YCbCr444), Some(SignalRange::Limited));
-}
-
-/// Enumerator of one RGB 8-bit candidate on TMDS.
-struct OneCandidate {
-    mode: VideoMode,
-    dsc_enabled: bool,
-}
-
-impl CandidateEnumerator for OneCandidate {
-    type Iter<'a> = core::option::IntoIter<CandidateConfig<'a>>;
-
-    fn enumerate<'a>(&'a self, _: Inputs<'a>) -> Self::Iter<'a> {
-        Some(CandidateConfig {
-            mode: &self.mode,
-            declarations: crate::Declarations::of(&self.mode),
-            color_encoding: display_types::ColorFormat::Rgb444,
-            bit_depth: display_types::ColorBitDepth::Depth8,
-            frl_rate: display_types::cea861::HdmiForumFrl::NotSupported,
-            dsc_enabled: self.dsc_enabled,
-        })
-        .into_iter()
-    }
 }
 
 /// 4:2:2 is listed as deep as the sink takes it, though its own depth list only says that it

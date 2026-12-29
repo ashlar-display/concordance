@@ -52,9 +52,9 @@ fn no_tmds_rate_message() {
 #[test]
 fn frl_capacity_messages() {
     use crate::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
-    use display_types::cea861::{AudioFormat, HdmiForumFrl};
+    use display_types::cea861::AudioFormat;
 
-    let rate = HdmiForumFrl::Rate6Gbps4Lanes;
+    let rate = display_types::FrlRate::Rate6Gbps4Lanes;
     for (reason, text) in [
         (
             FrlUnverified::NoBlanking,

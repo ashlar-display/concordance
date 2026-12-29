@@ -6,7 +6,6 @@ use crate::types::{
     CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities,
 };
 use alloc::vec::Vec;
-use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
 
 fn mode() -> VideoMode {
@@ -19,8 +18,7 @@ fn config(mode: &VideoMode) -> CandidateConfig<'_> {
         declarations: crate::Declarations::of(mode),
         color_encoding: ColorFormat::Rgb444,
         bit_depth: ColorBitDepth::Depth8,
-        frl_rate: HdmiForumFrl::NotSupported,
-        dsc_enabled: false,
+        link: display_types::LinkMode::Tmds,
     }
 }
 

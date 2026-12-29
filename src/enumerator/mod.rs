@@ -4,7 +4,9 @@
 use alloc::{sync::Arc, vec, vec::Vec};
 
 use display_types::cea861::HdmiForumFrl;
-use display_types::{ColorBitDepth, ColorBitDepths, ColorFormat, VideoMode};
+use display_types::{
+    ColorBitDepth, ColorBitDepths, ColorFormat, DscConfig, FrlRate, LinkMode, VideoMode,
+};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::{
     DetailOrder, ExactTiming, GroupSlot, MatchKind, ModeMatch, ModeOrder, OrderKind, group_modes,
@@ -68,7 +70,11 @@ impl<'a> Modes<'a> {
     }
 }
 
-/// Lazy iterator over the Cartesian product of modes × encodings × depths × FRL rates × DSC.
+/// The most links a candidate can be sent on: each FRL rate uncompressed and compressed,
+/// and TMDS.
+const LINKS: usize = 13;
+
+/// Lazy iterator over the Cartesian product of modes × encodings × depths × links.
 ///
 /// Advances like an odometer: the rightmost (innermost) dimension changes fastest.
 /// All state is stored inline — no heap allocation.
@@ -79,16 +85,13 @@ pub struct EnumeratorIter<'a> {
     enc_len: usize,
     depths: [[ColorBitDepth; 4]; 4],
     dep_lens: [usize; 4],
-    frl_rates: [HdmiForumFrl; 7],
-    frl_len: usize,
-    dsc: [bool; 2],
-    dsc_len: usize,
+    links: [LinkMode; LINKS],
+    link_len: usize,
 
     mode_idx: usize,
     enc_idx: usize,
     dep_idx: usize,
-    frl_idx: usize,
-    dsc_idx: usize,
+    link_idx: usize,
 }
 
 impl<'a> EnumeratorIter<'a> {
@@ -97,18 +100,16 @@ impl<'a> EnumeratorIter<'a> {
         if self.mode_idx >= self.modes.len() {
             return 0;
         }
-        let dsc_rem = self.dsc_len - self.dsc_idx;
-        let frl_rem = (self.frl_len - self.frl_idx - 1) * self.dsc_len;
-        let dep_rem =
-            (self.dep_lens[self.enc_idx] - self.dep_idx - 1) * self.frl_len * self.dsc_len;
+        let link_rem = self.link_len - self.link_idx;
+        let dep_rem = (self.dep_lens[self.enc_idx] - self.dep_idx - 1) * self.link_len;
         let enc_rem: usize = (self.enc_idx + 1..self.enc_len)
-            .map(|e| self.dep_lens[e] * self.frl_len * self.dsc_len)
+            .map(|e| self.dep_lens[e] * self.link_len)
             .sum();
         let per_mode: usize = (0..self.enc_len)
-            .map(|e| self.dep_lens[e] * self.frl_len * self.dsc_len)
+            .map(|e| self.dep_lens[e] * self.link_len)
             .sum();
         let mode_rem = (self.modes.len() - self.mode_idx - 1) * per_mode;
-        dsc_rem + frl_rem + dep_rem + enc_rem + mode_rem
+        link_rem + dep_rem + enc_rem + mode_rem
     }
 }
 
@@ -126,22 +127,15 @@ impl<'a> Iterator for EnumeratorIter<'a> {
             declarations,
             color_encoding: self.encodings[self.enc_idx],
             bit_depth: self.depths[self.enc_idx][self.dep_idx],
-            frl_rate: self.frl_rates[self.frl_idx],
-            dsc_enabled: self.dsc[self.dsc_idx],
+            link: self.links[self.link_idx],
         };
 
-        // Advance odometer, innermost (dsc) first.
-        self.dsc_idx += 1;
-        if self.dsc_idx < self.dsc_len {
+        // Advance odometer, innermost (link) first.
+        self.link_idx += 1;
+        if self.link_idx < self.link_len {
             return Some(candidate);
         }
-        self.dsc_idx = 0;
-
-        self.frl_idx += 1;
-        if self.frl_idx < self.frl_len {
-            return Some(candidate);
-        }
-        self.frl_idx = 0;
+        self.link_idx = 0;
 
         self.dep_idx += 1;
         if self.dep_idx < self.dep_lens[self.enc_idx] {
@@ -188,14 +182,13 @@ fn build_iter<'a>(modes: Modes<'a>, inputs: Inputs<'_>) -> EnumeratorIter<'a> {
         ColorBitDepth::Depth12,
         ColorBitDepth::Depth16,
     ];
-    const ALL_FRL_DESC: [HdmiForumFrl; 7] = [
-        HdmiForumFrl::Rate12Gbps4Lanes,
-        HdmiForumFrl::Rate10Gbps4Lanes,
-        HdmiForumFrl::Rate8Gbps4Lanes,
-        HdmiForumFrl::Rate6Gbps4Lanes,
-        HdmiForumFrl::Rate6Gbps3Lanes,
-        HdmiForumFrl::Rate3Gbps3Lanes,
-        HdmiForumFrl::NotSupported,
+    const ALL_FRL_DESC: [FrlRate; 6] = [
+        FrlRate::Rate12Gbps4Lanes,
+        FrlRate::Rate10Gbps4Lanes,
+        FrlRate::Rate8Gbps4Lanes,
+        FrlRate::Rate6Gbps4Lanes,
+        FrlRate::Rate6Gbps3Lanes,
+        FrlRate::Rate3Gbps3Lanes,
     ];
 
     // Color encodings: include those that have at least one depth in ALL_DEPTHS.
@@ -232,7 +225,15 @@ fn build_iter<'a>(modes: Modes<'a>, inputs: Inputs<'_>) -> EnumeratorIter<'a> {
         dep_lens[i] = d;
     }
 
-    // FRL rates: highest qualifying tier first; NotSupported (TMDS) always included.
+    // DSC: compressed links only when both source and sink support DSC 1.2.
+    let dsc_supported = source.dsc.is_some_and(|d| d.dsc_1p2)
+        && sink
+            .hdmi_forum
+            .as_ref()
+            .is_some_and(|hf| hf.dsc.as_ref().is_some_and(|d| d.dsc_1p2));
+
+    // Links: FRL at the highest qualifying rate first, each uncompressed and then
+    // compressed; TMDS last and always.
     let sink_frl_ceil = sink
         .hdmi_forum
         .as_ref()
@@ -240,22 +241,23 @@ fn build_iter<'a>(modes: Modes<'a>, inputs: Inputs<'_>) -> EnumeratorIter<'a> {
     let effective_ceil = sink_frl_ceil
         .min(source.max_frl_rate)
         .min(cable.max_frl_rate);
-    let mut frl_rates = [HdmiForumFrl::NotSupported; 7];
-    let mut frl_len = 0usize;
+    let mut links = [LinkMode::Tmds; LINKS];
+    let mut link_len = 0usize;
     for &rate in &ALL_FRL_DESC {
-        if rate <= effective_ceil {
-            frl_rates[frl_len] = rate;
-            frl_len += 1;
+        if HdmiForumFrl::from(rate) <= effective_ceil {
+            links[link_len] = LinkMode::Frl { rate, dsc: None };
+            link_len += 1;
+            if dsc_supported {
+                links[link_len] = LinkMode::Frl {
+                    rate,
+                    dsc: Some(DscConfig::new()),
+                };
+                link_len += 1;
+            }
         }
     }
-
-    // DSC: include true only when both source and sink support DSC 1.2.
-    let dsc_supported = source.dsc.is_some_and(|d| d.dsc_1p2)
-        && sink
-            .hdmi_forum
-            .as_ref()
-            .is_some_and(|hf| hf.dsc.as_ref().is_some_and(|d| d.dsc_1p2));
-    let dsc_len = if dsc_supported { 2 } else { 1 };
+    // TMDS, which `links` holds from the start.
+    link_len += 1;
 
     // If no usable encoding exists, set the exhausted sentinel immediately.
     let mode_idx = if enc_len == 0 { modes.len() } else { 0 };
@@ -266,15 +268,12 @@ fn build_iter<'a>(modes: Modes<'a>, inputs: Inputs<'_>) -> EnumeratorIter<'a> {
         enc_len,
         depths,
         dep_lens,
-        frl_rates,
-        frl_len,
-        dsc: [false, true],
-        dsc_len,
+        links,
+        link_len,
         mode_idx,
         enc_idx: 0,
         dep_idx: 0,
-        frl_idx: 0,
-        dsc_idx: 0,
+        link_idx: 0,
     }
 }
 

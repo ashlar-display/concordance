@@ -3,8 +3,7 @@
 #[cfg(any(feature = "alloc", feature = "std"))]
 use alloc::sync::Arc;
 
-use display_types::cea861::HdmiForumFrl;
-use display_types::{ColorBitDepth, ColorFormat, VideoMode};
+use display_types::{ColorBitDepth, ColorFormat, LinkMode, VideoMode};
 
 /// The declarations a candidate stands for: the entries of the sink's mode list that are one
 /// mode, the driven one among them. Never empty.
@@ -101,11 +100,8 @@ pub struct CandidateConfig<'a> {
     /// Color bit depth per channel.
     pub bit_depth: ColorBitDepth,
 
-    /// FRL rate tier, or [`HdmiForumFrl::NotSupported`] for TMDS transport.
-    pub frl_rate: HdmiForumFrl,
-
-    /// Whether Display Stream Compression is applied.
-    pub dsc_enabled: bool,
+    /// The link: TMDS, or FRL at a rate, with or without compression.
+    pub link: LinkMode,
 }
 
 impl<'a> CandidateConfig<'a> {
@@ -114,16 +110,14 @@ impl<'a> CandidateConfig<'a> {
         mode: &'a VideoMode,
         color_encoding: ColorFormat,
         bit_depth: ColorBitDepth,
-        frl_rate: HdmiForumFrl,
-        dsc_enabled: bool,
+        link: LinkMode,
     ) -> Self {
         Self {
             mode,
             declarations: Declarations::of(mode),
             color_encoding,
             bit_depth,
-            frl_rate,
-            dsc_enabled,
+            link,
         }
     }
 

@@ -46,8 +46,8 @@ For embedded and firmware targets, the constraint engine is also exposed as a st
 # assert!(!probe(&SinkCapabilities::default(), &source, &cable));
 # fn probe(sink: &SinkCapabilities, source: &SourceCapabilities, cable: &CableCapabilities) -> bool {
 use concordance::{is_config_viable, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities, CableCapabilities};
-use display_types::{ColorBitDepth, ColorFormat};
-use display_types::cea861::{HdmiForumFrl, vic_to_mode};
+use display_types::{ColorBitDepth, ColorFormat, LinkMode};
+use display_types::cea861::vic_to_mode;
 
 // For standard CTA modes, use vic_to_mode — it carries the exact pixel clock from
 // the CEA-861 timing table, so bandwidth ceiling checks are precise.
@@ -57,8 +57,7 @@ let config = CandidateConfig::new(
     &mode,
     ColorFormat::Rgb444,
     ColorBitDepth::Depth8,
-    HdmiForumFrl::NotSupported,
-    false,
+    LinkMode::Tmds,
 );
 
 let inputs = Inputs::new(sink, source, cable);

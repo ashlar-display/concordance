@@ -5,7 +5,9 @@ use crate::types::source::QuirkFlags;
 use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::VideoMode;
-use display_types::{ColorFormat, pixel_clock_khz, repeated_form, tmds_character_rate_khz};
+use display_types::{
+    ColorFormat, LinkMode, pixel_clock_khz, repeated_form, tmds_character_rate_khz,
+};
 
 /// How a mode's refresh rate is compared with a sink's range limits, which are whole hertz.
 ///
@@ -531,8 +533,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             rules,
         } = inputs;
         // Skip FRL candidates — TMDS clock is not relevant for FRL links.
-        use display_types::cea861::HdmiForumFrl;
-        if config.frl_rate != HdmiForumFrl::NotSupported {
+        if config.link != LinkMode::Tmds {
             return None;
         }
 

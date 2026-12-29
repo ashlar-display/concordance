@@ -142,7 +142,7 @@ pub enum Warning {
     )]
     FrlCapacityMarginal {
         /// The candidate's FRL rate.
-        rate: display_types::cea861::HdmiForumFrl,
+        rate: display_types::FrlRate,
         /// The assumptions that decide whether it fits.
         deciding: crate::frl::Assumptions,
         /// What the strict evaluation fails on.
@@ -154,7 +154,7 @@ pub enum Warning {
     #[error("FRL capacity at {rate:?} not verified: {reason}")]
     FrlCapacityUnverified {
         /// The candidate's FRL rate.
-        rate: display_types::cea861::HdmiForumFrl,
+        rate: display_types::FrlRate,
         /// What is missing.
         reason: crate::frl::FrlUnverified,
     },
@@ -228,7 +228,7 @@ pub enum Violation {
     #[error("FRL rate {requested:?} exceeds {limit_source} limit of {limit:?}")]
     FrlRateExceeded {
         /// The FRL rate requested by the candidate configuration.
-        requested: display_types::cea861::HdmiForumFrl,
+        requested: display_types::FrlRate,
         /// The effective ceiling imposed by the binding party.
         limit: display_types::cea861::HdmiForumFrl,
         /// Which party imposed the binding limit.
@@ -253,9 +253,8 @@ pub enum Violation {
     #[error("bit depth not supported by sink")]
     BitDepthUnsupported,
 
-    /// The candidate is compressed, and the sink or the source does not declare DSC, or it
-    /// is not on an FRL link, which is the only one compression is used on.
-    #[error("DSC needs sink and source support and an FRL link")]
+    /// The candidate is compressed, and the sink or the source does not declare DSC.
+    #[error("DSC needs sink and source support")]
     DscUnsupported,
 
     /// The vertical refresh rate is outside the sink's declared range.
@@ -284,7 +283,7 @@ pub enum Violation {
     #[error("FRL rate {rate:?} cannot carry the timing: {shortfall}")]
     FrlCapacityExceeded {
         /// The candidate's FRL rate.
-        rate: display_types::cea861::HdmiForumFrl,
+        rate: display_types::FrlRate,
         /// The condition the strict evaluation failed.
         shortfall: crate::frl::FrlShortfall,
     },

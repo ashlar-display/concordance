@@ -131,6 +131,15 @@ fn dsc_source() -> SourceCapabilities {
     }
 }
 
+/// The FRL rate of `candidate`, [`HdmiForumFrl::NotSupported`] on TMDS.
+fn frl_rate(candidate: &CandidateConfig<'_>) -> HdmiForumFrl {
+    candidate.link.into()
+}
+
+fn compressed(candidate: &CandidateConfig<'_>) -> bool {
+    matches!(candidate.link, LinkMode::Frl { dsc: Some(_), .. })
+}
+
 fn collect_from<'a>(
     modes: &'a [VideoMode],
     sink: &'a SinkCapabilities,
@@ -168,8 +177,8 @@ fn tmds_only_single_mode_rgb8() {
     assert_eq!(candidates.len(), 1);
     assert_eq!(candidates[0].color_encoding, ColorFormat::Rgb444);
     assert_eq!(candidates[0].bit_depth, ColorBitDepth::Depth8);
-    assert_eq!(candidates[0].frl_rate, HdmiForumFrl::NotSupported);
-    assert!(!candidates[0].dsc_enabled);
+    assert_eq!(frl_rate(&candidates[0]), HdmiForumFrl::NotSupported);
+    assert!(!compressed(&candidates[0]));
 }
 
 #[test]
@@ -180,7 +189,7 @@ fn frl_rates_highest_first() {
     let source = frl6_source();
     let cable = CableCapabilities::unconstrained();
     let candidates = collect_from(&modes, &sink, &source, &cable);
-    let frl_rates: alloc::vec::Vec<_> = candidates.iter().map(|c| c.frl_rate).collect();
+    let frl_rates: alloc::vec::Vec<_> = candidates.iter().map(frl_rate).collect();
     for i in 1..frl_rates.len() {
         assert!(
             frl_rates[i - 1] >= frl_rates[i],
@@ -199,11 +208,11 @@ fn dsc_false_before_true() {
     let cable = CableCapabilities::unconstrained();
     let candidates = collect_from(&modes, &sink, &source, &cable);
     assert!(
-        !candidates[0].dsc_enabled,
+        !compressed(&candidates[0]),
         "first candidate should have dsc=false"
     );
     assert!(
-        candidates[1].dsc_enabled,
+        compressed(&candidates[1]),
         "second candidate should have dsc=true"
     );
 }
@@ -215,7 +224,7 @@ fn dsc_absent_when_source_lacks_it() {
     let source = frl6_source();
     let cable = CableCapabilities::unconstrained();
     let candidates = collect_from(&modes, &sink, &source, &cable);
-    assert!(candidates.iter().all(|c| !c.dsc_enabled));
+    assert!(candidates.iter().all(|c| !compressed(c)));
 }
 
 #[test]
@@ -225,7 +234,7 @@ fn dsc_absent_when_sink_lacks_it() {
     let source = dsc_source();
     let cable = CableCapabilities::unconstrained();
     let candidates = collect_from(&modes, &sink, &source, &cable);
-    assert!(candidates.iter().all(|c| !c.dsc_enabled));
+    assert!(candidates.iter().all(|c| !compressed(c)));
 }
 
 #[test]
@@ -297,9 +306,7 @@ fn no_hf_scdb_yields_only_tmds() {
     let cable = CableCapabilities::unconstrained();
     let candidates = collect_from(&modes, &sink, &source, &cable);
     assert!(
-        candidates
-            .iter()
-            .all(|c| c.frl_rate == HdmiForumFrl::NotSupported),
+        candidates.iter().all(|c| c.link == LinkMode::Tmds),
         "expected only TMDS candidates when sink has no HF-SCDB"
     );
 }
@@ -315,7 +322,7 @@ fn cable_is_binding_frl_ceiling() {
         ..CableCapabilities::unconstrained()
     };
     let candidates = collect_from(&modes, &sink, &source, &cable);
-    let max_frl = candidates.iter().map(|c| c.frl_rate).max().unwrap();
+    let max_frl = candidates.iter().map(frl_rate).max().unwrap();
     assert_eq!(max_frl, HdmiForumFrl::Rate3Gbps3Lanes);
 }
 
@@ -336,9 +343,55 @@ fn all_seven_frl_tiers_when_ceiling_is_max() {
     let modes = [mode(60)];
     let cable = CableCapabilities::unconstrained();
     let candidates = collect_from(&modes, &sink, &source, &cable);
-    let mut frl_rates: alloc::vec::Vec<_> = candidates.iter().map(|c| c.frl_rate).collect();
+    let mut frl_rates: alloc::vec::Vec<_> = candidates.iter().map(frl_rate).collect();
     frl_rates.dedup();
     assert_eq!(frl_rates.len(), 7);
+}
+
+/// The links in order: each rate from high to low, uncompressed and then compressed, and
+/// TMDS once, last.
+#[test]
+fn each_rate_is_followed_by_itself_compressed_and_tmds_comes_last() {
+    use crate::types::source::DscCapabilities;
+    use display_types::{DscConfig, FrlRate};
+
+    let sink = SinkCapabilities {
+        hdmi_forum: Some(hf_sink_dsc(HdmiForumFrl::Rate12Gbps4Lanes)),
+        ..rgb8_sink()
+    };
+    let source = SourceCapabilities {
+        max_frl_rate: HdmiForumFrl::Rate12Gbps4Lanes,
+        dsc: Some(DscCapabilities {
+            dsc_1p2: true,
+            max_slices: 4,
+            max_bpp_x16: 128,
+        }),
+        ..Default::default()
+    };
+    let modes = [mode(60)];
+    let cable = CableCapabilities::unconstrained();
+    let links: alloc::vec::Vec<LinkMode> = collect_from(&modes, &sink, &source, &cable)
+        .iter()
+        .map(|c| c.link)
+        .collect();
+
+    let mut expected = alloc::vec::Vec::new();
+    for rate in [
+        FrlRate::Rate12Gbps4Lanes,
+        FrlRate::Rate10Gbps4Lanes,
+        FrlRate::Rate8Gbps4Lanes,
+        FrlRate::Rate6Gbps4Lanes,
+        FrlRate::Rate6Gbps3Lanes,
+        FrlRate::Rate3Gbps3Lanes,
+    ] {
+        expected.push(LinkMode::Frl { rate, dsc: None });
+        expected.push(LinkMode::Frl {
+            rate,
+            dsc: Some(DscConfig::new()),
+        });
+    }
+    expected.push(LinkMode::Tmds);
+    assert_eq!(links, expected);
 }
 
 #[test]
@@ -406,8 +459,8 @@ fn per_encoding_depths_are_independent() {
 
 #[test]
 fn odometer_sequence_within_mode() {
-    // Minimal case: 1 mode × 1 encoding (RGB) × 2 depths × 2 FRL tiers × 2 DSC states = 8
-    // candidates, in exact odometer order (depth slowest, then frl, then dsc fastest).
+    // Minimal case: 1 mode × 1 encoding (RGB) × 2 depths × 3 links (one FRL rate
+    // uncompressed and compressed, and TMDS) = 6 candidates, in exact odometer order.
     use crate::types::source::DscCapabilities;
     let mut caps = display_types::ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
@@ -429,24 +482,22 @@ fn odometer_sequence_within_mode() {
     let cable = CableCapabilities::unconstrained();
     let candidates = collect_from(&modes, &sink, &source, &cable);
 
-    // Expected: depth changes slower than frl, frl slower than dsc.
+    // Expected: depth changes slower than the link.
     type T = (ColorBitDepth, HdmiForumFrl, bool);
     let expected: &[T] = &[
         (ColorBitDepth::Depth8, HdmiForumFrl::Rate3Gbps3Lanes, false),
         (ColorBitDepth::Depth8, HdmiForumFrl::Rate3Gbps3Lanes, true),
         (ColorBitDepth::Depth8, HdmiForumFrl::NotSupported, false),
-        (ColorBitDepth::Depth8, HdmiForumFrl::NotSupported, true),
         (ColorBitDepth::Depth10, HdmiForumFrl::Rate3Gbps3Lanes, false),
         (ColorBitDepth::Depth10, HdmiForumFrl::Rate3Gbps3Lanes, true),
         (ColorBitDepth::Depth10, HdmiForumFrl::NotSupported, false),
-        (ColorBitDepth::Depth10, HdmiForumFrl::NotSupported, true),
     ];
 
     assert_eq!(candidates.len(), expected.len());
     for (i, (c, &(depth, frl, dsc))) in candidates.iter().zip(expected).enumerate() {
         assert_eq!(c.bit_depth, depth, "depth mismatch at {i}");
-        assert_eq!(c.frl_rate, frl, "frl mismatch at {i}");
-        assert_eq!(c.dsc_enabled, dsc, "dsc mismatch at {i}");
+        assert_eq!(frl_rate(c), frl, "frl mismatch at {i}");
+        assert_eq!(compressed(c), dsc, "dsc mismatch at {i}");
     }
 }
 

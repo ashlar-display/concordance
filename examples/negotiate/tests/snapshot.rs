@@ -382,14 +382,6 @@ fn frl_rate(rate: FrlRate) -> &'static str {
     }
 }
 
-/// The rate a warning names, in the link's notation; `tmds` where it is no FRL rate.
-fn warned_rate(rate: HdmiForumFrl) -> &'static str {
-    match rate {
-        HdmiForumFrl::NotSupported => "tmds",
-        _ => frl_rate(FrlRate::try_from(rate).expect("an FRL rate with a text")),
-    }
-}
-
 /// A warning, with every value it holds.
 fn warning(warning: &Warning) -> String {
     match *warning {
@@ -401,16 +393,12 @@ fn warning(warning: &Warning) -> String {
             shortfall: short,
         } => format!(
             "frl-marginal {} {} by {}",
-            warned_rate(rate),
+            frl_rate(rate),
             shortfall(short),
             assumptions(deciding)
         ),
         Warning::FrlCapacityUnverified { rate, reason } => {
-            format!(
-                "frl-unverified {} {}",
-                warned_rate(rate),
-                unverified(reason)
-            )
+            format!("frl-unverified {} {}", frl_rate(rate), unverified(reason))
         }
         Warning::RefreshRateRangeInverted { min_hz, max_hz } => {
             format!("refresh-range-inverted {min_hz}-{max_hz}")
@@ -753,7 +741,7 @@ fn a_line_adds_each_value_that_differs() {
 #[test]
 fn each_warning_has_a_text_with_its_values() {
     let marginal = Warning::FrlCapacityMarginal {
-        rate: HdmiForumFrl::Rate6Gbps3Lanes,
+        rate: FrlRate::Rate6Gbps3Lanes,
         deciding: Assumptions::HBR_RATE | Assumptions::AUDIO_LOAD,
         shortfall: FrlShortfall::AudioBlanking {
             needed: 224,
@@ -761,7 +749,7 @@ fn each_warning_has_a_text_with_its_values() {
         },
     };
     let unverified = Warning::FrlCapacityUnverified {
-        rate: HdmiForumFrl::Rate12Gbps4Lanes,
+        rate: FrlRate::Rate12Gbps4Lanes,
         reason: FrlUnverified::AudioUnknown,
     };
     let inverted = Warning::RefreshRateRangeInverted {
@@ -830,7 +818,6 @@ fn each_reason_and_assumption_has_a_text() {
         "chars-per-line-rounding,margin-tolerance,overhead-truncation,audio-layout-sd-lines,\
          hbr-rate,audio-load,dtd-border-reading"
     );
-    assert_eq!(warned_rate(HdmiForumFrl::NotSupported), "tmds");
 }
 
 #[test]

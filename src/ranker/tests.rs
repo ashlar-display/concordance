@@ -932,7 +932,7 @@ fn frl(depth: ColorBitDepth, rate: HdmiForumFrl) -> NegotiatedConfig<Warning> {
 
 fn marginal() -> Warning {
     Warning::FrlCapacityMarginal {
-        rate: HdmiForumFrl::Rate6Gbps4Lanes,
+        rate: FrlRate::Rate6Gbps4Lanes,
         deciding: crate::frl::Assumptions::MARGIN_TOLERANCE,
         shortfall: crate::frl::FrlShortfall::Borrow,
     }
@@ -940,7 +940,7 @@ fn marginal() -> Warning {
 
 fn unverified() -> Warning {
     Warning::FrlCapacityUnverified {
-        rate: HdmiForumFrl::Rate6Gbps4Lanes,
+        rate: FrlRate::Rate6Gbps4Lanes,
         reason: crate::frl::FrlUnverified::NoBlanking,
     }
 }

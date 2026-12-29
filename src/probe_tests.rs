@@ -18,8 +18,7 @@ fn config(mode: &'_ VideoMode, encoding: ColorFormat, depth: ColorBitDepth) -> C
         declarations: crate::Declarations::of(mode),
         color_encoding: encoding,
         bit_depth: depth,
-        frl_rate: HdmiForumFrl::NotSupported,
-        dsc_enabled: false,
+        link: display_types::LinkMode::Tmds,
     }
 }
 
@@ -445,7 +444,10 @@ fn the_probe_reads_the_frl_rule_for_a_dvi_sink() {
     // 1080p60 with its blanking, on the slowest FRL rate.
     let timed = display_types::cea861::vic_to_mode(16).unwrap();
     let mut on_frl = rgb8(&timed);
-    on_frl.frl_rate = HdmiForumFrl::Rate3Gbps3Lanes;
+    on_frl.link = display_types::LinkMode::Frl {
+        rate: display_types::FrlRate::Rate3Gbps3Lanes,
+        dsc: None,
+    };
     let [default, as_stated] = under_both(
         &sink,
         &on_frl,

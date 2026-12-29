@@ -4,7 +4,6 @@ use crate::output::warning::Violation;
 use crate::types::{CableCapabilities, CandidateConfig, Inputs, RuleOptions, SourceCapabilities};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::Vic;
-use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, VideoMode};
 
 fn mode() -> VideoMode {
@@ -21,8 +20,7 @@ fn config<'a>(
         declarations: crate::Declarations::of(mode),
         color_encoding: encoding,
         bit_depth: depth,
-        frl_rate: HdmiForumFrl::NotSupported,
-        dsc_enabled: false,
+        link: display_types::LinkMode::Tmds,
     }
 }
 
@@ -440,8 +438,7 @@ fn ycbcr422_on_sd_interlaced_is_a_setting() {
             mode,
             encoding,
             ColorBitDepth::Depth8,
-            display_types::HdmiForumFrl::NotSupported,
-            false,
+            display_types::LinkMode::Tmds,
         );
         ConstraintRule::<Violation>::check(
             &ColorEncodingCheck,

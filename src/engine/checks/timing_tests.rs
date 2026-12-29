@@ -15,9 +15,14 @@ fn config(mode: &VideoMode) -> CandidateConfig<'_> {
         declarations: crate::Declarations::of(mode),
         color_encoding: ColorFormat::Rgb444,
         bit_depth: ColorBitDepth::Depth8,
-        frl_rate: HdmiForumFrl::NotSupported,
-        dsc_enabled: false,
+        link: display_types::LinkMode::Tmds,
     }
+}
+
+/// The uncompressed link at `frl_rate`, TMDS for [`HdmiForumFrl::NotSupported`].
+fn link(frl_rate: HdmiForumFrl) -> LinkMode {
+    display_types::FrlRate::try_from(frl_rate)
+        .map_or(LinkMode::Tmds, |rate| LinkMode::Frl { rate, dsc: None })
 }
 
 fn tmds_check(
@@ -37,8 +42,7 @@ fn tmds_check(
             declarations: crate::Declarations::of(mode),
             color_encoding: encoding,
             bit_depth: depth,
-            frl_rate,
-            dsc_enabled: false,
+            link: link(frl_rate),
         },
     )
 }
@@ -529,8 +533,7 @@ fn pixel_clock_check_applies_to_frl_candidate() {
             declarations: crate::Declarations::of(&m),
             color_encoding: ColorFormat::Rgb444,
             bit_depth: ColorBitDepth::Depth8,
-            frl_rate: HdmiForumFrl::Rate12Gbps4Lanes,
-            dsc_enabled: false,
+            link: link(HdmiForumFrl::Rate12Gbps4Lanes),
         },
     );
     assert!(matches!(

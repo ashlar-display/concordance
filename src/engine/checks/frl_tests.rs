@@ -6,6 +6,7 @@ use crate::types::{
 };
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
+use display_types::{DscConfig, FrlRate, LinkMode};
 
 fn mode() -> VideoMode {
     VideoMode::new(3840, 2160, 60u16, false)
@@ -115,6 +116,15 @@ fn cable_with_frl(max_frl_rate: HdmiForumFrl) -> CableCapabilities {
     }
 }
 
+/// The link at `frl_rate`, TMDS for [`HdmiForumFrl::NotSupported`], which is never
+/// compressed.
+fn link(frl_rate: HdmiForumFrl, dsc_enabled: bool) -> LinkMode {
+    FrlRate::try_from(frl_rate).map_or(LinkMode::Tmds, |rate| LinkMode::Frl {
+        rate,
+        dsc: dsc_enabled.then(DscConfig::new),
+    })
+}
+
 fn check(
     sink: &SinkCapabilities,
     source: &SourceCapabilities,
@@ -140,8 +150,7 @@ fn check_dsc(
             declarations: crate::Declarations::of(&m),
             color_encoding: display_types::ColorFormat::Rgb444,
             bit_depth: display_types::ColorBitDepth::Depth8,
-            frl_rate,
-            dsc_enabled,
+            link: link(frl_rate, dsc_enabled),
         },
     )
 }
@@ -371,7 +380,7 @@ fn frl_rate_exceeded_carries_correct_rates() {
     assert!(matches!(
         result,
         Some(Violation::FrlRateExceeded {
-            requested: HdmiForumFrl::Rate8Gbps4Lanes,
+            requested: FrlRate::Rate8Gbps4Lanes,
             limit: HdmiForumFrl::Rate6Gbps3Lanes,
             ..
         })
@@ -422,8 +431,7 @@ fn a_dvi_sink_has_no_frl() {
             &mode,
             ColorFormat::Rgb444,
             ColorBitDepth::Depth8,
-            rate,
-            false,
+            link(rate, false),
         );
         ConstraintRule::<Violation>::check(
             &FrlCeilingCheck,
@@ -452,8 +460,7 @@ fn a_dvi_sink_has_no_frl() {
             &VideoMode::new(3840, 2160, 60u16, false),
             ColorFormat::Rgb444,
             ColorBitDepth::Depth8,
-            HdmiForumFrl::Rate6Gbps3Lanes,
-            false,
+            link(HdmiForumFrl::Rate6Gbps3Lanes, false),
         ),
     );
     assert!(allows_6.is_some());

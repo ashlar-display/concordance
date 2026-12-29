@@ -148,6 +148,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Violation::TmdsClockExceeded` states its rate and limit in kHz**, as `required_khz` and
   `limit_khz`, which were `required_mhz` and `limit_mhz` with the rest cut off. The message
   still shows MHz, now with decimals where there are any: 340.001 MHz against a limit of 340.
+- **A candidate states its link**, as display-types' `LinkMode`. `CandidateConfig::link` and
+  `RejectedConfig::link` replace `frl_rate` and `dsc_enabled`, and `CandidateConfig::new`
+  takes the link as its last argument. A link compresses on FRL only, so a candidate can no
+  longer be compressed on TMDS; `Violation::DscUnsupported` is about the sink's and source's
+  declarations alone.
+
+  | 0.6.0                                     | Now                                                |
+  |-------------------------------------------|----------------------------------------------------|
+  | `HdmiForumFrl::NotSupported`, no DSC      | `LinkMode::Tmds`                                   |
+  | an FRL rate, `dsc_enabled` false          | `LinkMode::Frl { rate: FrlRate::..., dsc: None }`  |
+  | an FRL rate, `dsc_enabled` true           | `dsc: Some(DscConfig::new())`                      |
+
+- **The rates a violation or warning names on a candidate are `FrlRate`**, not `HdmiForumFrl`:
+  `FrlRateExceeded::requested`, `FrlCapacityExceeded::rate`, and the `rate` of
+  `FrlCapacityMarginal` and `FrlCapacityUnverified`. `FrlRateExceeded::limit` stays
+  `HdmiForumFrl`, since a limit can be no FRL at all. The names are the same, so a serialized
+  value and a message read as before.
 
 ### Added
 

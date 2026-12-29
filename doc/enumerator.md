@@ -9,7 +9,7 @@ not a filter.
 
 ```
 SinkCapabilities
-SourceCapabilities   ──►  CandidateEnumerator  ──►  (mode, encoding, depth, frl, dsc)
+SourceCapabilities   ──►  CandidateEnumerator  ──►  (mode, encoding, depth, link)
 CableCapabilities                                            │
                                                             ▼
                                                    ConstraintEngine
@@ -92,18 +92,17 @@ entry of its slice is a mode of its own.
 
 ## Candidate dimensions
 
-The Cartesian product spans five dimensions, in this order (outermost first):
+The Cartesian product spans four dimensions, in this order (outermost first):
 
 | # | Dimension      | Values                                              |
 |---|----------------|-----------------------------------------------------|
 | 1 | `mode`         | `SliceEnumerator`: every entry of its slice; `DefaultEnumerator`: each group |
 | 2 | `color_encoding` | subset of `[Rgb444, YCbCr444, YCbCr422, YCbCr420]` |
 | 3 | `bit_depth`    | subset of `[Depth8, Depth10, Depth12, Depth16]`     |
-| 4 | `frl_rate`     | subset of the seven `HdmiForumFrl` tiers            |
-| 5 | `dsc_enabled`  | `[false]` or `[false, true]`                        |
+| 4 | `link`         | FRL at a subset of the six `FrlRate`s, each uncompressed and, with DSC, compressed; then TMDS |
 
-The total candidate count is `|modes| × |encodings| × |depths| × |frl_rates| × |dsc|`.
-For a typical sink (40 modes, 2 encodings, 2 depths, 4 FRL tiers, no DSC) this is
+The total candidate count is `|modes| × |encodings| × |depths| × |links|`.
+For a typical sink (40 modes, 2 encodings, 2 depths, 3 FRL rates and TMDS, no DSC) this is
 around 640 candidates — well within the constraint engine's per-candidate cost.
 
 ## Pre-filtering at construction time
@@ -129,13 +128,14 @@ say (`BitDepthCheck`). This is stored as
 a per-encoding array in the iterator; the depth bound changes when the encoding index
 advances.
 
-**FRL rates** — include only tiers ≤ `min(source_ceil, sink_ceil, cable_ceil)`, plus
-`NotSupported` (TMDS) always. This avoids generating large numbers of candidates that
-`FrlCeilingCheck` would immediately reject. The array is stored **highest tier first**
-so that the ranker encounters the best bandwidth candidates before lower ones.
+**FRL rates** — include only rates ≤ `min(source_ceil, sink_ceil, cable_ceil)`, **highest
+first**, so that the ranker encounters the best bandwidth candidates before lower ones.
+This avoids generating large numbers of candidates that `FrlCeilingCheck` would
+immediately reject. TMDS follows them, once and always: a [`LinkMode`] on TMDS has no
+compression.
 
-**DSC** — include `true` only when both source and sink support DSC (`dsc_1p2`). When
-DSC is unavailable, the `dsc_enabled = false` dimension collapses to a single element.
+**DSC** — each rate is followed by the same rate compressed only when both source and sink
+support DSC (`dsc_1p2`).
 
 If `enc_len == 0` after filtering (the sink declares no usable color capabilities),
 `enumerate()` constructs the iterator with `mode_idx = modes.len()`, making it
@@ -155,15 +155,13 @@ pub struct EnumeratorIter<'a> {
     modes:     &'a [VideoMode],
     encodings: [ColorFormat; 4],        enc_len:  usize,
     depths:    [[ColorBitDepth; 4]; 4], dep_lens: [usize; 4],
-    frl_rates: [HdmiForumFrl; 7],       frl_len:  usize,
-    dsc:       [bool; 2],               dsc_len:  usize,
+    links:     [LinkMode; 13],          link_len: usize,
 
     // current position (odometer, rightmost index is innermost)
     mode_idx: usize,
     enc_idx:  usize,
     dep_idx:  usize,
-    frl_idx:  usize,
-    dsc_idx:  usize,
+    link_idx: usize,
 }
 ```
 
@@ -184,9 +182,10 @@ The candidate borrows `&self.modes[mode_idx]` directly — no copy until accepta
 Candidates are produced in the following order (first dimension changes slowest):
 
 ```
-mode[0] × encoding[0] × depth[0] × frl[0] × dsc[0]   ← frl[0] = highest qualifying tier
-mode[0] × encoding[0] × depth[0] × frl[0] × dsc[1]
-mode[0] × encoding[0] × depth[0] × frl[1] × dsc[0]
+mode[0] × encoding[0] × depth[0] × link[0]   ← the highest qualifying FRL rate
+mode[0] × encoding[0] × depth[0] × link[1]   ← the same compressed, or the next rate
+…
+mode[0] × encoding[0] × depth[0] × link[n]   ← TMDS
 …
 mode[0] × encoding[0] × depth[1] × …
 …
@@ -194,8 +193,8 @@ mode[1] × …
 ```
 
 All candidates for a given mode are emitted consecutively (cache-friendly, easy to
-trace). Within each `(mode, encoding, depth)` group, higher FRL tiers appear before
-lower ones, so the ranker sees the best-bandwidth candidates first.
+trace). Within each `(mode, encoding, depth)` group, higher FRL rates appear before
+lower ones and TMDS, so the ranker sees the best-bandwidth candidates first.
 
 ## Declarations and duplicates
 

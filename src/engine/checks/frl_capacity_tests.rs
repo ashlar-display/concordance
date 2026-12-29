@@ -6,6 +6,7 @@ use crate::types::{CableCapabilities, Inputs, SourceCapabilities};
 use alloc::vec::Vec;
 use display_types::cea861::vic_to_mode;
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
+use display_types::{DscConfig, FrlRate, LinkMode};
 
 fn rule_check(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> Option<Violation> {
     <FrlCapacityCheck as ConstraintRule<Violation>>::check(
@@ -42,8 +43,16 @@ fn no_audio_sink() -> SinkCapabilities {
     }
 }
 
+/// The link at `rate`, TMDS for [`HdmiForumFrl::NotSupported`], which is never compressed.
+fn link(rate: HdmiForumFrl, dsc: bool) -> LinkMode {
+    FrlRate::try_from(rate).map_or(LinkMode::Tmds, |rate| LinkMode::Frl {
+        rate,
+        dsc: dsc.then(DscConfig::new),
+    })
+}
+
 fn rgb(mode: &VideoMode, depth: ColorBitDepth, rate: HdmiForumFrl) -> CandidateConfig<'_> {
-    CandidateConfig::new(mode, ColorFormat::Rgb444, depth, rate, false)
+    CandidateConfig::new(mode, ColorFormat::Rgb444, depth, link(rate, false))
 }
 
 #[test]
@@ -58,7 +67,7 @@ fn rejects_a_rate_too_slow_for_the_timing() {
     assert!(matches!(
         v,
         Some(Violation::FrlCapacityExceeded {
-            rate: HdmiForumFrl::Rate3Gbps3Lanes,
+            rate: FrlRate::Rate3Gbps3Lanes,
             shortfall: FrlShortfall::Borrow,
             ..
         })
@@ -137,8 +146,7 @@ fn unverifiable_candidates_are_accepted_with_a_warning() {
         &mode,
         ColorFormat::Rgb444,
         ColorBitDepth::Depth8,
-        rate,
-        true,
+        link(rate, true),
     );
     assert!(rule_check(&sink, &dsc).is_none());
     assert_eq!(
