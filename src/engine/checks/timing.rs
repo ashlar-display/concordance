@@ -468,8 +468,8 @@ pub enum TmdsRateChoice {
 /// `drivers/gpu/drm/amd/display/dc/core/dc_resource.c:4064`–`:4094`), and the source's and
 /// cable's limits are compared with that rate. Drivers differ on the sink's limit, so that is
 /// a setting,
-/// [`RuleOptions::ycbcr422_sink_rate`][crate::RuleOptions::ycbcr422_sink_rate]. At 16 bits 4:2:2 has no rate, and is refused under either setting
-/// ([`Violation::NoTmdsRate`]).
+/// [`RuleOptions::ycbcr422_sink_rate`][crate::RuleOptions::ycbcr422_sink_rate]. At 16 bits
+/// 4:2:2 has no rate, and is refused under either setting ([`Violation::NoTmdsRate`]).
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

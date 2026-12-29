@@ -12,7 +12,10 @@ static DEFAULT_RULES: RuleOptions = RuleOptions::new();
 /// its rules, the candidate enumerator and the negotiation pipeline.
 ///
 /// ```
-/// use concordance::{CableCapabilities, Inputs, SinkCapabilities, SourceCapabilities};
+/// use concordance::engine::checks::DviFrl;
+/// use concordance::{
+///     CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities,
+/// };
 ///
 /// let sink = SinkCapabilities::default();
 /// let source = SourceCapabilities::default();
@@ -20,7 +23,7 @@ static DEFAULT_RULES: RuleOptions = RuleOptions::new();
 /// let inputs = Inputs::new(&sink, &source, &cable);
 ///
 /// // With settings of the built-in rules other than the defaults.
-/// let rules = concordance::RuleOptions::new();
+/// let rules = RuleOptions::new().with_dvi_frl(DviFrl::AsStated);
 /// let inputs = inputs.with_rules(&rules);
 /// ```
 #[non_exhaustive]

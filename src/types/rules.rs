@@ -22,16 +22,17 @@ use crate::engine::checks::{
     serde(default)
 )]
 pub struct RuleOptions {
-    /// How the rate is compared with the limits.
+    /// How a mode's refresh rate is compared with the sink's vertical refresh range.
     ///
     /// [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck] reads it.
     pub refresh_rate_comparison: RangeRateComparison,
-    /// What is done with a range whose minimum is above its maximum.
+    /// What is done with a sink's vertical refresh range whose minimum is above its
+    /// maximum.
     ///
     /// [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck] reads it. It acts only on
     /// the modes [`refresh_rate_scope`][Self::refresh_rate_scope] says the range bounds.
     pub inverted_range: InvertedRange,
-    /// Which modes the range bounds.
+    /// Which modes the sink's vertical refresh range bounds.
     ///
     /// [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck] reads it.
     pub refresh_rate_scope: RangeLimitScope,
@@ -40,12 +41,12 @@ pub struct RuleOptions {
     /// [`PixelClockCheck`][crate::engine::checks::PixelClockCheck] reads it. It is apart from
     /// [`refresh_rate_scope`][Self::refresh_rate_scope]: the two can differ.
     pub pixel_clock_scope: RangeLimitScope,
-    /// Whether a rate above 340 MHz needs the sink's SCDC.
+    /// Whether a TMDS character rate above 340 MHz needs the sink's SCDC.
     ///
     /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it.
     pub scdc_requirement: ScdcRequirement,
-    /// The ceiling of an HDMI sink that states no maximum TMDS rate: its HDMI VSDB has no
-    /// value or a 0, and its HDMI Forum block
+    /// The ceiling of the TMDS character rate for an HDMI sink that states no maximum: its
+    /// HDMI VSDB has no value or a 0, and its HDMI Forum block
     /// ([`HdmiForumSinkCap::max_tmds_rate_mhz`][display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz])
     /// is absent or says 0. `None` sets no ceiling, and so does `Some(0)`: 0 states no value,
     /// as in the EDID.
@@ -65,13 +66,14 @@ pub struct RuleOptions {
     ///
     /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it.
     pub unstated_hdmi_tmds_mhz: Option<u16>,
-    /// Which of the HDMI VSDB's and the HDMI Forum block's rates is the sink's limit.
+    /// Which of the HDMI VSDB's and the HDMI Forum block's maximum rates is the sink's limit
+    /// on the TMDS character rate.
     ///
     /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it. Under
     /// [`TmdsRateChoice::Nvidia`],
     /// [`unstated_hdmi_tmds_mhz`][Self::unstated_hdmi_tmds_mhz] has no effect.
     pub tmds_rate_choice: TmdsRateChoice,
-    /// The rate held against the sink's limit for YCbCr 4:2:2.
+    /// The TMDS character rate held against the sink's limit for YCbCr 4:2:2.
     ///
     /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it.
     pub ycbcr422_sink_rate: Ycbcr422SinkRate,
@@ -79,12 +81,12 @@ pub struct RuleOptions {
     ///
     /// [`ColorEncodingCheck`][crate::engine::checks::ColorEncodingCheck] reads it.
     pub ycbcr422_sd_interlaced: Ycbcr422SdInterlaced,
-    /// How deep a sink takes YCbCr 4:2:2.
+    /// The bit depths at which a sink that takes YCbCr 4:2:2 is taken to take it.
     ///
     /// [`BitDepthCheck`][crate::engine::checks::BitDepthCheck] reads it.
     pub ycbcr422_depth: Ycbcr422Depth,
-    /// Whether a [DVI sink][crate::SinkCapabilities::interface] that has an HDMI Forum block may use
-    /// the FRL rates it states.
+    /// Whether a [DVI sink][crate::SinkCapabilities::interface] that has an HDMI Forum block
+    /// may use the FRL rates it states.
     ///
     /// [`FrlCeilingCheck`][crate::engine::checks::FrlCeilingCheck] reads it.
     pub dvi_frl: DviFrl,

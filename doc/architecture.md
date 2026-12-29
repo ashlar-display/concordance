@@ -52,9 +52,10 @@ The following are out of scope:
 
 ## Inputs
 
-`Inputs` borrows the three capability structs. One value is what `is_config_viable`, the
-constraint engine and its rules, the candidate enumerator and the negotiation pipeline take,
-so a check, a probe and a negotiation of the same value see the same inputs.
+`Inputs` borrows the three capability structs and the settings of the built-in rules,
+`RuleOptions`. One value is what `is_config_viable`, the constraint engine and its rules,
+the candidate enumerator and the negotiation pipeline take, so a check, a probe and a
+negotiation of the same value see the same inputs.
 
 ```text
 #[non_exhaustive]
@@ -62,10 +63,12 @@ pub struct Inputs<'a> {
     pub sink: &'a SinkCapabilities,
     pub source: &'a SourceCapabilities,
     pub cable: &'a CableCapabilities,
+    pub rules: &'a RuleOptions,
 }
 ```
 
-`Inputs::new(sink, source, cable)` builds one.
+`Inputs::new(sink, source, cable)` builds one with the default rules, and `with_rules` gives
+it others.
 
 ## SinkCapabilities
 

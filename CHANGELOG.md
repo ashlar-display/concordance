@@ -103,9 +103,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   there, as some drivers do.
 - **A DVI sink is offered RGB at 8 bits, on TMDS only.** `RuleOptions::dvi_frl` set to
   `DviFrl::AsStated` gives it the FRL rates its Forum block states.
-  `SinkCapabilities::interface` says which a sink is: `sink_capabilities_from_display` states DVI for an EDID with no HDMI VSDB,
-  unless its base block states DisplayPort, when it states nothing. A sink that states
-  nothing is restricted by nothing. A DVI sink that states no TMDS rate is held to 165 MHz, which can leave nothing of a mode list that starts above it.
+  `SinkCapabilities::interface` says which a sink is: `sink_capabilities_from_display`
+  states DVI for an EDID with no HDMI VSDB, unless its base block states DisplayPort, when
+  it states nothing. A sink that states nothing is restricted by nothing. A DVI sink that
+  states no TMDS rate is held to 165 MHz, which can leave nothing of a mode list that starts
+  above it.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
   longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size
@@ -122,21 +124,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`SinkCapabilities` and `NegotiationPolicy` have new fields**, which a positional format
   (postcard) does not read from data saved by an earlier release.
 - **The range limits no longer remove a mode the sink lists.** `RefreshRateCheck` and
-  `PixelClockCheck` hold only other modes to them, so a television declaring 56–76 Hz keeps its
-  24, 25, 30 and 50 Hz modes; `RuleOptions::refresh_rate_scope` and `pixel_clock_scope` set to
-  `RangeLimitScope::All` hold every mode to them, as before. Since the enumerator offers only listed modes, a negotiation over the sink's own list
-  no longer rejects by these limits or reports `RefreshRateRangeInverted`, and
-  `InvertedRange::AsWritten` and `SixtyHz` need `RangeLimitScope::All` to reach a listed mode.
-  A listed mode outside the limits can now be picked first, one that states no timing among
-  them. A mode of the caller's own is listed only if it matches the sink's entry, pixel clock
-  included.
-- **YCbCr 4:2:2 is counted at the 8-bit TMDS rate**, which is what is sent, not multiplied by
-  the depth. `RuleOptions::ycbcr422_sink_rate` set to `Ycbcr422SinkRate::ByDepth` holds the
-  sink's limit against the multiplied rate, as before, except the 340 MHz of a sink that cannot be
-  scrambled (`ScdcRequirement::Above340Mhz`), which is held against the rate sent. So 4:2:2
-  at 10 or 12 bits now fits more limits, and a ranking that puts depth before color format places it above
-  RGB at 8 bits: `BEST_PERFORMANCE`, and any policy with `prefer_color_fidelity` and
-  `FidelityOrder::DepthFirst`, as policies saved with 0.6.0 read back.
+  `PixelClockCheck` hold only other modes to them, so a television declaring 56–76 Hz keeps
+  its 24, 25, 30 and 50 Hz modes; `RuleOptions::refresh_rate_scope` and `pixel_clock_scope`
+  set to `RangeLimitScope::All` hold every mode to them, as before. Since the enumerator
+  offers only listed modes, a negotiation over the sink's own list no longer rejects by
+  these limits or reports `RefreshRateRangeInverted`, and `InvertedRange::AsWritten` and
+  `SixtyHz` need `RangeLimitScope::All` to reach a listed mode. A listed mode outside the
+  limits can now be picked first, one that states no timing among them. A mode of the
+  caller's own is listed only if it matches the sink's entry, pixel clock included.
+- **YCbCr 4:2:2 is counted at the 8-bit TMDS rate**, which is what is sent, not multiplied
+  by the depth. `RuleOptions::ycbcr422_sink_rate` set to `Ycbcr422SinkRate::ByDepth` holds
+  the sink's limit against the multiplied rate, as before, except the 340 MHz of a sink that
+  cannot be scrambled (`ScdcRequirement::Above340Mhz`), which is held against the rate sent.
+  So 4:2:2 at 10 or 12 bits now fits more limits, and a ranking that puts depth before color
+  format places it above RGB at 8 bits: `BEST_PERFORMANCE`, and any policy with
+  `prefer_color_fidelity` and `FidelityOrder::DepthFirst`, as policies saved with 0.6.0 read
+  back.
 - **The TMDS rate is display-types' `tmds_character_rate_khz`**, rounded up to the next kHz
   where it was rounded down, so a rate a fraction above a limit is refused. A candidate it
   gives no rate (6 or 14 bits, YCbCr 4:2:2 at 16, or a rate too large for a `u32` of kHz) is
