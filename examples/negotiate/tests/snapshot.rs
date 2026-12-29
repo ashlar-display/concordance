@@ -284,9 +284,11 @@ fn line(config: &ResolvedDisplayConfig, sources: &[ModeSource], warnings: &[Warn
     if config.vrr != default.vrr {
         write!(text, " vrr={}", vrr(config.vrr)).unwrap();
     }
-    if config.pixel_repetition != default.pixel_repetition
-        && let Some(copies) = config.pixel_repetition
-    {
+    // Not a `let` chain, which Rust 1.85 does not have.
+    let stated = config
+        .pixel_repetition
+        .filter(|_| config.pixel_repetition != default.pixel_repetition);
+    if let Some(copies) = stated {
         write!(text, " repetition={}", copies.get()).unwrap();
     }
     // `ResolvedDisplayConfig` can gain fields: built again from the values written here, it
