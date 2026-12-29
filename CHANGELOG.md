@@ -28,10 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (12 whatever the sink declares) or `SourceLimit` (the source's own limit).
 - **`BitDepthCheck` has a field**, `ycbcr422_depth`. A check list that wrote `&BitDepthCheck`
   writes `&BitDepthCheck::new()`.
+- **`ColorEncodingCheck` has a field**, `ycbcr422_sd_interlaced`: written
+  `&ColorEncodingCheck::new()`. 4:2:2 is offered on 480i and 576i by default, as on any mode;
+  `Ycbcr422SdInterlaced::Refused` refuses it there, as some drivers do.
 - **A DVI sink is offered RGB at 8 bits on TMDS only.** `SinkCapabilities::interface` says
-  which a sink is: `sink_capabilities_from_display` states DVI for an EDID with no HDMI VSDB, unless its base block states DisplayPort, when it states nothing. A sink that
-  states nothing is restricted by nothing. A DVI sink that states no TMDS rate is
-  held to 165 MHz, which can leave nothing of a mode list that starts above it.
+  which a sink is: `sink_capabilities_from_display` states DVI for an EDID with no HDMI VSDB,
+  unless its base block states DisplayPort, when it states nothing. A sink that states
+  nothing is restricted by nothing. A DVI sink that states no TMDS rate is held to 165 MHz, which can leave nothing of a mode list that starts above it.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
   longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size
@@ -79,6 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
   `fidelity_order` (`FidelityOrder`).
 - `BitDepthCheck::ycbcr422_depth` (`Ycbcr422Depth`), `new` and `with_ycbcr422_depth`.
+- `ColorEncodingCheck::new` and `with_ycbcr422_sd_interlaced` (`Ycbcr422SdInterlaced`).
 - `SinkCapabilities::edid_version`, `base_depth` and `interface`.
 - `TmdsClockCheck::ycbcr422_sink_rate` (`Ycbcr422SinkRate`) and `with_ycbcr422_sink_rate`.
 - `RangeLimitScope`, and `scope` and `with_scope` on `RefreshRateCheck` and `PixelClockCheck`.

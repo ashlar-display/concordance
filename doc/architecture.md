@@ -248,7 +248,7 @@ static MY_CHECKS: CheckList<Violation> = &[
     &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
     &PixelClockCheck::new(),
     &TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz),
-    &ColorEncodingCheck,
+    &ColorEncodingCheck::new(),
     &BitDepthCheck::new(),
     &DscCheck,
     &FrlCapacityCheck,

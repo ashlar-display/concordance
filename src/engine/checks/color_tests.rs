@@ -29,7 +29,7 @@ fn config<'a>(
 fn check_encoding(sink: &SinkCapabilities, encoding: ColorFormat) -> Option<Violation> {
     let m = mode();
     ConstraintRule::<Violation>::check(
-        &ColorEncodingCheck,
+        &ColorEncodingCheck::new(),
         sink,
         &SourceCapabilities::default(),
         &CableCapabilities::default(),
@@ -161,7 +161,7 @@ fn ycbcr420_rejected_when_mode_absent_from_populated_lists() {
         ..Default::default()
     };
     let result = ConstraintRule::<Violation>::check(
-        &ColorEncodingCheck,
+        &ColorEncodingCheck::new(),
         &sink,
         &SourceCapabilities::default(),
         &CableCapabilities::default(),
@@ -414,5 +414,53 @@ fn a_dvi_sink_takes_rgb_at_8_bits_only() {
             rest
         );
         assert_eq!(check_encoding(&sink, ColorFormat::YCbCr444).is_none(), rest);
+    }
+}
+
+/// 4:2:2 on 480i and 576i is offered unless the setting refuses it, at either width the mode
+/// is listed, and no other mode or encoding is touched.
+#[test]
+fn ycbcr422_on_sd_interlaced_is_a_setting() {
+    use crate::engine::checks::Ycbcr422SdInterlaced;
+
+    let mut sink = SinkCapabilities::default();
+    sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8;
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    let refuses = |check: ColorEncodingCheck, mode: &VideoMode, encoding| {
+        let config = CandidateConfig::new(
+            mode,
+            encoding,
+            ColorBitDepth::Depth8,
+            display_types::HdmiForumFrl::NotSupported,
+            false,
+        );
+        ConstraintRule::<Violation>::check(
+            &check,
+            &sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+            &config,
+        )
+        .is_some()
+    };
+    let strict =
+        ColorEncodingCheck::new().with_ycbcr422_sd_interlaced(Ycbcr422SdInterlaced::Refused);
+    let is_422 = ColorFormat::YCbCr422;
+    for (width, height, rate, interlaced, refused) in [
+        (720, 480, 60u16, true, true),
+        (1440, 480, 60, true, true),
+        (1440, 576, 50, true, true),
+        (1440, 576, 100, true, false),
+        (1440, 576, 50, false, false),
+        (1920, 1080, 50, true, false),
+    ] {
+        let mode = VideoMode::new(width, height, rate, interlaced);
+        assert_eq!(
+            refuses(strict, &mode, is_422),
+            refused,
+            "{width}x{height} {rate}"
+        );
+        assert!(!refuses(ColorEncodingCheck::new(), &mode, is_422));
+        assert!(!refuses(strict, &mode, ColorFormat::Rgb444));
     }
 }

@@ -234,7 +234,7 @@ fn inverted_range_of(sink: &SinkCapabilities) -> Option<(u16, u16)> {
 ///     &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
 ///     &PixelClockCheck::new(),
 ///     &TmdsClockCheck::new(),
-///     &ColorEncodingCheck,
+///     &ColorEncodingCheck::new(),
 ///     &BitDepthCheck::new(),
 ///     &DscCheck,
 ///     &FrlCapacityCheck,

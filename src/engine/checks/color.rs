@@ -94,9 +94,62 @@ fn deciding<'c, 'a: 'c>(
         .filter(move |&declaration| !any || config.describes_signal(declaration))
 }
 
+/// The widths of a standard-definition interlaced mode: as listed, and as the link carries it.
+const SD_WIDTHS: [u16; 2] = [720, 1440];
+
+/// The standard-definition interlaced signals: active height and refresh rate in whole hertz.
+const SD_INTERLACED: [(u16, u32); 2] = [(480, 60), (576, 50)];
+
+/// Whether [`ColorEncodingCheck`] offers YCbCr 4:2:2 on 480i at 60 Hz and 576i at 50 Hz.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Ycbcr422SdInterlaced {
+    /// As on any other mode. Linux (`4dce97c6c265`,
+    /// `drivers/gpu/drm/display/drm_hdmi_state_helper.c:511`–`:529`), NVIDIA
+    /// (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/nvidia-modeset/src/nvkms-dpy.c:3809`–`:3812`) and Rockchip (`1ba51b059f25`,
+    /// `drivers/gpu/drm/rockchip/dw_hdmi-rockchip.c:2478`–`:2480`) do not ask the scan.
+    #[default]
+    Allowed,
+    /// Refused: Amlogic's driver rejects it (`CoreELEC/common_drivers` `44c281f03228`,
+    /// `drivers/media/vout/hdmitx_common/hdmitx_check_valid.c:303`–`:309`), and HiSilicon's
+    /// fails or sends RGB instead (`device_soc_hisilicon` `1ee91262fff0`,
+    /// `hi3516dv300/sdk_linux/drv/mpp/component/hdmi/src/mkp/drv_hdmi_intf.c:592`–`:613`).
+    Refused,
+}
+
+/// Whether `mode` is 480i at 60 Hz or 576i at 50 Hz.
+fn is_sd_interlaced(mode: &display_types::VideoMode) -> bool {
+    mode.is_interlaced()
+        && SD_WIDTHS.contains(&mode.width)
+        && mode
+            .refresh_rate
+            .is_some_and(|rate| SD_INTERLACED.contains(&(mode.height, rate.rounded_hz())))
+}
+
 /// Checks that the requested color encoding is supported by the sink at any bit depth. A
 /// [DVI sink][SinkCapabilities::interface] takes RGB only.
-pub struct ColorEncodingCheck;
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ColorEncodingCheck {
+    /// Whether YCbCr 4:2:2 is offered on standard-definition interlaced modes.
+    pub ycbcr422_sd_interlaced: Ycbcr422SdInterlaced,
+}
+
+impl ColorEncodingCheck {
+    /// The check with its default settings.
+    pub const fn new() -> Self {
+        Self {
+            ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::Allowed,
+        }
+    }
+
+    /// Sets whether YCbCr 4:2:2 is offered on standard-definition interlaced modes.
+    pub const fn with_ycbcr422_sd_interlaced(mut self, rule: Ycbcr422SdInterlaced) -> Self {
+        self.ycbcr422_sd_interlaced = rule;
+        self
+    }
+}
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
     fn display_name(&self) -> &'static str {
@@ -121,6 +174,12 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
         config: &CandidateConfig<'_>,
     ) -> Option<V> {
         if sink.is_dvi() && config.color_encoding != ColorFormat::Rgb444 {
+            return Some(Violation::ColorEncodingUnsupported.into());
+        }
+        if config.color_encoding == ColorFormat::YCbCr422
+            && self.ycbcr422_sd_interlaced == Ycbcr422SdInterlaced::Refused
+            && is_sd_interlaced(config.mode)
+        {
             return Some(Violation::ColorEncodingUnsupported.into());
         }
         // A format is offered for a mode if any of the deciding declarations permits it.
