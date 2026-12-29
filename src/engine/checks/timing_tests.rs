@@ -1302,13 +1302,12 @@ fn narrow_sink() -> SinkCapabilities<'static> {
 }
 
 /// A list of `modes`, kept for the whole test run.
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn listed_modes(modes: alloc::vec::Vec<VideoMode>) -> crate::SinkModes<'static> {
     crate::SinkModes::listed(modes.leak())
 }
 
-/// `sink` listing `mode`, and the mode as the sink lists it: in its list, and naming a source,
-/// which is what a build without a list goes by.
+/// `sink` listing `mode`, and the mode as the sink lists it: in its list, and naming a
+/// source.
 fn listing(
     sink: SinkCapabilities<'static>,
     mut mode: VideoMode,
@@ -1316,7 +1315,6 @@ fn listing(
     mode.source = Some(display_types::ModeSource::Established {
         timing: display_types::EstablishedTiming::M640x480At60,
     });
-    #[cfg(any(feature = "alloc", feature = "std"))]
     let sink = SinkCapabilities {
         modes: listed_modes(alloc::vec![mode.clone()]),
         ..sink
@@ -1331,24 +1329,14 @@ fn a_listed_mode_is_not_held_to_the_range() {
     assert!(check(&sink, &mode(30)).is_some());
 }
 
-/// A source says where a mode came from, not that its timing is unchanged: with a list, only
-/// the list counts.
-#[cfg(any(feature = "alloc", feature = "std"))]
+/// A source says where a mode came from, not that its timing is unchanged: only the list
+/// counts.
 #[test]
 fn a_source_alone_does_not_list_a_mode() {
     let (_, listed) = listing(narrow_sink(), mode(24));
     assert!(check(&narrow_sink(), &listed).is_some());
 }
 
-#[cfg(not(any(feature = "alloc", feature = "std")))]
-#[test]
-fn without_a_list_a_source_lists_a_mode() {
-    let (_, listed) = listing(narrow_sink(), mode(24));
-    assert!(check(&narrow_sink(), &listed).is_none());
-    assert!(check(&narrow_sink(), &mode(24)).is_some());
-}
-
-#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn a_mode_in_the_sinks_list_is_not_held_to_the_range() {
     let mut sink = narrow_sink();
@@ -1371,7 +1359,6 @@ fn a_mode_in_the_sinks_list_is_not_held_to_the_range() {
 }
 
 /// Each thing compared makes another mode of it.
-#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn a_mode_differing_from_the_entry_is_not_listed() {
     let mut entry = mode(24);
@@ -1856,7 +1843,6 @@ fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
 }
 
 #[test]
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn a_repeated_mode_is_listed_at_the_width_the_link_carries() {
     let (sink, listed) = listing(
         SinkCapabilities {
@@ -1880,7 +1866,6 @@ fn a_repeated_mode_is_listed_at_the_width_the_link_carries() {
 }
 
 #[test]
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn only_a_whole_multiple_of_a_width_may_be_its_repetition() {
     use super::may_repeat;
 

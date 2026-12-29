@@ -206,7 +206,7 @@ impl FrlCapacityCheck {
         if dsc.is_some() {
             return Some(Err(FrlUnverified::Dsc));
         }
-        // Unknown audio (`None`, or no alloc): the video is checked without audio, and
+        // Unknown audio: the video is checked without audio, and
         // `warnings` reports it.
         let audio = Self::sink_audio(inputs.sink).unwrap_or(FrlAudio::None);
         Some(
@@ -283,6 +283,6 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCapacityCheck {
 #[path = "frl_tests.rs"]
 mod tests;
 
-#[cfg(all(test, any(feature = "alloc", feature = "std")))]
+#[cfg(test)]
 #[path = "frl_capacity_tests.rs"]
 mod capacity_tests;

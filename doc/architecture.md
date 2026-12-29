@@ -279,9 +279,9 @@ Where drivers differ, the built-in rules take a setting, a field of `RuleOptions
 
 - The refresh rate check bounds only a mode the sink does not list
   (`refresh_rate_scope`: `RangeLimitScope::Unlisted`; `All` bounds listed modes too). A mode
-  is listed if it matches an entry of `supported_modes` in size, scan, stereo mode and
+  is listed if it matches an entry of `SinkCapabilities::modes` in size, scan, stereo mode and
   refresh rate to the whole hertz, and, where it gives a pixel clock, in blanking and in
-  clock to within 1000/1001; without an allocator, if it names an EDID source. Under
+  clock to within 1000/1001. Under
   `Unlisted` a negotiation over the sink's list rejects nothing by the range and reports no
   inverted one. It compares a mode's rate with the sink's whole-hertz limits as
   `refresh_rate_comparison` says (`RoundedHz` by default, `OnePercent`, `TruncatedHz`), each

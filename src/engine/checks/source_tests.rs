@@ -182,6 +182,7 @@ fn a_stereo_timing_needs_a_source_that_signals_3d() {
 
 /// One declaration without stereo permits the timing; one without a timing says nothing
 /// about a driven one.
+// A candidate has more than one declaration only with alloc.
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn a_timing_is_stereo_if_every_declaration_that_describes_it_says_so() {

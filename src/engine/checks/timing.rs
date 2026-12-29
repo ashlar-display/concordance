@@ -117,10 +117,6 @@ pub enum InvertedRange {
 /// the whole hertz. Where the mode gives a pixel clock, the entry must give one too, with the
 /// same blanking and a clock within 1000/1001 of it, so that 59.94 Hz matches 60 Hz; an entry
 /// without a timing lists no particular one.
-///
-/// Without an allocator there is no list, and a mode that names where in the EDID it came from
-/// ([`VideoMode::source`][display_types::VideoMode::source]) is taken as listed: the check
-/// trusts that the caller has not changed its timing.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -151,29 +147,20 @@ impl RangeLimitScope {
 }
 
 /// Whether the sink lists the mode, as [`RangeLimitScope`] says.
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn is_listed(sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> bool {
     sink.modes.iter().any(|entry| same_mode(entry, config.mode))
 }
 
-#[cfg(not(any(feature = "alloc", feature = "std")))]
-fn is_listed(_: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> bool {
-    config.mode.source.is_some()
-}
-
 /// The step, in kHz, of a detailed timing's pixel clock field.
-#[cfg(any(feature = "alloc", feature = "std"))]
 const PIXEL_CLOCK_STEP_KHZ: u32 = 10;
 
 /// Whether widths `a` and `b` differ as a pixel-repeated mode's two widths do.
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn may_repeat(a: u16, b: u16) -> bool {
     let (narrow, wide) = (a.min(b), a.max(b));
     narrow != wide && narrow != 0 && wide % narrow == 0
 }
 
 /// Whether `mode` is the mode the sink's `entry` lists.
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn same_mode(entry: &VideoMode, mode: &VideoMode) -> bool {
     if entry.height != mode.height {
         return false;

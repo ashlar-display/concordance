@@ -125,6 +125,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `unmodelled_audio`, and `SinkCapabilities::frl_audio` is gone. A build without alloc checks
   a sink's audio as any other. `FrlAudio` gains `Descriptors` and is `#[non_exhaustive]`, and
   `FrlAudio::loads` returns an iterator in place of a slice.
+- **Every check reads the sink the same in every build.** Without alloc a mode was taken as
+  listed where it named a source, and 4:2:0 was read from the display-level depths alone. It is
+  now listed where `SinkCapabilities::modes` has it, and 4:2:0 follows the VIC lists and the
+  modes' marks. A build without alloc gives the sink its modes.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
   longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size

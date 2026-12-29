@@ -1,6 +1,4 @@
-#[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::cea861::{VicSet, vic_to_mode};
-#[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::{Vic, VideoMode};
 
 use display_types::{ColorBitDepth, ColorFormat, DigitalColorEncoding};
@@ -12,7 +10,6 @@ use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
 
 /// The VIC `declaration` is: the one its source names, or for a declaration that names none
 /// (a detailed timing descriptor, say) the lowest VIC the sink lists with its timing.
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn vic_of(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> Option<Vic> {
     let named = |mode: &VideoMode| mode.source.and_then(|source| source.vic());
     named(declaration).or_else(|| {
@@ -34,7 +31,6 @@ fn vic_of(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> Option<Vic> {
 /// blanking, and the refresh rate to the nearest hertz, so that 59.94 Hz is the 60 Hz VIC.
 /// Sync polarities are not compared, and the pixel clock follows from the totals and rate.
 /// A mode without a timing matches by size, scan and rate.
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn has_timing_of(mode: &VideoMode, vic: Vic) -> bool {
     let Some(of_vic) = u8::try_from(vic.get()).ok().and_then(vic_to_mode) else {
         return false;
@@ -58,19 +54,16 @@ fn has_timing_of(mode: &VideoMode, vic: Vic) -> bool {
 }
 
 /// Whether `set` holds `vic`.
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn holds(set: VicSet, vic: Vic) -> bool {
     u8::try_from(vic.get()).is_ok_and(|vic| set.contains(vic))
 }
 
 /// Whether `declaration` takes YCbCr 4:2:0 and nothing else.
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn only_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool {
     vic_of(sink, declaration).is_some_and(|vic| holds(sink.ycbcr420_only, vic))
 }
 
 /// Whether `declaration` takes YCbCr 4:2:0, alone or beside other encodings.
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn takes_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool {
     declaration.y420
         || vic_of(sink, declaration)
@@ -79,7 +72,6 @@ fn takes_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool 
 
 /// Whether the sink says per mode what takes YCbCr 4:2:0; if not, the display-level colour
 /// capabilities decide.
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn says_which_modes_take_ycbcr420(sink: &SinkCapabilities<'_>) -> bool {
     !sink.ycbcr420_only.is_empty()
         || !sink.ycbcr420_capable.is_empty()
@@ -154,38 +146,33 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
             return Some(Violation::ColorEncodingUnsupported.into());
         }
         // A format is offered for a mode if any of the deciding declarations permits it.
-        #[cfg(any(feature = "alloc", feature = "std"))]
-        {
-            use display_types::ColorFormat;
-            if config.color_encoding != ColorFormat::YCbCr420 {
-                let restricted_vic = config
-                    .deciding()
-                    .all(|declaration| only_ycbcr420(sink, declaration))
-                    .then(|| {
-                        config
-                            .deciding()
-                            .filter_map(|declaration| vic_of(sink, declaration))
-                            .min()
-                    })
-                    .flatten();
-                if let Some(vic) = restricted_vic {
-                    return Some(Violation::EncodingRestrictedToYCbCr420 { vic }.into());
-                }
-            } else if says_which_modes_take_ycbcr420(sink) {
-                return if config
-                    .deciding()
-                    .any(|declaration| takes_ycbcr420(sink, declaration))
-                {
-                    None
-                } else {
-                    Some(Violation::ColorEncodingUnsupported.into())
-                };
+        if config.color_encoding != ColorFormat::YCbCr420 {
+            let restricted_vic = config
+                .deciding()
+                .all(|declaration| only_ycbcr420(sink, declaration))
+                .then(|| {
+                    config
+                        .deciding()
+                        .filter_map(|declaration| vic_of(sink, declaration))
+                        .min()
+                })
+                .flatten();
+            if let Some(vic) = restricted_vic {
+                return Some(Violation::EncodingRestrictedToYCbCr420 { vic }.into());
             }
+        } else if says_which_modes_take_ycbcr420(sink) {
+            return if config
+                .deciding()
+                .any(|declaration| takes_ycbcr420(sink, declaration))
+            {
+                None
+            } else {
+                Some(Violation::ColorEncodingUnsupported.into())
+            };
         }
 
-        // Display-level check: covers non-YCbCr420 formats, the no-alloc path,
-        // and the fallback for manually-constructed SinkCapabilities that say
-        // nothing about 4:2:0 per mode.
+        // Display-level check: covers non-YCbCr420 formats, and the fallback for a sink that
+        // says nothing about 4:2:0 per mode.
         if sink
             .color_capabilities
             .for_format(config.color_encoding)

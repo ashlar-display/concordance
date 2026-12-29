@@ -249,10 +249,10 @@ fn default_engine_collects_warnings_of_accepted_candidates() {
     // A rule list with only the capacity check accepts it, with the warning.
     static ONLY_CAPACITY: crate::engine::CheckList<Violation> = &[&FrlCapacityCheck];
     let engine = DefaultConstraintEngine::with_checks(ONLY_CAPACITY);
-    let warnings = engine
+    let accepted = engine
         .check(Inputs::new(&sink, &source, &cable), &config)
-        .unwrap()
-        .into_vec();
+        .unwrap();
+    let warnings = accepted.iter().collect::<Vec<_>>();
     assert!(matches!(
         warnings[..],
         [Warning::FrlCapacityMarginal { .. }]
