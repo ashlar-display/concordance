@@ -226,6 +226,10 @@ pub enum Warning {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum Violation {
+    /// The mode is interlaced, and the source outputs no interlaced modes.
+    #[error("interlaced mode; the source outputs none")]
+    InterlaceUnsupported,
+
     /// Required pixel clock exceeds the sink's declared maximum.
     #[error("pixel clock {required_mhz} MHz exceeds {limit_source} limit of {limit_mhz} MHz")]
     PixelClockExceeded {

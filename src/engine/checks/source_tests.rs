@@ -114,3 +114,32 @@ fn the_rule_is_named() {
     let rule: &dyn ConstraintRule<Violation> = &SourceUnknownCheck;
     assert_eq!(rule.display_name(), "source_unknown");
 }
+
+/// The violation of `rule` for `mode` as RGB at 8 bits on TMDS.
+fn refusal(
+    rule: &dyn ConstraintRule<Violation>,
+    source: &SourceCapabilities,
+    mode: &VideoMode,
+) -> Option<Violation> {
+    let sink = SinkCapabilities::default();
+    let cable = CableCapabilities::unconstrained();
+    let config = CandidateConfig::new(mode, ColorFormat::Rgb444, ColorBitDepth::Depth8, TMDS);
+    rule.check(Inputs::new(&sink, source, &cable), &config)
+}
+
+#[test]
+fn a_source_without_interlace_refuses_interlaced_modes() {
+    let interlaced = VideoMode::new(1920, 1080, 60u16, true);
+    let progressive = VideoMode::new(1920, 1080, 60u16, false);
+    let without = tmds_only_source().with_interlace(false);
+    assert!(matches!(
+        refusal(&InterlaceCheck, &without, &interlaced),
+        Some(Violation::InterlaceUnsupported)
+    ));
+    assert!(refusal(&InterlaceCheck, &without, &progressive).is_none());
+    assert!(refusal(&InterlaceCheck, &tmds_only_source(), &interlaced).is_none());
+    // A source that states nothing is taken to output interlaced modes.
+    assert!(refusal(&InterlaceCheck, &SourceCapabilities::unknown(), &interlaced).is_none());
+    let name: &dyn ConstraintRule<Violation> = &InterlaceCheck;
+    assert_eq!(name.display_name(), "interlace");
+}

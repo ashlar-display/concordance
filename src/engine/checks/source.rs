@@ -5,6 +5,24 @@ use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{UnknownLimits, Violation, Warning};
 use crate::types::{CandidateConfig, Inputs, Limit, Support};
 
+/// Refuses an interlaced mode for a source whose
+/// [`interlace`][crate::SourceCapabilities::interlace] is `false`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct InterlaceCheck;
+
+impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for InterlaceCheck {
+    fn display_name(&self) -> &'static str {
+        "interlace"
+    }
+
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        (!inputs.source.interlace && config.mode.is_interlaced())
+            .then(|| Violation::InterlaceUnsupported.into())
+    }
+
+    fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, _: &mut dyn FnMut(Warning)) {}
+}
+
 /// Reports the limits of the source that the candidate depends on and the source does not
 /// state, in one [`Warning::SourceUnknown`]. It refuses nothing.
 ///

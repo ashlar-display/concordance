@@ -189,8 +189,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leaves `formats` and `dsc` unknown, so a source built with it alone warns on anything but
   RGB at 8 bits, and on compression.
 
+- **A source that cannot output a mode refuses it.** `interlace` set to `false` refuses
+  interlaced modes (`Violation::InterlaceUnsupported`).
+
 ### Added
 
+- `InterlaceCheck`.
 - `Limit`, `Support`, `UnknownLimits` and `SourceUnknownCheck`; `SourceCapabilities::unknown`
   and its `with_*` methods; `DscCapabilities::new`.
 - `sink_capabilities_from_display_with` and `SinkConversion`, the conversion's choices:

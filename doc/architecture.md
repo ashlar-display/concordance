@@ -245,13 +245,19 @@ Determines whether a given configuration is valid for the supplied sink, source,
 Returns structured violations, not just a boolean.
 
 The default implementation enforces HDMI rules, in this order
-(`engine::checks::DEFAULT_CHECKS`): FRL ceiling, refresh rate range, pixel clock ceiling,
+(`engine::checks::DEFAULT_CHECKS`): the source's interlace, FRL ceiling, refresh rate range, pixel clock ceiling,
 TMDS clock ceiling, colour encoding, bit depth, DSC, FRL capacity (the costliest, and a
 candidate rejected for a more basic reason is reported for that reason), and last the
 unknown limits of the source, a rule that refuses nothing: a check list without it loses
 `Warning::SourceUnknown`. Callers can wrap or
 replace it to add vendor-specific constraint rules (e.g. platform bandwidth caps, quirk
 overrides) without touching the rest of the pipeline.
+
+What a source states it cannot do is refused, each by a rule of its own:
+
+| Rule             | Refuses                                        | Violation             |
+|------------------|------------------------------------------------|-----------------------|
+| `InterlaceCheck` | an interlaced mode, where `interlace` is false | `InterlaceUnsupported` |
 
 Where drivers differ, the built-in rules take a setting, a field of `RuleOptions`:
 

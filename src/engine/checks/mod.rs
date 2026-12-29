@@ -7,7 +7,7 @@ mod timing;
 pub use color::{BitDepthCheck, ColorEncodingCheck, Ycbcr422Depth, Ycbcr422SdInterlaced};
 pub use dsc::DscCheck;
 pub use frl::{DviFrl, FrlCapacityCheck, FrlCeilingCheck};
-pub use source::SourceUnknownCheck;
+pub use source::{InterlaceCheck, SourceUnknownCheck};
 pub(crate) use timing::SCRAMBLED_ABOVE_MHZ;
 pub use timing::{
     InvertedRange, PixelClockCheck, RangeLimitScope, RangeRateComparison, RefreshRateCheck,
@@ -25,6 +25,7 @@ use crate::output::warning::Violation;
 /// [`SourceUnknownCheck`] refuses nothing: it reports what the source does not state. A list
 /// without it loses [`Warning::SourceUnknown`][crate::Warning::SourceUnknown].
 pub static DEFAULT_CHECKS: CheckList<Violation> = &[
+    &InterlaceCheck,
     &FrlCeilingCheck,
     &RefreshRateCheck,
     &PixelClockCheck,
