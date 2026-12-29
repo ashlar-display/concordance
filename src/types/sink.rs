@@ -165,8 +165,8 @@ pub struct SinkCapabilities {
     /// nothing, and the quantization range then takes a sink with an HDMI VSDB or Forum
     /// block for HDMI and any other for DVI.
     ///
-    /// `sink_capabilities_from_display` states it: HDMI for an EDID with either block, else
-    /// DVI.
+    /// `sink_capabilities_from_display` states it: HDMI for an EDID with either block; nothing
+    /// for one without them whose base block states DisplayPort; else DVI.
     #[cfg_attr(feature = "serde", serde(default))]
     pub interface: Option<display_types::SinkInterface>,
 
@@ -281,7 +281,9 @@ pub fn sink_capabilities_from_display(
     caps: &display_types::DisplayCapabilities,
 ) -> (SinkCapabilities, Vec<SinkBuildWarning>) {
     use display_types::cea861::Cea861Capabilities;
-    use display_types::{ColorBitDepth, ColorBitDepths, color_capabilities_from_edid};
+    use display_types::{
+        ColorBitDepth, ColorBitDepths, VideoInterface, color_capabilities_from_edid,
+    };
 
     let cea = caps.get_extension_data::<Cea861Capabilities>(0x02);
 
@@ -436,10 +438,16 @@ pub fn sink_capabilities_from_display(
             min_v_rate: caps.min_v_rate,
             max_v_rate: caps.max_v_rate,
             color_capabilities,
-            interface: Some(SinkCapabilities::interface_by_blocks(
+            interface: match SinkCapabilities::interface_by_blocks(
                 hdmi_vsdb.is_some(),
                 hdmi_forum.is_some(),
-            )),
+            ) {
+                // Without an HDMI block, a DisplayPort monitor is no DVI one.
+                SinkInterface::Dvi if caps.video_interface == Some(VideoInterface::DisplayPort) => {
+                    None
+                }
+                by_blocks => Some(by_blocks),
+            },
             edid_version: caps.edid_version,
             base_depth: caps.color_bit_depth,
             hdmi_vsdb: cea.and_then(|c| c.hdmi_vsdb.clone()),

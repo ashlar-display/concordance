@@ -586,3 +586,24 @@ fn the_interface_is_told_by_the_hdmi_blocks() {
     let (sink, _) = sink_capabilities_from_display(&DisplayCapabilities::default());
     assert_eq!(sink.interface, Some(SinkInterface::Dvi));
 }
+
+#[test]
+fn a_displayport_edid_states_no_interface() {
+    use display_types::{SinkInterface, VideoInterface};
+
+    let interface = |video_interface, vsdb_too: bool| {
+        let mut caps = DisplayCapabilities::default();
+        caps.video_interface = video_interface;
+        let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+        cea.hdmi_vsdb = vsdb_too.then(vsdb);
+        with_cea(&mut caps, cea);
+        sink_capabilities_from_display(&caps).0.interface
+    };
+    let displayport = Some(VideoInterface::DisplayPort);
+    assert_eq!(interface(displayport, false), None);
+    assert_eq!(interface(displayport, true), Some(SinkInterface::Hdmi));
+    assert_eq!(
+        interface(Some(VideoInterface::Dvi), false),
+        Some(SinkInterface::Dvi)
+    );
+}
