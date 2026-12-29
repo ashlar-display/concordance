@@ -100,7 +100,8 @@ const SD_WIDTHS: [u16; 2] = [720, 1440];
 /// The standard-definition interlaced signals: active height and refresh rate in whole hertz.
 const SD_INTERLACED: [(u16, u32); 2] = [(480, 60), (576, 50)];
 
-/// Whether [`ColorEncodingCheck`] offers YCbCr 4:2:2 on 480i at 60 Hz and 576i at 50 Hz.
+/// Whether [`ColorEncodingCheck`] offers YCbCr 4:2:2 on 480i at 60 Hz and 576i at 50 Hz, 720
+/// or 1440 wide. The 2880-wide forms are not covered.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Ycbcr422SdInterlaced {

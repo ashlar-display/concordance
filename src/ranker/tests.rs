@@ -1812,6 +1812,19 @@ fn a_repeated_mode_the_sink_prefers_is_the_native_size() {
     };
     stated.supported_modes = crate::SupportedModes::from_vec(vec![sd(720)]).0;
     assert_eq!(first(&stated), (1440, 480));
+
+    // The stated size is widened by a preference alone, listed either way.
+    let stated_beside = |preferred_mode, marked: Vec<VideoMode>| {
+        super::stated_size(&SinkCapabilities {
+            native_pixels: Some((720, 480)),
+            preferred_mode,
+            displayid_preferred_modes: marked,
+            ..SinkCapabilities::default()
+        })
+    };
+    assert_eq!(stated_beside(Some(sd(720)), vec![]), Some((1440, 480)));
+    assert_eq!(stated_beside(None, vec![sd(720)]), Some((1440, 480)));
+    assert_eq!(stated_beside(None, vec![]), Some((720, 480)));
 }
 
 /// A stated 720-wide size is widened only if every mode listed at it is, in either order.
