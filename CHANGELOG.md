@@ -78,18 +78,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   crate can no longer build one: use `matches!` where a test compared with one.
 - **`SinkCapabilities::from_display` takes the colour depth from the EDID base block.** A
   depth a DisplayID block states replaced it before, higher or lower;
-  `ColorDepthSource::DisplayId` reads the one of a DisplayID 2.x Display Parameters block. A `DisplayCapabilities` built by hand, or stored before the field existed, states
-  the depth in `base_color_bit_depth`, or gets 8.
+  `ColorDepthSource::DisplayId` reads the one of a DisplayID 2.x Display Parameters block. A
+  `DisplayCapabilities` built by hand, or stored before the field existed, states the depth
+  in `base_color_bit_depth`, or gets 8.
 - **The next display-types is required**, for now pinned to a commit of its develop. Its
   `ResolvedDisplayConfig` is what `NegotiatedConfig::resolved` holds: `frl_rate` and
-  `dsc_required` are now `link`, `mode` is read with `mode()`, and `vrr_applicable` is `vrr`.
-  `range` is new: the default of the mode and encoding on the sink's interface. A
-  720-pixel-wide mode sent with its pixels repeated is reported at the width and clock the link carries, and the TMDS clock, pixel clock and FRL capacity checks
-  count it so: they counted the unrepeated clock.
+  `dsc_required` are now `link`, `mode` is read with `mode()`, and `vrr_applicable` is
+  `vrr`. `range` is new: the default of the mode and encoding on the sink's interface. A
+  720-pixel-wide mode sent with its pixels repeated is reported at the width and clock the
+  link carries, and the TMDS clock, pixel clock and FRL capacity checks count it so: they
+  counted the unrepeated clock.
 - **`SinkCapabilities::from_display` reads YCbCr 4:4:4 and 4:2:2 from the CTA extension's
   flags**, from extension revision 2, as well as the base block, so an ordinary HDMI
-  television now yields them, and the list holds those configurations. `POWER_SAVING`, which prefers the simpler format, can now
-  put one first.
+  television now yields them, and the list holds those configurations. `POWER_SAVING`, which
+  prefers the simpler format, can now put one first.
 - **YCbCr 4:2:2 is offered above 8 bits**, up to 12: on EDID 1.4 up to the base block's depth,
   otherwise as deep as RGB. `BitDepthCheck` reads this from the new
   `SinkCapabilities::edid_version` and `base_depth`; `color_capabilities.ycbcr422` now says
@@ -133,8 +135,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Both HDMI Forum blocks count.** A sink with an HF-SCDB and an HF-VSDB was read by the
   HF-SCDB alone. It now has SCDC if either declares it, the larger TMDS and FRL rates, the
   4:2:0 deep colour of both, and the HF-SCDB's DSC section where that declares DSC 1.2, else
-  the HF-VSDB's. `SinkConversion::forum_blocks` set to `ForumBlocks::PreferScdb` reads the
-  HF-SCDB alone, as before.
+  the HF-VSDB's where that does, else whichever block has one, the HF-SCDB's first.
+  `SinkConversion::forum_blocks` set to `ForumBlocks::PreferScdb` reads the HF-SCDB alone,
+  as before.
 - **`TmdsRateChoice::Nvidia` is NVIDIA's rule throughout**: with an HF-SCDB, its rate alone;
   and an HF-VSDB without an HDMI VSDB gives 340 MHz, not its own rate. Both at least
   340 MHz.
@@ -156,10 +159,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is now what the sink states, not the largest accepted; sizes taller than it follow the
   others; `BEST_QUALITY` puts modes at least as fast as the sink's preferred one first; and
   color format and refresh rate come before bit depth. In the high-refresh mode progressive
-  now comes right after the refresh rate. `BEST_PERFORMANCE` and `POWER_SAVING` picks
-  change too, through the native size and the taller sizes. For the previous order set `native_size` to
-  `NativeSize::LargestAccepted`, `fidelity_order` to `FidelityOrder::DepthFirst` and
-  `prefer_preferred_refresh` to `false`.
+  now comes right after the refresh rate. `BEST_PERFORMANCE` and `POWER_SAVING` picks change
+  too, through the native size and the taller sizes. For the previous order set
+  `native_size` to `NativeSize::LargestAccepted`, `fidelity_order` to
+  `FidelityOrder::DepthFirst` and `prefer_preferred_refresh` to `false`.
 - **A `NegotiationPolicy` serialized by an earlier release keeps that release's order**:
   without the new fields it takes `NativeSize::LargestAccepted`, `FidelityOrder::DepthFirst`
   and `prefer_preferred_refresh` off. Save it again from a preset to get the new order.

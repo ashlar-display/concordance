@@ -277,8 +277,8 @@ impl SinkConversion {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum SinkBuildWarning {
-    /// A Short Audio Descriptor declares no sample rate, so it bounds no audio load; it is
-    /// so the FRL capacity check counts none for it.
+    /// A Short Audio Descriptor declares no sample rate, so it bounds no audio load, and the
+    /// FRL capacity check counts none for it.
     #[error("audio descriptor without a sample rate ignored: {0:?}")]
     AudioDescriptorWithoutSampleRate(display_types::cea861::ShortAudioDescriptor),
     /// A VIC is listed both as a normal Short Video Descriptor, which declares it in any
@@ -352,7 +352,8 @@ pub struct SinkCapabilities<'a> {
     /// Supported color format and bit-depth combinations.
     ///
     /// Derived from the EDID base block color encoding field, the Deep Color flags
-    /// in the HDMI VSDB and HF-SCDB, and the CEA/CTA extension YCbCr 4:2:0 blocks.
+    /// in the HDMI VSDB and the HDMI Forum blocks that count, and the CEA/CTA extension
+    /// YCbCr 4:2:0 blocks.
     /// The integration layer is responsible for assembling this from those sources. The
     /// depths under `ycbcr422` say only that 4:2:2 is taken: how deep,
     /// [`BitDepthCheck`][crate::engine::checks::BitDepthCheck] reads from
@@ -440,43 +441,43 @@ impl<'a> SinkCapabilities<'a> {
         }
     }
 
-    /// This sink with `max_pixel_clock_mhz` in place of [`max_pixel_clock_mhz`][Self::max_pixel_clock_mhz].
+    /// This sink with `max_pixel_clock_mhz` in place of the one it has.
     pub const fn with_max_pixel_clock_mhz(mut self, max_pixel_clock_mhz: Option<u16>) -> Self {
         self.max_pixel_clock_mhz = max_pixel_clock_mhz;
         self
     }
 
-    /// This sink with `min_v_rate` in place of [`min_v_rate`][Self::min_v_rate].
+    /// This sink with `min_v_rate` in place of the one it has.
     pub const fn with_min_v_rate(mut self, min_v_rate: Option<u16>) -> Self {
         self.min_v_rate = min_v_rate;
         self
     }
 
-    /// This sink with `max_v_rate` in place of [`max_v_rate`][Self::max_v_rate].
+    /// This sink with `max_v_rate` in place of the one it has.
     pub const fn with_max_v_rate(mut self, max_v_rate: Option<u16>) -> Self {
         self.max_v_rate = max_v_rate;
         self
     }
 
-    /// This sink with `ycbcr420_only` in place of [`ycbcr420_only`][Self::ycbcr420_only].
+    /// This sink with `ycbcr420_only` in place of the one it has.
     pub const fn with_ycbcr420_only(mut self, ycbcr420_only: VicSet) -> Self {
         self.ycbcr420_only = ycbcr420_only;
         self
     }
 
-    /// This sink with `ycbcr420_capable` in place of [`ycbcr420_capable`][Self::ycbcr420_capable].
+    /// This sink with `ycbcr420_capable` in place of the one it has.
     pub const fn with_ycbcr420_capable(mut self, ycbcr420_capable: VicSet) -> Self {
         self.ycbcr420_capable = ycbcr420_capable;
         self
     }
 
-    /// This sink with `color_capabilities` in place of [`color_capabilities`][Self::color_capabilities].
+    /// This sink with `color_capabilities` in place of the one it has.
     pub const fn with_color_capabilities(mut self, color_capabilities: ColorCapabilities) -> Self {
         self.color_capabilities = color_capabilities;
         self
     }
 
-    /// This sink with `edid_version` in place of [`edid_version`][Self::edid_version].
+    /// This sink with `edid_version` in place of the one it has.
     pub const fn with_edid_version(
         mut self,
         edid_version: Option<display_types::EdidVersion>,
@@ -485,7 +486,7 @@ impl<'a> SinkCapabilities<'a> {
         self
     }
 
-    /// This sink with `base_depth` in place of [`base_depth`][Self::base_depth].
+    /// This sink with `base_depth` in place of the one it has.
     pub const fn with_base_depth(
         mut self,
         base_depth: Option<display_types::ColorBitDepth>,
@@ -494,67 +495,67 @@ impl<'a> SinkCapabilities<'a> {
         self
     }
 
-    /// This sink with `base_encoding` in place of [`base_encoding`][Self::base_encoding].
+    /// This sink with `base_encoding` in place of the one it has.
     pub const fn with_base_encoding(mut self, base_encoding: Option<DigitalColorEncoding>) -> Self {
         self.base_encoding = base_encoding;
         self
     }
 
-    /// This sink with `hdmi_vsdb` in place of [`hdmi_vsdb`][Self::hdmi_vsdb].
+    /// This sink with `hdmi_vsdb` in place of the one it has.
     pub const fn with_hdmi_vsdb(mut self, hdmi_vsdb: bool) -> Self {
         self.hdmi_vsdb = hdmi_vsdb;
         self
     }
 
-    /// This sink with `vsdb_max_tmds_mhz` in place of [`vsdb_max_tmds_mhz`][Self::vsdb_max_tmds_mhz].
+    /// This sink with `vsdb_max_tmds_mhz` in place of the one it has.
     pub const fn with_vsdb_max_tmds_mhz(mut self, vsdb_max_tmds_mhz: Option<u16>) -> Self {
         self.vsdb_max_tmds_mhz = vsdb_max_tmds_mhz;
         self
     }
 
-    /// This sink with `forum` in place of [`forum`][Self::forum].
+    /// This sink with `forum` in place of the one it has.
     pub const fn with_forum(mut self, forum: Option<ForumFacts>) -> Self {
         self.forum = forum;
         self
     }
 
-    /// This sink with `hdr_static` in place of [`hdr_static`][Self::hdr_static].
+    /// This sink with `hdr_static` in place of the one it has.
     pub const fn with_hdr_static(mut self, hdr_static: Option<&'a HdrStaticMetadata>) -> Self {
         self.hdr_static = hdr_static;
         self
     }
 
-    /// This sink with `colorimetry` in place of [`colorimetry`][Self::colorimetry].
+    /// This sink with `colorimetry` in place of the one it has.
     pub const fn with_colorimetry(mut self, colorimetry: Option<ColorimetryBlock>) -> Self {
         self.colorimetry = colorimetry;
         self
     }
 
-    /// This sink with `audio` in place of [`audio`][Self::audio].
+    /// This sink with `audio` in place of the one it has.
     pub const fn with_audio(mut self, audio: Option<&'a [ShortAudioDescriptor]>) -> Self {
         self.audio = audio;
         self
     }
 
-    /// This sink with `basic_audio` in place of [`basic_audio`][Self::basic_audio].
+    /// This sink with `basic_audio` in place of the one it has.
     pub const fn with_basic_audio(mut self, basic_audio: bool) -> Self {
         self.basic_audio = basic_audio;
         self
     }
 
-    /// This sink with `multi_streams` in place of [`multi_streams`][Self::multi_streams].
+    /// This sink with `multi_streams` in place of the one it has.
     pub const fn with_multi_streams(mut self, multi_streams: u8) -> Self {
         self.multi_streams = multi_streams;
         self
     }
 
-    /// This sink with `audio_3d_descriptors` in place of [`audio_3d_descriptors`][Self::audio_3d_descriptors].
+    /// This sink with `audio_3d_descriptors` in place of the one it has.
     pub const fn with_audio_3d_descriptors(mut self, audio_3d_descriptors: u8) -> Self {
         self.audio_3d_descriptors = audio_3d_descriptors;
         self
     }
 
-    /// This sink with `preference` in place of [`preference`][Self::preference].
+    /// This sink with `preference` in place of the one it has.
     pub const fn with_preference(mut self, preference: SinkPreference<'a>) -> Self {
         self.preference = preference;
         self
@@ -751,8 +752,8 @@ impl<'a> SinkCapabilities<'a> {
     /// Everything comes from the EDID data, the CTA extension's (stored at extension tag
     /// `0x02`) included, as `choices` says where implementations differ.
     ///
-    /// The HDMI Forum Sink Capability Data Block is preferred over the HDMI Forum
-    /// Vendor-Specific Data Block when both are present. Where
+    /// Where the sink has both HDMI Forum blocks, [`SinkConversion::forum_blocks`] says which
+    /// count; [`ForumFacts::from_blocks`] says how two are read as one. Where
     /// [`Cea861Capabilities::revision`](display_types::cea861::Cea861Capabilities::revision)
     /// is `None`, as in a value built by hand, the YCbCr flags are read as they stand.
     ///
