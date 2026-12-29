@@ -13,6 +13,7 @@ use crate::output::warning::{TaggedViolation, Violation};
 #[derive(Debug, Clone)]
 pub enum DecisionStep<V = TaggedViolation<Violation>> {
     /// The mode stands for the sink's declarations of one mode, grouped by the enumerator.
+    #[non_exhaustive]
     Grouped {
         /// The rule that called the declarations one mode.
         rule: MatchKind,
@@ -23,6 +24,7 @@ pub enum DecisionStep<V = TaggedViolation<Violation>> {
     },
     /// A declaration of the mode does not permit this configuration, so it is not among
     /// [`NegotiatedConfig::sources`][crate::NegotiatedConfig::sources].
+    #[non_exhaustive]
     DeclarationLeftOut {
         /// The declaration's source; `None` if it has none.
         source: Option<ModeSource>,

@@ -782,6 +782,12 @@ the previous optimistic behavior.
   genuinely needs to outlive its inputs.
 - **Stable output types** — `NegotiatedConfig` and the three input structs are
   `#[non_exhaustive]` and versioned. Consumers are insulated from internal changes.
+- **Variants that can grow, and closed ones.** `DecisionStep::Grouped` and
+  `DecisionStep::DeclarationLeftOut` are `#[non_exhaustive]`: only the builder makes them, and
+  one may gain a field. `DecisionStep::PreferenceApplied` is not, since a custom ranker records
+  it. Nor are the variants of `Warning`, `Violation`, `FrlShortfall` and `UnmodelledAudio`: an
+  outside `ConstraintRule` reports the built-in violations and warnings, their payloads
+  included, and a caller builds a sink's audio by hand.
 - **No unsafe code** — `#![forbid(unsafe_code)]` is a hard constraint, not a guideline.
 - **Serde on all public types** — every public type derives `Serialize`/`Deserialize` behind
   a `serde` feature flag, covering inputs, outputs, and policy types. Enables diagnostic
