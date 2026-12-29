@@ -231,14 +231,14 @@ fn build_iter<'a>(modes: Modes<'a>, inputs: Inputs<'_>) -> EnumeratorIter<'a> {
     // DSC is unknown.
     let dsc_supported = source.may_compress()
         && sink
-            .hdmi_forum
+            .forum
             .as_ref()
             .is_some_and(|hf| hf.dsc.as_ref().is_some_and(|d| d.dsc_1p2));
 
     // Links: FRL at the highest qualifying rate first, each uncompressed and then
     // compressed; TMDS last and always.
     let sink_frl_ceil = sink
-        .hdmi_forum
+        .forum
         .as_ref()
         .map_or(HdmiForumFrl::NotSupported, |hf| hf.max_frl_rate);
     let mut effective_ceil = sink_frl_ceil.min(cable.max_frl_rate);

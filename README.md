@@ -33,13 +33,14 @@ For embedded and firmware targets, the constraint engine is also exposed as a st
 # use concordance::{CableCapabilities, SinkCapabilities, SinkModes, SourceCapabilities};
 # use display_types::SinkInterface;
 # use display_types::cea861::HdmiForumFrl;
-# // A sink that takes 4K60 RGB at 8 bpc over TMDS (HF-SCDB: 600 MHz, SCDC).
-# let hf = display_types::cea861::HdmiForumSinkCap::new(1, 600, true, false, false, false, false, false, false, false,
-#     HdmiForumFrl::Rate12Gbps4Lanes, false, false, false, false, false, false, false, false, false, false, false,
-#     None, None, None);
+# // A sink that takes 4K60 RGB at 8 bpc over TMDS (an HDMI Forum block: 600 MHz, SCDC).
+# let mut forum = concordance::ForumFacts::new();
+# forum.max_tmds_mhz = Some(600);
+# forum.scdc_present = true;
+# forum.max_frl_rate = HdmiForumFrl::Rate12Gbps4Lanes;
 # let mut capable = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
 # capable.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
-# capable.hdmi_forum = Some(hf);
+# capable.forum = Some(forum);
 # let (source, cable) = (SourceCapabilities::unknown(), CableCapabilities::unconstrained());
 # // The example runs twice: the capable sink takes the `Ok` arm, a sink that declares
 # // nothing the `Err` arm.
@@ -84,12 +85,13 @@ use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities};
 # use display_types::SinkInterface;
 # use display_types::cea861::vic_to_mode;
 # // A sink that declares 4K60 and takes it as RGB at 8 bpc over TMDS.
-# let hf = display_types::cea861::HdmiForumSinkCap::new(1, 600, true, false, false, false, false, false, false, false,
-#     HdmiForumFrl::Rate12Gbps4Lanes, false, false, false, false, false, false, false, false, false, false, false,
-#     None, None, None);
+# let mut forum = concordance::ForumFacts::new();
+# forum.max_tmds_mhz = Some(600);
+# forum.scdc_present = true;
+# forum.max_frl_rate = HdmiForumFrl::Rate12Gbps4Lanes;
 # let mut sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
 # sink.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
-# sink.hdmi_forum = Some(hf);
+# sink.forum = Some(forum);
 # let listed = [vic_to_mode(97).unwrap()];
 # sink.modes = concordance::SinkModes::listed(&listed);
 # let cable = CableCapabilities::unconstrained();
@@ -268,7 +270,7 @@ flowchart LR
     nb --> out
 ```
 
-All types in `SinkCapabilities` — `VideoMode`, `HdmiForumSinkCap`, `HdmiVsdb`,
+The types a sink is described with — `VideoMode`, `VicSet`, `ColorimetryBlock`,
 `ColorCapabilities`, etc. — are from
 [`display-types`](https://crates.io/crates/display-types), the shared vocabulary crate.
 `SinkCapabilities::from_display` in concordance bridges a parsed `DisplayCapabilities`

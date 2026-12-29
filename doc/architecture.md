@@ -104,11 +104,12 @@ pub struct SinkCapabilities {
     pub edid_version: Option<EdidVersion>,
     pub base_depth: Option<ColorBitDepth>,
 
-    // HDMI 1.x capabilities (from HDMI VSDB; None if not present)
-    pub hdmi_vsdb: Option<HdmiVsdb>,
+    // The HDMI VSDB: whether there is one, and the maximum TMDS clock it states
+    pub hdmi_vsdb: bool,
+    pub vsdb_max_tmds_mhz: Option<u16>,
 
-    // HDMI 2.1 capabilities (from HF-SCDB; None for pre-HDMI-2.1 sinks)
-    pub hdmi_forum: Option<HdmiForumSinkCap>,
+    // Both HDMI Forum blocks as one (None: the sink has neither)
+    pub forum: Option<ForumFacts>,
 
     // HDR and colorimetry
     pub hdr_static: Option<HdrStaticMetadata>,
@@ -129,7 +130,7 @@ pub struct SinkCapabilities {
 }
 ```
 
-`Vic`, `ColorCapabilities`, `HdmiVsdb`, `HdmiForumSinkCap`, `HdrStaticMetadata`, and
+`VicSet`, `ColorCapabilities`, `HdrStaticMetadata`, `HdmiForumDsc` and
 `ColorimetryBlock` are from `display-types`. The fields that need allocation are absent in
 bare `no_std` builds; `is_config_viable` does not need the mode list since it validates a
 caller-supplied candidate rather than enumerating one.

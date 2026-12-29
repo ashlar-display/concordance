@@ -2,9 +2,11 @@
 
 use core::fmt;
 
-use display_types::cea861::{
-    ColorimetryBlock, HdmiForumSinkCap, HdmiVsdb, HdrStaticMetadata, VicSet,
-};
+use crate::types::ForumFacts;
+
+#[cfg(any(feature = "alloc", feature = "std"))]
+use display_types::cea861::ForumBlocks;
+use display_types::cea861::{ColorimetryBlock, HdrStaticMetadata, VicSet};
 use display_types::{
     ColorCapabilities, DISPLAYID_PREFERRED_CAPACITY, SinkInterface, SourceList, VideoMode,
 };
@@ -246,6 +248,9 @@ pub struct SinkConversion {
     pub ycbcr_flags: YcbcrFlagsRevision,
     /// Which colour depth the sink's depths come from.
     pub color_depth: ColorDepthSource,
+    /// Which of a sink's two HDMI Forum blocks count, where it has both
+    /// ([`ForumFacts::from_blocks`]).
+    pub forum_blocks: ForumBlocks,
 }
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -255,6 +260,7 @@ impl SinkConversion {
         Self {
             ycbcr_flags: YcbcrFlagsRevision::FromRevision2,
             color_depth: ColorDepthSource::BaseBlock,
+            forum_blocks: ForumBlocks::Merge,
         }
     }
 }
@@ -360,11 +366,15 @@ pub struct SinkCapabilities<'a> {
     /// block's here instead, where there is one.
     pub base_depth: Option<display_types::ColorBitDepth>,
 
-    /// HDMI 1.x capabilities (from HDMI VSDB; `None` if not present).
-    pub hdmi_vsdb: Option<HdmiVsdb>,
+    /// The sink has an HDMI VSDB, the block HDMI 1.x sinks declare themselves with.
+    pub hdmi_vsdb: bool,
 
-    /// HDMI 2.1 capabilities (from HF-SCDB; `None` for pre-HDMI-2.1 sinks).
-    pub hdmi_forum: Option<HdmiForumSinkCap>,
+    /// The maximum TMDS clock the HDMI VSDB states, in MHz. `None` or `Some(0)`: it states
+    /// none.
+    pub vsdb_max_tmds_mhz: Option<u16>,
+
+    /// What the sink's HDMI Forum blocks say. `None`: it has none.
+    pub forum: Option<ForumFacts>,
 
     /// HDR static metadata capabilities.
     pub hdr_static: Option<&'a HdrStaticMetadata>,
@@ -413,8 +423,9 @@ impl<'a> SinkCapabilities<'a> {
             color_capabilities: ColorCapabilities::default(),
             edid_version: None,
             base_depth: None,
-            hdmi_vsdb: None,
-            hdmi_forum: None,
+            hdmi_vsdb: false,
+            vsdb_max_tmds_mhz: None,
+            forum: None,
             hdr_static: None,
             colorimetry: None,
             #[cfg(any(feature = "alloc", feature = "std"))]
@@ -480,14 +491,20 @@ impl<'a> SinkCapabilities<'a> {
     }
 
     /// This sink with `hdmi_vsdb` in place of [`hdmi_vsdb`][Self::hdmi_vsdb].
-    pub const fn with_hdmi_vsdb(mut self, hdmi_vsdb: Option<HdmiVsdb>) -> Self {
+    pub const fn with_hdmi_vsdb(mut self, hdmi_vsdb: bool) -> Self {
         self.hdmi_vsdb = hdmi_vsdb;
         self
     }
 
-    /// This sink with `hdmi_forum` in place of [`hdmi_forum`][Self::hdmi_forum].
-    pub const fn with_hdmi_forum(mut self, hdmi_forum: Option<HdmiForumSinkCap>) -> Self {
-        self.hdmi_forum = hdmi_forum;
+    /// This sink with `vsdb_max_tmds_mhz` in place of [`vsdb_max_tmds_mhz`][Self::vsdb_max_tmds_mhz].
+    pub const fn with_vsdb_max_tmds_mhz(mut self, vsdb_max_tmds_mhz: Option<u16>) -> Self {
+        self.vsdb_max_tmds_mhz = vsdb_max_tmds_mhz;
+        self
+    }
+
+    /// This sink with `forum` in place of [`forum`][Self::forum].
+    pub fn with_forum(mut self, forum: Option<ForumFacts>) -> Self {
+        self.forum = forum;
         self
     }
 
@@ -621,10 +638,13 @@ pub struct OwnedSinkCapabilities {
     pub base_depth: Option<display_types::ColorBitDepth>,
     /// [`SinkCapabilities::hdmi_vsdb`].
     #[cfg_attr(feature = "serde", serde(default))]
-    pub hdmi_vsdb: Option<HdmiVsdb>,
-    /// [`SinkCapabilities::hdmi_forum`].
+    pub hdmi_vsdb: bool,
+    /// [`SinkCapabilities::vsdb_max_tmds_mhz`].
     #[cfg_attr(feature = "serde", serde(default))]
-    pub hdmi_forum: Option<HdmiForumSinkCap>,
+    pub vsdb_max_tmds_mhz: Option<u16>,
+    /// [`SinkCapabilities::forum`].
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub forum: Option<ForumFacts>,
     /// [`SinkCapabilities::hdr_static`].
     #[cfg_attr(feature = "serde", serde(default))]
     pub hdr_static: Option<HdrStaticMetadata>,
@@ -657,8 +677,9 @@ impl OwnedSinkCapabilities {
             edid_version: self.edid_version,
             base_depth: self.base_depth,
             interface: self.interface,
-            hdmi_vsdb: self.hdmi_vsdb.clone(),
-            hdmi_forum: self.hdmi_forum.clone(),
+            hdmi_vsdb: self.hdmi_vsdb,
+            vsdb_max_tmds_mhz: self.vsdb_max_tmds_mhz,
+            forum: self.forum.clone(),
             hdr_static: self.hdr_static.as_ref(),
             colorimetry: self.colorimetry,
             audio_loads: self.audio_loads.clone(),
@@ -687,7 +708,8 @@ impl From<SinkCapabilities<'_>> for OwnedSinkCapabilities {
             base_depth: sink.base_depth,
             interface: sink.interface,
             hdmi_vsdb: sink.hdmi_vsdb,
-            hdmi_forum: sink.hdmi_forum,
+            vsdb_max_tmds_mhz: sink.vsdb_max_tmds_mhz,
+            forum: sink.forum,
             hdr_static: sink.hdr_static.cloned(),
             colorimetry: sink.colorimetry,
             audio_loads: sink.audio_loads,
@@ -736,8 +758,17 @@ impl<'a> SinkCapabilities<'a> {
         let cea = caps.get_extension_data::<Cea861Capabilities>(0x02);
 
         let hdmi_vsdb = cea.and_then(|c| c.hdmi_vsdb.as_ref());
-        // Prefer HF-SCDB (HDMI 2.1) over HF-VSDB (HDMI 2.0); both carry the same structure.
-        let hdmi_forum = cea.and_then(|c| c.hf_scdb.as_ref().or(c.hf_vsdb.as_ref()));
+        let hf_scdb = cea.and_then(|c| c.hf_scdb.as_ref());
+        let hf_vsdb = cea.and_then(|c| c.hf_vsdb.as_ref());
+        let forum = ForumFacts::from_blocks(hf_scdb, hf_vsdb, choices.forum_blocks);
+        // The 4:2:0 deep colour of every block that counts.
+        let (scdb, vsdb) = choices.forum_blocks.select(hf_scdb, hf_vsdb);
+        let dc_420 = [scdb, vsdb]
+            .into_iter()
+            .flatten()
+            .fold(ColorBitDepths::NONE, |depths, block| {
+                depths.union(block.dc_420())
+            });
 
         let flags = cea.map(|c| {
             let too_old = choices.ycbcr_flags == YcbcrFlagsRevision::FromRevision2
@@ -757,7 +788,7 @@ impl<'a> SinkCapabilities<'a> {
             depth,
             flags,
             hdmi_vsdb,
-            hdmi_forum.map_or(ColorBitDepths::NONE, |forum| forum.dc_420()),
+            dc_420,
         );
 
         // VICs that take *only* YCbCr 4:2:0: the Y420 VDB's.
@@ -881,8 +912,9 @@ impl<'a> SinkCapabilities<'a> {
                 color_capabilities,
                 edid_version: caps.edid_version,
                 base_depth: depth,
-                hdmi_vsdb: cea.and_then(|c| c.hdmi_vsdb.clone()),
-                hdmi_forum: cea.and_then(|c| c.hf_scdb.clone().or_else(|| c.hf_vsdb.clone())),
+                hdmi_vsdb: hdmi_vsdb.is_some(),
+                vsdb_max_tmds_mhz: hdmi_vsdb.and_then(|v| v.max_tmds_clock_mhz),
+                forum,
                 hdr_static: cea.and_then(|c| c.hdr_static_metadata.as_ref()),
                 colorimetry: cea.and_then(|c| c.colorimetry),
                 audio_loads: Some(audio_loads),

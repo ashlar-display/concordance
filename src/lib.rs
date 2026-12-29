@@ -52,8 +52,8 @@ pub use error::Error;
 pub use output::warning::{LimitSource, TaggedViolation, UnknownLimits, Violation, Warning};
 pub use probe::is_config_viable;
 pub use types::{
-    CableCapabilities, CandidateConfig, Declarations, Inputs, Limit, RuleOptions, SinkCapabilities,
-    SinkModes, SinkPreference, SourceCapabilities, Support,
+    CableCapabilities, CandidateConfig, Declarations, ForumFacts, Inputs, Limit, RuleOptions,
+    SinkCapabilities, SinkModes, SinkPreference, SourceCapabilities, Support,
 };
 
 #[cfg(any(feature = "alloc", feature = "std"))]

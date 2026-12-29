@@ -2,6 +2,7 @@
 
 pub mod cable;
 pub mod candidate;
+pub mod forum;
 pub mod inputs;
 pub mod rules;
 pub mod sink;
@@ -9,6 +10,7 @@ pub mod source;
 
 pub use cable::CableCapabilities;
 pub use candidate::{CandidateConfig, Declarations};
+pub use forum::ForumFacts;
 pub use inputs::Inputs;
 pub use rules::RuleOptions;
 #[cfg(any(feature = "alloc", feature = "std"))]

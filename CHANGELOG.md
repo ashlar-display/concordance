@@ -109,6 +109,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a mode list that starts above it.
 - **An HDMI sink that states no TMDS rate is held to `unstated_hdmi_tmds_mhz`** (340 MHz by
   default), also where it has neither HDMI block: such a sink had no TMDS ceiling.
+- **Both HDMI Forum blocks count.** A sink with an HF-SCDB and an HF-VSDB was read by the
+  HF-SCDB alone. It now has SCDC if either declares it, the larger TMDS and FRL rates, the
+  4:2:0 deep colour of both, and the HF-SCDB's DSC section where that declares DSC 1.2, else
+  the HF-VSDB's. `SinkConversion::forum_blocks` set to `ForumBlocks::PreferScdb` reads the
+  HF-SCDB alone, as before.
+- **`TmdsRateChoice::Nvidia` is NVIDIA's rule throughout**: with an HF-SCDB, its rate alone;
+  and an HF-VSDB without an HDMI VSDB gives 340 MHz, not its own rate. Both at least
+  340 MHz.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
   longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size

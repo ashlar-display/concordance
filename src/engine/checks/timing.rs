@@ -458,16 +458,16 @@ pub enum TmdsRateChoice {
     /// `drivers/gpu/drm/drm_edid.c:6352`–`:6360` and `:6478`–`:6479`). Linux lets the later
     /// block win, and [`SinkCapabilities`] does not record their order.
     ForumAbove340Mhz,
-    /// With a Forum block, the larger of the two and at least 340 MHz; without one, 340 MHz
-    /// whatever the VSDB states, so
+    /// With an HF-SCDB, its rate alone. Else, with an HDMI VSDB, the larger of its rate and
+    /// the HF-VSDB's. Each is raised to 340 MHz, which is also what a sink gets with an HDMI
+    /// VSDB alone, whatever that states, or with an HF-VSDB alone. So
     /// [`unstated_hdmi_tmds_mhz`][crate::RuleOptions::unstated_hdmi_tmds_mhz] applies only to
-    /// an HDMI sink with neither block.
+    /// an HDMI sink with no HDMI VSDB and no Forum block. The HDMI VSDB's rate is read only
+    /// where [`hdmi_vsdb`][SinkCapabilities::hdmi_vsdb] says the sink has one.
     ///
     /// NVIDIA does this (open-gpu-kernel-modules `a4b95f6a2db0`,
-    /// `src/common/modeset/timing/nvt_edidext_861.c:1488`–`:1508` and
-    /// `src/nvidia-modeset/src/nvkms-hdmi.c:2447`–`:2457`), with two differences that
-    /// [`SinkCapabilities`] cannot express: it takes an HF-SCDB's rate alone, and gives an
-    /// HF-VSDB without an HDMI VSDB 340 MHz, where this takes its rate.
+    /// `src/common/modeset/timing/nvt_edidext_861.c:1490`–`:1505` and
+    /// `src/nvidia-modeset/src/nvkms-hdmi.c:2447`–`:2457`).
     Nvidia,
     /// The Forum block's value wherever there is a Forum block, so that a 0 there leaves no
     /// rate stated, else the VSDB's. HiSilicon does this where the Forum block follows the
@@ -579,23 +579,23 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         // A VSDB value of 0: i915 `intel_hdmi.c` (4dce97c6c265) 1875-1878 and NVIDIA
         // `nvt_edidext_861.c` (open-gpu-kernel-modules a4b95f6a2db0) 1506-1508 do not take
         // it as a limit of 0.
-        let forum = sink.hdmi_forum.as_ref();
-        let forum_mhz = forum.map(|hf| hf.max_tmds_rate_mhz).filter(|&mhz| mhz > 0);
-        let vsdb_mhz = sink
-            .hdmi_vsdb
-            .as_ref()
-            .and_then(|v| v.max_tmds_clock_mhz)
-            .filter(|&mhz| mhz > 0);
+        let forum = sink.forum.as_ref();
+        let forum_mhz = forum.and_then(|f| f.max_tmds_mhz).filter(|&mhz| mhz > 0);
+        let scdb_mhz = forum.and_then(|f| f.scdb_tmds_mhz);
+        let vsdb_mhz = sink.vsdb_max_tmds_mhz.filter(|&mhz| mhz > 0);
         let chosen_mhz = match rules.tmds_rate_choice {
             TmdsRateChoice::ForumWhereStated => forum_mhz.or(vsdb_mhz),
             TmdsRateChoice::ForumAbove340Mhz => forum_mhz
                 .filter(|&mhz| mhz > SCRAMBLED_ABOVE_MHZ)
                 .or(vsdb_mhz),
-            // `None` orders below every rate, so `max` keeps whichever rates are stated.
-            TmdsRateChoice::Nvidia if forum.is_some() => {
-                forum_mhz.max(vsdb_mhz).max(Some(SCRAMBLED_ABOVE_MHZ))
-            }
-            TmdsRateChoice::Nvidia => sink.hdmi_vsdb.is_some().then_some(SCRAMBLED_ABOVE_MHZ),
+            TmdsRateChoice::Nvidia => match scdb_mhz {
+                Some(mhz) => Some(mhz.max(SCRAMBLED_ABOVE_MHZ)),
+                // `None` orders below every rate, so `max` keeps whichever rates are stated.
+                None if sink.hdmi_vsdb && forum.is_some() => {
+                    forum_mhz.max(vsdb_mhz).max(Some(SCRAMBLED_ABOVE_MHZ))
+                }
+                None => (sink.hdmi_vsdb || forum.is_some()).then_some(SCRAMBLED_ABOVE_MHZ),
+            },
             TmdsRateChoice::ForumIncludingZero if forum.is_some() => forum_mhz,
             TmdsRateChoice::ForumIncludingZero => vsdb_mhz,
         };
@@ -606,7 +606,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         });
         // A rate chosen from the blocks is stated if one of them holds that number.
         let stated_by_sink =
-            chosen_mhz.is_some_and(|mhz| [forum_mhz, vsdb_mhz].contains(&Some(mhz)));
+            chosen_mhz.is_some_and(|mhz| [forum_mhz, scdb_mhz, vsdb_mhz].contains(&Some(mhz)));
         let can_be_scrambled = forum_mhz.is_some() && forum.is_some_and(|hf| hf.scdc_present);
         // Scrambling is a matter of the rate sent, so this cap is apart from the sink's ceiling.
         let unscrambled_limit = match rules.scdc_requirement {

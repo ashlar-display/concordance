@@ -129,10 +129,13 @@ fn main() {
                     .unwrap_or_else(|| "unspecified".into()),
             );
 
-            if let Some(forum) = &sink.hdmi_forum {
+            if let Some(forum) = &sink.forum {
+                let tmds = forum
+                    .max_tmds_mhz
+                    .map_or_else(|| "unstated".into(), |mhz| format!("{mhz} MHz"));
                 println!(
-                    "  HDMI 2.1:     max FRL {:?}, max TMDS {} MHz",
-                    forum.max_frl_rate, forum.max_tmds_rate_mhz,
+                    "  HDMI 2.1:     max FRL {:?}, max TMDS {tmds}",
+                    forum.max_frl_rate,
                 );
             }
 

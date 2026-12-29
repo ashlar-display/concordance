@@ -1,11 +1,12 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
-use crate::types::Limit;
+use crate::types::forum::hf_vsdb_facts;
 use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, CandidateConfig, Inputs, RuleOptions, SourceCapabilities};
-use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags};
+use crate::types::{ForumFacts, Limit};
+use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
 
 fn mode(refresh_rate: u16) -> VideoMode {
@@ -60,15 +61,8 @@ fn pixel_clock_check(sink: &SinkCapabilities<'_>, mode: &VideoMode) -> Option<Vi
 
 fn sink_with_tmds_limit(max_mhz: u16) -> SinkCapabilities<'static> {
     SinkCapabilities {
-        hdmi_vsdb: Some(HdmiVsdb::new(
-            0,
-            HdmiVsdbFlags::empty(),
-            Some(max_mhz),
-            None,
-            None,
-            None,
-            None,
-        )),
+        hdmi_vsdb: true,
+        vsdb_max_tmds_mhz: Some(max_mhz),
         ..hdmi_sink()
     }
 }
@@ -80,39 +74,44 @@ fn source_with_tmds_limit(max_khz: u32) -> SourceCapabilities {
     }
 }
 
-/// Sink with an HF-SCDB carrying `max_tmds_rate_mhz` but no VSDB.
+/// Sink with an HF-VSDB carrying `max_tmds_rate_mhz` but no VSDB.
 /// Pass `0` for a Forum block that states no rate.
 fn sink_with_hf_tmds_limit(max_tmds_rate_mhz: u16) -> SinkCapabilities<'static> {
     SinkCapabilities {
-        hdmi_forum: Some(HdmiForumSinkCap::new(
-            1,
-            max_tmds_rate_mhz,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            HdmiForumFrl::Rate12Gbps4Lanes,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            None,
-            None,
-            None,
-        )),
+        forum: hf_vsdb_facts(hf_block(max_tmds_rate_mhz)),
         ..hdmi_sink()
     }
+}
+
+/// A Forum block with this TMDS rate and FRL, and no SCDC.
+fn hf_block(max_tmds_rate_mhz: u16) -> HdmiForumSinkCap {
+    HdmiForumSinkCap::new(
+        1,
+        max_tmds_rate_mhz,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        HdmiForumFrl::Rate12Gbps4Lanes,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        None,
+        None,
+        None,
+    )
 }
 
 fn check(sink: &SinkCapabilities<'_>, mode: &VideoMode) -> Option<Violation> {
@@ -718,7 +717,7 @@ fn hf_scdb_nonzero_rate_is_ceiling() {
 /// Both blocks, the Forum one declaring SCDC.
 fn sink_with_both_tmds_limits(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities<'static> {
     let mut sink = sink_without_scdc(vsdb_mhz, forum_mhz);
-    if let Some(forum) = sink.hdmi_forum.as_mut() {
+    if let Some(forum) = sink.forum.as_mut() {
         forum.scdc_present = true;
     }
     sink
@@ -726,7 +725,8 @@ fn sink_with_both_tmds_limits(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities
 
 fn sink_without_scdc(vsdb_mhz: u16, forum_mhz: u16) -> SinkCapabilities<'static> {
     SinkCapabilities {
-        hdmi_vsdb: sink_with_tmds_limit(vsdb_mhz).hdmi_vsdb,
+        hdmi_vsdb: true,
+        vsdb_max_tmds_mhz: Some(vsdb_mhz),
         ..sink_with_hf_tmds_limit(forum_mhz)
     }
 }
@@ -947,9 +947,7 @@ fn zero_vsdb_limit_leaves_the_forum_rate() {
 #[test]
 fn hdmi_sink_with_no_tmds_value_is_held_to_340mhz() {
     let mut sink = sink_with_tmds_limit(0);
-    if let Some(vsdb) = sink.hdmi_vsdb.as_mut() {
-        vsdb.max_tmds_clock_mhz = None;
-    }
+    sink.vsdb_max_tmds_mhz = None;
     assert!(matches!(
         sink_verdict(&sink, &uhd60()),
         Some(Violation::TmdsClockExceeded {
@@ -1841,20 +1839,13 @@ fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
         Some((226_000, 225_000, Sink))
     );
     // An HDMI VSDB beside a stated DVI changes nothing.
-    sink.hdmi_vsdb = Some(HdmiVsdb::new(
-        0,
-        HdmiVsdbFlags::empty(),
-        None,
-        None,
-        None,
-        None,
-        None,
-    ));
+    sink.hdmi_vsdb = true;
+    sink.vsdb_max_tmds_mhz = None;
     assert_eq!(
         refused_at(&sink, 166_000),
         Some((166_000, 165_000, SinkAssumed))
     );
-    sink.hdmi_vsdb = None;
+    sink.hdmi_vsdb = false;
     // An HDMI sink that states no rate is held to the one assumed, with no block at all.
     sink.interface = SinkInterface::Hdmi;
     assert_eq!(refused_at(&sink, 340_000), None);
@@ -1964,18 +1955,11 @@ fn named_at(
 /// stating it.
 fn stating(vsdb_mhz: Option<u16>, forum_mhz: Option<u16>) -> SinkCapabilities<'static> {
     let mut sink = SinkCapabilities {
-        hdmi_vsdb: Some(HdmiVsdb::new(
-            0,
-            HdmiVsdbFlags::empty(),
-            vsdb_mhz,
-            None,
-            None,
-            None,
-            None,
-        )),
+        hdmi_vsdb: true,
+        vsdb_max_tmds_mhz: vsdb_mhz,
         ..hdmi_sink()
     };
-    sink.hdmi_forum = forum_mhz.and_then(|mhz| sink_with_hf_tmds_limit(mhz).hdmi_forum);
+    sink.forum = forum_mhz.and_then(|mhz| sink_with_hf_tmds_limit(mhz).forum);
     sink
 }
 
@@ -2082,4 +2066,65 @@ fn a_stated_limit_is_named_over_an_equal_assumed_one_and_both_after_source_and_c
         named(&stating(None, None), 600_000, 600_000),
         Some((340_000, SinkAssumed))
     );
+}
+
+/// NVIDIA's limit for every combination of the three blocks. The HDMI VSDB states 600 MHz and
+/// the HF-VSDB 350, or 300 and 600 to have the larger on either side; the HF-SCDB states 350.
+#[test]
+fn nvidias_rate_over_the_three_blocks() {
+    use crate::output::warning::LimitSource::{Sink, SinkAssumed};
+    use display_types::cea861::ForumBlocks;
+
+    let rules = RuleOptions::new().with_tmds_rate_choice(TmdsRateChoice::Nvidia);
+    let named = |vsdb: Option<u16>, scdb: Option<u16>, hf_vsdb: Option<u16>, forum_blocks| {
+        let mut sink = hdmi_sink();
+        sink.hdmi_vsdb = vsdb.is_some();
+        sink.vsdb_max_tmds_mhz = vsdb;
+        sink.forum = ForumFacts::from_blocks(
+            scdb.map(hf_block).as_ref(),
+            hf_vsdb.map(hf_block).as_ref(),
+            forum_blocks,
+        );
+        named_at(&sink, &rules, 2_000_000, 0, 1_000_000)
+    };
+    let merge = ForumBlocks::Merge;
+    // (HDMI VSDB, HF-SCDB, HF-VSDB) and the limit in MHz with who states it.
+    for (vsdb, scdb, hf_vsdb, expected) in [
+        (None, None, None, (340, SinkAssumed)),
+        (Some(600), None, None, (340, SinkAssumed)),
+        (None, Some(350), None, (350, Sink)),
+        (None, None, Some(600), (340, SinkAssumed)),
+        (Some(600), Some(350), None, (350, Sink)),
+        (Some(600), None, Some(350), (600, Sink)),
+        (Some(300), None, Some(600), (600, Sink)),
+        (None, Some(350), Some(600), (350, Sink)),
+        (Some(600), Some(350), Some(600), (350, Sink)),
+        // Below 340 MHz each is raised to it.
+        (None, Some(300), None, (340, SinkAssumed)),
+        (Some(165), None, Some(300), (340, SinkAssumed)),
+        (Some(600), Some(0), Some(600), (340, SinkAssumed)),
+    ] {
+        let (mhz, source) = expected;
+        assert_eq!(
+            named(vsdb, scdb, hf_vsdb, merge),
+            Some((mhz * 1000, source)),
+            "VSDB {vsdb:?}, HF-SCDB {scdb:?}, HF-VSDB {hf_vsdb:?}"
+        );
+    }
+    // The HF-SCDB's rate counts even where the facts are the HF-VSDB's.
+    assert_eq!(
+        named(Some(600), Some(350), Some(600), ForumBlocks::PreferVsdb),
+        Some((350_000, Sink))
+    );
+}
+
+/// A VSDB rate is read by NVIDIA's rule only where the sink has the block.
+#[test]
+fn nvidia_reads_the_vsdbs_rate_only_with_the_vsdb() {
+    let rules = RuleOptions::new().with_tmds_rate_choice(TmdsRateChoice::Nvidia);
+    let mut sink = sink_with_hf_tmds_limit(300);
+    sink.vsdb_max_tmds_mhz = Some(600);
+    assert_eq!(sink_limit_mhz(rules, &sink), Some(340));
+    sink.hdmi_vsdb = true;
+    assert_eq!(sink_limit_mhz(rules, &sink), Some(600));
 }

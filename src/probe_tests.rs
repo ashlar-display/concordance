@@ -4,11 +4,12 @@ use crate::engine::checks::{
     Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::types::Limit;
+use crate::types::forum::hf_vsdb_facts;
 use crate::types::sink::hdmi_sink as bare_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
 use alloc::string::ToString;
-use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags};
+use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, VideoMode};
 
 fn mode(refresh_rate: u16) -> VideoMode {
@@ -253,7 +254,8 @@ fn the_probe_reads_the_refresh_rate_scope() {
     let listed = mode(240);
     let mut sink = typical_sink();
     // It states 600 MHz on TMDS, so that only the refresh rate can refuse the mode.
-    sink.hdmi_vsdb = hdmi_sink(Some(600), None).hdmi_vsdb;
+    sink.hdmi_vsdb = true;
+    sink.vsdb_max_tmds_mhz = Some(600);
     sink.modes = crate::SinkModes::listed(core::slice::from_ref(&listed));
     let [default, all] = under_both(
         &sink,
@@ -290,16 +292,9 @@ fn the_probe_reads_the_pixel_clock_scope() {
 /// without SCDC.
 fn hdmi_sink(vsdb_mhz: Option<u16>, forum_mhz: Option<u16>) -> SinkCapabilities<'static> {
     SinkCapabilities {
-        hdmi_vsdb: Some(HdmiVsdb::new(
-            0,
-            HdmiVsdbFlags::empty(),
-            vsdb_mhz,
-            None,
-            None,
-            None,
-            None,
-        )),
-        hdmi_forum: forum_mhz.map(|mhz| forum(mhz, HdmiForumFrl::NotSupported)),
+        hdmi_vsdb: true,
+        vsdb_max_tmds_mhz: vsdb_mhz,
+        forum: forum_mhz.and_then(|mhz| hf_vsdb_facts(forum(mhz, HdmiForumFrl::NotSupported))),
         ..typical_sink()
     }
 }
@@ -440,7 +435,7 @@ fn the_probe_reads_the_depth_of_ycbcr422() {
 fn the_probe_reads_the_frl_rule_for_a_dvi_sink() {
     let sink = SinkCapabilities {
         interface: display_types::SinkInterface::Dvi,
-        hdmi_forum: Some(forum(0, HdmiForumFrl::Rate12Gbps4Lanes)),
+        forum: hf_vsdb_facts(forum(0, HdmiForumFrl::Rate12Gbps4Lanes)),
         ..typical_sink()
     };
     // 1080p60 with its blanking, on the slowest FRL rate.

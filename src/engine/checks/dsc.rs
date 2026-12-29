@@ -29,7 +29,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for DscCheck {
 
         let source_ok = source.may_compress();
         let sink_ok = sink
-            .hdmi_forum
+            .forum
             .as_ref()
             .and_then(|f| f.dsc.as_ref())
             .is_some_and(|d| d.dsc_1p2);

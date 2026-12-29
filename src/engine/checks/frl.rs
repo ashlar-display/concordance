@@ -84,7 +84,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
         let requested = frl_tier(rate.into());
 
         let sink_rate = sink
-            .hdmi_forum
+            .forum
             .as_ref()
             .filter(|_| !sink.is_dvi() || rules.dvi_frl == DviFrl::AsStated)
             .map_or(HdmiForumFrl::NotSupported, |hf| {

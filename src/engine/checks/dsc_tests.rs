@@ -2,6 +2,7 @@ use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
 use crate::types::Support;
+use crate::types::forum::hf_vsdb_facts;
 use crate::types::sink::hdmi_sink;
 use crate::types::source::DscCapabilities;
 use crate::types::source::tmds_only_source;
@@ -86,7 +87,7 @@ fn dsc_sink() -> SinkCapabilities<'static> {
         Some(dsc),
     );
     SinkCapabilities {
-        hdmi_forum: Some(hdmi_forum),
+        forum: hf_vsdb_facts(hdmi_forum),
         ..hdmi_sink()
     }
 }

@@ -3,7 +3,8 @@ use crate::types::sink::hdmi_sink;
 use alloc::vec;
 use display_types::DisplayCapabilities;
 use display_types::cea861::{
-    Cea861Capabilities, Cea861Flags, HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags,
+    Cea861Capabilities, Cea861Flags, ForumBlocks, HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb,
+    HdmiVsdbFlags,
 };
 use display_types::{ColorBitDepth, SinkInterface, VideoMode};
 
@@ -60,8 +61,8 @@ fn no_cea_extension_yields_defaults() {
     let (sink, warnings) =
         SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
     assert!(warnings.is_empty());
-    assert!(sink.hdmi_forum.is_none());
-    assert!(sink.hdmi_vsdb.is_none());
+    assert!(sink.forum.is_none());
+    assert!(!sink.hdmi_vsdb);
     assert!(sink.hdr_static.is_none());
     assert!(sink.colorimetry.is_none());
 }
@@ -174,47 +175,68 @@ fn equal_entries_stay_in_the_list() {
     ));
 }
 
-/// When the CEA block carries an HF-SCDB, it is used as `hdmi_forum`.
+/// Either Forum block gives the sink its facts; only the HF-SCDB gives its own rate.
 #[test]
-fn cea_hf_scdb_populates_hdmi_forum() {
-    let mut caps = DisplayCapabilities::default();
-    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
-    cea.hf_scdb = Some(hf_sink(600));
-    with_cea(&mut caps, cea);
-    let (sink, _) =
-        SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
-    assert!(sink.hdmi_forum.is_some());
-    assert_eq!(sink.hdmi_forum.as_ref().unwrap().max_tmds_rate_mhz, 600);
+fn either_forum_block_populates_the_facts() {
+    for scdb in [true, false] {
+        let mut caps = DisplayCapabilities::default();
+        let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+        if scdb {
+            cea.hf_scdb = Some(hf_sink(600));
+        } else {
+            cea.hf_vsdb = Some(hf_sink(600));
+        }
+        with_cea(&mut caps, cea);
+        let (sink, _) =
+            SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
+        let forum = sink.forum.unwrap();
+        assert_eq!(forum.max_tmds_mhz, Some(600));
+        assert_eq!(forum.scdb_tmds_mhz, scdb.then_some(600));
+    }
 }
 
-/// When only HF-VSDB is present (no HF-SCDB), it is used as `hdmi_forum`.
+/// Where a sink has both blocks, `forum_blocks` says which count, for the facts and for the
+/// 4:2:0 deep colour.
 #[test]
-fn cea_hf_vsdb_used_when_scdb_absent() {
-    let mut caps = DisplayCapabilities::default();
-    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
-    cea.hf_vsdb = Some(hf_sink(340));
-    with_cea(&mut caps, cea);
-    let (sink, _) =
-        SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
-    assert!(sink.hdmi_forum.is_some());
-    assert_eq!(sink.hdmi_forum.as_ref().unwrap().max_tmds_rate_mhz, 340);
-}
+fn the_choice_of_forum_blocks_reaches_the_facts_and_the_420_depths() {
+    use ColorBitDepth::{Depth8, Depth10, Depth12};
 
-/// When both HF-SCDB and HF-VSDB are present, HF-SCDB (HDMI 2.1) takes precedence.
-#[test]
-fn hf_scdb_preferred_over_hf_vsdb() {
+    let mut scdb = hf_sink(350);
+    scdb.dc_30bit_420 = true;
+    let mut vsdb_block = hf_sink(600);
+    vsdb_block.dc_36bit_420 = true;
     let mut caps = DisplayCapabilities::default();
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
-    cea.hf_scdb = Some(hf_sink(600)); // HDMI 2.1 — should win
-    cea.hf_vsdb = Some(hf_sink(340)); // HDMI 2.0
+    cea.hf_scdb = Some(scdb);
+    cea.hf_vsdb = Some(vsdb_block);
+    // A mode that takes 4:2:0, without which no depth of it is kept.
+    cea.y420_vics = vec![97];
     with_cea(&mut caps, cea);
-    let (sink, _) =
-        SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
+
+    let read = |rule| {
+        let mut choices = SinkConversion::new();
+        choices.forum_blocks = rule;
+        let (sink, _) = SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, choices);
+        let taken = sink.color_capabilities.ycbcr420;
+        let depths: alloc::vec::Vec<_> = [Depth8, Depth10, Depth12]
+            .into_iter()
+            .filter(|&depth| taken.supports(depth))
+            .collect();
+        (sink.forum.unwrap().max_tmds_mhz, depths)
+    };
     assert_eq!(
-        sink.hdmi_forum.as_ref().unwrap().max_tmds_rate_mhz,
-        600,
-        "HF-SCDB must be preferred over HF-VSDB"
+        read(ForumBlocks::Merge),
+        (Some(600), vec![Depth8, Depth10, Depth12])
     );
+    assert_eq!(
+        read(ForumBlocks::PreferScdb),
+        (Some(350), vec![Depth8, Depth10])
+    );
+    assert_eq!(
+        read(ForumBlocks::PreferVsdb),
+        (Some(600), vec![Depth8, Depth12])
+    );
+    assert_eq!(SinkConversion::new().forum_blocks, ForumBlocks::Merge);
 }
 
 /// An HDMI 1.x VSDB in the CEA block is copied to `hdmi_vsdb`.
@@ -226,7 +248,7 @@ fn cea_hdmi_vsdb_is_propagated() {
     with_cea(&mut caps, cea);
     let (sink, _) =
         SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
-    assert!(sink.hdmi_vsdb.is_some());
+    assert!(sink.hdmi_vsdb);
 }
 
 /// A non-empty `y420_vics` list causes YCbCr 4:2:0 at 8 bpc to be added to
@@ -726,8 +748,9 @@ fn a_sink_is_built_by_hand() {
         .with_color_capabilities(full.color_capabilities)
         .with_edid_version(full.edid_version)
         .with_base_depth(full.base_depth)
-        .with_hdmi_vsdb(full.hdmi_vsdb.clone())
-        .with_hdmi_forum(full.hdmi_forum.clone())
+        .with_hdmi_vsdb(full.hdmi_vsdb)
+        .with_vsdb_max_tmds_mhz(full.vsdb_max_tmds_mhz)
+        .with_forum(full.forum.clone())
         .with_hdr_static(full.hdr_static)
         .with_colorimetry(full.colorimetry)
         .with_audio_loads(full.audio_loads.clone())
@@ -742,10 +765,12 @@ fn the_conversions_choices_serialize_and_an_absent_one_is_its_default() {
     let choices = SinkConversion {
         ycbcr_flags: YcbcrFlagsRevision::AnyRevision,
         color_depth: ColorDepthSource::DisplayId,
+        forum_blocks: ForumBlocks::PreferVsdb,
     };
     let written = serde_json::json!({
         "ycbcr_flags": "AnyRevision",
         "color_depth": "DisplayId",
+        "forum_blocks": "PreferVsdb",
     });
     assert_eq!(serde_json::to_value(choices).unwrap(), written);
     assert_eq!(
@@ -759,6 +784,7 @@ fn the_conversions_choices_serialize_and_an_absent_one_is_its_default() {
         read(r#"{"ycbcr_flags":"AnyRevision"}"#),
         SinkConversion {
             color_depth: ColorDepthSource::BaseBlock,
+            forum_blocks: ForumBlocks::Merge,
             ..choices
         }
     );
@@ -766,6 +792,7 @@ fn the_conversions_choices_serialize_and_an_absent_one_is_its_default() {
         read(r#"{"color_depth":"DisplayId"}"#),
         SinkConversion {
             ycbcr_flags: YcbcrFlagsRevision::FromRevision2,
+            forum_blocks: ForumBlocks::Merge,
             ..choices
         }
     );
@@ -828,8 +855,9 @@ fn full_owned_sink() -> OwnedSinkCapabilities {
         revision: 4,
     });
     sink.base_depth = Some(ColorBitDepth::Depth10);
-    sink.hdmi_vsdb = Some(vsdb());
-    sink.hdmi_forum = Some(hf_sink(600));
+    sink.hdmi_vsdb = true;
+    sink.vsdb_max_tmds_mhz = Some(300);
+    sink.forum = crate::types::forum::hf_vsdb_facts(hf_sink(600));
     sink.hdr_static = Some(HdrStaticMetadata::new(
         HdrEotf::empty(),
         1,

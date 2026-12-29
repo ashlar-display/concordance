@@ -2,6 +2,7 @@ use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
 use crate::types::Limit;
+use crate::types::forum::hf_vsdb_facts;
 use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{
@@ -47,7 +48,7 @@ fn hf_sink(max_frl_rate: HdmiForumFrl) -> HdmiForumSinkCap {
 
 fn sink_with_frl(max_frl_rate: HdmiForumFrl) -> SinkCapabilities<'static> {
     SinkCapabilities {
-        hdmi_forum: Some(hf_sink(max_frl_rate)),
+        forum: hf_vsdb_facts(hf_sink(max_frl_rate)),
         ..hdmi_sink()
     }
 }
@@ -103,7 +104,7 @@ fn sink_with_dsc_frl(
         Some(dsc),
     );
     SinkCapabilities {
-        hdmi_forum: Some(hf),
+        forum: hf_vsdb_facts(hf),
         ..hdmi_sink()
     }
 }

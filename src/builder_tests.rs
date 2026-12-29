@@ -3,6 +3,7 @@ use crate::engine::checks::RangeLimitScope;
 use crate::engine::{CheckResult, ConstraintEngine};
 use crate::enumerator::SliceEnumerator;
 use crate::output::warning::{Violation, Warning};
+use crate::types::forum::hf_vsdb_facts;
 use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, CandidateConfig, RuleOptions, SourceCapabilities};
@@ -165,15 +166,8 @@ fn with_ranker_replaces_ordering() {
     ];
     // 4K60 needs 594 MHz on TMDS: the sink states 600.
     let mut sink = rgb8_sink();
-    sink.hdmi_vsdb = Some(display_types::cea861::HdmiVsdb::new(
-        0,
-        display_types::cea861::HdmiVsdbFlags::empty(),
-        Some(600),
-        None,
-        None,
-        None,
-        None,
-    ));
+    sink.hdmi_vsdb = true;
+    sink.vsdb_max_tmds_mhz = Some(600);
     let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
@@ -307,7 +301,7 @@ fn negotiation_rejects_frl_rates_too_slow_for_the_timing() {
     let mode = vic_to_mode(97).unwrap();
     let mut sink = rgb8_sink();
     sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth12);
-    sink.hdmi_forum = Some(HdmiForumSinkCap::new(
+    sink.forum = hf_vsdb_facts(HdmiForumSinkCap::new(
         1,
         600,
         true,
@@ -524,7 +518,7 @@ fn compressed_configurations_are_on_frl_only() {
         0,
     );
     let mut sink = rgb8_sink();
-    sink.hdmi_forum = Some(HdmiForumSinkCap::new(
+    sink.forum = hf_vsdb_facts(HdmiForumSinkCap::new(
         1,
         0,
         false,
@@ -579,7 +573,7 @@ fn compressed_configurations_are_on_frl_only() {
 #[test]
 fn the_range_follows_the_sinks_interface() {
     use display_types::SignalRange;
-    use display_types::cea861::{HdmiVsdb, HdmiVsdbFlags, vic_to_mode};
+    use display_types::cea861::vic_to_mode;
 
     let mode = vic_to_mode(16).unwrap(); // 1920x1080 at 60 Hz
     let range = |sink: &SinkCapabilities<'_>| {
@@ -595,19 +589,13 @@ fn the_range_follows_the_sinks_interface() {
     };
     let mut sink = rgb8_sink();
     assert_eq!(range(&sink), SignalRange::Limited);
-    sink.hdmi_vsdb = Some(HdmiVsdb::new(
-        0,
-        HdmiVsdbFlags::empty(),
-        None,
-        None,
-        None,
-        None,
-        None,
-    ));
+    sink.hdmi_vsdb = true;
+    sink.vsdb_max_tmds_mhz = None;
     assert_eq!(range(&sink), SignalRange::Limited);
     sink.interface = display_types::SinkInterface::Dvi;
     assert_eq!(range(&sink), SignalRange::Full);
-    sink.hdmi_vsdb = None;
+    sink.hdmi_vsdb = false;
+    sink.vsdb_max_tmds_mhz = None;
     assert_eq!(range(&sink), SignalRange::Full);
 }
 
@@ -678,7 +666,7 @@ fn deep_ycbcr422_is_listed() {
 /// even with an HDMI block.
 #[test]
 fn a_dvi_sink_is_offered_rgb_8_bit_on_tmds() {
-    use display_types::cea861::{HdmiVsdb, HdmiVsdbFlags, vic_to_mode};
+    use display_types::cea861::vic_to_mode;
     use display_types::{ColorBitDepth, ColorFormat, SignalRange, SinkInterface};
 
     let mode = vic_to_mode(16).unwrap();
@@ -686,15 +674,8 @@ fn a_dvi_sink_is_offered_rgb_8_bit_on_tmds() {
     sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth12);
     sink.color_capabilities.ycbcr444 = ColorBitDepths::BPC_8;
     sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
-    sink.hdmi_vsdb = Some(HdmiVsdb::new(
-        0,
-        HdmiVsdbFlags::empty(),
-        None,
-        None,
-        None,
-        None,
-        None,
-    ));
+    sink.hdmi_vsdb = true;
+    sink.vsdb_max_tmds_mhz = None;
     sink.interface = SinkInterface::Dvi;
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
