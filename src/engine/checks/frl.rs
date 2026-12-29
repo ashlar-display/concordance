@@ -34,7 +34,7 @@ pub enum DviFrl {
     /// No FRL: NVIDIA's driver assesses FRL only on an HDMI sink (open-gpu-kernel-modules
     /// `a4b95f6a2db0`, `src/nvidia-modeset/src/nvkms-dpy.c:780`–`:781`), and AMD's marks a
     /// sink without HDMI as DVI and checks FRL only on HDMI (Linux `4dce97c6c265`,
-    /// `drivers/gpu/drm/amd/display/dc/link/link_detection.c:901`–`:905` and
+    /// `drivers/gpu/drm/amd/display/dc/link/link_detection.c:907`–`:912` and
     /// `:1447`–`:1449`).
     #[default]
     Refused,
