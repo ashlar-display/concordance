@@ -1763,3 +1763,51 @@ fn a_displayid_preferred_mode_must_have_more_pixels_than_what_it_replaces() {
         (UHD, NativeFrom::LargerCeFormat)
     );
 }
+
+/// A sink's 720-wide preference and panel size are matched against configurations, whose
+/// modes are held at the 1440 the link carries.
+#[test]
+fn a_repeated_mode_the_sink_prefers_is_the_native_size() {
+    let sd = |width: u16| {
+        let mut mode = VideoMode::new(width, 480, 60u16, true);
+        let wider = width / 720;
+        mode.pixel_clock_khz = Some(13_500 * u32::from(wider));
+        mode.h_front_porch = 19 * wider;
+        mode.h_sync_width = 62 * wider;
+        mode.h_blank = Some(138 * wider);
+        mode.v_front_porch = 4;
+        mode.v_sync_width = 3;
+        mode.v_blank = Some(22);
+        mode
+    };
+    let with_mode = |mode: VideoMode| {
+        let mut config = base();
+        config.resolved = config.resolved.with_mode(mode);
+        config
+    };
+    let first = |sink: &SinkCapabilities| {
+        let ranked = DefaultRanker.rank_for_sink(
+            vec![with_mode(vic_to_mode(4).unwrap()), with_mode(sd(720))],
+            &NegotiationPolicy::BEST_QUALITY,
+            sink,
+        );
+        size(ranked[0].resolved.mode())
+    };
+
+    let preferred = SinkCapabilities {
+        preferred_mode: Some(sd(720)),
+        ..SinkCapabilities::default()
+    };
+    assert_eq!(first(&preferred), (1440, 480));
+
+    let mut marked = SinkCapabilities::default();
+    marked.displayid_preferred_modes = vec![sd(720)];
+    assert_eq!(first(&marked), (1440, 480));
+
+    let mut stated = SinkCapabilities {
+        native_pixels: Some((720, 480)),
+        ..SinkCapabilities::default()
+    };
+    stated.supported_modes = crate::SupportedModes::from_vec(vec![sd(720)]).0;
+    assert_eq!(first(&stated), (1440, 480));
+}

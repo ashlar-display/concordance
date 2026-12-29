@@ -8,7 +8,7 @@ use alloc::vec::Vec;
 use core::cmp::Ordering;
 
 use display_types::cea861::{HdmiForumFrl, mode_to_vic, vic_to_mode};
-use display_types::{ColorFormat, LinkMode, PictureAspect, VideoMode};
+use display_types::{ColorFormat, LinkMode, PictureAspect, VideoMode, repeated_form};
 
 use crate::diagnostic::Diagnostic;
 use crate::output::config::NegotiatedConfig;
@@ -80,6 +80,19 @@ fn pixel_area(mode: &VideoMode) -> u32 {
 
 fn size(mode: &VideoMode) -> (u16, u16) {
     (mode.width, mode.height)
+}
+
+/// The panel's size the sink states, at the width the link carries: a configuration's mode is
+/// in that form, so a size the sink lists a pixel-repeated mode at is widened as the mode is.
+fn stated_size(sink: &SinkCapabilities) -> Option<(u16, u16)> {
+    let stated = sink.native_pixels?;
+    let listed = sink
+        .preferred_mode
+        .iter()
+        .chain(&sink.displayid_preferred_modes)
+        .chain(sink.supported_modes.as_slice())
+        .find(|mode| size(mode) == stated);
+    Some(listed.map_or(stated, |mode| size(&repeated_form(mode))))
 }
 
 /// Which rule of [`NativeSize`] gave the native size, for the trace.
@@ -164,7 +177,14 @@ fn native_size<V>(
         (mode.map_or((0, 0), size), NativeFrom::Largest)
     };
     let Some(sink) = sink else { return largest() };
-    let preferred = sink.preferred_mode.as_ref();
+    // The sink's modes as the link carries them, which is how the accepted ones are held.
+    let preferred = sink.preferred_mode.as_ref().map(repeated_form);
+    let preferred = preferred.as_ref();
+    let displayid_preferred: Vec<VideoMode> = sink
+        .displayid_preferred_modes
+        .iter()
+        .map(repeated_form)
+        .collect();
     let preferred_accepted = preferred.filter(|mode| accepted(size(mode)));
 
     match policy.native_size {
@@ -173,7 +193,7 @@ fn native_size<V>(
             preferred_accepted.map_or_else(largest, |mode| (size(mode), NativeFrom::Preferred))
         }
         NativeSize::Derived => {
-            if let Some(stated) = sink.native_pixels.filter(|&stated| accepted(stated)) {
+            if let Some(stated) = stated_size(sink).filter(|&stated| accepted(stated)) {
                 return (stated, NativeFrom::Stated);
             }
             let stated_preference = preferred_accepted.map(|preferred| {
@@ -188,8 +208,7 @@ fn native_size<V>(
                     None => (preferred, NativeFrom::Preferred),
                 }
             });
-            let displayid = sink
-                .displayid_preferred_modes
+            let displayid = displayid_preferred
                 .iter()
                 .filter(|mode| accepted(size(mode)))
                 .max_by_key(|mode| pixel_area(mode));
