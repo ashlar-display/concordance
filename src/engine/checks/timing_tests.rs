@@ -1,7 +1,7 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
-use crate::types::{CableCapabilities, CandidateConfig, Inputs, SourceCapabilities};
+use crate::types::{CableCapabilities, CandidateConfig, Inputs, RuleOptions, SourceCapabilities};
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags};
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
 
@@ -114,7 +114,7 @@ fn sink_with_hf_tmds_limit(max_tmds_rate_mhz: u16) -> SinkCapabilities {
 
 fn check(sink: &SinkCapabilities, mode: &VideoMode) -> Option<Violation> {
     ConstraintRule::<Violation>::check(
-        &RefreshRateCheck::new(),
+        &RefreshRateCheck,
         Inputs::new(
             sink,
             &SourceCapabilities::default(),
@@ -258,7 +258,7 @@ fn the_message_says_which_end_is_not_declared() {
 fn inverted_warnings(sink: &SinkCapabilities, source: &SourceCapabilities) -> (usize, u16, u16) {
     let mut seen = (0, 0, 0);
     ConstraintRule::<Violation>::warnings(
-        &RefreshRateCheck::new(),
+        &RefreshRateCheck,
         Inputs::new(sink, source, &CableCapabilities::default()),
         &config(&mode(60)),
         &mut |warning| {
@@ -306,11 +306,11 @@ fn a_source_that_ignores_the_range_is_not_told_it_is_inverted() {
 #[test]
 fn an_inverted_range_can_be_compared_as_written() {
     let sink = range_sink(Some(75), Some(50));
-    let strict = RefreshRateCheck::new().with_inverted_range(InvertedRange::AsWritten);
+    let strict = RuleOptions::new().with_inverted_range(InvertedRange::AsWritten);
     let verdict = |source: &SourceCapabilities, hz: u16| {
         ConstraintRule::<Violation>::check(
-            &strict,
-            Inputs::new(&sink, source, &CableCapabilities::default()),
+            &RefreshRateCheck,
+            Inputs::new(&sink, source, &CableCapabilities::default()).with_rules(&strict),
             &config(&mode(hz)),
         )
     };
@@ -326,8 +326,8 @@ fn an_inverted_range_can_be_compared_as_written() {
         ));
     }
     ConstraintRule::<Violation>::warnings(
-        &strict,
-        Inputs::new(&sink, &source, &CableCapabilities::default()),
+        &RefreshRateCheck,
+        Inputs::new(&sink, &source, &CableCapabilities::default()).with_rules(&strict),
         &config(&mode(60)),
         &mut |warning| panic!("a range that is compared is not reported: {warning:?}"),
     );
@@ -343,12 +343,12 @@ fn an_inverted_range_can_be_compared_as_written() {
 #[test]
 fn an_inverted_range_can_be_replaced_with_sixty_hertz() {
     let sink = range_sink(Some(75), Some(50));
-    let fbdev = RefreshRateCheck::new().with_inverted_range(InvertedRange::SixtyHz);
+    let fbdev = RuleOptions::new().with_inverted_range(InvertedRange::SixtyHz);
     let source = SourceCapabilities::default();
     let verdict = |sink: &SinkCapabilities, hz: u16| {
         ConstraintRule::<Violation>::check(
-            &fbdev,
-            Inputs::new(sink, &source, &CableCapabilities::default()),
+            &RefreshRateCheck,
+            Inputs::new(sink, &source, &CableCapabilities::default()).with_rules(&fbdev),
             &config(&mode(hz)),
         )
     };
@@ -367,8 +367,8 @@ fn an_inverted_range_can_be_replaced_with_sixty_hertz() {
     assert!(verdict(&range_sink(Some(48), Some(75)), 50).is_none());
     let mut reported = 0;
     ConstraintRule::<Violation>::warnings(
-        &fbdev,
-        Inputs::new(&sink, &source, &CableCapabilities::default()),
+        &RefreshRateCheck,
+        Inputs::new(&sink, &source, &CableCapabilities::default()).with_rules(&fbdev),
         &config(&mode(60)),
         &mut |_| reported += 1,
     );
@@ -458,7 +458,7 @@ fn ignore_refresh_rate_range_quirk_bypasses_check() {
     };
     // 144 Hz would normally be rejected (above declared max of 60 Hz).
     let result = ConstraintRule::<Violation>::check(
-        &RefreshRateCheck::new(),
+        &RefreshRateCheck,
         Inputs::new(&sink, &source, &CableCapabilities::default()),
         &config(&mode(144)),
     );
@@ -1273,12 +1273,13 @@ fn passes(comparison: RangeRateComparison, rate: display_types::RefreshRate) -> 
     };
     let mode = VideoMode::new(1920, 1080, rate, false);
     ConstraintRule::<Violation>::check(
-        &RefreshRateCheck::new().with_comparison(comparison),
+        &RefreshRateCheck,
         Inputs::new(
             &sink,
             &SourceCapabilities::default(),
             &CableCapabilities::default(),
-        ),
+        )
+        .with_rules(&RuleOptions::new().with_refresh_rate_comparison(comparison)),
         &config(&mode),
     )
     .is_none()
@@ -1287,10 +1288,9 @@ fn passes(comparison: RangeRateComparison, rate: display_types::RefreshRate) -> 
 #[test]
 fn the_default_comparison_rounds_to_the_nearest_hertz() {
     assert_eq!(
-        RefreshRateCheck::new().comparison,
+        RuleOptions::new().refresh_rate_comparison,
         RangeRateComparison::RoundedHz
     );
-    assert_eq!(RefreshRateCheck::default(), RefreshRateCheck::new());
 }
 
 #[test]
@@ -1428,15 +1428,16 @@ fn a_mode_differing_from_the_entry_is_not_listed() {
 
 #[test]
 fn the_range_can_bound_listed_modes_too() {
-    let rule = RefreshRateCheck::new().with_scope(RangeLimitScope::All);
+    let rules = RuleOptions::new().with_refresh_rate_scope(RangeLimitScope::All);
     let (sink, listed) = listing(narrow_sink(), mode(24));
     let violation = ConstraintRule::<Violation>::check(
-        &rule,
+        &RefreshRateCheck,
         Inputs::new(
             &sink,
             &SourceCapabilities::default(),
             &CableCapabilities::default(),
-        ),
+        )
+        .with_rules(&rules),
         &config(&listed),
     );
     assert!(violation.is_some());
@@ -1448,12 +1449,13 @@ fn an_inverted_range_is_not_reported_for_a_mode_it_does_not_bound() {
     for (scope, expected) in [(RangeLimitScope::Unlisted, 0), (RangeLimitScope::All, 1)] {
         let mut warned = 0;
         ConstraintRule::<Violation>::warnings(
-            &RefreshRateCheck::new().with_scope(scope),
+            &RefreshRateCheck,
             Inputs::new(
                 &sink,
                 &SourceCapabilities::default(),
                 &CableCapabilities::default(),
-            ),
+            )
+            .with_rules(&RuleOptions::new().with_refresh_rate_scope(scope)),
             &config(&listed),
             &mut |_| warned += 1,
         );

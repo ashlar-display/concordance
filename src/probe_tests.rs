@@ -1,5 +1,7 @@
 use super::*;
-use crate::types::{CableCapabilities, Inputs, SinkCapabilities, SourceCapabilities};
+use crate::engine::checks::{InvertedRange, RangeLimitScope, RangeRateComparison};
+use crate::types::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
+use alloc::string::ToString;
 use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, VideoMode};
 
@@ -176,4 +178,84 @@ fn no_refresh_bounds_skips_refresh_check() {
     };
     let m = mode(240);
     assert!(probe(&sink, &m, ColorFormat::Rgb444, ColorBitDepth::Depth8).is_ok());
+}
+
+// ── each setting of `RuleOptions` reaches its check ──────────────────────
+
+/// What the probe says of `config` under the default rules and under `rules`: the
+/// violations of each, none for a viable configuration.
+fn under_both(
+    sink: &SinkCapabilities,
+    config: &CandidateConfig<'_>,
+    rules: RuleOptions,
+) -> [alloc::vec::Vec<alloc::string::String>; 2] {
+    let source = SourceCapabilities::default();
+    let cable = CableCapabilities::unconstrained();
+    let inputs = Inputs::new(sink, &source, &cable);
+    [inputs, inputs.with_rules(&rules)].map(|inputs| match is_config_viable(inputs, config) {
+        Ok(_) => alloc::vec::Vec::new(),
+        Err(violations) => violations
+            .into_vec()
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+    })
+}
+
+fn rgb8(mode: &VideoMode) -> CandidateConfig<'_> {
+    config(mode, ColorFormat::Rgb444, ColorBitDepth::Depth8)
+}
+
+#[test]
+fn the_probe_reads_the_refresh_rate_comparison() {
+    // 144.6 Hz against a maximum of 144: 145 rounded, within 1 %.
+    let mut fast = mode(144);
+    fast.refresh_rate = Some(display_types::RefreshRate::fractional(723, 5));
+    let [default, lenient] = under_both(
+        &typical_sink(),
+        &rgb8(&fast),
+        RuleOptions::new().with_refresh_rate_comparison(RangeRateComparison::OnePercent),
+    );
+    assert_eq!(
+        default,
+        ["[refresh_rate_range] refresh rate 144.600 Hz outside sink range [24, 144] Hz"]
+    );
+    assert!(lenient.is_empty(), "{lenient:?}");
+}
+
+#[test]
+fn the_probe_reads_the_inverted_range_rule() {
+    let sink = SinkCapabilities {
+        min_v_rate: Some(75),
+        max_v_rate: Some(50),
+        ..typical_sink()
+    };
+    let [default, sixty] = under_both(
+        &sink,
+        &rgb8(&mode(50)),
+        RuleOptions::new().with_inverted_range(InvertedRange::SixtyHz),
+    );
+    assert!(default.is_empty(), "{default:?}");
+    assert_eq!(
+        sixty,
+        ["[refresh_rate_range] refresh rate 50.000 Hz outside sink range [60, 60] Hz"]
+    );
+}
+
+#[test]
+fn the_probe_reads_the_refresh_rate_scope() {
+    // A listed mode above the range.
+    let listed = mode(240);
+    let mut sink = typical_sink();
+    sink.supported_modes = crate::types::SupportedModes::from_vec(alloc::vec![listed.clone()]).0;
+    let [default, all] = under_both(
+        &sink,
+        &rgb8(&listed),
+        RuleOptions::new().with_refresh_rate_scope(RangeLimitScope::All),
+    );
+    assert!(default.is_empty(), "{default:?}");
+    assert_eq!(
+        all,
+        ["[refresh_rate_range] refresh rate 240.000 Hz outside sink range [24, 144] Hz"]
+    );
 }

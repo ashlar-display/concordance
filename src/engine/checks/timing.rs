@@ -11,9 +11,11 @@ use display_types::{ColorFormat, pixel_clock_khz, repeated_form, tmds_character_
 ///
 /// Decoders that report exact rates (a DTD's 144.028 Hz) meet limits written in whole hertz
 /// (144), and the implementations that read EDID compare them differently, so the
-/// comparison is a setting of [`RefreshRateCheck`].
+/// comparison is a setting,
+/// [`RuleOptions::refresh_rate_comparison`][crate::RuleOptions::refresh_rate_comparison].
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum RangeRateComparison {
     /// The rate rounded to the nearest hertz, compared inclusively: `min ≤ round(rate) ≤ max`.
     /// Linux rounds the rate to the nearest hertz (`4dce97c6c265`,
@@ -68,14 +70,18 @@ impl RangeRateComparison {
 
 /// What [`RefreshRateCheck`] does with a range whose minimum is above its maximum.
 ///
-/// Implementations differ, so it is a setting of the check, and the default is a choice.
+/// Implementations differ, so it is a setting,
+/// [`RuleOptions::inverted_range`][crate::RuleOptions::inverted_range], and the default is a
+/// choice.
 ///
 /// It acts only on the modes the range bounds. Under the default
 /// [`RangeLimitScope::Unlisted`] that leaves out every mode the sink lists, so to hold those to
-/// an inverted range as one of these says, set [`RefreshRateCheck::scope`] to
+/// an inverted range as one of these says, set
+/// [`RuleOptions::refresh_rate_scope`][crate::RuleOptions::refresh_rate_scope] to
 /// [`RangeLimitScope::All`] too.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum InvertedRange {
     /// The range is not applied, and an accepted configuration carries
     /// [`Warning::RefreshRateRangeInverted`][crate::output::warning::Warning::RefreshRateRangeInverted].
@@ -116,6 +122,7 @@ pub enum InvertedRange {
 /// trusts that the caller has not changed its timing.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum RangeLimitScope {
     /// Only modes the sink does not list: a limit never removes a mode the sink declares.
     /// The enumerator offers only listed modes, so in a negotiation over a sink's own list the
@@ -218,95 +225,50 @@ fn inverted_range_of(sink: &SinkCapabilities) -> Option<(u16, u16)> {
 
 /// Checks that the requested refresh rate falls within the sink's supported range.
 ///
-/// By default the range bounds only a mode the sink does not list; [`scope`][Self::scope]
-/// says which modes it bounds.
+/// By default the range bounds only a mode the sink does not list;
+/// [`RuleOptions::refresh_rate_scope`] says which modes it bounds.
 ///
 /// Each end of the range is checked by itself: a sink that declares a maximum and no
 /// minimum is held to the maximum, and the other way round.
 ///
 /// A range whose minimum is above its maximum is by default not applied, and an accepted
 /// configuration carries [`Warning::RefreshRateRangeInverted`]. [`InvertedRange`] says what
-/// implementations do with one, and sets it.
+/// implementations do with one, and [`RuleOptions::inverted_range`] sets it.
 ///
 /// [`Warning::RefreshRateRangeInverted`]: crate::output::warning::Warning::RefreshRateRangeInverted
 ///
-/// The rate is compared with the limits as [`comparison`][Self::comparison] says; the default
-/// rounds it to the nearest hertz.
+/// The rate is compared with the limits as [`RuleOptions::refresh_rate_comparison`] says; the
+/// default rounds it to the nearest hertz.
 ///
-/// [`DEFAULT_CHECKS`][super::DEFAULT_CHECKS] uses the default comparison. To choose another,
-/// replace the check in a copy of the list:
+/// The settings are read from [`Inputs::rules`]:
 ///
 /// ```
-/// use concordance::engine::checks::{
-///     BitDepthCheck, ColorEncodingCheck, DscCheck, FrlCapacityCheck, FrlCeilingCheck,
-///     PixelClockCheck, RangeRateComparison, RefreshRateCheck, TmdsClockCheck,
-/// };
-/// use concordance::engine::rule::CheckList;
-/// use concordance::engine::DefaultConstraintEngine;
-/// use concordance::output::warning::Violation;
+/// use concordance::engine::checks::RangeRateComparison;
+/// use concordance::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
 ///
-/// static LENIENT_CHECKS: CheckList<Violation> = &[
-///     &FrlCeilingCheck::new(),
-///     &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
-///     &PixelClockCheck::new(),
-///     &TmdsClockCheck::new(),
-///     &ColorEncodingCheck::new(),
-///     &BitDepthCheck::new(),
-///     &DscCheck,
-///     &FrlCapacityCheck,
-/// ];
-///
-/// let engine = DefaultConstraintEngine::with_checks(LENIENT_CHECKS);
+/// let sink = SinkCapabilities::default();
+/// let source = SourceCapabilities::default();
+/// let cable = CableCapabilities::default();
+/// let lenient = RuleOptions::new().with_refresh_rate_comparison(RangeRateComparison::OnePercent);
+/// let inputs = Inputs::new(&sink, &source, &cable).with_rules(&lenient);
 /// ```
-#[non_exhaustive]
+///
+/// [`RuleOptions::refresh_rate_scope`]: crate::RuleOptions::refresh_rate_scope
+/// [`RuleOptions::inverted_range`]: crate::RuleOptions::inverted_range
+/// [`RuleOptions::refresh_rate_comparison`]: crate::RuleOptions::refresh_rate_comparison
+/// [`Inputs::rules`]: crate::Inputs::rules
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct RefreshRateCheck {
-    /// How the rate is compared with the limits.
-    pub comparison: RangeRateComparison,
-    /// What is done with a range whose minimum is above its maximum.
-    pub inverted_range: InvertedRange,
-    /// Which modes the range bounds.
-    pub scope: RangeLimitScope,
-}
+pub struct RefreshRateCheck;
 
 impl RefreshRateCheck {
-    /// The check with the default comparison, [`RangeRateComparison::RoundedHz`], the
-    /// default for an inverted range, [`InvertedRange::NotApplied`], and the default scope,
-    /// [`RangeLimitScope::Unlisted`].
-    pub const fn new() -> Self {
-        Self {
-            comparison: RangeRateComparison::RoundedHz,
-            inverted_range: InvertedRange::NotApplied,
-            scope: RangeLimitScope::Unlisted,
-        }
-    }
-
-    /// Sets the comparison, returning the updated check.
-    pub const fn with_comparison(mut self, comparison: RangeRateComparison) -> Self {
-        self.comparison = comparison;
-        self
-    }
-
-    /// Sets what is done with an inverted range, returning the updated check.
-    pub const fn with_inverted_range(mut self, inverted_range: InvertedRange) -> Self {
-        self.inverted_range = inverted_range;
-        self
-    }
-
-    /// Sets which modes the range bounds, returning the updated check.
-    pub const fn with_scope(mut self, scope: RangeLimitScope) -> Self {
-        self.scope = scope;
-        self
-    }
-
-    /// The limits a rate is compared with: the sink's, or what
-    /// [`inverted_range`][Self::inverted_range] makes of an inverted range.
-    fn limits(&self, sink: &SinkCapabilities) -> (Option<u16>, Option<u16>) {
+    /// The limits a rate is compared with: the sink's, or what `rule` makes of an inverted
+    /// range.
+    fn limits(sink: &SinkCapabilities, rule: InvertedRange) -> (Option<u16>, Option<u16>) {
         let declared = (sink.min_v_rate, sink.max_v_rate);
         if inverted_range_of(sink).is_none() {
             return declared;
         }
-        match self.inverted_range {
+        match rule {
             InvertedRange::NotApplied => (None, None),
             InvertedRange::AsWritten => declared,
             InvertedRange::SixtyHz => (Some(FBDEV_FALLBACK_HZ), Some(FBDEV_FALLBACK_HZ)),
@@ -325,15 +287,20 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         config: &CandidateConfig<'_>,
         warn: &mut dyn FnMut(Warning),
     ) {
-        let Inputs { sink, source, .. } = inputs;
+        let Inputs {
+            sink,
+            source,
+            rules,
+            ..
+        } = inputs;
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
-            || !self.scope.applies(sink, config)
+            || !rules.refresh_rate_scope.applies(sink, config)
         {
             return;
         }
-        if self.inverted_range == InvertedRange::AsWritten {
+        if rules.inverted_range == InvertedRange::AsWritten {
             return;
         }
         if let Some((min_hz, max_hz)) = inverted_range_of(sink) {
@@ -342,17 +309,25 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
     }
 
     fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
-        let Inputs { sink, source, .. } = inputs;
+        let Inputs {
+            sink,
+            source,
+            rules,
+            ..
+        } = inputs;
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
-            || !self.scope.applies(sink, config)
+            || !rules.refresh_rate_scope.applies(sink, config)
         {
             return None;
         }
-        let (min_hz, max_hz) = self.limits(sink);
+        let (min_hz, max_hz) = Self::limits(sink, rules.inverted_range);
         let rate_hz = config.mode.refresh_rate?;
-        if !self.comparison.contains(rate_hz, min_hz, max_hz) {
+        if !rules
+            .refresh_rate_comparison
+            .contains(rate_hz, min_hz, max_hz)
+        {
             Some(
                 Violation::RefreshRateOutOfRange {
                     rate_hz,

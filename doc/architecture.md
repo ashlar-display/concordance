@@ -250,37 +250,26 @@ Three checks have a setting for behaviour on which drivers differ:
   YCbCr 4:2:2 up to 12 bits is sent at the 8-bit rate and held to the limits at it;
   `Ycbcr422SinkRate::ByDepth` holds the sink's stated or unstated ceiling against the rate
   multiplied by the depth instead, but not the 340 MHz of a sink that cannot be scrambled.
-  `is_config_viable` uses the default checks; a caller with other settings uses an engine
-  built as below.
 
-`DEFAULT_CHECKS` uses the defaults; to choose others, build the check list with checks of
-your own and give it to `DefaultConstraintEngine::with_checks`:
+The settings are in `RuleOptions`, which `Inputs` borrows: `Inputs::new` takes the defaults,
+and `with_rules` sets others, for the probe, an engine and a negotiation alike:
 
 ```rust
-use concordance::engine::checks::{
-    BitDepthCheck, ColorEncodingCheck, DscCheck, FrlCapacityCheck, FrlCeilingCheck,
-    PixelClockCheck, RangeRateComparison, RefreshRateCheck, ScdcRequirement, TmdsClockCheck,
-};
-use concordance::engine::rule::CheckList;
-use concordance::engine::DefaultConstraintEngine;
-use concordance::output::warning::Violation;
+use concordance::engine::checks::RangeRateComparison;
+use concordance::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
 
-static MY_CHECKS: CheckList<Violation> = &[
-    &FrlCeilingCheck::new(),
-    &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
-    &PixelClockCheck::new(),
-    &TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz),
-    &ColorEncodingCheck::new(),
-    &BitDepthCheck::new(),
-    &DscCheck,
-    &FrlCapacityCheck,
-];
-
-let engine = DefaultConstraintEngine::with_checks(MY_CHECKS);
+let (sink, source, cable) = (
+    SinkCapabilities::default(),
+    SourceCapabilities::default(),
+    CableCapabilities::default(),
+);
+let rules = RuleOptions::new().with_refresh_rate_comparison(RangeRateComparison::OnePercent);
+let inputs = Inputs::new(&sink, &source, &cable).with_rules(&rules);
 ```
 
-The list is the default one with two checks replaced; it does not follow checks added to
-`DEFAULT_CHECKS` later, so copy it again when upgrading.
+A check list of one's own, given to `DefaultConstraintEngine::with_checks`, is for adding or
+leaving out a rule. A list copied from `DEFAULT_CHECKS` does not follow checks added to it
+later, so copy it again when upgrading.
 
 The default engine is also exposed directly as the `no_std`-compatible binary probe:
 

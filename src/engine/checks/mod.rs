@@ -20,7 +20,7 @@ use crate::output::warning::Violation;
 /// collected; in no-alloc mode the engine short-circuits on the first failure.
 pub static DEFAULT_CHECKS: CheckList<Violation> = &[
     &FrlCeilingCheck::new(),
-    &RefreshRateCheck::new(),
+    &RefreshRateCheck,
     &PixelClockCheck::new(),
     &TmdsClockCheck::new(),
     &ColorEncodingCheck::new(),
