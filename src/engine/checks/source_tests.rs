@@ -143,3 +143,73 @@ fn a_source_without_interlace_refuses_interlaced_modes() {
     let name: &dyn ConstraintRule<Violation> = &InterlaceCheck;
     assert_eq!(name.display_name(), "interlace");
 }
+
+#[test]
+fn a_stereo_timing_needs_a_source_that_signals_3d() {
+    use display_types::{StereoMode, TypeIxStereoMode};
+
+    let plain = VideoMode::new(1920, 1080, 60u16, false);
+    let detailed = {
+        let mut mode = plain.clone();
+        mode.stereo = StereoMode::SideBySideInterleaved;
+        mode
+    };
+    let of_type_ix = |stereo| plain.clone().with_type_ix_stereo(stereo);
+
+    let source = tmds_only_source();
+    for mode in [&detailed, &of_type_ix(TypeIxStereoMode::Stereo)] {
+        assert!(matches!(
+            refusal(&StereoCheck, &source, mode),
+            Some(Violation::StereoUnsupported)
+        ));
+        let signals = source.with_stereo(true);
+        assert!(refusal(&StereoCheck, &signals, mode).is_none());
+    }
+    // A source that states nothing is taken to signal no 3D.
+    assert!(refusal(&StereoCheck, &SourceCapabilities::unknown(), &detailed).is_some());
+    for mode in [
+        &plain,
+        &of_type_ix(TypeIxStereoMode::Mono),
+        &of_type_ix(TypeIxStereoMode::MonoOrStereoByUser),
+        &of_type_ix(TypeIxStereoMode::Reserved),
+    ] {
+        assert!(refusal(&StereoCheck, &source, mode).is_none(), "{mode:?}");
+    }
+    let name: &dyn ConstraintRule<Violation> = &StereoCheck;
+    assert_eq!(name.display_name(), "stereo");
+}
+
+/// One declaration without stereo permits the timing; one without a timing says nothing
+/// about a driven one.
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[test]
+fn a_timing_is_stereo_if_every_declaration_that_describes_it_says_so() {
+    use crate::types::Declarations;
+    use display_types::TypeIxStereoMode;
+
+    let mut plain = VideoMode::new(1920, 1080, 60u16, false);
+    plain.pixel_clock_khz = Some(148_500);
+    let stereo = plain.clone().with_type_ix_stereo(TypeIxStereoMode::Stereo);
+    let untimed = VideoMode::new(1920, 1080, 60u16, false);
+
+    let refused = |declarations: &[&VideoMode]| {
+        let sink = SinkCapabilities::default();
+        let source = tmds_only_source();
+        let cable = CableCapabilities::unconstrained();
+        let mut config =
+            CandidateConfig::new(&stereo, ColorFormat::Rgb444, ColorBitDepth::Depth8, TMDS);
+        config.declarations = Declarations::group(declarations.into()).unwrap();
+        ConstraintRule::<Violation>::check(
+            &StereoCheck,
+            Inputs::new(&sink, &source, &cable),
+            &config,
+        )
+        .is_some()
+    };
+    assert!(refused(&[&stereo]));
+    assert!(!refused(&[&stereo, &plain]));
+    assert!(!refused(&[&plain, &stereo]));
+    assert!(refused(&[&stereo, &untimed]));
+    // Where none describes the timing, all of them decide.
+    assert!(!refused(&[&untimed]));
+}

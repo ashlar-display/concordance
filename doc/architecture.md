@@ -245,7 +245,7 @@ Determines whether a given configuration is valid for the supplied sink, source,
 Returns structured violations, not just a boolean.
 
 The default implementation enforces HDMI rules, in this order
-(`engine::checks::DEFAULT_CHECKS`): the source's interlace, FRL ceiling, refresh rate range, pixel clock ceiling,
+(`engine::checks::DEFAULT_CHECKS`): the source's interlace and stereo, FRL ceiling, refresh rate range, pixel clock ceiling,
 TMDS clock ceiling, colour encoding, bit depth, DSC, FRL capacity (the costliest, and a
 candidate rejected for a more basic reason is reported for that reason), and last the
 unknown limits of the source, a rule that refuses nothing: a check list without it loses
@@ -258,6 +258,13 @@ What a source states it cannot do is refused, each by a rule of its own:
 | Rule             | Refuses                                        | Violation             |
 |------------------|------------------------------------------------|-----------------------|
 | `InterlaceCheck` | an interlaced mode, where `interlace` is false | `InterlaceUnsupported` |
+| `StereoCheck`    | a stereo timing, where `stereo` is false       | `StereoUnsupported`   |
+
+A stereo timing is one that `stereo` or a `type_ix_stereo` of `Stereo` marks. `source.stereo`
+means that the source adds the 3D signalling itself, since the configuration does not carry
+it, and HDMI 3D sent on an ordinary mode is not seen. A timing is refused only if every
+declaration that describes it is stereo, so one the sink also declares without stereo is
+taken, and `sources` names the declarations that are not.
 
 Where drivers differ, the built-in rules take a setting, a field of `RuleOptions`:
 

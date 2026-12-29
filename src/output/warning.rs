@@ -230,6 +230,11 @@ pub enum Violation {
     #[error("interlaced mode; the source outputs none")]
     InterlaceUnsupported,
 
+    /// The mode is a stereo timing, and the source does not signal 3D itself
+    /// ([`SourceCapabilities::stereo`][crate::SourceCapabilities::stereo]).
+    #[error("stereo timing; the source does not signal 3D")]
+    StereoUnsupported,
+
     /// Required pixel clock exceeds the sink's declared maximum.
     #[error("pixel clock {required_mhz} MHz exceeds {limit_source} limit of {limit_mhz} MHz")]
     PixelClockExceeded {

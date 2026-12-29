@@ -1,4 +1,6 @@
-use display_types::{ColorBitDepth, ColorFormat, LinkMode};
+use display_types::{
+    ColorBitDepth, ColorFormat, LinkMode, StereoMode, TypeIxStereoMode, VideoMode,
+};
 
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
@@ -18,6 +20,41 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for InterlaceCheck {
     fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
         (!inputs.source.interlace && config.mode.is_interlaced())
             .then(|| Violation::InterlaceUnsupported.into())
+    }
+
+    fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, _: &mut dyn FnMut(Warning)) {}
+}
+
+/// Whether `mode` is a stereo timing: `stereo` set, or `type_ix_stereo` `Stereo`. A timing
+/// that is mono or stereo by the user's choice is not one.
+fn is_stereo(mode: &VideoMode) -> bool {
+    mode.stereo != StereoMode::None || mode.type_ix_stereo == Some(TypeIxStereoMode::Stereo)
+}
+
+/// Refuses a stereo timing for a source whose
+/// [`stereo`][crate::SourceCapabilities::stereo] is `false`.
+///
+/// A stereo timing is one an EDID or DisplayID timing marks as such. `stereo` means that the
+/// source adds the 3D signalling itself: the configuration does not carry it. HDMI 3D sent
+/// on an ordinary mode is not seen, so this neither offers nor refuses it.
+///
+/// A timing is refused if every declaration that says something about it declares it stereo,
+/// so one the sink also declares without stereo is taken.
+///
+/// That a source which does not signal 3D refuses the timing is a choice: Linux refuses a
+/// stereo detailed timing as it decodes it (`4dce97c6c265`,
+/// `drivers/gpu/drm/drm_edid.c:3570`–`:3574`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct StereoCheck;
+
+impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for StereoCheck {
+    fn display_name(&self) -> &'static str {
+        "stereo"
+    }
+
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        (!inputs.source.stereo && config.deciding().all(is_stereo))
+            .then(|| Violation::StereoUnsupported.into())
     }
 
     fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, _: &mut dyn FnMut(Warning)) {}

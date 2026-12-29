@@ -191,10 +191,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A source that cannot output a mode refuses it.** `interlace` set to `false` refuses
   interlaced modes (`Violation::InterlaceUnsupported`).
+- **Stereo timings are refused unless the source signals 3D.** A timing the sink declares as
+  stereo (`VideoMode::stereo`, or `type_ix_stereo` `Stereo`) was offered like any other; now
+  `Violation::StereoUnsupported` refuses it. Set `stereo` if your source adds the 3D
+  signalling itself, which no configuration carries.
 
 ### Added
 
-- `InterlaceCheck`.
+- `InterlaceCheck` and `StereoCheck`.
 - `Limit`, `Support`, `UnknownLimits` and `SourceUnknownCheck`; `SourceCapabilities::unknown`
   and its `with_*` methods; `DscCapabilities::new`.
 - `sink_capabilities_from_display_with` and `SinkConversion`, the conversion's choices:

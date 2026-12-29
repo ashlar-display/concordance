@@ -123,9 +123,20 @@ impl<'a> CandidateConfig<'a> {
 
     /// Whether `declaration` says anything about the signal [`mode`][Self::mode] drives:
     /// one without a timing says nothing about a driven timing.
-    #[cfg(any(feature = "alloc", feature = "std"))]
     pub(crate) fn describes_signal(&self, declaration: &VideoMode) -> bool {
         self.mode.pixel_clock_khz.is_none() || declaration.pixel_clock_khz.is_some()
+    }
+
+    /// The declarations that decide what the sink takes: those describing the signal the
+    /// candidate drives, or all of them if none does.
+    pub(crate) fn deciding(&self) -> impl Iterator<Item = &'a VideoMode> + Clone + '_ {
+        let any = self
+            .declarations
+            .iter()
+            .any(|declaration| self.describes_signal(declaration));
+        self.declarations
+            .iter()
+            .filter(move |&declaration| !any || self.describes_signal(declaration))
     }
 }
 
