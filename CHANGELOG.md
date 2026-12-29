@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking changes
 
 - **`sink_capabilities_from_display` takes the colour depth from the EDID base block.** A
-  depth a DisplayID block states raised it before; `ColorDepthSource::DisplayId` still reads
-  that one. A `DisplayCapabilities` built by hand, or stored before the field existed, states
+  depth a DisplayID block states replaced it before, higher or lower;
+  `ColorDepthSource::DisplayId` reads the one of a DisplayID 2.x Display Parameters block. A `DisplayCapabilities` built by hand, or stored before the field existed, states
   the depth in `base_color_bit_depth`, or gets 8.
 - **The next display-types is required**, for now pinned to a commit of its develop. Its
   `ResolvedDisplayConfig` is what `NegotiatedConfig::resolved` holds: `frl_rate` and
@@ -80,7 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sink_capabilities_from_display_with` and `SinkConversion`, the conversion's choices:
   `ycbcr_flags` (`YcbcrFlagsRevision`), from which CTA extension revision the YCbCr flags are
   read, from 2 by default; and `color_depth` (`ColorDepthSource`), the base block's by
-  default, or a DisplayID block's.
+  default, or a DisplayID 2.x block's.
 - `SinkCapabilities::preferred_mode`, `displayid_preferred_modes` and `native_pixels`, which
   `sink_capabilities_from_display` fills.
 - `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the

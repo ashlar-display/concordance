@@ -87,11 +87,35 @@ pub enum ColorDepthSource {
     /// `:6991`–`:7012`).
     #[default]
     BaseBlock,
-    /// [`color_bit_depth`](display_types::DisplayCapabilities::color_bit_depth), which a
-    /// DisplayID block's depth replaces, as NVIDIA's parser replaces it with a DisplayID 2.x
-    /// display parameters block's (open-gpu-kernel-modules `a4b95f6a2db0`,
-    /// `src/common/modeset/timing/nvt_edidext_displayid20.c:314`).
+    /// A DisplayID 2.x Display Parameters block's, where there is one, a block that states
+    /// none leaving the depth unknown; else the base block's. NVIDIA's parser replaces the
+    /// base block's so (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/common/modeset/timing/nvt_edidext_displayid20.c:314`). The depths of DisplayID 1.x
+    /// blocks are not read, as it does not put them there.
     DisplayId,
+}
+
+/// The extension tag DisplayID data is stored under.
+#[cfg(any(feature = "alloc", feature = "std"))]
+const DISPLAYID_EXTENSION: u8 = 0x70;
+
+/// The depth [`ColorDepthSource::DisplayId`] takes.
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn displayid_depth(
+    caps: &display_types::DisplayCapabilities,
+) -> Option<display_types::ColorBitDepth> {
+    use display_types::ColorBitDepth::{Depth6, Depth8, Depth10, Depth12, Depth14, Depth16};
+
+    let params = caps
+        .get_extension_data::<display_types::DisplayIdCapabilities>(DISPLAYID_EXTENSION)
+        .and_then(|did| did.display_params_v2.as_ref());
+    let Some(params) = params else {
+        return caps.base_color_bit_depth;
+    };
+    let bits = params.color_bit_depth?;
+    [Depth6, Depth8, Depth10, Depth12, Depth14, Depth16]
+        .into_iter()
+        .find(|depth| depth.bits_per_primary() == bits)
 }
 
 /// The choices [`sink_capabilities_from_display_with`] leaves to the caller.
@@ -224,7 +248,7 @@ pub struct SinkCapabilities {
     pub edid_version: Option<display_types::EdidVersion>,
 
     /// The colour depth the EDID base block states, or `None` where it states none. Under
-    /// [`ColorDepthSource::DisplayId`] the conversion puts a DisplayID block's here instead.
+    /// `ColorDepthSource::DisplayId` the conversion puts a DisplayID block's here instead.
     #[cfg_attr(feature = "serde", serde(default))]
     pub base_depth: Option<display_types::ColorBitDepth>,
 
@@ -397,7 +421,7 @@ pub fn sink_capabilities_from_display_with(
     });
     let depth = match choices.color_depth {
         ColorDepthSource::BaseBlock => caps.base_color_bit_depth,
-        ColorDepthSource::DisplayId => caps.color_bit_depth,
+        ColorDepthSource::DisplayId => displayid_depth(caps),
     };
     let mut color_capabilities = color_capabilities_from_edid(
         caps.digital_color_encoding,
