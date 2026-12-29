@@ -5,8 +5,10 @@ use core::fmt;
 use crate::types::ForumFacts;
 
 #[cfg(any(feature = "alloc", feature = "std"))]
-use display_types::cea861::ForumBlocks;
-use display_types::cea861::{ColorimetryBlock, HdrStaticMetadata, VicSet};
+use crate::frl::{AudioLoad, AudioMapping};
+#[cfg(any(feature = "alloc", feature = "std"))]
+use display_types::cea861::{Cea861Flags, ForumBlocks};
+use display_types::cea861::{ColorimetryBlock, HdrStaticMetadata, ShortAudioDescriptor, VicSet};
 use display_types::{
     ColorCapabilities, DISPLAYID_PREFERRED_CAPACITY, DigitalColorEncoding, SinkInterface,
     SourceList, VideoMode,
@@ -276,7 +278,7 @@ impl SinkConversion {
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum SinkBuildWarning {
     /// A Short Audio Descriptor declares no sample rate, so it bounds no audio load; it is
-    /// left out of [`SinkCapabilities::audio_loads`].
+    /// so the FRL capacity check counts none for it.
     #[error("audio descriptor without a sample rate ignored: {0:?}")]
     AudioDescriptorWithoutSampleRate(display_types::cea861::ShortAudioDescriptor),
     /// A VIC is listed both as a normal Short Video Descriptor, which declares it in any
@@ -391,28 +393,20 @@ pub struct SinkCapabilities<'a> {
     /// Colorimetry standards supported.
     pub colorimetry: Option<ColorimetryBlock>,
 
-    /// The heaviest audio load a source may send for each format the sink accepts, or
-    /// `None` when the sink's audio is unknown.
-    ///
-    /// `SinkCapabilities::from_display` always fills it: one load per Short Audio
-    /// Descriptor of the CTA Audio Data Block, mapped by
-    /// [`AudioLoad::from_descriptor`][crate::frl::AudioLoad::from_descriptor], plus
-    /// [`AudioLoad::BASIC`][crate::frl::AudioLoad::BASIC] when the sink declares basic audio;
-    /// `Some` and empty when it declares no audio. A sink built by hand starts with `None`
-    /// (from `Default`), which the FRL
-    /// capacity check reports as unknown audio rather than counting none.
-    ///
-    /// Absent in bare `no_std` builds: there the sink's audio is always unknown, and FRL
-    /// candidates are reported unverified for audio (see [`FrlAudio`][crate::frl::FrlAudio]).
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub audio_loads: Option<Vec<crate::frl::AudioLoad>>,
+    /// The Short Audio Descriptors of what the sink accepts. `None`: its audio is unknown,
+    /// which the FRL capacity check reports rather than counting none. Empty: it takes no
+    /// audio but [`basic_audio`][Self::basic_audio].
+    pub audio: Option<&'a [ShortAudioDescriptor]>,
 
-    /// Audio the sink accepts whose packet load no public implementation models: One Bit
-    /// Audio, DST, extended and reserved formats, HDMI Multi-Stream Audio and HDMI 3D Audio.
-    /// It cannot be bounded; the FRL capacity check reports it. Absent in bare `no_std`
-    /// builds.
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub unmodelled_audio: Vec<crate::frl::UnmodelledAudio>,
+    /// The sink declares basic audio (two channels of L-PCM). Read where
+    /// [`audio`][Self::audio] is known.
+    pub basic_audio: bool,
+
+    /// The most audio streams the sink takes at once, by HDMI Multi-Stream Audio. 0 or 1: one.
+    pub multi_streams: u8,
+
+    /// The number of HDMI 3D Audio descriptors the sink declares.
+    pub audio_3d_descriptors: u8,
 
     /// What the sink states about the mode or size it prefers.
     pub preference: SinkPreference<'a>,
@@ -438,10 +432,10 @@ impl<'a> SinkCapabilities<'a> {
             forum: None,
             hdr_static: None,
             colorimetry: None,
-            #[cfg(any(feature = "alloc", feature = "std"))]
-            audio_loads: None,
-            #[cfg(any(feature = "alloc", feature = "std"))]
-            unmodelled_audio: Vec::new(),
+            audio: None,
+            basic_audio: false,
+            multi_streams: 0,
+            audio_3d_descriptors: 0,
             preference: SinkPreference::new(),
         }
     }
@@ -536,20 +530,27 @@ impl<'a> SinkCapabilities<'a> {
         self
     }
 
-    /// This sink with `audio_loads` in place of [`audio_loads`][Self::audio_loads].
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub fn with_audio_loads(mut self, audio_loads: Option<Vec<crate::frl::AudioLoad>>) -> Self {
-        self.audio_loads = audio_loads;
+    /// This sink with `audio` in place of [`audio`][Self::audio].
+    pub const fn with_audio(mut self, audio: Option<&'a [ShortAudioDescriptor]>) -> Self {
+        self.audio = audio;
         self
     }
 
-    /// This sink with `unmodelled_audio` in place of [`unmodelled_audio`][Self::unmodelled_audio].
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub fn with_unmodelled_audio(
-        mut self,
-        unmodelled_audio: Vec<crate::frl::UnmodelledAudio>,
-    ) -> Self {
-        self.unmodelled_audio = unmodelled_audio;
+    /// This sink with `basic_audio` in place of [`basic_audio`][Self::basic_audio].
+    pub const fn with_basic_audio(mut self, basic_audio: bool) -> Self {
+        self.basic_audio = basic_audio;
+        self
+    }
+
+    /// This sink with `multi_streams` in place of [`multi_streams`][Self::multi_streams].
+    pub const fn with_multi_streams(mut self, multi_streams: u8) -> Self {
+        self.multi_streams = multi_streams;
+        self
+    }
+
+    /// This sink with `audio_3d_descriptors` in place of [`audio_3d_descriptors`][Self::audio_3d_descriptors].
+    pub const fn with_audio_3d_descriptors(mut self, audio_3d_descriptors: u8) -> Self {
+        self.audio_3d_descriptors = audio_3d_descriptors;
         self
     }
 
@@ -572,18 +573,6 @@ impl SinkCapabilities<'_> {
 #[cfg(test)]
 pub(crate) fn hdmi_sink() -> SinkCapabilities<'static> {
     SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default())
-}
-
-#[cfg(any(feature = "alloc", feature = "std"))]
-impl SinkCapabilities<'_> {
-    /// The sink's audio as a bound for the FRL capacity computation:
-    /// [`FrlAudio::AtMost`][crate::frl::FrlAudio::AtMost] over
-    /// [`audio_loads`][Self::audio_loads], or `None` when the audio is unknown.
-    pub fn frl_audio(&self) -> Option<crate::frl::FrlAudio<'_>> {
-        self.audio_loads
-            .as_deref()
-            .map(crate::frl::FrlAudio::AtMost)
-    }
 }
 
 /// Whether an entry of `vics` or `y420_vics` is a VIC. A parser also keeps an entry for a
@@ -670,12 +659,18 @@ pub struct OwnedSinkCapabilities {
     /// [`SinkCapabilities::colorimetry`].
     #[cfg_attr(feature = "serde", serde(default))]
     pub colorimetry: Option<ColorimetryBlock>,
-    /// [`SinkCapabilities::audio_loads`].
+    /// [`SinkCapabilities::audio`].
     #[cfg_attr(feature = "serde", serde(default))]
-    pub audio_loads: Option<Vec<crate::frl::AudioLoad>>,
-    /// [`SinkCapabilities::unmodelled_audio`].
+    pub audio: Option<Vec<ShortAudioDescriptor>>,
+    /// [`SinkCapabilities::basic_audio`].
     #[cfg_attr(feature = "serde", serde(default))]
-    pub unmodelled_audio: Vec<crate::frl::UnmodelledAudio>,
+    pub basic_audio: bool,
+    /// [`SinkCapabilities::multi_streams`].
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub multi_streams: u8,
+    /// [`SinkCapabilities::audio_3d_descriptors`].
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub audio_3d_descriptors: u8,
     /// [`SinkCapabilities::preference`].
     #[cfg_attr(feature = "serde", serde(default))]
     pub preference: OwnedSinkPreference,
@@ -702,8 +697,10 @@ impl OwnedSinkCapabilities {
             forum: self.forum.clone(),
             hdr_static: self.hdr_static.as_ref(),
             colorimetry: self.colorimetry,
-            audio_loads: self.audio_loads.clone(),
-            unmodelled_audio: self.unmodelled_audio.clone(),
+            audio: self.audio.as_deref(),
+            basic_audio: self.basic_audio,
+            multi_streams: self.multi_streams,
+            audio_3d_descriptors: self.audio_3d_descriptors,
             preference: SinkPreference {
                 preferred: self.preference.preferred.as_ref(),
                 displayid_preferred: self.preference.displayid_preferred,
@@ -733,8 +730,10 @@ impl From<SinkCapabilities<'_>> for OwnedSinkCapabilities {
             forum: sink.forum,
             hdr_static: sink.hdr_static.cloned(),
             colorimetry: sink.colorimetry,
-            audio_loads: sink.audio_loads,
-            unmodelled_audio: sink.unmodelled_audio,
+            audio: sink.audio.map(<[_]>::to_vec),
+            basic_audio: sink.basic_audio,
+            multi_streams: sink.multi_streams,
+            audio_3d_descriptors: sink.audio_3d_descriptors,
             preference: OwnedSinkPreference {
                 preferred: sink.preference.preferred.cloned(),
                 displayid_preferred: sink.preference.displayid_preferred,
@@ -878,48 +877,18 @@ impl<'a> SinkCapabilities<'a> {
             }
         }
 
-        // Audio: every descriptor of the CTA Audio Data Block, and basic audio. The HDMI Audio
-        // Data Block's multi-stream and 3D audio have no packet model: reported, not mapped.
-        // Without a CTA extension the sink declares no audio (`Some`, empty).
-        use crate::frl::{AudioLoad, AudioMapping, UnmodelledAudio};
-        let mut audio_loads = Vec::new();
-        let mut unmodelled_audio = Vec::new();
-        if let Some(c) = cea {
-            if c.flags
-                .contains(display_types::cea861::Cea861Flags::BASIC_AUDIO)
-            {
-                audio_loads.push(AudioLoad::BASIC);
-            }
-            for sad in &c.audio_descriptors {
-                match AudioLoad::from_descriptor(sad) {
-                    AudioMapping::Load(load) => {
-                        if !audio_loads.contains(&load) {
-                            audio_loads.push(load);
-                        }
-                    }
-                    AudioMapping::Unmodelled(audio) => {
-                        if !unmodelled_audio.contains(&audio) {
-                            unmodelled_audio.push(audio);
-                        }
-                    }
-                    AudioMapping::NoSampleRate => warnings.push(
-                        SinkBuildWarning::AudioDescriptorWithoutSampleRate(sad.clone()),
-                    ),
-                }
-            }
-            if let Some(b) = &c.hdmi_audio {
-                if b.multi_stream() {
-                    unmodelled_audio.push(UnmodelledAudio::MultiStream {
-                        max_streams: b.max_streams,
-                    });
-                }
-                if !b.audio_3d_descriptors.is_empty() {
-                    unmodelled_audio.push(UnmodelledAudio::Audio3d {
-                        descriptors: u8::try_from(b.audio_3d_descriptors.len()).unwrap_or(u8::MAX),
-                    });
-                }
+        // Audio: the descriptors of the CTA Audio Data Block, basic audio, and what the HDMI
+        // Audio Data Block adds. Without a CTA extension the sink declares no audio (`Some`,
+        // empty).
+        let audio = cea.map_or(&[][..], |c| c.audio_descriptors.as_slice());
+        for sad in audio {
+            if AudioLoad::from_descriptor(sad) == AudioMapping::NoSampleRate {
+                warnings.push(SinkBuildWarning::AudioDescriptorWithoutSampleRate(
+                    sad.clone(),
+                ));
             }
         }
+        let hdmi_audio = cea.and_then(|c| c.hdmi_audio.as_ref());
 
         (
             SinkCapabilities {
@@ -939,8 +908,14 @@ impl<'a> SinkCapabilities<'a> {
                 forum,
                 hdr_static: cea.and_then(|c| c.hdr_static_metadata.as_ref()),
                 colorimetry: cea.and_then(|c| c.colorimetry),
-                audio_loads: Some(audio_loads),
-                unmodelled_audio,
+                audio: Some(audio),
+                basic_audio: cea.is_some_and(|c| c.flags.contains(Cea861Flags::BASIC_AUDIO)),
+                multi_streams: hdmi_audio
+                    .filter(|block| block.multi_stream())
+                    .map_or(0, |block| block.max_streams),
+                audio_3d_descriptors: hdmi_audio.map_or(0, |block| {
+                    u8::try_from(block.audio_3d_descriptors.len()).unwrap_or(u8::MAX)
+                }),
                 preference: SinkPreference {
                     preferred: caps.preferred_timing.as_ref(),
                     displayid_preferred: caps.displayid_preferred,

@@ -478,8 +478,8 @@ fn vsdb_deep_color_flags_populate_color_capabilities() {
 }
 
 #[test]
-fn audio_loads_from_the_audio_data_block_and_basic_audio() {
-    use crate::frl::{AudioLoad, AudioPacketType, FrlAudio, UnmodelledAudio};
+fn audio_comes_from_the_audio_data_blocks_and_basic_audio() {
+    use crate::frl::{AudioLoad, AudioPacketType, FrlAudio};
     use display_types::cea861::{
         AudioFormat, AudioFormatInfo, AudioSampleRates as Rates, HdmiAudioBlock,
         ShortAudioDescriptor,
@@ -506,24 +506,12 @@ fn audio_loads_from_the_audio_data_block_and_basic_audio() {
     with_cea(&mut caps, cea);
     let (sink, warnings) =
         SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
-    assert_eq!(
-        sink.audio_loads.as_deref(),
-        Some(
-            &[
-                AudioLoad::BASIC,
-                AudioLoad::new(AudioPacketType::Sample, 192_000, 8),
-                AudioLoad::new(AudioPacketType::HighBitRate, 192_000, 8),
-            ][..]
-        )
-    );
-    assert_eq!(
-        sink.unmodelled_audio,
-        [
-            UnmodelledAudio::Format(AudioFormat::Dst),
-            UnmodelledAudio::MultiStream { max_streams: 2 },
-            UnmodelledAudio::Audio3d { descriptors: 1 },
-        ]
-    );
+    let descriptors = sink.audio.unwrap();
+    assert_eq!(descriptors.len(), 5);
+    assert_eq!(descriptors[0].max_channels, 8);
+    assert!(sink.basic_audio);
+    assert_eq!(sink.multi_streams, 2);
+    assert_eq!(sink.audio_3d_descriptors, 1);
     assert_eq!(
         warnings,
         [SinkBuildWarning::AudioDescriptorWithoutSampleRate(sad(
@@ -532,10 +520,17 @@ fn audio_loads_from_the_audio_data_block_and_basic_audio() {
             Rates::empty()
         ))]
     );
-    assert_eq!(
-        sink.frl_audio(),
-        Some(FrlAudio::AtMost(sink.audio_loads.as_deref().unwrap()))
-    );
+    // The engine counts them as they are borrowed.
+    let audio = FrlAudio::Descriptors {
+        descriptors,
+        basic_audio: sink.basic_audio,
+    };
+    assert!(audio.loads().eq([
+        AudioLoad::BASIC,
+        AudioLoad::new(AudioPacketType::Sample, 192_000, 8),
+        AudioLoad::BASIC,
+        AudioLoad::new(AudioPacketType::HighBitRate, 192_000, 8),
+    ]));
 }
 
 #[test]
@@ -543,15 +538,31 @@ fn no_cta_block_means_no_audio() {
     let caps = DisplayCapabilities::default();
     let (sink, _) =
         SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
-    assert_eq!(sink.audio_loads.as_deref(), Some(&[][..]));
-    assert!(sink.unmodelled_audio.is_empty());
+    assert_eq!(sink.audio, Some(&[][..]));
+    assert!(!sink.basic_audio);
+    assert_eq!((sink.multi_streams, sink.audio_3d_descriptors), (0, 0));
 }
 
 #[test]
 fn a_hand_built_sink_has_unknown_audio() {
-    let sink = hdmi_sink();
-    assert_eq!(sink.audio_loads, None);
-    assert_eq!(sink.frl_audio(), None);
+    assert_eq!(hdmi_sink().audio, None);
+}
+
+/// An HDMI Audio Data Block with one stream declares no multi-stream audio.
+#[test]
+fn one_stream_is_not_multi_stream_audio() {
+    let mut caps = DisplayCapabilities::default();
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.hdmi_audio = Some(display_types::cea861::HdmiAudioBlock::new(
+        1,
+        false,
+        alloc::vec![],
+        None,
+    ));
+    with_cea(&mut caps, cea);
+    let (sink, _) =
+        SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
+    assert_eq!(sink.multi_streams, 0);
 }
 
 #[cfg(feature = "serde")]
@@ -560,10 +571,9 @@ fn sink_without_audio_fields_deserializes_as_unknown_audio() {
     let owned = OwnedSinkCapabilities::from(hdmi_sink());
     let mut json = serde_json::to_value(owned).unwrap();
     let fields = json.as_object_mut().unwrap();
-    fields.remove("audio_loads");
-    fields.remove("unmodelled_audio");
+    fields.remove("audio");
     let sink: OwnedSinkCapabilities = serde_json::from_value(json).unwrap();
-    assert_eq!(sink.audio_loads, None);
+    assert_eq!(sink.audio, None);
 }
 
 /// A VIC in both the Y420 VDB and the SVDs is reported once, and stays 4:2:0-only.
@@ -736,8 +746,9 @@ fn a_sink_is_built_by_hand() {
     assert_eq!(bare.preference, SinkPreference::new());
     assert!(bare.ycbcr420_only.is_empty() && bare.ycbcr420_capable.is_empty());
     assert_eq!(bare.hdr_static, None);
-    assert_eq!(bare.audio_loads, None);
-    assert!(bare.unmodelled_audio.is_empty());
+    assert_eq!(bare.audio, None);
+    assert!(!bare.basic_audio);
+    assert_eq!((bare.multi_streams, bare.audio_3d_descriptors), (0, 0));
 
     let built = SinkCapabilities::new(full.interface, full.modes)
         .with_max_pixel_clock_mhz(full.max_pixel_clock_mhz)
@@ -754,8 +765,10 @@ fn a_sink_is_built_by_hand() {
         .with_forum(full.forum.clone())
         .with_hdr_static(full.hdr_static)
         .with_colorimetry(full.colorimetry)
-        .with_audio_loads(full.audio_loads.clone())
-        .with_unmodelled_audio(full.unmodelled_audio.clone())
+        .with_audio(full.audio)
+        .with_basic_audio(full.basic_audio)
+        .with_multi_streams(full.multi_streams)
+        .with_audio_3d_descriptors(full.audio_3d_descriptors)
         .with_preference(full.preference);
     assert_eq!(built, full);
 }
@@ -826,7 +839,6 @@ fn sink_modes_are_the_filled_slots_in_order() {
 // Non-exhaustive types are filled field by field, as outside the crate.
 #[allow(clippy::field_reassign_with_default)]
 fn full_owned_sink() -> OwnedSinkCapabilities {
-    use crate::frl::{AudioLoad, UnmodelledAudio};
     use display_types::cea861::{ColorimetryBlock, ColorimetryFlags, HdrEotf, HdrStaticMetadata};
     use display_types::{DisplayIdContainer, DisplayIdTiming, EdidVersion, ModeSource};
 
@@ -868,8 +880,15 @@ fn full_owned_sink() -> OwnedSinkCapabilities {
         None,
     ));
     sink.colorimetry = Some(ColorimetryBlock::new(ColorimetryFlags::empty(), 1));
-    sink.audio_loads = Some(vec![AudioLoad::BASIC]);
-    sink.unmodelled_audio = vec![UnmodelledAudio::MultiStream { max_streams: 2 }];
+    sink.audio = Some(vec![display_types::cea861::ShortAudioDescriptor::new(
+        display_types::cea861::AudioFormat::Lpcm,
+        2,
+        display_types::cea861::AudioSampleRates::HZ_48000,
+        display_types::cea861::AudioFormatInfo::Raw(0),
+    )]);
+    sink.basic_audio = true;
+    sink.multi_streams = 2;
+    sink.audio_3d_descriptors = 1;
     sink.preference = preference;
     sink
 }

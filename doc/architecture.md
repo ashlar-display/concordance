@@ -117,11 +117,11 @@ pub struct SinkCapabilities {
     pub hdr_static: Option<HdrStaticMetadata>,
     pub colorimetry: Option<ColorimetryBlock>,
 
-    // Audio the sink declares, for the FRL capacity model
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub audio_loads: Option<Vec<AudioLoad>>,
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub unmodelled_audio: Vec<UnmodelledAudio>,
+    // Audio the sink declares, for the FRL capacity model (None: unknown)
+    pub audio: Option<&'a [ShortAudioDescriptor]>,
+    pub basic_audio: bool,
+    pub multi_streams: u8,
+    pub audio_3d_descriptors: u8,
 
     // What the ranker reads: the base block's preferred timing, and the panel's size
     // where the sink states one (DisplayID)
@@ -420,20 +420,19 @@ All arithmetic is exact integer arithmetic, `no_std`, no allocation.
 
 A candidate whose capacity cannot be checked (a mode without `h_blank` or an exact pixel
 clock, a DSC candidate) or not fully (an audio format no implementation models; no audio
-data without alloc) is accepted with `Warning::FrlCapacityUnverified { rate, reason }`,
+data for the sink) is accepted with `Warning::FrlCapacityUnverified { rate, reason }`,
 never silently. The violation and warnings carry what explains the outcome;
 `FrlCapacityCheck::report(inputs, config)` returns the full report on demand, deterministic,
 so a driver can compare it with its own vendor check, or replace the rule.
 
 **Audio.** Audio travels in the blanking. The sink bounds it: a source may send only the
-formats the sink declares, and `sink_capabilities_from_display` maps each Short Audio
-Descriptor (and basic audio) to the heaviest load a source may send for it
-(`AudioLoad::from_descriptor`, at IEC 61937 rates). `frl_capacity` borrows the loads through
-`FrlAudio`: `AtMost` for a bound like the sink's (the source may also send none, so the
-audio load is one of the assumptions), `OneOf` for what the source will send. In bare
-`no_std` builds `SinkCapabilities` carries no audio loads, so the engine reports each FRL
-candidate unverified for audio; firmware that knows its audio calls `frl_capacity` directly
-with a `static` or stack slice.
+formats the sink declares. `SinkCapabilities::audio` borrows its Short Audio Descriptors, and
+the engine counts for each, and for basic audio, the heaviest load a source may send
+(`AudioLoad::from_descriptor`, at IEC 61937 rates). `frl_capacity` borrows its audio through
+`FrlAudio`: `Descriptors` for a sink's, `AtMost` for a bound given as loads (under either the
+source may also send none, so the audio load is one of the assumptions), `OneOf` for what
+the source will send. Where the sink's audio is unknown (`None`), each FRL candidate is
+reported unverified for audio.
 
 Which of the rates that fit to prefer, and what to do with marginal or unverified
 candidates, is the ranker's and `NegotiationPolicy`'s (see criterion 1b below).
@@ -863,7 +862,7 @@ the previous optimistic behavior.
   one may gain a field. `DecisionStep::PreferenceApplied` is not, since a custom ranker records
   it. Nor are the variants of `Warning`, `Violation`, `FrlShortfall` and `UnmodelledAudio`: an
   outside `ConstraintRule` reports the built-in violations and warnings, their payloads
-  included, and a caller builds a sink's audio by hand.
+  included.
 - **No unsafe code** — `#![forbid(unsafe_code)]` is a hard constraint, not a guideline.
 - **Serde on the data types** — behind a `serde` feature flag, the data that owns its
   values (capabilities, settings, policy and results) derives `Serialize` and

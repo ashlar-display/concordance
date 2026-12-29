@@ -120,6 +120,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Ycbcr422Depth::SourceLimit` asks the base block of an EDID 1.4 sink for 4:2:2**, as
   NVIDIA's driver does: where `SinkCapabilities::base_encoding` is known and lacks it, 4:2:2
   is refused at every depth, 8 included.
+- **The sink's audio is its Short Audio Descriptors**, borrowed, in every build: `audio`,
+  `basic_audio`, `multi_streams` and `audio_3d_descriptors` replace `audio_loads` and
+  `unmodelled_audio`, and `SinkCapabilities::frl_audio` is gone. A build without alloc checks
+  a sink's audio as any other. `FrlAudio` gains `Descriptors` and is `#[non_exhaustive]`, and
+  `FrlAudio::loads` returns an iterator in place of a slice.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
   longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size

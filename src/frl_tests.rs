@@ -641,3 +641,51 @@ fn a_repeated_mode_is_taken_at_the_width_the_link_carries() {
         (27_000, 1440, 276)
     );
 }
+
+/// Descriptors count as the bound over their loads does.
+#[test]
+fn descriptors_are_counted_as_a_bound_over_their_loads() {
+    use display_types::cea861::{AudioFormat, AudioFormatInfo};
+
+    let sad = |format, channels, rates| {
+        ShortAudioDescriptor::new(format, channels, rates, AudioFormatInfo::Raw(0))
+    };
+    let descriptors = [
+        sad(AudioFormat::Dst, 6, AudioSampleRates::HZ_192000),
+        sad(AudioFormat::Lpcm, 8, AudioSampleRates::HZ_192000),
+        sad(AudioFormat::Ac3, 6, AudioSampleRates::empty()),
+    ];
+    let of = |basic_audio| FrlAudio::Descriptors {
+        descriptors: &descriptors,
+        basic_audio,
+    };
+    assert!(of(false).loads().eq([EIGHT_192K]));
+    assert!(of(true).loads().eq([AudioLoad::BASIC, EIGHT_192K]));
+
+    let mode = VideoMode::new(3840, 2160, 120u32, false)
+        .with_pixel_clock(533_250)
+        .with_h_blank(95);
+    let report = |audio| {
+        let input = FrlCapacityInput::from_mode(
+            &mode,
+            HdmiForumFrl::Rate12Gbps4Lanes,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth8,
+            audio,
+        )
+        .unwrap();
+        (input.applicable_assumptions(), frl_capacity(&input))
+    };
+    let (assumptions, bounded) = report(of(false));
+    assert!(assumptions.contains(Assumptions::AUDIO_LOAD));
+    let (at_most_assumptions, at_most) = report(FrlAudio::AtMost(&[EIGHT_192K]));
+    assert_eq!(assumptions, at_most_assumptions);
+    assert_eq!(bounded.strict, at_most.strict);
+    assert_eq!(bounded.deciding, at_most.deciding);
+    // No load, no assumption about it.
+    let none = FrlAudio::Descriptors {
+        descriptors: &descriptors[..1],
+        basic_audio: false,
+    };
+    assert!(!report(none).0.contains(Assumptions::AUDIO_LOAD));
+}
