@@ -346,7 +346,7 @@ fn the_probe_reads_the_scdc_requirement() {
     assert!(default.is_empty(), "{default:?}");
     assert_eq!(
         required,
-        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds sink limit of 340 MHz"]
+        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds assumed sink limit of 340 MHz"]
     );
 }
 
@@ -359,7 +359,7 @@ fn the_probe_reads_the_ceiling_of_a_sink_that_states_no_rate() {
     );
     assert_eq!(
         default,
-        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds sink limit of 340 MHz"]
+        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds assumed sink limit of 340 MHz"]
     );
     assert!(unbounded.is_empty(), "{unbounded:?}");
 }

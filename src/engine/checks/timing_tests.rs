@@ -1647,13 +1647,13 @@ fn unscrambled_ycbcr422(
 
 #[test]
 fn the_scrambling_cap_counts_the_rate_sent() {
-    use crate::output::warning::LimitSource::Sink;
+    use crate::output::warning::LimitSource::SinkAssumed;
     // 297 MHz is sent, though 445.5 MHz multiplied by the depth.
     assert_eq!(unscrambled_ycbcr422(600, 600_000, 0, 297_000), None);
     assert_eq!(unscrambled_ycbcr422(600, 600_000, 0, 340_000), None);
     assert_eq!(
         unscrambled_ycbcr422(600, 600_000, 0, 340_001),
-        Some((340_001, 340_000, Sink))
+        Some((340_001, 340_000, SinkAssumed))
     );
 }
 
@@ -1780,7 +1780,10 @@ fn the_pixel_clock_of_a_repeated_mode_counts_the_copies() {
 }
 
 /// The refusal of RGB 8-bit at `clock_khz`, as (required, limit) in kHz.
-fn refused_at(sink: &SinkCapabilities, clock_khz: u32) -> Option<(u32, u32)> {
+fn refused_at(
+    sink: &SinkCapabilities,
+    clock_khz: u32,
+) -> Option<(u32, u32, crate::output::warning::LimitSource)> {
     let mut driven = mode(60);
     driven.pixel_clock_khz = Some(clock_khz);
     ConstraintRule::<Violation>::check(
@@ -1792,14 +1795,15 @@ fn refused_at(sink: &SinkCapabilities, clock_khz: u32) -> Option<(u32, u32)> {
         Violation::TmdsClockExceeded {
             required_khz,
             limit_khz,
-            limit_source: crate::output::warning::LimitSource::Sink,
-        } => (required_khz, limit_khz),
+            limit_source,
+        } => (required_khz, limit_khz, limit_source),
         other => panic!("{other:?}"),
     })
 }
 
 #[test]
 fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
+    use crate::output::warning::LimitSource::{Sink, SinkAssumed};
     use display_types::SinkInterface;
 
     let mut sink = SinkCapabilities {
@@ -1807,12 +1811,18 @@ fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
         ..SinkCapabilities::default()
     };
     assert_eq!(refused_at(&sink, 165_000), None);
-    assert_eq!(refused_at(&sink, 166_000), Some((166_000, 165_000)));
+    assert_eq!(
+        refused_at(&sink, 166_000),
+        Some((166_000, 165_000, SinkAssumed))
+    );
     // A rate it does state is its limit.
     let mut stating = sink_with_tmds_limit(225);
     stating.interface = Some(SinkInterface::Dvi);
     assert_eq!(refused_at(&stating, 225_000), None);
-    assert_eq!(refused_at(&stating, 226_000), Some((226_000, 225_000)));
+    assert_eq!(
+        refused_at(&stating, 226_000),
+        Some((226_000, 225_000, Sink))
+    );
     // An HDMI VSDB beside a stated DVI changes nothing.
     sink.hdmi_vsdb = Some(HdmiVsdb::new(
         0,
@@ -1823,7 +1833,10 @@ fn a_dvi_sink_that_states_no_rate_is_held_to_a_single_link() {
         None,
         None,
     ));
-    assert_eq!(refused_at(&sink, 166_000), Some((166_000, 165_000)));
+    assert_eq!(
+        refused_at(&sink, 166_000),
+        Some((166_000, 165_000, SinkAssumed))
+    );
     sink.hdmi_vsdb = None;
     // A sink that states no interface has no ceiling of its own.
     sink.interface = None;
@@ -1891,4 +1904,160 @@ fn a_known_zero_is_a_limit_and_an_unknown_one_is_none() {
         })
     ));
     assert!(check(&SourceCapabilities::unknown()).is_none());
+}
+
+/// Who a refusal of RGB 8-bit at `clock_khz` names, and at which limit.
+fn named_at(
+    sink: &SinkCapabilities,
+    rules: &RuleOptions,
+    source_khz: u32,
+    cable_khz: u32,
+    clock_khz: u32,
+) -> Option<(u32, crate::output::warning::LimitSource)> {
+    let mut driven = mode(60);
+    driven.pixel_clock_khz = Some(clock_khz);
+    ConstraintRule::<Violation>::check(
+        &TmdsClockCheck,
+        Inputs::new(
+            sink,
+            &source_with_tmds_limit(source_khz),
+            &CableCapabilities {
+                max_tmds_clock: cable_khz,
+                ..CableCapabilities::default()
+            },
+        )
+        .with_rules(rules),
+        &config(&driven),
+    )
+    .map(|violation| match violation {
+        Violation::TmdsClockExceeded {
+            limit_khz,
+            limit_source,
+            ..
+        } => (limit_khz, limit_source),
+        other => panic!("{other:?}"),
+    })
+}
+
+/// A sink with an HDMI VSDB stating `vsdb_mhz` and, if `forum_mhz` is given, a Forum block
+/// stating it.
+fn stating(vsdb_mhz: Option<u16>, forum_mhz: Option<u16>) -> SinkCapabilities {
+    let mut sink = SinkCapabilities {
+        hdmi_vsdb: Some(HdmiVsdb::new(
+            0,
+            HdmiVsdbFlags::empty(),
+            vsdb_mhz,
+            None,
+            None,
+            None,
+            None,
+        )),
+        ..SinkCapabilities::default()
+    };
+    sink.hdmi_forum = forum_mhz.and_then(|mhz| sink_with_hf_tmds_limit(mhz).hdmi_forum);
+    sink
+}
+
+#[test]
+fn a_ceiling_the_sink_does_not_state_is_assumed() {
+    use crate::output::warning::LimitSource::{Sink, SinkAssumed};
+    use TmdsRateChoice::{ForumIncludingZero, Nvidia};
+
+    let default = RuleOptions::new();
+    let nvidia = default.with_tmds_rate_choice(Nvidia);
+    let named =
+        |sink: &SinkCapabilities, rules: &RuleOptions| named_at(sink, rules, u32::MAX, 0, 700_000);
+
+    // No rate at all: the default for an unstated one.
+    assert_eq!(
+        named(&stating(None, None), &default),
+        Some((340_000, SinkAssumed))
+    );
+    assert_eq!(
+        named(
+            &stating(None, None),
+            &default.with_unstated_hdmi_tmds_mhz(Some(300))
+        ),
+        Some((300_000, SinkAssumed))
+    );
+    assert_eq!(
+        named(&stating(Some(225), None), &default),
+        Some((225_000, Sink))
+    );
+    assert_eq!(
+        named(&stating(Some(300), Some(600)), &default),
+        Some((600_000, Sink))
+    );
+    // A Forum block's 0 that leaves no rate stated, though the VSDB holds the number.
+    let including_zero = default.with_tmds_rate_choice(ForumIncludingZero);
+    assert_eq!(
+        named(&stating(Some(340), Some(0)), &including_zero),
+        Some((340_000, SinkAssumed))
+    );
+    // NVIDIA's 340 MHz, without a Forum block and with one.
+    assert_eq!(
+        named(&stating(Some(300), None), &nvidia),
+        Some((340_000, SinkAssumed))
+    );
+    assert_eq!(
+        named(&stating(Some(300), Some(165)), &nvidia),
+        Some((340_000, SinkAssumed))
+    );
+    // It is stated where either block holds that number, and so is a higher one.
+    assert_eq!(
+        named(&stating(Some(340), None), &nvidia),
+        Some((340_000, Sink))
+    );
+    assert_eq!(
+        named(&stating(Some(340), Some(165)), &nvidia),
+        Some((340_000, Sink))
+    );
+    assert_eq!(
+        named(&stating(Some(300), Some(340)), &nvidia),
+        Some((340_000, Sink))
+    );
+    assert_eq!(
+        named(&stating(Some(300), Some(600)), &nvidia),
+        Some((600_000, Sink))
+    );
+    // The cap of a sink that cannot be scrambled, below what it states.
+    let required = default.with_scdc_requirement(ScdcRequirement::Above340Mhz);
+    assert_eq!(
+        named(&stating(Some(600), None), &required),
+        Some((340_000, SinkAssumed))
+    );
+}
+
+#[test]
+fn a_stated_limit_is_named_over_an_equal_assumed_one_and_both_after_source_and_cable() {
+    use crate::output::warning::LimitSource::{Cable, Sink, SinkAssumed, Source};
+
+    let required = RuleOptions::new().with_scdc_requirement(ScdcRequirement::Above340Mhz);
+    let named = |sink: &SinkCapabilities, source_khz, cable_khz| {
+        named_at(sink, &required, source_khz, cable_khz, 700_000)
+    };
+    // The cap equals what the sink states.
+    assert_eq!(
+        named(&stating(Some(340), None), u32::MAX, 0),
+        Some((340_000, Sink))
+    );
+    // The cap and the unstated default are both assumed.
+    assert_eq!(
+        named(&stating(None, None), u32::MAX, 0),
+        Some((340_000, SinkAssumed))
+    );
+    // Source and cable come before an assumed limit equal to theirs.
+    assert_eq!(
+        named(&stating(None, None), 340_000, 0),
+        Some((340_000, Source))
+    );
+    assert_eq!(
+        named(&stating(None, None), u32::MAX, 340_000),
+        Some((340_000, Cable))
+    );
+    // A lower assumed limit is named all the same.
+    assert_eq!(
+        named(&stating(None, None), 600_000, 600_000),
+        Some((340_000, SinkAssumed))
+    );
 }

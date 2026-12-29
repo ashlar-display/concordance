@@ -301,6 +301,10 @@ Where drivers differ, the built-in rules take a setting, a field of `RuleOptions
   `ycbcr422_sink_rate` set to `Ycbcr422SinkRate::ByDepth` holds the sink's stated or
   unstated ceiling against the rate multiplied by the depth instead, but not the 340 MHz of a
   sink that cannot be scrambled.
+  A violation names a ceiling the EDID does not state (the unstated HDMI one, DVI's
+  165 MHz, `Nvidia`'s 340 MHz where neither block states that number, and the SCDC cap) as
+  `LimitSource::SinkAssumed`, and `Sink` where a stated limit equals an assumed one. Where
+  several share the binding limit, the order is cable, source, sink, assumed sink.
 - YCbCr 4:2:2 is offered on 480i and 576i as on any mode;
   `ycbcr422_sd_interlaced` set to `Ycbcr422SdInterlaced::Refused` refuses it there.
 - How deep a sink takes YCbCr 4:2:2 is read from its EDID by default; `ycbcr422_depth` can

@@ -199,6 +199,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`Violation::ScramblingUnsupported`).
 - **Known `formats` are a limit**: an encoding or depth they lack is refused with
   `Violation::SourceFormatUnsupported`.
+- **A TMDS limit the sink's EDID does not state is `LimitSource::SinkAssumed`**, not `Sink`:
+  the ceiling of an HDMI sink that states none, DVI's 165 MHz, the 340 MHz of
+  `TmdsRateChoice::Nvidia` where neither block states that number, and that of
+  `ScdcRequirement::Above340Mhz`. The message says "assumed sink limit". `LimitSource` is
+  `#[non_exhaustive]`, so a `match` on it needs a wildcard arm.
 
 ### Added
 

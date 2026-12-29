@@ -236,3 +236,8 @@ fn what_a_source_cannot_do_is_said_in_words() {
         assert_eq!(format!("{violation}"), message);
     }
 }
+
+#[test]
+fn an_assumed_sink_limit_is_said_to_be_one() {
+    assert_eq!(format!("{}", LimitSource::SinkAssumed), "assumed sink");
+}

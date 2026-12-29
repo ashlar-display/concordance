@@ -34,21 +34,29 @@ impl core::fmt::Display for Mhz {
 /// When a bandwidth check fails, this value tells the caller *which* end of the
 /// link is the bottleneck so they can suggest the right remediation:
 /// - [`Sink`][LimitSource::Sink] — the display's declared ceiling is too low.
+/// - [`SinkAssumed`][LimitSource::SinkAssumed] — the display's side binds, by a ceiling its
+///   EDID does not state.
 /// - [`Source`][LimitSource::Source] — the GPU or transmitter cannot drive the required rate.
 /// - [`Cable`][LimitSource::Cable] — the cable cannot carry the required bandwidth;
 ///   replacing it with a higher-rated cable may resolve the violation.
 ///
 /// When multiple parties share the same binding limit, `Cable` takes priority over
-/// `Source`, which takes priority over `Sink`, because cable replacement is the most
-/// actionable remediation.
+/// `Source`, which takes priority over `Sink`, and that over `SinkAssumed`, because cable
+/// replacement is the most actionable remediation.
+#[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LimitSource {
-    /// The sink is the binding constraint: a limit it declares, or one assumed where it
-    /// declares none, as
-    /// [`RuleOptions::unstated_hdmi_tmds_mhz`][crate::RuleOptions::unstated_hdmi_tmds_mhz]
-    /// sets for the TMDS rate.
+    /// The sink is the binding constraint, by a limit it declares.
     Sink,
+    /// The sink is the binding constraint, by a limit its EDID does not state: the ceiling
+    /// of an HDMI sink that states no TMDS rate
+    /// ([`RuleOptions::unstated_hdmi_tmds_mhz`][crate::RuleOptions::unstated_hdmi_tmds_mhz]),
+    /// DVI's 165 MHz, the 340 MHz of
+    /// [`TmdsRateChoice::Nvidia`][crate::engine::checks::TmdsRateChoice::Nvidia] where
+    /// neither block states that number, and that of
+    /// [`ScdcRequirement::Above340Mhz`][crate::engine::checks::ScdcRequirement::Above340Mhz].
+    SinkAssumed,
     /// The source's declared capability is the binding constraint.
     Source,
     /// The cable's declared capability is the binding constraint.
@@ -59,6 +67,7 @@ impl core::fmt::Display for LimitSource {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             LimitSource::Sink => f.write_str("sink"),
+            LimitSource::SinkAssumed => f.write_str("assumed sink"),
             LimitSource::Source => f.write_str("source"),
             LimitSource::Cable => f.write_str("cable"),
         }

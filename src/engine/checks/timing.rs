@@ -511,10 +511,13 @@ pub enum Ycbcr422SinkRate {
 /// [`RuleOptions::tmds_rate_choice`] says. An HDMI sink that states none is held to
 /// [`RuleOptions::unstated_hdmi_tmds_mhz`] (except under [`TmdsRateChoice::Nvidia`]), and with
 /// [`ScdcRequirement::Above340Mhz`] in [`RuleOptions::scdc_requirement`] a sink that cannot be
-/// scrambled is held to 340 MHz. Both are reported by [`Violation::TmdsClockExceeded`] as the
-/// sink's limit. A [DVI sink][SinkCapabilities::interface] that states no rate is held to
+/// scrambled is held to 340 MHz. A [DVI sink][SinkCapabilities::interface] that states no rate is held to
 /// 165 MHz, a single link's. Any other sink with neither block has no ceiling of its own
 /// unless SCDC is required.
+///
+/// [`Violation::TmdsClockExceeded`] names a ceiling the sink's EDID does not state as
+/// [`LimitSource::SinkAssumed`][crate::LimitSource::SinkAssumed], and one it does as
+/// [`LimitSource::Sink`][crate::LimitSource::Sink], also where an assumed one equals it.
 ///
 /// [`RuleOptions::ycbcr422_sink_rate`]: crate::RuleOptions::ycbcr422_sink_rate
 /// [`RuleOptions::tmds_rate_choice`]: crate::RuleOptions::tmds_rate_choice
@@ -604,6 +607,9 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         } else {
             None
         });
+        // A rate chosen from the blocks is stated if one of them holds that number.
+        let stated_by_sink =
+            chosen_mhz.is_some_and(|mhz| [forum_mhz, vsdb_mhz].contains(&Some(mhz)));
         let can_be_scrambled = forum_mhz.is_some() && forum.is_some_and(|hf| hf.scdc_present);
         // Scrambling is a matter of the rate sent, so this cap is apart from the sink's ceiling.
         let unscrambled_limit = match rules.scdc_requirement {
@@ -621,14 +627,26 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             u32::MAX
         };
         // Each limit the rate compared with it exceeds (`u32::MAX`, no limit, never is); the
-        // lowest of them is reported. Cable takes priority over source over sink where they
-        // share it: cable replacement is the most actionable fix.
+        // lowest of them is reported. Cable takes priority over source over sink over assumed
+        // sink where they share it: cable replacement is the most actionable fix.
         use crate::output::warning::LimitSource;
+        let sink_source = if stated_by_sink {
+            LimitSource::Sink
+        } else {
+            LimitSource::SinkAssumed
+        };
+        // The cap comes before the sink's ceiling, so that where both refuse the rate sent is
+        // named; where the sink states the very number, it is the sink's stated limit.
+        let cap_source = if sink_limit == unscrambled_limit {
+            sink_source
+        } else {
+            LimitSource::SinkAssumed
+        };
         [
             (cable_limit, tmds_khz, LimitSource::Cable),
             (source_limit, tmds_khz, LimitSource::Source),
-            (unscrambled_limit, tmds_khz, LimitSource::Sink),
-            (sink_limit, sink_tmds_khz, LimitSource::Sink),
+            (unscrambled_limit, tmds_khz, cap_source),
+            (sink_limit, sink_tmds_khz, sink_source),
         ]
         .into_iter()
         .filter(|&(limit_khz, required_khz, _)| required_khz > limit_khz)
