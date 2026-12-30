@@ -6,7 +6,8 @@
 //! what priority order, using what color format and bit depth?"
 //!
 //! The capabilities are given as one [`Inputs`] value, which also borrows the
-//! [`RuleOptions`]: the settings of the built-in rules where implementations differ.
+//! [`SignalRequest`], what the caller wants sent, and the [`RuleOptions`]: the settings of the
+//! built-in rules where implementations differ.
 //!
 //! # Feature flags
 //!
@@ -59,8 +60,8 @@ pub use output::warning::{LimitSource, TaggedViolation, UnknownLimits, Violation
 pub use probe::is_config_viable;
 pub use types::{
     CableCapabilities, CandidateConfig, Declarations, ForumFacts, Inputs, Limit, ModeSlot,
-    RuleOptions, SinkCapabilities, SinkModes, SinkPreference, SlotsTooSmall, SourceCapabilities,
-    Support,
+    RuleOptions, SignalRequest, SinkCapabilities, SinkModes, SinkPreference, SlotsTooSmall,
+    SourceCapabilities, Support,
 };
 
 #[cfg(any(feature = "alloc", feature = "std"))]
