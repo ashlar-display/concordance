@@ -1,7 +1,7 @@
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
-use crate::repetition::may_repeat;
+use crate::repetition::{link_form, may_repeat};
 use crate::types::source::QuirkFlags;
 use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
 use display_types::{
@@ -335,6 +335,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
 /// By default the maximum bounds only a mode the sink does not list;
 /// [`RuleOptions::pixel_clock_scope`][crate::RuleOptions::pixel_clock_scope] says which modes
 /// it bounds.
+///
+/// Where the mode states no pixel clock, it and the other rate checks take an estimate
+/// ([`pixel_clock_khz`]), and an accepted configuration carries
+/// [`Warning::TimingEstimated`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PixelClockCheck;
 
@@ -343,12 +347,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
         "pixel_clock_ceiling"
     }
 
-    fn warnings(
-        &self,
-        _: Inputs<'_>,
-        _: &crate::types::CandidateConfig<'_>,
-        _: &mut dyn FnMut(crate::output::warning::Warning),
-    ) {
+    fn warnings(&self, _: Inputs<'_>, config: &CandidateConfig<'_>, warn: &mut dyn FnMut(Warning)) {
+        if config.mode.pixel_clock_khz.is_none() {
+            warn(Warning::TimingEstimated);
+        }
     }
 
     fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
@@ -358,7 +360,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
             return None;
         }
         // A mode sent with its pixels repeated counts the copies.
-        let pixel_clock_khz = pixel_clock_khz(&repeated_form(config.mode));
+        let pixel_clock_khz = carried_clock_khz(config.mode);
         let required_mhz = pixel_clock_khz / 1000;
         if required_mhz > limit_mhz {
             use crate::output::warning::LimitSource;
@@ -376,6 +378,13 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
     }
 }
 
+/// The pixel clock of `mode` as the link carries it, estimated where it states none. A caller
+/// of a rule alone may give a mode in its unrepeated form, so the copies are counted here.
+fn carried_clock_khz(mode: &VideoMode) -> u32 {
+    let form = link_form(mode);
+    pixel_clock_khz(form.as_ref().unwrap_or(mode))
+}
+
 /// [`TMDS_SCRAMBLING_THRESHOLD_KHZ`] in the whole MHz a sink states its rates in.
 pub(crate) const SCRAMBLING_THRESHOLD_MHZ: u16 = (TMDS_SCRAMBLING_THRESHOLD_KHZ / 1000) as u16;
 
@@ -387,7 +396,7 @@ pub(super) fn tmds_rate_khz(
     encoding: ColorFormat,
     depth: ColorBitDepth,
 ) -> Option<u32> {
-    let pixel_clock_khz = pixel_clock_khz(&repeated_form(mode));
+    let pixel_clock_khz = carried_clock_khz(mode);
     tmds_character_rate_khz(pixel_clock_khz, encoding, depth)
 }
 

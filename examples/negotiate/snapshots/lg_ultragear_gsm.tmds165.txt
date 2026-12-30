@@ -52,15 +52,15 @@ best_quality: 146
 1280x800p 60.000 83500 ycc422 12 tmds limited aspect=16:10 [std:6]
 1280x800p 60.000 83500 ycc422 10 tmds limited aspect=16:10 [std:6]
 1280x800p 60.000 83500 ycc422 8 tmds limited aspect=16:10 [std:6]
-1152x864p 60.000 - rgb 12 tmds full aspect=4:3 [std:0]
-1152x864p 60.000 - rgb 10 tmds full aspect=4:3 [std:0]
-1152x864p 60.000 - rgb 8 tmds full aspect=4:3 [std:0]
-1152x864p 60.000 - ycc444 12 tmds limited aspect=4:3 [std:0]
-1152x864p 60.000 - ycc444 10 tmds limited aspect=4:3 [std:0]
-1152x864p 60.000 - ycc444 8 tmds limited aspect=4:3 [std:0]
-1152x864p 60.000 - ycc422 12 tmds limited aspect=4:3 [std:0]
-1152x864p 60.000 - ycc422 10 tmds limited aspect=4:3 [std:0]
-1152x864p 60.000 - ycc422 8 tmds limited aspect=4:3 [std:0]
+1152x864p 60.000 - rgb 12 tmds full aspect=4:3 [std:0] ! timing-estimated
+1152x864p 60.000 - rgb 10 tmds full aspect=4:3 [std:0] ! timing-estimated
+1152x864p 60.000 - rgb 8 tmds full aspect=4:3 [std:0] ! timing-estimated
+1152x864p 60.000 - ycc444 12 tmds limited aspect=4:3 [std:0] ! timing-estimated
+1152x864p 60.000 - ycc444 10 tmds limited aspect=4:3 [std:0] ! timing-estimated
+1152x864p 60.000 - ycc444 8 tmds limited aspect=4:3 [std:0] ! timing-estimated
+1152x864p 60.000 - ycc422 12 tmds limited aspect=4:3 [std:0] ! timing-estimated
+1152x864p 60.000 - ycc422 10 tmds limited aspect=4:3 [std:0] ! timing-estimated
+1152x864p 60.000 - ycc422 8 tmds limited aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 rgb 12 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1280x720p 60.000 74250 rgb 10 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1280x720p 60.000 74250 rgb 8 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
@@ -198,7 +198,7 @@ best_performance: 146
 1600x900p 60.000 108000 rgb 12 tmds full aspect=16:9 [std:3]
 1280x1024p 60.000 108000 rgb 12 tmds full aspect=5:4 [std:1]
 1280x800p 60.000 83500 rgb 12 tmds full aspect=16:10 [std:6]
-1152x864p 60.000 - rgb 12 tmds full aspect=4:3 [std:0]
+1152x864p 60.000 - rgb 12 tmds full aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 rgb 12 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 rgb 12 tmds full [est:24.3]
 800x600p 60.000 40000 rgb 12 tmds full [est:23.0]
@@ -207,7 +207,7 @@ best_performance: 146
 1600x900p 60.000 108000 ycc444 12 tmds limited aspect=16:9 [std:3]
 1280x1024p 60.000 108000 ycc444 12 tmds limited aspect=5:4 [std:1]
 1280x800p 60.000 83500 ycc444 12 tmds limited aspect=16:10 [std:6]
-1152x864p 60.000 - ycc444 12 tmds limited aspect=4:3 [std:0]
+1152x864p 60.000 - ycc444 12 tmds limited aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 ycc444 12 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 ycc444 12 tmds limited [est:24.3]
 800x600p 60.000 40000 ycc444 12 tmds limited [est:23.0]
@@ -217,7 +217,7 @@ best_performance: 146
 1600x900p 60.000 108000 ycc422 12 tmds limited aspect=16:9 [std:3]
 1280x1024p 60.000 108000 ycc422 12 tmds limited aspect=5:4 [std:1]
 1280x800p 60.000 83500 ycc422 12 tmds limited aspect=16:10 [std:6]
-1152x864p 60.000 - ycc422 12 tmds limited aspect=4:3 [std:0]
+1152x864p 60.000 - ycc422 12 tmds limited aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 ycc422 12 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 ycc422 12 tmds limited [est:24.3]
 800x600p 60.000 40000 ycc422 12 tmds limited [est:23.0]
@@ -226,7 +226,7 @@ best_performance: 146
 1600x900p 60.000 108000 rgb 10 tmds full aspect=16:9 [std:3]
 1280x1024p 60.000 108000 rgb 10 tmds full aspect=5:4 [std:1]
 1280x800p 60.000 83500 rgb 10 tmds full aspect=16:10 [std:6]
-1152x864p 60.000 - rgb 10 tmds full aspect=4:3 [std:0]
+1152x864p 60.000 - rgb 10 tmds full aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 rgb 10 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 rgb 10 tmds full [est:24.3]
 800x600p 60.000 40000 rgb 10 tmds full [est:23.0]
@@ -235,7 +235,7 @@ best_performance: 146
 1600x900p 60.000 108000 ycc444 10 tmds limited aspect=16:9 [std:3]
 1280x1024p 60.000 108000 ycc444 10 tmds limited aspect=5:4 [std:1]
 1280x800p 60.000 83500 ycc444 10 tmds limited aspect=16:10 [std:6]
-1152x864p 60.000 - ycc444 10 tmds limited aspect=4:3 [std:0]
+1152x864p 60.000 - ycc444 10 tmds limited aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 ycc444 10 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 ycc444 10 tmds limited [est:24.3]
 800x600p 60.000 40000 ycc444 10 tmds limited [est:23.0]
@@ -245,7 +245,7 @@ best_performance: 146
 1600x900p 60.000 108000 ycc422 10 tmds limited aspect=16:9 [std:3]
 1280x1024p 60.000 108000 ycc422 10 tmds limited aspect=5:4 [std:1]
 1280x800p 60.000 83500 ycc422 10 tmds limited aspect=16:10 [std:6]
-1152x864p 60.000 - ycc422 10 tmds limited aspect=4:3 [std:0]
+1152x864p 60.000 - ycc422 10 tmds limited aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 ycc422 10 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 ycc422 10 tmds limited [est:24.3]
 800x600p 60.000 40000 ycc422 10 tmds limited [est:23.0]
@@ -255,7 +255,7 @@ best_performance: 146
 1600x900p 60.000 108000 rgb 8 tmds full aspect=16:9 [std:3]
 1280x1024p 60.000 108000 rgb 8 tmds full aspect=5:4 [std:1]
 1280x800p 60.000 83500 rgb 8 tmds full aspect=16:10 [std:6]
-1152x864p 60.000 - rgb 8 tmds full aspect=4:3 [std:0]
+1152x864p 60.000 - rgb 8 tmds full aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 rgb 8 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 rgb 8 tmds full [est:24.3]
 800x600p 60.000 40000 rgb 8 tmds full [est:23.0]
@@ -265,7 +265,7 @@ best_performance: 146
 1600x900p 60.000 108000 ycc444 8 tmds limited aspect=16:9 [std:3]
 1280x1024p 60.000 108000 ycc444 8 tmds limited aspect=5:4 [std:1]
 1280x800p 60.000 83500 ycc444 8 tmds limited aspect=16:10 [std:6]
-1152x864p 60.000 - ycc444 8 tmds limited aspect=4:3 [std:0]
+1152x864p 60.000 - ycc444 8 tmds limited aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 ycc444 8 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 ycc444 8 tmds limited [est:24.3]
 800x600p 60.000 40000 ycc444 8 tmds limited [est:23.0]
@@ -275,7 +275,7 @@ best_performance: 146
 1600x900p 60.000 108000 ycc422 8 tmds limited aspect=16:9 [std:3]
 1280x1024p 60.000 108000 ycc422 8 tmds limited aspect=5:4 [std:1]
 1280x800p 60.000 83500 ycc422 8 tmds limited aspect=16:10 [std:6]
-1152x864p 60.000 - ycc422 8 tmds limited aspect=4:3 [std:0]
+1152x864p 60.000 - ycc422 8 tmds limited aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 ycc422 8 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 ycc422 8 tmds limited [est:24.3]
 800x600p 60.000 40000 ycc422 8 tmds limited [est:23.0]
@@ -333,7 +333,7 @@ power_saving: 146
 1600x900p 60.000 108000 ycc422 8 tmds limited aspect=16:9 [std:3]
 1280x1024p 60.000 108000 ycc422 8 tmds limited aspect=5:4 [std:1]
 1280x800p 60.000 83500 ycc422 8 tmds limited aspect=16:10 [std:6]
-1152x864p 60.000 - ycc422 8 tmds limited aspect=4:3 [std:0]
+1152x864p 60.000 - ycc422 8 tmds limited aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 ycc422 8 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 ycc422 8 tmds limited [est:24.3]
 800x600p 60.000 40000 ycc422 8 tmds limited [est:23.0]
@@ -343,7 +343,7 @@ power_saving: 146
 1600x900p 60.000 108000 ycc444 8 tmds limited aspect=16:9 [std:3]
 1280x1024p 60.000 108000 ycc444 8 tmds limited aspect=5:4 [std:1]
 1280x800p 60.000 83500 ycc444 8 tmds limited aspect=16:10 [std:6]
-1152x864p 60.000 - ycc444 8 tmds limited aspect=4:3 [std:0]
+1152x864p 60.000 - ycc444 8 tmds limited aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 ycc444 8 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 ycc444 8 tmds limited [est:24.3]
 800x600p 60.000 40000 ycc444 8 tmds limited [est:23.0]
@@ -353,7 +353,7 @@ power_saving: 146
 1600x900p 60.000 108000 rgb 8 tmds full aspect=16:9 [std:3]
 1280x1024p 60.000 108000 rgb 8 tmds full aspect=5:4 [std:1]
 1280x800p 60.000 83500 rgb 8 tmds full aspect=16:10 [std:6]
-1152x864p 60.000 - rgb 8 tmds full aspect=4:3 [std:0]
+1152x864p 60.000 - rgb 8 tmds full aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 rgb 8 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 rgb 8 tmds full [est:24.3]
 800x600p 60.000 40000 rgb 8 tmds full [est:23.0]
@@ -363,7 +363,7 @@ power_saving: 146
 1600x900p 60.000 108000 ycc422 10 tmds limited aspect=16:9 [std:3]
 1280x1024p 60.000 108000 ycc422 10 tmds limited aspect=5:4 [std:1]
 1280x800p 60.000 83500 ycc422 10 tmds limited aspect=16:10 [std:6]
-1152x864p 60.000 - ycc422 10 tmds limited aspect=4:3 [std:0]
+1152x864p 60.000 - ycc422 10 tmds limited aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 ycc422 10 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 ycc422 10 tmds limited [est:24.3]
 800x600p 60.000 40000 ycc422 10 tmds limited [est:23.0]
@@ -372,7 +372,7 @@ power_saving: 146
 1600x900p 60.000 108000 ycc444 10 tmds limited aspect=16:9 [std:3]
 1280x1024p 60.000 108000 ycc444 10 tmds limited aspect=5:4 [std:1]
 1280x800p 60.000 83500 ycc444 10 tmds limited aspect=16:10 [std:6]
-1152x864p 60.000 - ycc444 10 tmds limited aspect=4:3 [std:0]
+1152x864p 60.000 - ycc444 10 tmds limited aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 ycc444 10 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 ycc444 10 tmds limited [est:24.3]
 800x600p 60.000 40000 ycc444 10 tmds limited [est:23.0]
@@ -381,7 +381,7 @@ power_saving: 146
 1600x900p 60.000 108000 rgb 10 tmds full aspect=16:9 [std:3]
 1280x1024p 60.000 108000 rgb 10 tmds full aspect=5:4 [std:1]
 1280x800p 60.000 83500 rgb 10 tmds full aspect=16:10 [std:6]
-1152x864p 60.000 - rgb 10 tmds full aspect=4:3 [std:0]
+1152x864p 60.000 - rgb 10 tmds full aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 rgb 10 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 rgb 10 tmds full [est:24.3]
 800x600p 60.000 40000 rgb 10 tmds full [est:23.0]
@@ -391,7 +391,7 @@ power_saving: 146
 1600x900p 60.000 108000 ycc422 12 tmds limited aspect=16:9 [std:3]
 1280x1024p 60.000 108000 ycc422 12 tmds limited aspect=5:4 [std:1]
 1280x800p 60.000 83500 ycc422 12 tmds limited aspect=16:10 [std:6]
-1152x864p 60.000 - ycc422 12 tmds limited aspect=4:3 [std:0]
+1152x864p 60.000 - ycc422 12 tmds limited aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 ycc422 12 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 ycc422 12 tmds limited [est:24.3]
 800x600p 60.000 40000 ycc422 12 tmds limited [est:23.0]
@@ -400,7 +400,7 @@ power_saving: 146
 1600x900p 60.000 108000 ycc444 12 tmds limited aspect=16:9 [std:3]
 1280x1024p 60.000 108000 ycc444 12 tmds limited aspect=5:4 [std:1]
 1280x800p 60.000 83500 ycc444 12 tmds limited aspect=16:10 [std:6]
-1152x864p 60.000 - ycc444 12 tmds limited aspect=4:3 [std:0]
+1152x864p 60.000 - ycc444 12 tmds limited aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 ycc444 12 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 ycc444 12 tmds limited [est:24.3]
 800x600p 60.000 40000 ycc444 12 tmds limited [est:23.0]
@@ -409,7 +409,7 @@ power_saving: 146
 1600x900p 60.000 108000 rgb 12 tmds full aspect=16:9 [std:3]
 1280x1024p 60.000 108000 rgb 12 tmds full aspect=5:4 [std:1]
 1280x800p 60.000 83500 rgb 12 tmds full aspect=16:10 [std:6]
-1152x864p 60.000 - rgb 12 tmds full aspect=4:3 [std:0]
+1152x864p 60.000 - rgb 12 tmds full aspect=4:3 [std:0] ! timing-estimated
 1280x720p 60.000 74250 rgb 12 tmds limited aspect=16:9 [std:2 svd:1:1:v4]
 1024x768p 60.000 65000 rgb 12 tmds full [est:24.3]
 800x600p 60.000 40000 rgb 12 tmds full [est:23.0]

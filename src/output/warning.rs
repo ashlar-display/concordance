@@ -226,6 +226,13 @@ pub enum Warning {
         /// Maximum declared by the sink in Hz.
         max_hz: u16,
     },
+
+    /// The mode states no pixel clock and no declaration of it does, so its rates were
+    /// checked at an estimate from its size and refresh rate, which can be too low.
+    ///
+    /// Reported by [`PixelClockCheck`][crate::engine::checks::PixelClockCheck].
+    #[error("the mode states no pixel clock; checked at an estimate")]
+    TimingEstimated,
 }
 
 /// A constraint violation produced when a candidate configuration is rejected.

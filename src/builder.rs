@@ -5,6 +5,7 @@ use alloc::vec::Vec;
 
 use display_types::{ModeSource, ResolvedDisplayConfig, VideoMode, format_default_range};
 
+use crate::checked_mode::checked_mode;
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
 use crate::enumerator::{CandidateEnumerator, DefaultEnumerator};
@@ -205,14 +206,20 @@ where
 
         let one_mode = |a: &VideoMode, b: &VideoMode| self.enumerator.one_mode(a, b);
         let mut candidates = self.enumerator.enumerate(inputs, &slots).peekable();
-        // An enumerator yields a mode's candidates together, so the declarations are worked
-        // out once for each run of them.
+        // An enumerator yields a mode's candidates together, so the mode that is checked and
+        // its declarations are worked out once for each run of them.
         while let Some(first) = candidates.next() {
             let mode = first.mode;
-            let declarations = Declarations::matching(sink.modes, Some(&slots), mode, &one_mode);
+            let checked = checked_mode(sink.modes, Some(&slots), mode, &one_mode);
+            let driven = checked.as_ref().unwrap_or(mode);
+            let declarations = Declarations::matching(sink.modes, Some(&slots), driven, &one_mode);
             let mut next = Some(first);
-            while let Some(mut config) = next {
-                config.declarations = declarations;
+            while let Some(candidate) = next {
+                let config = CandidateConfig {
+                    mode: driven,
+                    declarations,
+                    ..candidate
+                };
                 match self.engine.check(inputs, &config) {
                     Ok(warnings) => {
                         let mut trace = ReasoningTrace::new();

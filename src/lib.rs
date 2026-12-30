@@ -46,6 +46,7 @@ pub mod types;
 
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub mod builder;
+mod checked_mode;
 pub mod enumerator;
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub mod ranker;

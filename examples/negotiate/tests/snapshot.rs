@@ -477,6 +477,7 @@ fn warning(warning: &Warning) -> String {
         Warning::RefreshRateRangeInverted { min_hz, max_hz } => {
             format!("refresh-range-inverted {min_hz}-{max_hz}")
         }
+        Warning::TimingEstimated => "timing-estimated".into(),
         _ => panic!("no text for the warning {warning:?}"),
     }
 }

@@ -85,6 +85,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Declarations` is `Copy` and there without `alloc`. It borrows the rule, so it and
   `CandidateConfig` are no longer `Send` or `Sync`. A configuration can name more `sources`,
   and `Grouped` in its trace counts the matching entries.
+- **The mode that is checked is the one driven.** `negotiate` and `is_config_viable` take a
+  mode listed with its pixels unrepeated (720x480i) in the form the link carries, so a
+  configuration and a rejection hold it 1440 wide. A mode without a pixel clock takes the
+  timing of a matching declaration that has one.
 - **The settings of the built-in rules are fields of `RuleOptions`**, which `Inputs` borrows:
   `Inputs::new` takes the defaults, and `with_rules` sets others, which `is_config_viable`, an
   engine and a negotiation then read alike. `RefreshRateCheck` and `TmdsClockCheck` are unit
@@ -295,6 +299,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Warning::TimingEstimated`, on a configuration whose mode states no pixel clock: its
+  rates were checked at an estimate.
 - `InterlaceCheck`, `StereoCheck`, `ScramblingCheck` and `SourceFormatCheck`.
 - `ModeSlot` and `SlotsTooSmall`; `enumerator::SameTiming`. `DefaultEnumerator` is there
   without `alloc` too.

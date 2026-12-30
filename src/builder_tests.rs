@@ -747,7 +747,11 @@ fn an_added_rule_reads_the_callers_rules() {
     assert!(rejected.is_empty());
     assert_eq!(configs.len(), 1);
     assert_eq!(configs[0].sources, [first, second]);
-    assert!(configs[0].warnings.is_empty());
+    // Established timings without a clock, so the rates are estimates.
+    assert!(matches!(
+        configs[0].warnings[..],
+        [Warning::TimingEstimated]
+    ));
 
     let rules = RuleOptions::new().with_pixel_clock_scope(RangeLimitScope::All);
     let (configs, rejected) = builder.negotiate_with_log(inputs.with_rules(&rules));
@@ -756,7 +760,7 @@ fn an_added_rule_reads_the_callers_rules() {
     assert_eq!(configs[0].sources, [first]);
     assert!(matches!(
         configs[0].warnings[..],
-        [Warning::CableBandwidthMarginal]
+        [Warning::TimingEstimated, Warning::CableBandwidthMarginal]
     ));
     assert!(configs[0].trace.steps.iter().any(|step| matches!(
         step,
