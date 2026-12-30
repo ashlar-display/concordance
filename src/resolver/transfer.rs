@@ -14,7 +14,7 @@ const HDR_EOTFS: HdrEotf = HdrEotf::HDR.union(HdrEotf::ST2084).union(HdrEotf::HL
 /// The bit of the HDR static metadata block's descriptor byte that declares static metadata
 /// type 1: Amlogic's parser (`CoreELEC/common_drivers` `44c281f03228`,
 /// `drivers/media/vout/hdmitx_common/hdmitx_edid_parse.c:1003`).
-const STATIC_METADATA_TYPE_1: u8 = 1 << 0;
+const STATIC_METADATA_TYPE_1: u8 = 0b0000_0001;
 
 /// The deepest a configuration is that [`HdrAt8Bits::Refused`] refuses.
 const SHALLOW_BITS: u8 = 8;
