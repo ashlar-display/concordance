@@ -264,8 +264,16 @@ pub struct CandidateConfig<'a> {
 
     /// The extra copies of each pixel that widening [`mode`][Self::mode] to the form the link
     /// carries added, which the mode does not show afterwards; `None` for a mode that was not
-    /// widened. The negotiator and [`is_config_viable`][crate::is_config_viable] set it where
-    /// they widen; a configuration states at least this many.
+    /// widened.
+    ///
+    /// Where the negotiator, its `check` and `resolve`, or
+    /// [`is_config_viable`][crate::is_config_viable] widen a mode, they set it on their own
+    /// copy of the candidate, for the engine and the resolver to read; a candidate the caller
+    /// holds is not changed. A caller fills it in where it widened the mode itself before the
+    /// call: nothing else then knows the number. Where no repetition is asked for, the
+    /// configuration of [`DefaultResolver`][crate::DefaultResolver] states this many where
+    /// that is more than the fewest the mode's VIC allows; a requested repetition takes its
+    /// place.
     pub widened_repetition: Option<PixelRepetition>,
 }
 
