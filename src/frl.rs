@@ -506,8 +506,8 @@ impl<'a> FrlCapacityInput<'a> {
     /// The assumptions that apply to this input.
     pub fn applicable_assumptions(&self) -> Assumptions {
         let mut a = Assumptions::CHARS_PER_LINE_ROUNDING
-            | Assumptions::MARGIN_TOLERANCE
-            | Assumptions::OVERHEAD_TRUNCATION;
+            .union(Assumptions::MARGIN_TOLERANCE)
+            .union(Assumptions::OVERHEAD_TRUNCATION);
         let mut loads = self.audio.loads().peekable();
         if self.audio.is_bound() && loads.peek().is_some() {
             a |= Assumptions::AUDIO_LOAD;
