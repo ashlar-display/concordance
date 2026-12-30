@@ -124,6 +124,14 @@ impl<E, En, R> NegotiatorBuilder<E, En, R> {
     }
 }
 
+/// The sink's entries among `declarations`: none for a mode it does not list.
+fn listed<'s, 'a: 's>(
+    declarations: &'s Declarations<'a>,
+) -> impl Iterator<Item = &'a VideoMode> + 's {
+    let is_listed = declarations.is_listed();
+    declarations.iter().filter(move |_| is_listed)
+}
+
 impl<E, En, R> NegotiatorBuilder<E, En, R>
 where
     E: ConstraintEngine,
@@ -169,6 +177,10 @@ where
         config: &CandidateConfig<'_>,
         trace: &mut ReasoningTrace<E::Violation>,
     ) -> Vec<ModeSource> {
+        // The sink declares nothing of a mode it does not list.
+        if !config.declarations.is_listed() {
+            return Vec::new();
+        }
         // A candidate with one declaration has been checked already.
         let several = config.declarations.iter().nth(1).is_some();
         let mut sources = Vec::new();
@@ -227,7 +239,7 @@ where
                             trace.steps.push(DecisionStep::Grouped {
                                 rule,
                                 order,
-                                declarations: config.declarations.iter().count(),
+                                declarations: listed(&config.declarations).count(),
                             });
                         }
                         let negotiated = NegotiatedConfig {
@@ -262,9 +274,7 @@ where
                                 bit_depth: config.bit_depth,
                                 link: config.link,
                                 violations: violations.into_vec(),
-                                sources: config
-                                    .declarations
-                                    .iter()
+                                sources: listed(&config.declarations)
                                     .filter_map(|declaration| declaration.source)
                                     .collect(),
                             });

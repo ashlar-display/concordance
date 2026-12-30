@@ -2,14 +2,15 @@
 //! every build, with and without `alloc`, against the same expected values.
 
 use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator, SliceEnumerator};
+use concordance::types::source::QuirkFlags;
 use concordance::{
-    CableCapabilities, Inputs, Limit, ModeSlot, SinkCapabilities, SinkModes, SlotsTooSmall,
-    SourceCapabilities,
+    CableCapabilities, CandidateConfig, Inputs, Limit, ModeSlot, SinkCapabilities, SinkModes,
+    SlotsTooSmall, SourceCapabilities, Violation, is_config_viable,
 };
 use display_types::cea861::{HdmiForumFrl, vic_to_mode};
 use display_types::{
-    ColorBitDepths, ColorCapabilities, DetailOrder, DtdArea, ModeSource, SinkInterface,
-    TypeIxStereoMode, VideoMode,
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DetailOrder, DtdArea, LinkMode,
+    ModeSource, SinkInterface, TypeIxStereoMode, VideoMode,
 };
 
 /// The mode of `vic`.
@@ -266,4 +267,88 @@ fn a_plain_entry_drives_for_a_source_without_stereo() {
 #[test]
 fn an_unused_slot_is_the_default() {
     assert_eq!(ModeSlot::default(), ModeSlot::EMPTY);
+}
+
+// ── verdicts ──────────────────────────────────────────────────────────────────
+
+/// The rules `mode` breaks on `listed`'s sink, over RGB at 8 bits on TMDS.
+fn broken_rules(listed: &[VideoMode], mode: &VideoMode, source: &SourceCapabilities) -> u32 {
+    let sink = sink(SinkModes::listed(listed));
+    let cable = CableCapabilities::unconstrained();
+    let config = CandidateConfig::new(
+        mode,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        LinkMode::Tmds,
+    );
+    let Err(violations) = is_config_viable(Inputs::new(&sink, source, &cable), &config) else {
+        return 0;
+    };
+    let unlisted = violations
+        .iter()
+        .any(|tagged| matches!(tagged.violation, Violation::ModeNotListed));
+    if unlisted { NOT_LISTED } else { OTHER }
+}
+
+const NOT_LISTED: u32 = 1;
+const OTHER: u32 = 2;
+
+/// 480i at 60 Hz as a detailed timing lists it, 720 wide.
+fn narrow_480i() -> VideoMode {
+    let mut mode = vic(6);
+    mode.width = 720;
+    mode.h_front_porch /= 2;
+    mode.h_sync_width /= 2;
+    mode.h_blank = mode.h_blank.map(|blank| blank / 2);
+    mode.pixel_clock_khz = Some(13_500);
+    dtd(0, mode)
+}
+
+#[test]
+fn a_mode_the_sink_does_not_list_is_refused_unless_accepted() {
+    let listed = [dtd(0, vic(4))];
+    let refusing = source(false);
+    let mut accepting = source(false);
+    accepting.quirks = QuirkFlags::ACCEPT_UNLISTED_MODES;
+    assert_eq!(broken_rules(&listed, &vic(4), &refusing), 0);
+    assert_eq!(broken_rules(&listed, &vic(16), &refusing), NOT_LISTED);
+    assert_eq!(broken_rules(&listed, &vic(16), &accepting), 0);
+    assert_eq!(broken_rules(&[], &vic(4), &refusing), NOT_LISTED);
+}
+
+/// Every mode the enumerator yields is listed: the entry it drives speaks for itself, in
+/// whatever form it is then checked.
+#[test]
+fn no_enumerated_mode_is_refused_as_unlisted() {
+    let mut untimed = VideoMode::new(1024, 768, 60u32, false);
+    untimed.source = Some(ModeSource::Standard {
+        place: None,
+        index: 0,
+        dmt_id: None,
+    });
+    let stereo = vic(16).with_type_ix_stereo(TypeIxStereoMode::Stereo);
+    let listed = [
+        narrow_480i(),
+        untimed,
+        dtd(1, vic(16)),
+        stereo,
+        vic(4),
+        dtd(2, vic(4)),
+    ];
+    let sink = sink(SinkModes::listed(&listed));
+    let source = source(true);
+    let cable = CableCapabilities::unconstrained();
+    let enumerator = DefaultEnumerator::default();
+    let mut slots = [ModeSlot::EMPTY; 6];
+    enumerator
+        .group(sink.modes, &mut slots)
+        .expect("a slot each");
+    let mut checked = 0;
+    for mode in driven(&enumerator, &sink, &source, &cable, &slots) {
+        assert_eq!(broken_rules(&listed, mode, &source), 0, "{mode:?}");
+        checked += 1;
+    }
+    // 480i, the untimed mode, and one each for VIC 4 and VIC 16: the rule calls VIC 16's
+    // stereo entry one mode with its plain one.
+    assert_eq!(checked, 4);
 }

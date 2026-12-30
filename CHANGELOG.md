@@ -89,6 +89,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mode listed with its pixels unrepeated (720x480i) in the form the link carries, so a
   configuration and a rejection hold it 1440 wide. A mode without a pixel clock takes the
   timing of a matching declaration that has one.
+- **A mode the sink does not list is refused** with `Violation::ModeNotListed`, by the new
+  first rule `ModeListedCheck` (`mode_listed`). Set `QuirkFlags::ACCEPT_UNLISTED_MODES` for a
+  custom mode, a fallback for a sink with no readable EDID, or a list of your own in
+  `SliceEnumerator`:
+
+  ```text
+  source.quirks |= QuirkFlags::ACCEPT_UNLISTED_MODES;
+  ```
+
+  An accepted unlisted mode has no `sources`. Listed is now what the candidate's declarations
+  say, for `RangeLimitScope::Unlisted` too: a mode of a listed VIC at another of its rates is
+  listed, and so is one the grouping rule calls one mode with an entry.
 - **The settings of the built-in rules are fields of `RuleOptions`**, which `Inputs` borrows:
   `Inputs::new` takes the defaults, and `with_rules` sets others, which `is_config_viable`, an
   engine and a negotiation then read alike. `RefreshRateCheck` and `TmdsClockCheck` are unit

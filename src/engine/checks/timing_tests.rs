@@ -1,11 +1,13 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
+use crate::enumerator::SameTiming;
 use crate::output::warning::{Violation, Warning};
 use crate::types::forum::hf_vsdb_facts;
 use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, CandidateConfig, Inputs, RuleOptions, SourceCapabilities};
 use crate::types::{ForumFacts, Limit};
+use display_types::ModeMatchExt;
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
 
@@ -13,10 +15,21 @@ fn mode(refresh_rate: u16) -> VideoMode {
     VideoMode::new(1920, 1080, refresh_rate, false)
 }
 
+/// `mode` as a sink that lists nothing has it.
+fn unlisted(mode: &VideoMode) -> crate::Declarations<'_> {
+    crate::Declarations::matching(
+        crate::SinkModes::listed(&[]),
+        None,
+        mode,
+        &|_: &VideoMode, _: &VideoMode| false,
+    )
+}
+
+/// A candidate of a mode the sink does not list, which the range limits bound.
 fn config(mode: &VideoMode) -> CandidateConfig<'_> {
     CandidateConfig {
         mode,
-        declarations: crate::Declarations::of(mode),
+        declarations: unlisted(mode),
         color_encoding: ColorFormat::Rgb444,
         bit_depth: ColorBitDepth::Depth8,
         link: display_types::LinkMode::Tmds,
@@ -517,7 +530,7 @@ fn pixel_clock_check_applies_to_frl_candidate() {
         Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default()),
         &CandidateConfig {
             mode: &m,
-            declarations: crate::Declarations::of(&m),
+            declarations: unlisted(&m),
             color_encoding: ColorFormat::Rgb444,
             bit_depth: ColorBitDepth::Depth8,
             link: link(HdmiForumFrl::Rate12Gbps4Lanes),
@@ -1306,6 +1319,16 @@ fn listed_modes(modes: alloc::vec::Vec<VideoMode>) -> crate::SinkModes<'static> 
     crate::SinkModes::listed(modes.leak())
 }
 
+/// A candidate of a mode the sink lists.
+fn listed_config(mode: &VideoMode) -> CandidateConfig<'_> {
+    CandidateConfig::new(
+        mode,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        LinkMode::Tmds,
+    )
+}
+
 /// `sink` listing `mode`, and the mode as the sink lists it: in its list, and naming a
 /// source.
 fn listing(
@@ -1322,78 +1345,28 @@ fn listing(
     (sink, mode)
 }
 
+/// The range bounds a mode by whether its candidate is listed, not by the mode itself.
 #[test]
 fn a_listed_mode_is_not_held_to_the_range() {
-    let (sink, listed) = listing(narrow_sink(), mode(24));
-    assert!(check(&sink, &listed).is_none());
-    assert!(check(&sink, &mode(30)).is_some());
-}
-
-/// A source says where a mode came from, not that its timing is unchanged: only the list
-/// counts.
-#[test]
-fn a_source_alone_does_not_list_a_mode() {
-    let (_, listed) = listing(narrow_sink(), mode(24));
-    assert!(check(&narrow_sink(), &listed).is_some());
-}
-
-#[test]
-fn a_mode_in_the_sinks_list_is_not_held_to_the_range() {
-    let mut sink = narrow_sink();
-    let timed = |rate: u16, clock_khz: u32| {
-        let mut mode = mode(rate);
-        mode.pixel_clock_khz = Some(clock_khz);
-        mode.h_front_porch = 638;
-        mode.v_front_porch = 4;
-        mode
+    let sink = narrow_sink();
+    let slow = mode(24);
+    let listed = CandidateConfig::new(
+        &slow,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        LinkMode::Tmds,
+    );
+    let source = tmds_only_source();
+    let cable = CableCapabilities::default();
+    let check = |config: &CandidateConfig<'_>| {
+        ConstraintRule::<Violation>::check(
+            &RefreshRateCheck,
+            Inputs::new(&sink, &source, &cable),
+            config,
+        )
     };
-    sink.modes = listed_modes(alloc::vec![timed(24, 297_000), mode(50)]);
-    assert!(check(&sink, &timed(24, 297_000)).is_none());
-    // The 23.976 Hz form: the rate rounds to the same hertz, the clock is 1000/1001 of it.
-    let mut ntsc = timed(24, 296_700);
-    ntsc.refresh_rate = Some(display_types::RefreshRate::fractional(24_000, 1001));
-    assert!(check(&sink, &ntsc).is_none());
-    // A mode that states no timing, and one like an entry that states none.
-    assert!(check(&sink, &mode(24)).is_none());
-    assert!(check(&sink, &mode(50)).is_none());
-}
-
-/// Each thing compared makes another mode of it.
-#[test]
-fn a_mode_differing_from_the_entry_is_not_listed() {
-    let mut entry = mode(24);
-    entry.pixel_clock_khz = Some(74_250);
-    let mut untimed = mode(50);
-    untimed.pixel_clock_khz = None;
-    let mut sink = narrow_sink();
-    sink.modes = listed_modes(alloc::vec![entry.clone(), untimed]);
-    let changed = |change: fn(&mut VideoMode)| {
-        let mut mode = entry.clone();
-        change(&mut mode);
-        mode
-    };
-    let others = [
-        ("width", changed(|m| m.width = 1280)),
-        ("height", changed(|m| m.height = 720)),
-        ("scan", VideoMode::new(1920, 1080, 24u16, true)),
-        (
-            "stereo",
-            changed(|m| m.stereo = display_types::StereoMode::FieldSequentialRightFirst),
-        ),
-        ("rate", changed(|m| m.refresh_rate = Some(30u16.into()))),
-        ("clock", changed(|m| m.pixel_clock_khz = Some(148_500))),
-        // Past the 1000/1001 pair, though within half a percent.
-        ("near clock", changed(|m| m.pixel_clock_khz = Some(74_600))),
-        ("horizontal blanking", changed(|m| m.h_front_porch = 1)),
-        ("vertical blanking", changed(|m| m.v_front_porch = 1)),
-    ];
-    for (what, other) in others {
-        assert!(check(&sink, &other).is_some(), "{what}");
-    }
-    // An entry without a timing lists no particular one.
-    let mut timed = mode(50);
-    timed.pixel_clock_khz = Some(600_000);
-    assert!(check(&sink, &timed).is_some(), "untimed entry");
+    assert!(check(&listed).is_none());
+    assert!(check(&config(&slow)).is_some());
 }
 
 #[test]
@@ -1403,7 +1376,7 @@ fn the_range_can_bound_listed_modes_too() {
     let violation = ConstraintRule::<Violation>::check(
         &RefreshRateCheck,
         Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default()).with_rules(&rules),
-        &config(&listed),
+        &listed_config(&listed),
     );
     assert!(violation.is_some());
 }
@@ -1417,7 +1390,7 @@ fn an_inverted_range_is_not_reported_for_a_mode_it_does_not_bound() {
             &RefreshRateCheck,
             Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default())
                 .with_rules(&RuleOptions::new().with_refresh_rate_scope(scope)),
-            &config(&listed),
+            &listed_config(&listed),
             &mut |_| warned += 1,
         );
         assert_eq!(warned, expected, "{scope:?}");
@@ -1434,12 +1407,19 @@ fn the_pixel_clock_maximum_bounds_a_listed_mode_only_when_asked() {
     fast.pixel_clock_khz = Some(148_500);
     assert!(pixel_clock_check(&sink, &fast).is_some());
     let (sink, listed) = listing(sink, fast);
-    assert!(pixel_clock_check(&sink, &listed).is_none());
+    assert!(
+        ConstraintRule::<Violation>::check(
+            &PixelClockCheck,
+            Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default()),
+            &listed_config(&listed),
+        )
+        .is_none()
+    );
     let violation = ConstraintRule::<Violation>::check(
         &PixelClockCheck,
         Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default())
             .with_rules(&RuleOptions::new().with_pixel_clock_scope(RangeLimitScope::All)),
-        &config(&listed),
+        &listed_config(&listed),
     );
     assert!(violation.is_some());
 }
@@ -1853,12 +1833,15 @@ fn a_repeated_mode_is_listed_at_the_width_the_link_carries() {
     );
     let carried = display_types::repeated_form(&listed);
     assert_eq!(carried.width, 1440);
+    let same = |a: &VideoMode, b: &VideoMode| SameTiming.same(a, b);
     for driven in [&listed, &carried] {
+        let mut candidate = config(driven);
+        candidate.declarations = crate::Declarations::matching(sink.modes, None, driven, &same);
         assert!(
             ConstraintRule::<Violation>::check(
                 &PixelClockCheck,
                 Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default()),
-                &config(driven)
+                &candidate
             )
             .is_none()
         );

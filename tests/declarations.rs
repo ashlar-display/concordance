@@ -7,8 +7,9 @@
 #![cfg(any(feature = "alloc", feature = "std"))]
 
 use concordance::engine::checks::RangeLimitScope;
-use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator};
+use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator, SliceEnumerator};
 use concordance::output::trace::DecisionStep;
+use concordance::types::source::QuirkFlags;
 use concordance::{
     CableCapabilities, CandidateConfig, Inputs, Limit, ModeSlot, NegotiatorBuilder, RuleOptions,
     SinkCapabilities, SinkConversion, SourceCapabilities, Support, TaggedViolation, Violation,
@@ -699,4 +700,35 @@ fn the_probe_checks_the_mode_that_would_be_driven() {
     assert_eq!(required(&narrow_480i()), Some(27));
     let untimed = VideoMode::new(1920, 1080, 60u16, false);
     assert_eq!(required(&untimed), Some(148));
+}
+
+// ── unlisted modes ────────────────────────────────────────────────────────────
+
+/// A caller's own mode is refused, and accepted on request with no sources to name.
+#[test]
+fn a_custom_mode_names_no_sources() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(4, false)];
+    let sink = sink(vec![svd(0, 4)], cea);
+    let cable = CableCapabilities::unconstrained();
+    let custom = [dtd(16)];
+    let mut source = tmds_only_source();
+    let builder = || NegotiatorBuilder::default().with_enumerator(SliceEnumerator::new(&custom));
+
+    let (configs, rejected) = builder().negotiate_with_log(Inputs::new(&sink, &source, &cable));
+    assert!(configs.is_empty() && !rejected.is_empty());
+    for rejection in rejected {
+        assert!(rejection.sources.is_empty());
+        assert!(
+            rejection
+                .violations
+                .iter()
+                .any(|tagged| matches!(tagged.violation, Violation::ModeNotListed))
+        );
+    }
+
+    source.quirks = QuirkFlags::ACCEPT_UNLISTED_MODES;
+    let configs = builder().negotiate(Inputs::new(&sink, &source, &cable));
+    assert!(!configs.is_empty());
+    assert!(configs.iter().all(|config| config.sources.is_empty()));
 }

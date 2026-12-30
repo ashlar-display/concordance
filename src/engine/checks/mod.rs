@@ -1,12 +1,14 @@
 mod color;
 mod dsc;
 mod frl;
+mod listed;
 mod source;
 mod timing;
 
 pub use color::{BitDepthCheck, ColorEncodingCheck, Ycbcr422Depth, Ycbcr422SdInterlaced};
 pub use dsc::DscCheck;
 pub use frl::{DviFrl, FrlCapacityCheck, FrlCeilingCheck};
+pub use listed::ModeListedCheck;
 pub use source::{
     InterlaceCheck, ScramblingCheck, SourceFormatCheck, SourceUnknownCheck, StereoCheck,
 };
@@ -27,6 +29,7 @@ use crate::output::warning::Violation;
 /// [`SourceUnknownCheck`] refuses nothing: it reports what the source does not state. A list
 /// without it loses [`Warning::SourceUnknown`][crate::Warning::SourceUnknown].
 pub static DEFAULT_CHECKS: CheckList<Violation> = &[
+    &ModeListedCheck,
     &InterlaceCheck,
     &StereoCheck,
     &FrlCeilingCheck,

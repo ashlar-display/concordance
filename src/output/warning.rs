@@ -244,6 +244,11 @@ pub enum Warning {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum Violation {
+    /// The sink does not list the mode
+    /// ([`Declarations::is_listed`][crate::Declarations::is_listed]).
+    #[error("the sink does not list the mode")]
+    ModeNotListed,
+
     /// The mode is interlaced, and the source outputs no interlaced modes.
     #[error("interlaced mode; the source outputs none")]
     InterlaceUnsupported,
