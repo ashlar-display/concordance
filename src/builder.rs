@@ -13,6 +13,7 @@ use crate::output::config::NegotiatedConfig;
 use crate::output::rejection::RejectedConfig;
 use crate::output::trace::{DecisionStep, ReasoningTrace};
 use crate::output::warning::{TaggedViolation, Warning};
+use crate::types::slot::VicPair;
 
 /// Return type of [`NegotiatorBuilder::negotiate_with_log`].
 pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W, V>>, Vec<RejectedConfig<V>>);
@@ -381,9 +382,9 @@ where
                         // the others.
                         let mut request = *inputs.request;
                         let vic35 = inputs.rules.repetition_vic35;
-                        let refused = request
-                            .pixel_repetition
-                            .filter(|&repetition| !allows(config.mode, repetition, vic35));
+                        let refused = request.pixel_repetition.filter(|&repetition| {
+                            !allows(VicPair::of(config.mode).vic(), repetition, vic35)
+                        });
                         if let Some(repetition) = refused {
                             request.pixel_repetition = None;
                             warnings.push(Warning::RepetitionNotAllowed { repetition }.into());

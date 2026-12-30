@@ -18,6 +18,7 @@ use core::marker::PhantomData;
 use display_types::{ResolvedDisplayConfig, SignalRange};
 
 use crate::output::warning::Warning;
+use crate::types::slot::VicPair;
 use crate::types::{CandidateConfig, Declarations, Inputs};
 
 mod aspect;
@@ -29,6 +30,7 @@ pub use aspect::{AspectChoice, AspectReason};
 pub use derived::Derived;
 pub use range::{DviCeRange, RangeReason, RgbRange, YcbcrRange};
 pub use repetition::RepetitionReason;
+// The negotiator needs `alloc`, and asks.
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub(crate) use repetition::allows;
 
@@ -144,10 +146,18 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
         config.range = range::derive(inputs, config.mode(), candidate.color_encoding, record);
         // A mode widened only here states what that added.
         let widened = candidate.widened_repetition.max(config.pixel_repetition);
-        let repetition = repetition::derive(inputs, config.mode(), widened, record);
-        let mut mode = config.mode().clone();
-        mode.picture_aspect = aspect::derive(inputs, &mode, permitting, record);
-        config.with_mode(mode).with_pixel_repetition(repetition)
+        // One lookup for the values that are read off the VIC.
+        let vics = VicPair::of(config.mode());
+        let repetition = repetition::derive(inputs, vics.vic(), widened, record);
+        let aspect = aspect::derive(inputs, vics, permitting, record);
+        // `with_mode` brings the mode into the form the link carries again, which costs a
+        // lookup, and the repetition is stated after it.
+        if aspect != config.mode().picture_aspect {
+            let mut mode = config.mode().clone();
+            mode.picture_aspect = aspect;
+            config = config.with_mode(mode);
+        }
+        config.with_pixel_repetition(repetition)
     }
 }
 

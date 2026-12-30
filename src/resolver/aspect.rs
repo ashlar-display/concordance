@@ -1,7 +1,7 @@
 //! The picture aspect: what is asked for, else what the sink's permitting declarations state.
 
+use display_types::PictureAspect;
 use display_types::cea861::vic_to_mode;
-use display_types::{PictureAspect, VideoMode};
 
 use crate::output::warning::Warning;
 use crate::resolver::{Derived, Recorder};
@@ -51,16 +51,16 @@ fn aspect_of(vic: u8) -> Option<PictureAspect> {
     vic_to_mode(vic)?.picture_aspect
 }
 
-/// The picture aspect of `mode`, as the link carries it, permitted by `permitting`, with what
+/// The picture aspect of the mode of the VIC pair `pair`, permitted by `permitting`, with what
 /// there is to say about it recorded.
 pub(super) fn derive<W: From<Warning>>(
     inputs: Inputs<'_>,
-    mode: &VideoMode,
+    pair: VicPair,
     permitting: Declarations<'_>,
     record: &mut dyn Recorder<W>,
 ) -> Option<PictureAspect> {
     // The VIC and the other member of its aspect pair, the lower first.
-    let mut vics = VicPair::of(mode).vics();
+    let mut vics = pair.vics();
     vics.sort_unstable();
     if let Some(aspect) = inputs.request.picture_aspect {
         // Without a VIC there is nothing it could differ from.

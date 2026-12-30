@@ -132,10 +132,15 @@ pub(super) fn derive<W: From<Warning>>(
         });
         return value;
     }
-    let default = format_default_range(mode, encoding, sink.interface);
     // A CE mode is one whose RGB an HDMI sink reads as limited by default.
-    let ce = format_default_range(mode, ColorFormat::Rgb444, SinkInterface::Hdmi)
-        == SignalRange::Limited;
+    let hdmi_rgb = format_default_range(mode, ColorFormat::Rgb444, SinkInterface::Hdmi);
+    let ce = hdmi_rgb == SignalRange::Limited;
+    // The call above looks the mode's VIC up, so its answer is not asked for again.
+    let default = if encoding == ColorFormat::Rgb444 && !dvi {
+        hdmi_rgb
+    } else {
+        format_default_range(mode, encoding, sink.interface)
+    };
     let decided = |value, reason| (value, reason, true);
     let kept = |choice| (default, RangeReason::FormatDefault, choice);
     let rules = inputs.rules;
