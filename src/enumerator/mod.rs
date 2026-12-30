@@ -21,9 +21,9 @@ use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkModes, S
 /// by the pipeline before ranking.
 ///
 /// A sink's list holds one entry per declaration, so one timing can be in it several times.
-/// The enumerator says which entries are one mode, offers each mode once, and works on storage the caller lends: one
-/// [`ModeSlot`] for each entry of the list. [`group`][Self::group] fills the slots, and
-/// [`enumerate`][Self::enumerate] reads them.
+/// The enumerator says which entries are one mode, offers each mode once, and works on storage
+/// the caller lends: one [`ModeSlot`] for each entry of the list. [`group`][Self::group] fills
+/// the slots, and [`enumerate`][Self::enumerate] reads them.
 ///
 /// An enumerator need not set [`CandidateConfig::declarations`]: the negotiator does, from the
 /// sink's list and [`one_mode`][Self::one_mode].

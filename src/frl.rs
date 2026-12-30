@@ -445,7 +445,8 @@ impl<'a> FrlCapacityInput<'a> {
     /// The input for `mode` at `rate`, in `encoding` and `depth`, with `audio`.
     ///
     /// A mode sent with its pixels repeated, given at its unrepeated width (720x480i), is taken
-    /// at the width and clock the link carries, as [`repeated_form`][display_types::repeated_form] gives them.
+    /// at the width and clock the link carries, as
+    /// [`repeated_form`][display_types::repeated_form] gives them.
     ///
     /// `h_active` is the mode's width plus both horizontal borders, `v_active` its height
     /// plus both vertical borders (as amdgpu counts the active lines). A mode's `v_border`

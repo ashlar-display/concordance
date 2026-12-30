@@ -120,7 +120,8 @@ let first = enumerator
 // A mode the sink does not list is refused, unless the source says to accept it: a custom
 // mode, or a list of your own in `SliceEnumerator`.
 let custom = vic_to_mode(1).unwrap();
-let config = CandidateConfig::new(&custom, ColorFormat::Rgb444, ColorBitDepth::Depth8, LinkMode::Tmds);
+let config =
+    CandidateConfig::new(&custom, ColorFormat::Rgb444, ColorBitDepth::Depth8, LinkMode::Tmds);
 assert!(is_config_viable(inputs, &config).is_err());
 let mut accepting = SourceCapabilities::unknown();
 accepting.quirks = QuirkFlags::ACCEPT_UNLISTED_MODES;
