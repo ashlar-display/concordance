@@ -98,7 +98,7 @@ pub(crate) fn for_one_mode<T>(
 
 /// The extra copies of each pixel that make `to` out of `from`: none where their widths are
 /// the same.
-fn added_copies(from: &VideoMode, to: &VideoMode) -> Option<PixelRepetition> {
+pub(crate) fn added_copies(from: &VideoMode, to: &VideoMode) -> Option<PixelRepetition> {
     let copies = to.width.checked_div(from.width)?.checked_sub(1)?;
     let copies = u8::try_from(copies).ok().filter(|&copies| copies > 0)?;
     PixelRepetition::new(copies)

@@ -15,9 +15,11 @@
 
 use core::marker::PhantomData;
 
-use display_types::{ResolvedDisplayConfig, SignalRange};
+use display_types::ResolvedDisplayConfig;
 
+use crate::checked_mode::added_copies;
 use crate::output::warning::Warning;
+use crate::repetition::link_form;
 use crate::types::slot::VicPair;
 use crate::types::{CandidateConfig, Declarations, Inputs};
 
@@ -134,30 +136,25 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
         permitting: Declarations<'_>,
         record: &mut dyn Recorder<W>,
     ) -> ResolvedDisplayConfig {
-        // The mode in the form the link carries, which the values are derived from. Its range
-        // is derived next.
-        let mut config = ResolvedDisplayConfig::new(
-            candidate.mode.clone(),
+        // The mode in the form the link carries, which the values are derived from.
+        let mut mode = link_form(candidate.mode).unwrap_or_else(|| candidate.mode.clone());
+        // A mode widened only here states what that added.
+        let widened = candidate
+            .widened_repetition
+            .max(added_copies(candidate.mode, &mode));
+        let range = range::derive(inputs, &mode, candidate.color_encoding, record);
+        // One lookup for the values that are read off the VIC.
+        let vics = VicPair::of(&mode);
+        let repetition = repetition::derive(inputs, vics.vic(), widened, record);
+        mode.picture_aspect = aspect::derive(inputs, vics, permitting, record);
+        ResolvedDisplayConfig::new(
+            mode,
             candidate.color_encoding,
             candidate.bit_depth,
             candidate.link,
-            SignalRange::Full,
-        );
-        config.range = range::derive(inputs, config.mode(), candidate.color_encoding, record);
-        // A mode widened only here states what that added.
-        let widened = candidate.widened_repetition.max(config.pixel_repetition);
-        // One lookup for the values that are read off the VIC.
-        let vics = VicPair::of(config.mode());
-        let repetition = repetition::derive(inputs, vics.vic(), widened, record);
-        let aspect = aspect::derive(inputs, vics, permitting, record);
-        // `with_mode` brings the mode into the form the link carries again, which costs a
-        // lookup, and the repetition is stated after it.
-        if aspect != config.mode().picture_aspect {
-            let mut mode = config.mode().clone();
-            mode.picture_aspect = aspect;
-            config = config.with_mode(mode);
-        }
-        config.with_pixel_repetition(repetition)
+            range,
+        )
+        .with_pixel_repetition(repetition)
     }
 }
 
