@@ -764,7 +764,7 @@ fn a_sink_is_built_by_hand() {
         .with_base_encoding(full.base_encoding)
         .with_hdmi_vsdb(full.hdmi_vsdb)
         .with_vsdb_max_tmds_mhz(full.vsdb_max_tmds_mhz)
-        .with_forum(full.forum.clone())
+        .with_forum(full.forum)
         .with_hdr_static(full.hdr_static)
         .with_colorimetry(full.colorimetry)
         .with_audio(full.audio)
@@ -773,6 +773,19 @@ fn a_sink_is_built_by_hand() {
         .with_audio_3d_descriptors(full.audio_3d_descriptors)
         .with_preference(full.preference);
     assert_eq!(built, full);
+}
+
+/// A sink is a value: built at compile time, and copied.
+#[test]
+fn a_sink_is_a_constant_and_a_copy() {
+    const SINK: SinkCapabilities<'static> =
+        SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::listed(&[]));
+    let (first, second) = (SINK, SINK);
+    assert_eq!(first, second);
+    assert_eq!(first.color_capabilities, ColorCapabilities::default());
+    let forum = ForumFacts::default();
+    let copies: [ForumFacts; 2] = [forum; 2];
+    assert_eq!(copies[0], forum);
 }
 
 #[cfg(feature = "serde")]

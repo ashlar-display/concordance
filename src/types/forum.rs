@@ -8,7 +8,7 @@ use display_types::cea861::{ForumBlocks, HdmiForumDsc, HdmiForumFrl, HdmiForumSi
 /// Built from the blocks by [`from_blocks`][Self::from_blocks], or by hand from
 /// [`new`][Self::new].
 #[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),

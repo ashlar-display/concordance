@@ -65,6 +65,12 @@ bitflags::bitflags! {
         /// [`RuleOptions::refresh_rate_scope`][crate::RuleOptions::refresh_rate_scope] says
         /// otherwise, so the flag matters for those.
         const IGNORE_REFRESH_RATE_RANGE = 1 << 0;
+        /// Accept a mode the sink does not list: a custom mode, a fallback for a sink with
+        /// no readable EDID, or a caller's own list. Without it,
+        /// [`ModeListedCheck`][crate::engine::checks::ModeListedCheck] refuses the mode with
+        /// [`Violation::ModeNotListed`][crate::output::warning::Violation::ModeNotListed].
+        /// The sink's range limits still bound an unlisted mode.
+        const ACCEPT_UNLISTED_MODES = 1 << 1;
     }
 }
 
@@ -242,7 +248,8 @@ impl SourceCapabilities {
 }
 
 /// A source that states everything and restricts nothing over TMDS: no TMDS limit, no FRL,
-/// no DSC, every format at every depth.
+/// no DSC, every format at every depth. It accepts unlisted modes, for tests of the other
+/// rules.
 #[cfg(test)]
 pub(crate) fn tmds_only_source() -> SourceCapabilities {
     use display_types::{ColorBitDepth, ColorBitDepths};
@@ -258,9 +265,11 @@ pub(crate) fn tmds_only_source() -> SourceCapabilities {
     formats.ycbcr444 = every_depth;
     formats.ycbcr422 = every_depth;
     formats.ycbcr420 = every_depth;
-    SourceCapabilities::new(u32::MAX, HdmiForumFrl::NotSupported)
+    let mut source = SourceCapabilities::new(u32::MAX, HdmiForumFrl::NotSupported)
         .with_formats(Limit::Known(formats))
-        .with_dsc(Support::No)
+        .with_dsc(Support::No);
+    source.quirks = QuirkFlags::ACCEPT_UNLISTED_MODES;
+    source
 }
 
 #[cfg(test)]

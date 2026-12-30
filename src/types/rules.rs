@@ -1,7 +1,7 @@
 //! The settings of the built-in rules.
 
 use crate::engine::checks::{
-    DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, SCRAMBLED_ABOVE_MHZ,
+    DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, SCRAMBLING_THRESHOLD_MHZ,
     ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 
@@ -103,7 +103,7 @@ impl RuleOptions {
             refresh_rate_scope: RangeLimitScope::Unlisted,
             pixel_clock_scope: RangeLimitScope::Unlisted,
             scdc_requirement: ScdcRequirement::NotRequired,
-            unstated_hdmi_tmds_mhz: Some(SCRAMBLED_ABOVE_MHZ),
+            unstated_hdmi_tmds_mhz: Some(SCRAMBLING_THRESHOLD_MHZ),
             tmds_rate_choice: TmdsRateChoice::ForumWhereStated,
             ycbcr422_sink_rate: Ycbcr422SinkRate::AsSent,
             ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::Allowed,

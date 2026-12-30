@@ -1,9 +1,9 @@
 use display_types::{
-    ColorBitDepth, ColorFormat, LinkMode, StereoMode, TypeIxStereoMode, VideoMode,
+    ColorBitDepth, ColorFormat, LinkMode, TMDS_SCRAMBLING_THRESHOLD_KHZ, VideoMode,
 };
 
 use crate::diagnostic::Diagnostic;
-use crate::engine::checks::timing::{SCRAMBLED_ABOVE_MHZ, tmds_rate_khz};
+use crate::engine::checks::timing::tmds_rate_khz;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{UnknownLimits, Violation, Warning};
 use crate::types::{CandidateConfig, Inputs, Limit, Support};
@@ -26,24 +26,20 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for InterlaceCheck {
     fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, _: &mut dyn FnMut(Warning)) {}
 }
 
-/// Whether `mode` is a stereo timing: `stereo` set, or `type_ix_stereo` `Stereo`. A timing
-/// that is mono or stereo by the user's choice is not one.
-fn is_stereo(mode: &VideoMode) -> bool {
-    mode.stereo != StereoMode::None || mode.type_ix_stereo == Some(TypeIxStereoMode::Stereo)
-}
-
 /// Refuses a stereo timing for a source whose
 /// [`stereo`][crate::SourceCapabilities::stereo] is `false`.
 ///
-/// A stereo timing is one an EDID or DisplayID timing marks as such. `stereo` means that the
+/// A stereo timing is one an EDID or DisplayID timing marks as such
+/// ([`VideoMode::is_stereo`]). `stereo` means that the
 /// source adds the 3D signalling itself: the configuration does not carry it. HDMI 3D sent
 /// on an ordinary mode is not seen, so this neither offers nor refuses it.
 ///
-/// A timing is refused if every declaration that says something about it declares it stereo,
-/// so one the sink also declares without stereo is taken. The mode that is driven may still
-/// be an entry that marks it so: `resolved.mode()` can then carry a
-/// [`type_ix_stereo`][display_types::VideoMode::type_ix_stereo] of `Stereo`, and `sources`
-/// names the declarations without it.
+/// A timing is refused if every declaration that says something about it declares it stereo.
+/// Under the default grouping rule
+/// ([`SameTiming`][crate::enumerator::SameTiming]) a stereo entry and a plain one are two
+/// modes, so the plain one is offered and the stereo one refused. A caller's own rule can
+/// make them one mode, which is then taken: the mode that is driven is an entry that is not
+/// stereo, and `sources` names the declarations without stereo.
 ///
 /// That a source which does not signal 3D refuses the timing is a choice: Linux refuses a
 /// stereo detailed timing as it decodes it (`4dce97c6c265`,
@@ -59,7 +55,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for StereoCheck {
     }
 
     fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
-        (!inputs.source.stereo && config.deciding().all(is_stereo))
+        (!inputs.source.stereo && config.deciding().all(VideoMode::is_stereo))
             .then(|| Violation::StereoUnsupported.into())
     }
 
@@ -86,7 +82,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ScramblingCheck {
             return None;
         }
         let required_khz = tmds_rate_khz(config.mode, config.color_encoding, config.bit_depth)?;
-        (required_khz > u32::from(SCRAMBLED_ABOVE_MHZ) * 1000)
+        (required_khz > TMDS_SCRAMBLING_THRESHOLD_KHZ)
             .then(|| Violation::ScramblingUnsupported { required_khz }.into())
     }
 

@@ -182,11 +182,9 @@ fn a_stereo_timing_needs_a_source_that_signals_3d() {
 
 /// One declaration without stereo permits the timing; one without a timing says nothing
 /// about a driven one.
-// A candidate has more than one declaration only with alloc.
-#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn a_timing_is_stereo_if_every_declaration_that_describes_it_says_so() {
-    use crate::types::Declarations;
+    use crate::types::{Declarations, SinkModes};
     use display_types::TypeIxStereoMode;
 
     let mut plain = VideoMode::new(1920, 1080, 60u16, false);
@@ -194,13 +192,16 @@ fn a_timing_is_stereo_if_every_declaration_that_describes_it_says_so() {
     let stereo = plain.clone().with_type_ix_stereo(TypeIxStereoMode::Stereo);
     let untimed = VideoMode::new(1920, 1080, 60u16, false);
 
-    let refused = |declarations: &[&VideoMode]| {
+    let every = |_: &VideoMode, _: &VideoMode| true;
+    let refused = |listed: &[&VideoMode]| {
+        let listed: alloc::vec::Vec<VideoMode> = listed.iter().map(|&mode| mode.clone()).collect();
         let sink = hdmi_sink();
         let source = tmds_only_source();
         let cable = CableCapabilities::unconstrained();
         let mut config =
             CandidateConfig::new(&stereo, ColorFormat::Rgb444, ColorBitDepth::Depth8, TMDS);
-        config.declarations = Declarations::group(declarations.into()).unwrap();
+        config.declarations =
+            Declarations::matching(SinkModes::listed(&listed), None, &stereo, &every);
         ConstraintRule::<Violation>::check(
             &StereoCheck,
             Inputs::new(&sink, &source, &cable),

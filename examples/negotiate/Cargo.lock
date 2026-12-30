@@ -21,7 +21,7 @@ dependencies = [
 [[package]]
 name = "display-types"
 version = "0.8.1"
-source = "git+https://github.com/ashlar-display/display-types?rev=8da50e77077de43712ae5cd73bd9186a3487b2f8#8da50e77077de43712ae5cd73bd9186a3487b2f8"
+source = "git+https://github.com/ashlar-display/display-types?rev=411c8ce6c81df0706ab4217bdf55582f906f6024#411c8ce6c81df0706ab4217bdf55582f906f6024"
 dependencies = [
  "bitflags",
  "serde",
@@ -39,7 +39,7 @@ dependencies = [
 [[package]]
 name = "piaf"
 version = "0.12.0"
-source = "git+https://github.com/ashlar-display/piaf?rev=fe2a946039fb6eb5e3ce4db98d3bd4df9f5282ad#fe2a946039fb6eb5e3ce4db98d3bd4df9f5282ad"
+source = "git+https://github.com/ashlar-display/piaf?rev=bec3d41ab973aeb24734378b97fdea84d857e72b#bec3d41ab973aeb24734378b97fdea84d857e72b"
 dependencies = [
  "bitflags",
  "display-types",

@@ -24,17 +24,24 @@ engine's concern.
 
 ## The trait
 
-```rust
+```text
 pub trait CandidateEnumerator {
-    type Iter<'a>: Iterator<Item = CandidateConfig<'a>>
+    type Iter<'a>: Iterator<Item = CandidateConfig<'a>> + Clone
     where
         Self: 'a;
 
-    fn enumerate<'a>(&'a self, inputs: Inputs<'a>) -> Self::Iter<'a>;
+    /// Says which entries of `modes` are one mode, in `slots`, one for each entry. The
+    /// default leaves every entry by itself.
+    fn group(&self, modes: SinkModes<'_>, slots: &mut [ModeSlot]) -> Result<(), SlotsTooSmall>;
 
-    /// `alloc` only: the rule and order the enumerator groups declarations by, for the
-    /// trace. `None`, the default, for one that does not group.
-    fn grouping(&self) -> Option<(MatchKind, OrderKind)> { None }
+    /// The rule and order, for the trace. `None`, the default, for one that does not group.
+    fn grouping(&self) -> Option<(MatchKind, OrderKind)>;
+
+    /// Whether two modes are one: the grouping rule. `SameTiming` by default.
+    fn one_mode(&self, a: &VideoMode, b: &VideoMode) -> bool;
+
+    /// The candidates, over the slots `group` filled for `inputs.sink.modes`.
+    fn enumerate<'a>(&'a self, inputs: Inputs<'a>, slots: &'a [ModeSlot]) -> Self::Iter<'a>;
 }
 ```
 
@@ -43,7 +50,7 @@ concrete iterator without boxing. Both built-in enumerators return `EnumeratorIt
 
 The trait is the plug-in point for `NegotiatorBuilder`:
 
-```rust
+```text
 NegotiatorBuilder::default()                    // En = DefaultEnumerator
     .with_enumerator(SliceEnumerator::new(&modes)) // En = SliceEnumerator<'_>
 ```
@@ -51,43 +58,51 @@ NegotiatorBuilder::default()                    // En = DefaultEnumerator
 `NegotiatorBuilder` is generic over `En: CandidateEnumerator`; the enumerator slot is
 statically dispatched — no `dyn`, no allocation.
 
-`enumerate` is called once per `NegotiatorBuilder::negotiate` call. The returned
-iterator is driven to exhaustion by the pipeline; the enumerator itself is not mutated.
+`negotiate` allocates a slot for each mode, calls `group` and `enumerate` once, and drives
+the iterator to exhaustion. A caller without an allocator does the same with slots of its
+own: fewer slots than modes is `SlotsTooSmall`, and nothing is written. Slots of another list,
+or never filled, give wrong or no groups and never a panic.
+
+An enumerator need not set `CandidateConfig::declarations`: `negotiate` and
+`is_config_viable` set them from the sink's list and `one_mode`, so an enumerator of one's
+own need not group at all. Its modes must be listed, or the source must accept unlisted ones.
 
 ## The two concrete types
 
-### `SliceEnumerator<'modes>`
+Both are available in every build (bare `no_std`, `alloc`, `std`).
 
-Available in all feature tiers (bare `no_std`, `alloc`, `std`).
+### `SliceEnumerator<'modes>`
 
 The caller provides the mode list as a borrowed slice:
 
-```rust
+```text
 let enumerator = SliceEnumerator::new(&modes);
 ```
 
-This is the right choice for embedded targets and for tests that want a controlled mode set.
+This is for a caller's own list and for tests that want a controlled mode set. It does not
+group: each entry of its slice is a mode of its own.
 
 ### `DefaultEnumerator`
 
-Available in `alloc` and `std` tiers only (its groups and candidates need a `Vec`).
+It offers the modes of `sink.modes`. That list holds one entry per declaration, so one timing
+can be in it several times (a detailed timing descriptor, a Short Video Descriptor, the YCbCr
+4:2:0 Video Data Block). The enumerator groups them into the slots and yields each mode once:
 
-It borrows `sink.modes` inside `enumerate()`. That list holds one entry per
-declaration, so one timing can be in it several times (a detailed timing descriptor, a Short
-Video Descriptor, the YCbCr 4:2:0 Video Data Block). The enumerator groups them and yields
-each mode once:
+- a match rule (`ModeMatch`, by default `SameTiming`) decides which entries are one mode;
+- an order (`ModeOrder`, by default `DetailOrder`) picks the entry that is driven, and for a
+  source without stereo it is an entry that is not stereo, where the group has one.
 
-- a match rule (`ModeMatch`, by default `ExactTiming`) decides which entries are one mode;
-- an order (`ModeOrder`, by default `DetailOrder`) picks the entry that is driven;
-- the candidate carries every entry of its group in `CandidateConfig::declarations`.
+`SameTiming` is display-types' `ExactTiming` with three differences: both modes are compared
+in the form the link carries, so 480i listed 720 wide and 1440 wide is one mode; the stated
+refresh rate is not compared between two timings whose pixel clock and blanking are stated
+and agree; and a stereo timing and one that is not are two modes.
 
-```rust
+```text
 let enumerator = DefaultEnumerator::default(); // what NegotiatorBuilder::default() uses
 let ungrouped = DefaultEnumerator::new(|_: &VideoMode, _: &VideoMode| Some(()), DetailOrder);
 ```
 
-Both types return the same `EnumeratorIter<'a>`. `SliceEnumerator` does not group: each
-entry of its slice is a mode of its own.
+A list longer than `GroupSlot::MAX_CAPACITY` has each entry past it as a mode of its own.
 
 ## Candidate dimensions
 
@@ -112,7 +127,7 @@ per-candidate. Three axes are pre-filtered against the inputs:
 **Color encodings** — include only those where the sink declares at least one depth in
 the candidate set `[Depth8, Depth10, Depth12, Depth16]`:
 
-```rust
+```text
 ALL_DEPTHS.iter().any(|&d| sink.color_capabilities.for_format(enc).supports(d))
 ```
 
@@ -137,7 +152,7 @@ that `FrlCeilingCheck` would immediately reject. TMDS follows them, once and alw
 support DSC (`dsc_1p2`), or the source's DSC is unknown.
 
 If `enc_len == 0` after filtering (the sink declares no usable color capabilities),
-`enumerate()` constructs the iterator with `mode_idx = modes.len()`, making it
+`enumerate()` constructs the iterator with `mode_idx` at the number of modes, making it
 immediately exhausted. No special-casing is needed in `next()`.
 
 This pre-filtering is a performance optimisation, not a policy decision. The constraint
@@ -149,9 +164,11 @@ check list. Pre-filtering cannot cause a viable candidate to be silently skipped
 A lazy struct that advances through the Cartesian product without any heap allocation.
 All dimension arrays are fixed-size and stored inline.
 
-```rust
+```text
 pub struct EnumeratorIter<'a> {
-    modes:     &'a [VideoMode],
+    modes:      /* a slice, or the groups read from the slots */,
+    mode_count: usize,
+    current:    Option<&'a VideoMode>,
     encodings: [ColorFormat; 4],        enc_len:  usize,
     depths:    [[ColorBitDepth; 4]; 4], dep_lens: [usize; 4],
     links:     [LinkMode; 13],          link_len: usize,
@@ -165,7 +182,7 @@ pub struct EnumeratorIter<'a> {
 ```
 
 `Iterator::next()` advances the innermost index first, carrying into the next index when
-it wraps, exactly like an odometer. When `mode_idx == modes.len()` the iterator is
+it wraps, exactly like an odometer. When `mode_idx == mode_count` the iterator is
 exhausted. This sentinel is also set at construction time when any outer dimension is
 empty (see pre-filtering), so `next()` requires no additional empty-dimension checks.
 
@@ -173,8 +190,8 @@ The depth bound for the current position is `dep_lens[enc_idx]`; when `enc_idx` 
 `dep_idx` resets to 0 and the new bound applies automatically. This means only valid
 `(encoding, depth)` pairs are ever emitted.
 
-The candidate borrows `&self.modes[mode_idx]` directly — no copy until acceptance in
-`NegotiatedConfig`.
+The candidate borrows the mode from the sink's list or the caller's slice — no copy until
+acceptance in `NegotiatedConfig`.
 
 ## Iteration order
 
@@ -202,8 +219,8 @@ a detailed timing and a Short Video Descriptor can all describe the same mode, a
 its own entry in `SinkCapabilities::modes`, with its own `ModeSource`.
 
 `DefaultEnumerator` groups the entries that its rule calls one mode, and yields one candidate
-per group (see above). Nothing is removed: the list keeps every entry, and the candidate
-carries every declaration of its group.
+per group (see above). Nothing is removed: the list keeps every entry, and each candidate is
+checked with every entry that is its mode (`Declarations`).
 
 `SliceEnumerator` does not group.
 

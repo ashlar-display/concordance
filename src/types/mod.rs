@@ -6,6 +6,7 @@ pub mod forum;
 pub mod inputs;
 pub mod rules;
 pub mod sink;
+pub mod slot;
 pub mod source;
 
 pub use cable::CableCapabilities;
@@ -19,4 +20,5 @@ pub use sink::{
     YcbcrFlagsRevision,
 };
 pub use sink::{SinkCapabilities, SinkModes, SinkPreference};
+pub use slot::{ModeSlot, SlotsTooSmall};
 pub use source::{Limit, SourceCapabilities, Support};

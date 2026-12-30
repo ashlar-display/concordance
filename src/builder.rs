@@ -1,9 +1,11 @@
 //! Pipeline builder for wiring together the three negotiation components.
 
+use alloc::vec;
 use alloc::vec::Vec;
 
-use display_types::{ModeSource, ResolvedDisplayConfig, format_default_range};
+use display_types::{ModeSource, ResolvedDisplayConfig, VideoMode, format_default_range};
 
+use crate::checked_mode::checked_mode;
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
 use crate::enumerator::{CandidateEnumerator, DefaultEnumerator};
@@ -16,7 +18,7 @@ use crate::output::warning::TaggedViolation;
 pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W, V>>, Vec<RejectedConfig<V>>);
 use crate::ranker::policy::NegotiationPolicy;
 use crate::ranker::{ConfigRanker, DefaultRanker};
-use crate::types::{CandidateConfig, Declarations, Inputs, SinkCapabilities};
+use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkCapabilities};
 
 /// Wires the three pipeline components together and drives the negotiation run.
 ///
@@ -122,10 +124,18 @@ impl<E, En, R> NegotiatorBuilder<E, En, R> {
     }
 }
 
+/// The sink's entries among `declarations`: none for a mode it does not list.
+fn listed<'s, 'a: 's>(
+    declarations: &'s Declarations<'a>,
+) -> impl Iterator<Item = &'a VideoMode> + 's {
+    let is_listed = declarations.is_listed();
+    declarations.iter().filter(move |_| is_listed)
+}
+
 impl<E, En, R> NegotiatorBuilder<E, En, R>
 where
     E: ConstraintEngine,
-    En: CandidateEnumerator,
+    En: CandidateEnumerator + Sync,
     R: ConfigRanker<Warning = E::Warning>,
 {
     /// Runs the negotiation pipeline and returns a ranked list of viable configurations.
@@ -167,6 +177,10 @@ where
         config: &CandidateConfig<'_>,
         trace: &mut ReasoningTrace<E::Violation>,
     ) -> Vec<ModeSource> {
+        // The sink declares nothing of a mode it does not list.
+        if !config.declarations.is_listed() {
+            return Vec::new();
+        }
         // A candidate with one declaration has been checked already.
         let several = config.declarations.iter().nth(1).is_some();
         let mut sources = Vec::new();
@@ -197,56 +211,79 @@ where
         let grouping = self.enumerator.grouping();
         let mut rejected: Vec<RejectedConfig<E::Violation>> = Vec::new();
 
-        for config in self.enumerator.enumerate(inputs) {
-            match self.engine.check(inputs, &config) {
-                Ok(warnings) => {
-                    let mut trace = ReasoningTrace::new();
-                    if let Some((rule, order)) = grouping {
-                        trace.steps.push(DecisionStep::Grouped {
-                            rule,
-                            order,
-                            declarations: config.declarations.iter().count(),
-                        });
-                    }
-                    let negotiated = NegotiatedConfig {
-                        sources: self.permitting_sources(inputs, &config, &mut trace),
-                        resolved: ResolvedDisplayConfig::new(
-                            config.mode.clone(),
-                            config.color_encoding,
-                            config.bit_depth,
-                            config.link,
-                            format_default_range(
-                                config.mode,
-                                config.color_encoding,
-                                sink.interface,
-                            ),
-                        ),
-                        warnings: warnings.into_vec(),
-                        trace,
-                    };
+        let mut slots = vec![ModeSlot::EMPTY; sink.modes.len()];
+        // A slot for each mode, so there is no shortage to report.
+        let grouped = self.enumerator.group(sink.modes, &mut slots);
+        debug_assert!(grouped.is_ok(), "{grouped:?} with a slot for each mode");
 
-                    // O(n²) dedup — candidate lists are small enough that this is acceptable.
-                    let is_dup = accepted.iter().any(|c| c.resolved == negotiated.resolved);
-                    if !is_dup {
-                        accepted.push(negotiated);
+        // Taken by itself, so that only the enumerator need be `Sync`.
+        let enumerator = &self.enumerator;
+        let one_mode = |a: &VideoMode, b: &VideoMode| enumerator.one_mode(a, b);
+        let mut candidates = self.enumerator.enumerate(inputs, &slots).peekable();
+        // An enumerator yields a mode's candidates together, so the mode that is checked and
+        // its declarations are worked out once for each run of them.
+        while let Some(first) = candidates.next() {
+            let mode = first.mode;
+            let checked = checked_mode(sink.modes, Some(&slots), mode, &one_mode);
+            let driven = checked.as_ref().unwrap_or(mode);
+            let declarations = Declarations::matching(sink.modes, Some(&slots), driven, &one_mode);
+            let mut next = Some(first);
+            while let Some(candidate) = next {
+                let config = CandidateConfig {
+                    mode: driven,
+                    declarations,
+                    ..candidate
+                };
+                match self.engine.check(inputs, &config) {
+                    Ok(warnings) => {
+                        let mut trace = ReasoningTrace::new();
+                        if let Some((rule, order)) = grouping {
+                            trace.steps.push(DecisionStep::Grouped {
+                                rule,
+                                order,
+                                declarations: listed(&config.declarations).count(),
+                            });
+                        }
+                        let negotiated = NegotiatedConfig {
+                            sources: self.permitting_sources(inputs, &config, &mut trace),
+                            resolved: ResolvedDisplayConfig::new(
+                                config.mode.clone(),
+                                config.color_encoding,
+                                config.bit_depth,
+                                config.link,
+                                format_default_range(
+                                    config.mode,
+                                    config.color_encoding,
+                                    sink.interface,
+                                ),
+                            ),
+                            warnings: warnings.into_vec(),
+                            trace,
+                        };
+
+                        // O(n²) dedup — candidate lists are small enough that this is
+                        // acceptable.
+                        let is_dup = accepted.iter().any(|c| c.resolved == negotiated.resolved);
+                        if !is_dup {
+                            accepted.push(negotiated);
+                        }
+                    }
+                    Err(violations) => {
+                        if collect_rejections {
+                            rejected.push(RejectedConfig {
+                                mode: config.mode.clone(),
+                                color_encoding: config.color_encoding,
+                                bit_depth: config.bit_depth,
+                                link: config.link,
+                                violations: violations.into_vec(),
+                                sources: listed(&config.declarations)
+                                    .filter_map(|declaration| declaration.source)
+                                    .collect(),
+                            });
+                        }
                     }
                 }
-                Err(violations) => {
-                    if collect_rejections {
-                        rejected.push(RejectedConfig {
-                            mode: config.mode.clone(),
-                            color_encoding: config.color_encoding,
-                            bit_depth: config.bit_depth,
-                            link: config.link,
-                            violations: violations.into_vec(),
-                            sources: config
-                                .declarations
-                                .iter()
-                                .filter_map(|declaration| declaration.source)
-                                .collect(),
-                        });
-                    }
-                }
+                next = candidates.next_if(|candidate| core::ptr::eq(candidate.mode, mode));
             }
         }
 

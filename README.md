@@ -78,6 +78,65 @@ match is_config_viable(inputs, &config) {
 # assert!(is_config_viable(Inputs::new(&bare, &source, &cable), &config).is_err());
 ```
 
+The sink's mode list can hold one timing several times, one entry per declaration. Every
+build groups them alike, into slots the caller lends, one for each entry, so a caller without
+an allocator can offer each mode once:
+
+```rust
+use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator};
+use concordance::types::source::QuirkFlags;
+use concordance::{
+    CableCapabilities, CandidateConfig, Inputs, ModeSlot, SinkCapabilities, SinkModes,
+    SourceCapabilities, is_config_viable,
+};
+use display_types::cea861::vic_to_mode;
+use display_types::{
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, LinkMode, SinkInterface,
+};
+
+// 1080p60 listed twice, as two descriptors of an EDID would, and 720p60.
+let modes = [vic_to_mode(16).unwrap(), vic_to_mode(16).unwrap(), vic_to_mode(4).unwrap()];
+let mut colors = ColorCapabilities::default();
+colors.rgb444 = ColorBitDepths::BPC_8;
+let sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::listed(&modes))
+    .with_color_capabilities(colors);
+let source = SourceCapabilities::unknown();
+let cable = CableCapabilities::unconstrained();
+let inputs = Inputs::new(&sink, &source, &cable);
+
+let mut slots = [ModeSlot::EMPTY; 64];
+let enumerator = DefaultEnumerator::default();
+enumerator
+    .group(sink.modes, &mut slots)
+    .expect("a slot for each mode");
+// Candidates come in the list's order, not ranked.
+let first = enumerator
+    .enumerate(inputs, &slots)
+    .find(|candidate| is_config_viable(inputs, candidate).is_ok());
+# assert_eq!(first.map(|c| c.mode), Some(&modes[0]));
+# let offered = enumerator.enumerate(inputs, &slots).count();
+# assert_eq!(offered, 2);
+
+// A mode the sink does not list is refused, unless the source says to accept it: a custom
+// mode, or a list of your own in `SliceEnumerator`.
+let custom = vic_to_mode(1).unwrap();
+let config =
+    CandidateConfig::new(&custom, ColorFormat::Rgb444, ColorBitDepth::Depth8, LinkMode::Tmds);
+assert!(is_config_viable(inputs, &config).is_err());
+let mut accepting = SourceCapabilities::unknown();
+accepting.quirks = QuirkFlags::ACCEPT_UNLISTED_MODES;
+assert!(is_config_viable(Inputs::new(&sink, &accepting, &cable), &config).is_ok());
+
+// A sink whose EDID cannot be read lists nothing: state what to assume it takes, and try a
+// fallback mode the same way.
+let unread = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default())
+    .with_color_capabilities(colors);
+assert!(is_config_viable(Inputs::new(&unread, &accepting, &cable), &config).is_ok());
+```
+
+The probe checks the mode that would be driven and does not hand it back: an entry listed
+with its pixels unrepeated (720x480i) is driven as `display_types::repeated_form` gives it.
+
 For the full ranked pipeline (`alloc`/`std`), here again with a sink built by hand (from a
 parsed EDID, `SinkCapabilities::from_display` builds it):
 
@@ -229,7 +288,8 @@ cable. A cable that cannot carry FRL or whose TMDS clock ceiling is too low prod
 provided for callers without cable information.
 
 **`no_std` at all resource levels.** Three build tiers are explicitly supported:
-- Bare `no_std` (no allocator): `is_config_viable` borrows all inputs, no heap use.
+- Bare `no_std` (no allocator): grouping, enumeration and `is_config_viable` borrow all
+  inputs and the caller's slots, no heap use.
 - `no_std + alloc`: the ranked pipeline and `ReasoningTrace` are available.
 - `std`: full feature set, additive on top of `alloc`.
 
@@ -248,7 +308,7 @@ configuration's warnings and a rejection's violations are.
 | `serde` | no      | `Serialize`/`Deserialize` on the data types (see above)  |
 
 Without `alloc` or `std`, `is_config_viable` and the enumerators (`CandidateEnumerator`,
-`SliceEnumerator`) are available. The three input structs and
+`DefaultEnumerator`, `SliceEnumerator`) are available. The three input structs and
 `CandidateConfig` are available at all tiers.
 
 ## `no_std` builds

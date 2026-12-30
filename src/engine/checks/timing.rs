@@ -1,11 +1,12 @@
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
+use crate::repetition::link_form;
 use crate::types::source::QuirkFlags;
 use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
 use display_types::{
-    ColorBitDepth, ColorFormat, LinkMode, VideoMode, pixel_clock_khz, repeated_form,
-    tmds_character_rate_khz,
+    ColorBitDepth, ColorFormat, LinkMode, TMDS_SCRAMBLING_THRESHOLD_KHZ, VideoMode,
+    pixel_clock_khz, tmds_character_rate_khz,
 };
 
 /// How a mode's refresh rate is compared with a sink's range limits, which are whole hertz.
@@ -112,11 +113,11 @@ pub enum InvertedRange {
 
 /// Which modes a sink's range limits bound.
 ///
-/// The mode the candidate drives is listed if it matches an entry of
-/// `SinkCapabilities::modes`: the same size, scan, stereo mode and refresh rate to
-/// the whole hertz. Where the mode gives a pixel clock, the entry must give one too, with the
-/// same blanking and a clock within 1000/1001 of it, so that 59.94 Hz matches 60 Hz; an entry
-/// without a timing lists no particular one.
+/// The mode the candidate drives is listed where one of its
+/// [`declarations`][CandidateConfig::declarations] is an entry of the sink's list
+/// ([`Declarations::is_listed`][crate::Declarations::is_listed]). A mode that is not listed
+/// is refused by [`ModeListedCheck`][super::ModeListedCheck] unless the source sets
+/// [`QuirkFlags::ACCEPT_UNLISTED_MODES`]; the limits bound the ones it accepts.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -138,65 +139,12 @@ pub enum RangeLimitScope {
 
 impl RangeLimitScope {
     /// Whether the limits bound the mode `config` asks for.
-    fn applies(self, sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> bool {
+    fn applies(self, config: &CandidateConfig<'_>) -> bool {
         match self {
-            Self::Unlisted => !is_listed(sink, config),
+            Self::Unlisted => !config.declarations.is_listed(),
             Self::All => true,
         }
     }
-}
-
-/// Whether the sink lists the mode, as [`RangeLimitScope`] says.
-fn is_listed(sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> bool {
-    sink.modes.iter().any(|entry| same_mode(entry, config.mode))
-}
-
-/// The step, in kHz, of a detailed timing's pixel clock field.
-const PIXEL_CLOCK_STEP_KHZ: u32 = 10;
-
-/// Whether widths `a` and `b` differ as a pixel-repeated mode's two widths do.
-fn may_repeat(a: u16, b: u16) -> bool {
-    let (narrow, wide) = (a.min(b), a.max(b));
-    narrow != wide && narrow != 0 && wide % narrow == 0
-}
-
-/// Whether `mode` is the mode the sink's `entry` lists.
-fn same_mode(entry: &VideoMode, mode: &VideoMode) -> bool {
-    if entry.height != mode.height {
-        return false;
-    }
-    // A pixel-repeated mode matches its entry at either width: a negotiated configuration
-    // holds the one the link carries, whatever the sink lists. Widening looks the timing up,
-    // and this runs for every candidate against every entry, so it is done only where one
-    // width is a multiple of the other.
-    let widened =
-        may_repeat(entry.width, mode.width).then(|| (repeated_form(entry), repeated_form(mode)));
-    let (entry, mode) = widened
-        .as_ref()
-        .map_or((entry, mode), |(entry, mode)| (entry, mode));
-    let shape = |m: &VideoMode| {
-        (
-            m.width,
-            m.height,
-            m.is_interlaced(),
-            m.stereo,
-            m.refresh_rate.map(|rate| rate.rounded_hz()),
-        )
-    };
-    let blanking = |m: &VideoMode| {
-        (
-            (m.h_front_porch, m.h_sync_width, m.h_border, m.h_blank),
-            (m.v_front_porch, m.v_sync_width, m.v_border, m.v_blank),
-        )
-    };
-    // The 1000/1001 pair of one clock, each rounded to the field's step.
-    let same_clock = |a: u32, b: u32| a.abs_diff(b) <= a.max(b) / 1000 + PIXEL_CLOCK_STEP_KHZ;
-    let same_timing = match (entry.pixel_clock_khz, mode.pixel_clock_khz) {
-        (_, None) => true,
-        (None, Some(_)) => false,
-        (Some(a), Some(b)) => same_clock(a, b) && blanking(entry) == blanking(mode),
-    };
-    shape(entry) == shape(mode) && same_timing
 }
 
 /// The rate fbdev takes as both limits in place of an inverted range (`fbmon.c:1454`).
@@ -284,7 +232,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
-            || !rules.refresh_rate_scope.applies(sink, config)
+            || !rules.refresh_rate_scope.applies(config)
         {
             return;
         }
@@ -306,7 +254,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
-            || !rules.refresh_rate_scope.applies(sink, config)
+            || !rules.refresh_rate_scope.applies(config)
         {
             return None;
         }
@@ -340,6 +288,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
 /// By default the maximum bounds only a mode the sink does not list;
 /// [`RuleOptions::pixel_clock_scope`][crate::RuleOptions::pixel_clock_scope] says which modes
 /// it bounds.
+///
+/// Where the mode states no pixel clock, it and the other rate checks take an estimate
+/// ([`pixel_clock_khz`]), and an accepted configuration carries
+/// [`Warning::TimingEstimated`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PixelClockCheck;
 
@@ -348,22 +300,20 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
         "pixel_clock_ceiling"
     }
 
-    fn warnings(
-        &self,
-        _: Inputs<'_>,
-        _: &crate::types::CandidateConfig<'_>,
-        _: &mut dyn FnMut(crate::output::warning::Warning),
-    ) {
+    fn warnings(&self, _: Inputs<'_>, config: &CandidateConfig<'_>, warn: &mut dyn FnMut(Warning)) {
+        if config.mode.pixel_clock_khz.is_none() {
+            warn(Warning::TimingEstimated);
+        }
     }
 
     fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
         let Inputs { sink, rules, .. } = inputs;
         let limit_mhz = sink.max_pixel_clock_mhz? as u32;
-        if !rules.pixel_clock_scope.applies(sink, config) {
+        if !rules.pixel_clock_scope.applies(config) {
             return None;
         }
         // A mode sent with its pixels repeated counts the copies.
-        let pixel_clock_khz = pixel_clock_khz(&repeated_form(config.mode));
+        let pixel_clock_khz = carried_clock_khz(config.mode);
         let required_mhz = pixel_clock_khz / 1000;
         if required_mhz > limit_mhz {
             use crate::output::warning::LimitSource;
@@ -381,9 +331,15 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
     }
 }
 
-/// The TMDS rate above which a link is scrambled, which a sink is told over SCDC.
-// Linux `intel_hdmi.c` (4dce97c6c265) 2437 and `nouveau_connector.c` 1126-1132.
-pub(crate) const SCRAMBLED_ABOVE_MHZ: u16 = 340;
+/// The pixel clock of `mode` as the link carries it, estimated where it states none. A caller
+/// of a rule alone may give a mode in its unrepeated form, so the copies are counted here.
+fn carried_clock_khz(mode: &VideoMode) -> u32 {
+    let form = link_form(mode);
+    pixel_clock_khz(form.as_ref().unwrap_or(mode))
+}
+
+/// [`TMDS_SCRAMBLING_THRESHOLD_KHZ`] in the whole MHz a sink states its rates in.
+pub(crate) const SCRAMBLING_THRESHOLD_MHZ: u16 = (TMDS_SCRAMBLING_THRESHOLD_KHZ / 1000) as u16;
 
 /// The TMDS character rate `mode` is sent at, in kHz and rounded up; `None` where there is
 /// none for the encoding and depth, or none a `u32` holds. A mode sent with its pixels
@@ -393,7 +349,7 @@ pub(super) fn tmds_rate_khz(
     encoding: ColorFormat,
     depth: ColorBitDepth,
 ) -> Option<u32> {
-    let pixel_clock_khz = pixel_clock_khz(&repeated_form(mode));
+    let pixel_clock_khz = carried_clock_khz(mode);
     tmds_character_rate_khz(pixel_clock_khz, encoding, depth)
 }
 
@@ -573,15 +529,15 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         let chosen_mhz = match rules.tmds_rate_choice {
             TmdsRateChoice::ForumWhereStated => forum_mhz.or(vsdb_mhz),
             TmdsRateChoice::ForumAbove340Mhz => forum_mhz
-                .filter(|&mhz| mhz > SCRAMBLED_ABOVE_MHZ)
+                .filter(|&mhz| mhz > SCRAMBLING_THRESHOLD_MHZ)
                 .or(vsdb_mhz),
             TmdsRateChoice::Nvidia => match scdb_mhz {
-                Some(mhz) => Some(mhz.max(SCRAMBLED_ABOVE_MHZ)),
+                Some(mhz) => Some(mhz.max(SCRAMBLING_THRESHOLD_MHZ)),
                 // `None` orders below every rate, so `max` keeps whichever rates are stated.
                 None if sink.hdmi_vsdb && forum.is_some() => {
-                    forum_mhz.max(vsdb_mhz).max(Some(SCRAMBLED_ABOVE_MHZ))
+                    forum_mhz.max(vsdb_mhz).max(Some(SCRAMBLING_THRESHOLD_MHZ))
                 }
-                None => (sink.hdmi_vsdb || forum.is_some()).then_some(SCRAMBLED_ABOVE_MHZ),
+                None => (sink.hdmi_vsdb || forum.is_some()).then_some(SCRAMBLING_THRESHOLD_MHZ),
             },
             TmdsRateChoice::ForumIncludingZero if forum.is_some() => forum_mhz,
             TmdsRateChoice::ForumIncludingZero => vsdb_mhz,
@@ -597,9 +553,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         let can_be_scrambled = forum_mhz.is_some() && forum.is_some_and(|hf| hf.scdc_present);
         // Scrambling is a matter of the rate sent, so this cap is apart from the sink's ceiling.
         let unscrambled_limit = match rules.scdc_requirement {
-            ScdcRequirement::Above340Mhz if !can_be_scrambled => {
-                u32::from(SCRAMBLED_ABOVE_MHZ) * 1000
-            }
+            ScdcRequirement::Above340Mhz if !can_be_scrambled => TMDS_SCRAMBLING_THRESHOLD_KHZ,
             _ => u32::MAX,
         };
         let sink_limit = stated_mhz.map_or(u32::MAX, |mhz| u32::from(mhz) * 1000);

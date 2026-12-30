@@ -456,7 +456,7 @@ fn source_limit_asks_an_edid_1_4_base_block_for_ycbcr422() {
     let mut sink = ycbcr422_sink(ColorBitDepths::BPC_8);
     sink.base_depth = Some(ColorBitDepth::Depth10);
     let by = |sink: &SinkCapabilities<'_>, revision, base_encoding, rule| {
-        let mut sink = sink.clone();
+        let mut sink = *sink;
         sink.edid_version = Some(display_types::EdidVersion {
             version: 1,
             revision,

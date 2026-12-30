@@ -43,11 +43,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ```text
   // before
+  type Iter<'a>: Iterator<Item = CandidateConfig<'a>> where Self: 'a;
   fn enumerate<'a>(&'a self, sink: &'a SinkCapabilities, source: &'a SourceCapabilities,
                    cable: &'a CableCapabilities) -> Self::Iter<'a>;
-  // after
-  fn enumerate<'a>(&'a self, inputs: Inputs<'a>) -> Self::Iter<'a>;
+  // after: the iterator is `Clone`, and `slots` are those `group` filled
+  type Iter<'a>: Iterator<Item = CandidateConfig<'a>> + Clone where Self: 'a;
+  fn enumerate<'a>(&'a self, inputs: Inputs<'a>, slots: &'a [ModeSlot]) -> Self::Iter<'a>;
   ```
+- **The sink's declarations are grouped into slots the caller lends**, one `ModeSlot` each, so
+  that every build groups them alike. A caller that enumerates by hand groups first;
+  `negotiate` does both itself:
+
+  ```text
+  // before
+  let candidates = enumerator.enumerate(&sink, &source, &cable);
+  // after
+  let mut slots = [ModeSlot::EMPTY; 64];
+  enumerator.group(sink.modes, &mut slots)?;
+  let candidates = enumerator.enumerate(Inputs::new(&sink, &source, &cable), &slots);
+  ```
+
+  `CandidateEnumerator` has `group`, which by default leaves every entry by itself, and
+  `one_mode`, its grouping rule, by default `SameTiming`. An enumerator of your own that
+  does not group needs neither.
+- **`DefaultEnumerator` drives an entry that is not stereo** for a source whose `stereo` is
+  `false`, where the mode has one. Only a grouping rule of your own, `ExactTiming` among
+  them, groups the two.
+- **A candidate's declarations are every entry of the sink's list that is its mode**, not the
+  enumerator's group: those equal to it, one mode with it under the grouping rule, or of the
+  same VIC with the same stereo signalling. `negotiate` and `is_config_viable` set them,
+  whatever a candidate holds; a caller of a constraint engine alone sets them itself.
+  `Declarations::group` is gone:
+
+  ```text
+  // before
+  candidate.declarations = Declarations::group(entries).unwrap();
+  // after
+  let same = |a: &VideoMode, b: &VideoMode| SameTiming.same(a, b);
+  candidate.declarations = Declarations::matching(sink.modes, None, candidate.mode, &same);
+  ```
+
+  `Declarations` is `Copy` and there without `alloc`. It borrows the rule, which must be
+  `Sync`, so that it and `CandidateConfig` stay `Send` and `Sync`. So must an enumerator that
+  `negotiate` drives, and the rule and order of a `DefaultEnumerator`: one that holds a
+  `Cell` holds an atomic instead. A configuration can name more `sources`,
+  and `Grouped` in its trace counts the matching entries.
+- **The mode that is checked is the one driven.** `negotiate` and `is_config_viable` take a
+  mode listed with its pixels unrepeated (720x480i) in the form the link carries, so a
+  configuration and a rejection hold it 1440 wide. A mode without a pixel clock takes the
+  timing of a matching declaration that has one.
+- **A mode the sink does not list is refused** with `Violation::ModeNotListed`, by the new
+  first rule `ModeListedCheck` (`mode_listed`). Set `QuirkFlags::ACCEPT_UNLISTED_MODES` for a
+  custom mode, a fallback for a sink with no readable EDID, or a list of your own in
+  `SliceEnumerator`:
+
+  ```text
+  source.quirks |= QuirkFlags::ACCEPT_UNLISTED_MODES;
+  ```
+
+  An accepted unlisted mode has no `sources`. Listed is now what the candidate's declarations
+  say, for `RangeLimitScope::Unlisted` too: a mode of a listed VIC at another of its rates is
+  listed, and so is one the grouping rule calls one mode with an entry.
 - **The settings of the built-in rules are fields of `RuleOptions`**, which `Inputs` borrows:
   `Inputs::new` takes the defaults, and `with_rules` sets others, which `is_config_viable`, an
   engine and a negotiation then read alike. `RefreshRateCheck` and `TmdsClockCheck` are unit
@@ -193,6 +249,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Violation::TmdsClockExceeded` states its rate and limit in kHz**, as `required_khz` and
   `limit_khz`, which were `required_mhz` and `limit_mhz` with the rest cut off. The message
   still shows MHz, now with decimals where there are any: 340.001 MHz against a limit of 340.
+- **`DefaultEnumerator` groups by `SameTiming`**, not `ExactTiming`: it compares both modes in
+  the form the link carries, and leaves out the stated refresh rate where the two clocks and
+  blankings agree. So 480i listed 720 and 1440 wide is one mode, and so is an SD mode listed
+  by its VIC (60 Hz) and by a detailed timing of the same clock (59.94 Hz): one candidate,
+  driven with the first entry's values, the detailed timing's. A configuration can then lack
+  what only the other entry stated, such as its picture aspect. A stereo entry and a plain
+  one of the same timing are two modes, where 0.6.0 made a `type_ix_stereo` entry and a
+  plain one one mode: a source without stereo is offered the plain one and has the stereo
+  one refused, and a source with stereo is offered both. For the grouping of 0.6.0 write
+  `DefaultEnumerator::new(ExactTiming, DetailOrder)`.
 - **A candidate states its link**, as display-types' `LinkMode`. `CandidateConfig::link` and
   `RejectedConfig::link` replace `frl_rate` and `dsc_enabled`, and `CandidateConfig::new`
   takes the link as its last argument. A link compresses on FRL only, so a candidate can no
@@ -251,7 +317,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Warning::TimingEstimated`, on a configuration whose mode states no pixel clock: its
+  rates were checked at an estimate.
 - `InterlaceCheck`, `StereoCheck`, `ScramblingCheck` and `SourceFormatCheck`.
+- `ModeSlot` and `SlotsTooSmall`; `enumerator::SameTiming`. `DefaultEnumerator` is there
+  without `alloc` too.
 - `Limit`, `Support`, `UnknownLimits` and `SourceUnknownCheck`; `SourceCapabilities::unknown`
   and its `with_*` methods; `DscCapabilities::new`.
 - `SinkConversion`, the choices of `SinkCapabilities::from_display`:
@@ -259,6 +329,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read, from 2 by default; and `color_depth` (`ColorDepthSource`), the base block's by
   default, or a DisplayID 2.x block's; and `forum_blocks` (`ForumBlocks`).
 - `SinkModes`, `ForumFacts` and `OwnedSinkCapabilities` with `OwnedSinkPreference`.
+  `SinkCapabilities`, `SinkPreference` and `ForumFacts` are `Copy`, and `SinkCapabilities::new`
+  is a `const fn`.
 - `SinkCapabilities::preference` (`SinkPreference`: the preferred mode, the DisplayID marks and
   the native size), which `SinkCapabilities::from_display` fills.
 - `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the

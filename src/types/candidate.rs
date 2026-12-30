@@ -1,53 +1,171 @@
 //! Candidate configuration type used as input to the constraint engine.
 
-#[cfg(any(feature = "alloc", feature = "std"))]
-use alloc::sync::Arc;
+use core::fmt;
 
 use display_types::{ColorBitDepth, ColorFormat, LinkMode, VideoMode};
 
-/// The declarations a candidate stands for: the entries of the sink's mode list that are one
-/// mode, the driven one among them. Never empty.
-///
-/// A sink can declare one timing several times (a detailed timing descriptor, a Short Video
-/// Descriptor, the YCbCr 4:2:0 Video Data Block), each entry with its own
-/// [`ModeSource`][display_types::ModeSource].
-#[derive(Debug, Clone)]
-pub struct Declarations<'a>(Members<'a>);
+use crate::types::slot::VicPair;
+use crate::types::{ModeSlot, SinkModes};
 
-#[derive(Debug, Clone)]
-enum Members<'a> {
-    One(&'a VideoMode),
-    /// Shared, so that cloning a candidate does not copy the list.
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    Shared(Arc<[&'a VideoMode]>),
+/// How many matching entries [`Declarations`] holds the places of.
+const HELD: usize = 8;
+
+/// The declarations that speak for a candidate: the entries of the sink's mode list that are
+/// the mode it drives. Never empty.
+///
+/// A sink can declare one mode several times (a detailed timing descriptor, a Short Video
+/// Descriptor, the YCbCr 4:2:0 Video Data Block), each entry with its own
+/// [`ModeSource`][display_types::ModeSource]. [`matching`][Self::matching] says which
+/// entries they are. Where no entry is, the value holds the driven mode itself and
+/// [`is_listed`][Self::is_listed] is `false`.
+///
+/// It borrows the list, and allocates nothing.
+#[derive(Clone, Copy)]
+pub struct Declarations<'a> {
+    mode: &'a VideoMode,
+    set: Set<'a>,
+}
+
+#[derive(Clone, Copy)]
+enum Set<'a> {
+    /// The mode by itself: declared once, or not listed.
+    Own { listed: bool },
+    /// The entries of a list that match.
+    Matching(Matching<'a>),
+}
+
+#[derive(Clone, Copy)]
+struct Matching<'a> {
+    modes: SinkModes<'a>,
+    slots: Option<&'a [ModeSlot]>,
+    one_mode: &'a (dyn Fn(&VideoMode, &VideoMode) -> bool + Sync),
+    /// The VICs of the driven mode.
+    vics: VicPair,
+    /// The places of the matching entries, in the list's order, where there are at most
+    /// [`HELD`].
+    held: [usize; HELD],
+    /// How many entries match; with more than [`HELD`], the list is scanned again.
+    count: usize,
+}
+
+impl Matching<'_> {
+    /// Whether `entry`, at `position` in the list, is the driven mode `mode`.
+    fn matches(&self, mode: &VideoMode, position: usize, entry: &VideoMode) -> bool {
+        let same_vic = || {
+            let slot = self.slots.and_then(|slots| slots.get(position));
+            entry.is_stereo() == mode.is_stereo() && VicPair::of_slot(slot, entry).meets(self.vics)
+        };
+        entry == mode || same_vic() || (self.one_mode)(entry, mode)
+    }
 }
 
 impl<'a> Declarations<'a> {
-    /// A mode declared once.
+    /// A mode declared once: listed.
     pub fn of(mode: &'a VideoMode) -> Self {
-        Self(Members::One(mode))
+        Self {
+            mode,
+            set: Set::Own { listed: true },
+        }
     }
 
-    /// The declarations of one group, in the sink's list order; `None` if `members` is empty.
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub fn group(members: Arc<[&'a VideoMode]>) -> Option<Self> {
-        (!members.is_empty()).then_some(Self(Members::Shared(members)))
-    }
-
-    /// The declarations, in the sink's list order.
-    pub fn iter(&self) -> impl Iterator<Item = &'a VideoMode> + Clone + '_ {
-        let members: &[&'a VideoMode] = match &self.0 {
-            Members::One(mode) => core::slice::from_ref(mode),
-            #[cfg(any(feature = "alloc", feature = "std"))]
-            Members::Shared(members) => members,
+    /// The entries of `modes` that are `mode`, in the list's order: those equal to it, those
+    /// `one_mode` calls one mode with it, and those of the same VIC with the same stereo
+    /// signalling. Two modes are of the same VIC where their VICs or the other members of
+    /// their aspect pairs meet, so a mode that states no aspect is listed by a 16:9 entry.
+    ///
+    /// `slots` are those an enumerator's
+    /// [`group`][crate::enumerator::CandidateEnumerator::group] filled for `modes`, which
+    /// hold each entry's VIC; without them each is looked up. Slots of another list give
+    /// wrong entries and never a panic.
+    ///
+    /// ```
+    /// use concordance::{Declarations, SinkModes};
+    /// use display_types::cea861::vic_to_mode;
+    ///
+    /// let listed = [vic_to_mode(16).unwrap()];
+    /// let driven = vic_to_mode(4).unwrap();
+    /// let same = |a: &_, b: &_| a == b;
+    /// let found = Declarations::matching(SinkModes::listed(&listed), None, &driven, &same);
+    /// assert!(!found.is_listed());
+    /// assert!(found.iter().eq([&driven]));
+    /// ```
+    pub fn matching(
+        modes: SinkModes<'a>,
+        slots: Option<&'a [ModeSlot]>,
+        mode: &'a VideoMode,
+        one_mode: &'a (dyn Fn(&VideoMode, &VideoMode) -> bool + Sync),
+    ) -> Self {
+        let mut matching = Matching {
+            modes,
+            slots,
+            one_mode,
+            vics: VicPair::of(mode),
+            held: [0; HELD],
+            count: 0,
         };
-        members.iter().copied()
+        for (position, entry) in modes.iter().enumerate() {
+            if matching.matches(mode, position, entry) {
+                if let Some(held) = matching.held.get_mut(matching.count) {
+                    *held = position;
+                }
+                matching.count += 1;
+            }
+        }
+        let set = if matching.count == 0 {
+            Set::Own { listed: false }
+        } else {
+            Set::Matching(matching)
+        };
+        Self { mode, set }
+    }
+
+    /// The declarations, in the sink's list order; the mode itself where the sink does not
+    /// list it.
+    pub fn iter(&self) -> impl Iterator<Item = &'a VideoMode> + Clone + '_ {
+        let mode: &'a VideoMode = self.mode;
+        let (own, matching) = match &self.set {
+            Set::Own { .. } => (Some(mode), None),
+            Set::Matching(matching) => (None, Some(matching)),
+        };
+        own.into_iter()
+            .chain(matching.into_iter().flat_map(move |matching| {
+                let held = matching.held.get(..matching.count);
+                // Nothing matches past the last entry held.
+                let end = held
+                    .and_then(<[usize]>::last)
+                    .map_or(usize::MAX, |&last| last + 1);
+                matching
+                    .modes
+                    .iter()
+                    .enumerate()
+                    .take(end)
+                    .filter(move |&(position, entry)| match held {
+                        Some(held) => held.contains(&position),
+                        None => matching.matches(mode, position, entry),
+                    })
+                    .map(|(_, entry)| entry)
+            }))
+    }
+
+    /// Whether the sink lists the mode.
+    pub fn is_listed(&self) -> bool {
+        !matches!(self.set, Set::Own { listed: false })
     }
 }
 
+/// The same entries in the same order, listed or not alike.
 impl PartialEq for Declarations<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.iter().eq(other.iter())
+        self.is_listed() == other.is_listed() && self.iter().eq(other.iter())
+    }
+}
+
+impl fmt::Debug for Declarations<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if !self.is_listed() {
+            f.write_str("unlisted ")?;
+        }
+        f.debug_list().entries(self.iter()).finish()
     }
 }
 
@@ -86,8 +204,10 @@ pub struct CandidateConfig<'a> {
     /// The video mode being evaluated: the timing that would be driven.
     pub mode: &'a VideoMode,
 
-    /// What the sink declared, being judged: from the enumerator, every declaration of
-    /// [`mode`][Self::mode] in the sink's list, `mode` itself included. While the pipeline
+    /// What the sink declared, being judged: every entry of its list that is
+    /// [`mode`][Self::mode] ([`Declarations::matching`]). The negotiator and
+    /// [`is_config_viable`][crate::is_config_viable] set it, whatever an enumerator or a
+    /// caller put here; a caller of an engine alone sets it itself. While the pipeline
     /// works out which of them permit an accepted configuration, it checks each alone:
     /// `declarations` then holds that one, and `mode` is still the timing to be driven. A
     /// rule reads `mode` for what is sent on the link and `declarations` for what the
@@ -105,7 +225,10 @@ pub struct CandidateConfig<'a> {
 }
 
 impl<'a> CandidateConfig<'a> {
-    /// Constructs a `CandidateConfig` for a mode declared once.
+    /// Constructs a `CandidateConfig` for a mode declared once:
+    /// [`declarations`][Self::declarations] is [`Declarations::of`] the mode.
+    /// [`is_config_viable`][crate::is_config_viable] replaces it with the sink's entries. For
+    /// an engine checking on its own, set it to [`Declarations::matching`] the sink's list.
     pub fn new(
         mode: &'a VideoMode,
         color_encoding: ColorFormat,

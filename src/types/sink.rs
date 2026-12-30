@@ -310,7 +310,7 @@ pub enum SinkBuildWarning {
 /// takes no format until its colours are stated
 /// ([`with_color_capabilities`][Self::with_color_capabilities]), and states nothing else.
 #[non_exhaustive]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SinkCapabilities<'a> {
     /// Whether the sink is driven as DVI or as HDMI: the caller's to say.
     ///
@@ -415,7 +415,7 @@ pub struct SinkCapabilities<'a> {
 
 impl<'a> SinkCapabilities<'a> {
     /// A sink driven as `interface` that lists `modes` and states nothing else.
-    pub fn new(interface: SinkInterface, modes: SinkModes<'a>) -> Self {
+    pub const fn new(interface: SinkInterface, modes: SinkModes<'a>) -> Self {
         Self {
             interface,
             modes,
@@ -424,7 +424,7 @@ impl<'a> SinkCapabilities<'a> {
             max_v_rate: None,
             ycbcr420_only: VicSet::new(),
             ycbcr420_capable: VicSet::new(),
-            color_capabilities: ColorCapabilities::default(),
+            color_capabilities: ColorCapabilities::new(),
             edid_version: None,
             base_depth: None,
             base_encoding: None,
@@ -695,7 +695,7 @@ impl OwnedSinkCapabilities {
             interface: self.interface,
             hdmi_vsdb: self.hdmi_vsdb,
             vsdb_max_tmds_mhz: self.vsdb_max_tmds_mhz,
-            forum: self.forum.clone(),
+            forum: self.forum,
             hdr_static: self.hdr_static.as_ref(),
             colorimetry: self.colorimetry,
             audio: self.audio.as_deref(),

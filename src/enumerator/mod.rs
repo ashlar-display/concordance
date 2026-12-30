@@ -1,20 +1,17 @@
 //! Candidate enumerator trait and implementations.
 
-#[cfg(any(feature = "alloc", feature = "std"))]
-use alloc::{sync::Arc, vec, vec::Vec};
+mod same_timing;
+
+pub use same_timing::SameTiming;
 
 use display_types::cea861::HdmiForumFrl;
 use display_types::{
-    ColorBitDepth, ColorBitDepths, ColorFormat, DscConfig, FrlRate, LinkMode, VideoMode,
-};
-#[cfg(any(feature = "alloc", feature = "std"))]
-use display_types::{
-    DetailOrder, ExactTiming, GroupSlot, MatchKind, ModeMatch, ModeOrder, OrderKind, group_modes,
+    ColorBitDepth, ColorBitDepths, ColorFormat, DetailOrder, DscConfig, FrlRate, LinkMode,
+    MatchKind, ModeGroups, ModeMatch, ModeMatchExt, ModeOrder, OrderKind, VideoMode,
 };
 
-#[cfg(any(feature = "alloc", feature = "std"))]
-use crate::types::SinkModes;
-use crate::types::{CandidateConfig, Declarations, Inputs};
+use crate::types::slot::{Filled, fill};
+use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkModes, SlotsTooSmall};
 
 /// Generates all candidate configurations from the intersection of capabilities.
 ///
@@ -23,51 +20,136 @@ use crate::types::{CandidateConfig, Declarations, Inputs};
 /// happens only in the constraint engine. Equivalent candidates are deduplicated
 /// by the pipeline before ranking.
 ///
+/// A sink's list holds one entry per declaration, so one timing can be in it several times.
+/// The enumerator says which entries are one mode, offers each mode once, and works on storage
+/// the caller lends: one [`ModeSlot`] for each entry of the list. [`group`][Self::group] fills
+/// the slots, and [`enumerate`][Self::enumerate] reads them.
+///
+/// An enumerator need not set [`CandidateConfig::declarations`]: the negotiator does, from the
+/// sink's list and [`one_mode`][Self::one_mode].
+///
 /// Custom enumerators can restrict or expand the candidate set (e.g. to limit
 /// enumeration to a specific resolution list on embedded targets) without altering
 /// constraint or ranking logic.
 pub trait CandidateEnumerator {
-    /// Iterator type yielding candidate configurations.
-    type Iter<'a>: Iterator<Item = CandidateConfig<'a>>
+    /// Iterator type yielding candidate configurations, those of one mode together.
+    type Iter<'a>: Iterator<Item = CandidateConfig<'a>> + Clone
     where
         Self: 'a;
 
-    /// Enumerates all candidate configurations from the given inputs.
-    fn enumerate<'a>(&'a self, inputs: Inputs<'a>) -> Self::Iter<'a>;
+    /// Fills `slots`, one for each of `modes`, in their order. The default leaves every entry
+    /// by itself.
+    ///
+    /// # Errors
+    ///
+    /// [`SlotsTooSmall`] where there are fewer slots than modes, and only then. Nothing is
+    /// written.
+    fn group(&self, modes: SinkModes<'_>, slots: &mut [ModeSlot]) -> Result<(), SlotsTooSmall> {
+        fill(modes, slots, &|_: &VideoMode, _: &VideoMode| Some(()))
+    }
 
     /// The rule and order this enumerator groups a sink's declarations by, for the trace;
     /// `None`, the default, for an enumerator that does not group.
-    #[cfg(any(feature = "alloc", feature = "std"))]
     fn grouping(&self) -> Option<(MatchKind, OrderKind)> {
         None
     }
+
+    /// Whether `a` and `b` are one mode: the grouping rule. The default is [`SameTiming`].
+    fn one_mode(&self, a: &VideoMode, b: &VideoMode) -> bool {
+        SameTiming.same(a, b)
+    }
+
+    /// Enumerates all candidate configurations from the given inputs.
+    ///
+    /// `slots` are those [`group`][Self::group] filled for `inputs.sink.modes`. Slots filled
+    /// for another list, or never filled, give wrong groups or none, and never a panic.
+    fn enumerate<'a>(&'a self, inputs: Inputs<'a>, slots: &'a [ModeSlot]) -> Self::Iter<'a>;
 }
 
 /// What the iterator's mode dimension walks.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 enum Modes<'a> {
     /// Each entry of a list, declared once.
     Slice(&'a [VideoMode]),
-    /// Each group of a list: its representative and its declarations.
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    Grouped(Vec<(&'a VideoMode, Declarations<'a>)>),
+    /// Each group of a sink's list: the entry that is driven, with the group's declarations.
+    Grouped(Grouped<'a>),
+}
+
+/// The groups of a sink's list, read from the slots that hold them.
+#[derive(Clone, Copy)]
+struct Grouped<'a> {
+    modes: SinkModes<'a>,
+    slots: &'a [ModeSlot],
+    order: &'a (dyn ModeOrder + Sync),
+    /// What `group_modes` recorded.
+    rule: MatchKind,
+    /// Whether a stereo entry may be driven where its group has one that is not.
+    stereo: bool,
+}
+
+impl core::fmt::Debug for Grouped<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Grouped")
+            .field("modes", &self.modes)
+            .field("slots", &self.slots)
+            .field("order", &self.order.kind())
+            .field("rule", &self.rule)
+            .field("stereo", &self.stereo)
+            .finish()
+    }
+}
+
+impl<'a> Grouped<'a> {
+    fn groups(
+        &self,
+    ) -> ModeGroups<impl Iterator<Item = &'a VideoMode> + Clone + use<'a>, Filled<'a>> {
+        ModeGroups::from_filled(self.modes.iter(), Filled(self.slots), self.rule)
+    }
+
+    /// The number of groups. A list longer than the slots, or than a group slot can index,
+    /// has each entry past them for a group of its own.
+    fn len(&self) -> usize {
+        let groups = self.groups();
+        groups.len() + groups.ungrouped()
+    }
+
+    /// The entry to drive of the group at `index`, if there is one.
+    fn get(&self, index: usize) -> Option<&'a VideoMode> {
+        let groups = self.groups();
+        if let Some(group) = groups.iter().nth(index) {
+            return self.driven(group.members());
+        }
+        let past = index - groups.len();
+        self.modes.iter().nth(groups.grouped() + past)
+    }
+
+    /// The first of `members` by the order; for a source that does not signal 3D, the first
+    /// of those that are not stereo, if there is one.
+    fn driven(
+        &self,
+        members: impl Iterator<Item = &'a VideoMode> + Clone,
+    ) -> Option<&'a VideoMode> {
+        let plain = !self.stereo && members.clone().any(|mode| !mode.is_stereo());
+        members
+            .filter(|mode| !plain || !mode.is_stereo())
+            // `min_by` keeps the first of those the order ranks alike.
+            .min_by(|a, b| self.order.cmp(a, b))
+    }
 }
 
 impl<'a> Modes<'a> {
     fn len(&self) -> usize {
         match self {
             Self::Slice(modes) => modes.len(),
-            #[cfg(any(feature = "alloc", feature = "std"))]
             Self::Grouped(groups) => groups.len(),
         }
     }
 
-    /// The mode at `index`, which is below [`len`][Self::len], with its declarations.
-    fn get(&self, index: usize) -> (&'a VideoMode, Declarations<'a>) {
+    /// The mode at `index`.
+    fn get(&self, index: usize) -> Option<&'a VideoMode> {
         match self {
-            Self::Slice(modes) => (&modes[index], Declarations::of(&modes[index])),
-            #[cfg(any(feature = "alloc", feature = "std"))]
-            Self::Grouped(groups) => groups[index].clone(),
+            Self::Slice(modes) => modes.get(index),
+            Self::Grouped(groups) => groups.get(index),
         }
     }
 }
@@ -79,10 +161,13 @@ const LINKS: usize = 13;
 /// Lazy iterator over the Cartesian product of modes × encodings × depths × links.
 ///
 /// Advances like an odometer: the rightmost (innermost) dimension changes fastest.
-/// All state is stored inline — no heap allocation.
-#[derive(Debug)]
+/// The state is held inline, and the groups are read from the caller's slots.
+#[derive(Debug, Clone)]
 pub struct EnumeratorIter<'a> {
     modes: Modes<'a>,
+    mode_count: usize,
+    /// The mode at `mode_idx`.
+    current: Option<&'a VideoMode>,
     encodings: [ColorFormat; 4],
     enc_len: usize,
     depths: [[ColorBitDepth; 4]; 4],
@@ -99,7 +184,7 @@ pub struct EnumeratorIter<'a> {
 impl<'a> EnumeratorIter<'a> {
     /// Returns the number of candidates not yet yielded.
     fn remaining(&self) -> usize {
-        if self.mode_idx >= self.modes.len() {
+        if self.mode_idx >= self.mode_count {
             return 0;
         }
         let link_rem = self.link_len - self.link_idx;
@@ -110,7 +195,7 @@ impl<'a> EnumeratorIter<'a> {
         let per_mode: usize = (0..self.enc_len)
             .map(|e| self.dep_lens[e] * self.link_len)
             .sum();
-        let mode_rem = (self.modes.len() - self.mode_idx - 1) * per_mode;
+        let mode_rem = (self.mode_count - self.mode_idx - 1) * per_mode;
         link_rem + dep_rem + enc_rem + mode_rem
     }
 }
@@ -119,14 +204,14 @@ impl<'a> Iterator for EnumeratorIter<'a> {
     type Item = CandidateConfig<'a>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.mode_idx >= self.modes.len() {
+        if self.mode_idx >= self.mode_count {
             return None;
         }
 
-        let (mode, declarations) = self.modes.get(self.mode_idx);
+        let mode = self.current?;
         let candidate = CandidateConfig {
             mode,
-            declarations,
+            declarations: Declarations::of(mode),
             color_encoding: self.encodings[self.enc_idx],
             bit_depth: self.depths[self.enc_idx][self.dep_idx],
             link: self.links[self.link_idx],
@@ -152,6 +237,7 @@ impl<'a> Iterator for EnumeratorIter<'a> {
         self.enc_idx = 0;
 
         self.mode_idx += 1;
+        self.current = self.modes.get(self.mode_idx);
         Some(candidate)
     }
 
@@ -264,10 +350,14 @@ fn build_iter<'a>(modes: Modes<'a>, inputs: Inputs<'_>) -> EnumeratorIter<'a> {
     link_len += 1;
 
     // If no usable encoding exists, set the exhausted sentinel immediately.
-    let mode_idx = if enc_len == 0 { modes.len() } else { 0 };
+    let mode_count = modes.len();
+    let mode_idx = if enc_len == 0 { mode_count } else { 0 };
+    let current = modes.get(mode_idx);
 
     EnumeratorIter {
         modes,
+        mode_count,
+        current,
         encodings,
         enc_len,
         depths,
@@ -282,6 +372,8 @@ fn build_iter<'a>(modes: Modes<'a>, inputs: Inputs<'_>) -> EnumeratorIter<'a> {
 }
 
 /// Candidate enumerator backed by a caller-supplied mode slice.
+///
+/// Each entry of the slice is a candidate mode: nothing is grouped, and no slot is read.
 ///
 /// The caller provides the mode list at construction time. This is the right
 /// choice for embedded targets and for tests that want a controlled mode set.
@@ -310,7 +402,7 @@ impl<'modes> CandidateEnumerator for SliceEnumerator<'modes> {
     where
         Self: 'a;
 
-    fn enumerate<'a>(&'a self, inputs: Inputs<'a>) -> Self::Iter<'a> {
+    fn enumerate<'a>(&'a self, inputs: Inputs<'a>, _: &'a [ModeSlot]) -> Self::Iter<'a> {
         build_iter(Modes::Slice(self.modes), inputs)
     }
 }
@@ -320,78 +412,92 @@ impl<'modes> CandidateEnumerator for SliceEnumerator<'modes> {
 /// Groups the sink's declarations into modes and generates the full Cartesian product of
 /// those modes, color encodings, bit depths, and FRL tiers implied by the inputs.
 ///
-/// A sink's list holds one entry per declaration, so one timing can be in it several times.
 /// Entries the rule `M` calls the same mode are one candidate mode: the entry that comes
-/// first by the order `O` is the one driven, and the candidate carries them all
-/// ([`CandidateConfig::declarations`]). The defaults are [`ExactTiming`] and
-/// [`DetailOrder`], which drives the entry with the most timing detail; a rule that never
+/// first by the order `O` is the one driven. For a source whose
+/// [`stereo`][crate::SourceCapabilities::stereo] is `false`, it is the first by that order
+/// among the entries that are not stereo, if there is one. The defaults are [`SameTiming`]
+/// and [`DetailOrder`], which drives the entry with the most timing detail; a rule that never
 /// matches gives one candidate per declaration.
+/// [`ExactTiming`][display_types::ExactTiming] keeps apart what `SameTiming` joins: a mode
+/// listed in both its forms, and two that differ in nothing but the stated rate.
 ///
-/// Available in `alloc` and `std` tiers only. For bare `no_std` targets use
-/// [`SliceEnumerator`] with an explicit mode slice.
-#[cfg(any(feature = "alloc", feature = "std"))]
+/// It holds no list of modes: [`group`][CandidateEnumerator::group] leaves the groups in the
+/// caller's slots, and the iterator reads them there. A list longer than
+/// [`GroupSlot::MAX_CAPACITY`][display_types::GroupSlot::MAX_CAPACITY] has the entries past
+/// it for one candidate each.
+///
+/// ```
+/// use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator};
+/// use concordance::{CableCapabilities, Inputs, ModeSlot, SinkCapabilities, SinkModes};
+/// use concordance::{SlotsTooSmall, SourceCapabilities};
+/// use display_types::cea861::vic_to_mode;
+/// use display_types::{ColorCapabilities, ColorBitDepths, SinkInterface};
+///
+/// let listed = [vic_to_mode(16), vic_to_mode(16), vic_to_mode(4)];
+/// let mut colors = ColorCapabilities::new();
+/// colors.rgb444 = ColorBitDepths::BPC_8;
+/// let sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::slots(&listed))
+///     .with_color_capabilities(colors);
+/// let source = SourceCapabilities::unknown();
+/// let cable = CableCapabilities::unconstrained();
+///
+/// let enumerator = DefaultEnumerator::default();
+/// let mut slots = [ModeSlot::EMPTY; 32];
+/// enumerator.group(sink.modes, &mut slots)?;
+/// let inputs = Inputs::new(&sink, &source, &cable);
+/// // Two modes, each in RGB at 8 bits on TMDS.
+/// assert_eq!(enumerator.enumerate(inputs, &slots).count(), 2);
+/// # Ok::<(), SlotsTooSmall>(())
+/// ```
 #[derive(Debug, Clone)]
-pub struct DefaultEnumerator<M = ExactTiming, O = DetailOrder> {
+pub struct DefaultEnumerator<M = SameTiming, O = DetailOrder> {
     rule: M,
     order: O,
 }
 
-#[cfg(any(feature = "alloc", feature = "std"))]
 impl Default for DefaultEnumerator {
     fn default() -> Self {
-        Self::new(ExactTiming, DetailOrder)
+        Self::new(SameTiming, DetailOrder)
     }
 }
 
-#[cfg(any(feature = "alloc", feature = "std"))]
 impl<M: ModeMatch, O: ModeOrder> DefaultEnumerator<M, O> {
     /// Creates an enumerator that groups by `rule` and drives each group's first entry by
     /// `order`.
     pub fn new(rule: M, order: O) -> Self {
         Self { rule, order }
     }
-
-    /// The groups of `modes`, in the order of their first entries.
-    fn group<'a>(&self, modes: SinkModes<'a>) -> Vec<(&'a VideoMode, Declarations<'a>)> {
-        let mut slots = vec![GroupSlot::EMPTY; modes.len()];
-        let groups = group_modes(modes.iter(), &self.rule, slots.as_mut_slice());
-        let grouped = groups.grouped();
-        groups
-            .iter()
-            .map(|group| {
-                let members: Arc<[&'a VideoMode]> = group.members().collect::<Vec<_>>().into();
-                let representative = group.representative(&self.order);
-                let declarations =
-                    Declarations::group(members).expect("a group has at least its leader");
-                (representative, declarations)
-            })
-            // A list longer than a group slot can index: the rest stay one candidate each.
-            .chain(
-                modes
-                    .iter()
-                    .skip(grouped)
-                    .map(|mode| (mode, Declarations::of(mode))),
-            )
-            .collect()
-    }
 }
 
-#[cfg(any(feature = "alloc", feature = "std"))]
-impl<M: ModeMatch, O: ModeOrder> CandidateEnumerator for DefaultEnumerator<M, O> {
+impl<M: ModeMatch + Sync, O: ModeOrder + Sync> CandidateEnumerator for DefaultEnumerator<M, O> {
     type Iter<'a>
         = EnumeratorIter<'a>
     where
         Self: 'a;
 
-    fn enumerate<'a>(&'a self, inputs: Inputs<'a>) -> Self::Iter<'a> {
-        let groups = self.group(inputs.sink.modes);
-        build_iter(Modes::Grouped(groups), inputs)
+    fn group(&self, modes: SinkModes<'_>, slots: &mut [ModeSlot]) -> Result<(), SlotsTooSmall> {
+        fill(modes, slots, &self.rule)
     }
 
     fn grouping(&self) -> Option<(MatchKind, OrderKind)> {
         Some((self.rule.kind(), self.order.kind()))
     }
+
+    fn one_mode(&self, a: &VideoMode, b: &VideoMode) -> bool {
+        self.rule.same(a, b)
+    }
+
+    fn enumerate<'a>(&'a self, inputs: Inputs<'a>, slots: &'a [ModeSlot]) -> Self::Iter<'a> {
+        let groups = Grouped {
+            modes: inputs.sink.modes,
+            slots,
+            order: &self.order,
+            rule: self.rule.kind(),
+            stereo: inputs.source.stereo,
+        };
+        build_iter(Modes::Grouped(groups), inputs)
+    }
 }
 
-#[cfg(all(test, any(feature = "alloc", feature = "std")))]
+#[cfg(test)]
 mod tests;

@@ -6,19 +6,24 @@
 //! declarations.
 #![cfg(any(feature = "alloc", feature = "std"))]
 
-use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator};
+use concordance::engine::checks::RangeLimitScope;
+use concordance::enumerator::{
+    CandidateEnumerator, DefaultEnumerator, SameTiming, SliceEnumerator,
+};
 use concordance::output::trace::DecisionStep;
+use concordance::types::source::QuirkFlags;
 use concordance::{
-    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SinkConversion,
-    SourceCapabilities, Support, TaggedViolation, Violation,
+    CableCapabilities, CandidateConfig, Inputs, Limit, ModeSlot, NegotiatorBuilder, RuleOptions,
+    SinkCapabilities, SinkConversion, SourceCapabilities, Support, TaggedViolation, Violation,
+    is_config_viable,
 };
 use display_types::SinkInterface;
 use display_types::cea861::{Cea861Capabilities, Cea861Flags, HdmiForumFrl, vic_to_mode};
 use display_types::{
-    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DigitalColorEncoding,
-    DisplayCapabilities, DtdArea, DtdBorderReading, DtdInterlaceReading, InterlaceDecoding,
-    InterlaceReading, MatchKind, ModeSource, OrderKind, RefreshRate, SyncDefinition, Vic,
-    VideoMode,
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DetailOrder,
+    DigitalColorEncoding, DisplayCapabilities, DtdArea, DtdBorderReading, DtdInterlaceReading,
+    ExactTiming, InterlaceDecoding, InterlaceReading, LinkMode, ListOrder, MatchKind, ModeSource,
+    OrderKind, RefreshRate, SyncDefinition, Vic, VideoMode,
 };
 
 /// A source that states everything and restricts nothing over TMDS: no TMDS limit, no FRL,
@@ -194,23 +199,15 @@ fn dtd_takes_the_lowest_listed_vics_restriction() {
 
 // ── how a DTD was read does not split it from its VIC ─────────────────────────
 
-/// Asserts that the DTD `mode` and the SVD of `vic` are one candidate mode: every candidate
-/// carries both declarations.
+/// Asserts that the DTD `mode` and the SVD of `vic` are one candidate mode, driven by the
+/// DTD.
 fn assert_dtd_joins_its_vic(mode: VideoMode, vic: u8) {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.vics = vec![(vic, false)];
+    let driven = mode.source;
     let sink = sink(vec![mode, svd(0, vic)], cea);
-    let source = tmds_only_source();
-    let cable = CableCapabilities::unconstrained();
 
-    let enumerator = DefaultEnumerator::default();
-    let mut candidates = enumerator
-        .enumerate(Inputs::new(&sink, &source, &cable))
-        .peekable();
-    assert!(candidates.peek().is_some());
-    for candidate in candidates {
-        assert_eq!(candidate.declarations.iter().count(), 2);
-    }
+    assert_eq!(modes_of(&DefaultEnumerator::default(), &sink), [driven]);
 }
 
 /// An interlaced DTD records how its vertical fields were read; the VIC's mode does not.
@@ -229,6 +226,70 @@ fn a_dtd_read_under_a_border_policy_joins_its_vic() {
     let mut mode = dtd(16);
     mode.dtd_border_reading = Some(DtdBorderReading::Edid14);
     assert_dtd_joins_its_vic(mode, 16);
+}
+
+// ── one mode by the default rule ──────────────────────────────────────────────
+
+/// VIC 2 with its exact rate, as a detailed timing states it beside the table's 60 Hz.
+fn exact_dtd_2() -> VideoMode {
+    let mut mode = dtd(2);
+    mode.refresh_rate = Some(RefreshRate::fractional(27_000_000, 858 * 525));
+    mode
+}
+
+/// The candidate modes `enumerator` yields for `sink`: the source of the entry each drives.
+fn modes_of<E: CandidateEnumerator>(
+    enumerator: &E,
+    sink: &SinkCapabilities<'_>,
+) -> Vec<Option<ModeSource>> {
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let mut slots = vec![ModeSlot::EMPTY; sink.modes.len()];
+    enumerator
+        .group(sink.modes, &mut slots)
+        .expect("a slot each");
+    let mut modes: Vec<_> = enumerator
+        .enumerate(Inputs::new(sink, &source, &cable), &slots)
+        .map(|c| c.mode.source)
+        .collect();
+    modes.dedup();
+    modes
+}
+
+/// 480p by VIC and by detailed timing differ in the stated rate alone, and are one mode.
+/// Under `ExactTiming`, which a caller can still take, they are two.
+#[test]
+fn an_sd_mode_by_vic_and_by_detailed_timing_is_one() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(2, false)];
+    let sink = sink(vec![svd(0, 2), exact_dtd_2()], cea);
+
+    let detailed = exact_dtd_2().source;
+    assert_eq!(modes_of(&DefaultEnumerator::default(), &sink), [detailed]);
+    assert_eq!(
+        modes_of(&DefaultEnumerator::new(ExactTiming, DetailOrder), &sink),
+        [svd(0, 2).source, detailed]
+    );
+}
+
+/// 480i listed 1440 wide by VIC and 720 wide by detailed timing is one mode.
+#[test]
+fn an_sd_mode_in_both_its_forms_is_one() {
+    let mut narrow = dtd(6);
+    narrow.width = 720;
+    narrow.h_front_porch /= 2;
+    narrow.h_sync_width /= 2;
+    narrow.h_blank = narrow.h_blank.map(|blank| blank / 2);
+    narrow.pixel_clock_khz = narrow.pixel_clock_khz.map(|clock| clock / 2);
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(6, false)];
+    let sink = sink(vec![svd(0, 6), narrow], cea);
+
+    // The detailed timing drives.
+    assert_eq!(
+        modes_of(&DefaultEnumerator::default(), &sink),
+        [dtd(6).source]
+    );
 }
 
 // ── a restriction reaches DTDs that are not one mode with their VIC ───────────
@@ -331,11 +392,11 @@ fn the_trace_records_the_group_and_what_was_left_out() {
     assert!(rgb.trace.steps.iter().any(|step| matches!(
         step,
         DecisionStep::Grouped {
-            rule: MatchKind::ExactTiming,
+            rule: MatchKind::Custom(Some(name)),
             order: OrderKind::Detail,
             declarations: 2,
             ..
-        }
+        } if name.as_str() == "same-timing"
     )));
     let left_out = rgb.trace.steps.iter().find_map(|step| match step {
         DecisionStep::DeclarationLeftOut {
@@ -378,6 +439,8 @@ fn a_declaration_without_a_timing_does_not_decide_a_driven_timings_colour() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.y420_vics = vec![63];
     let shared = vec![standard.source.unwrap(), reduced.source.unwrap()];
+    // A standard timing says nothing about a signal, so it is named wherever it matches.
+    let vic_63 = vec![standard.source.unwrap(), y420_vdb(0, 63).source.unwrap()];
     let sink = sink(vec![standard, reduced, y420_vdb(0, 63)], cea);
 
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
@@ -388,7 +451,7 @@ fn a_declaration_without_a_timing_does_not_decide_a_driven_timings_colour() {
     assert!(!configs.is_empty());
     for config in &configs {
         let (clock, sources) = match config.resolved.color_encoding {
-            ColorFormat::YCbCr420 => (297_000, vec![y420_vdb(0, 63).source.unwrap()]),
+            ColorFormat::YCbCr420 => (297_000, vic_63.clone()),
             _ => (285_500, shared.clone()),
         };
         assert_eq!(
@@ -571,4 +634,202 @@ fn a_listed_vic_without_a_timing_is_passed_over() {
     unnamed.source = None;
 
     assert_encodings(&sink(vec![unnamed], cea), &[ColorFormat::YCbCr420]);
+}
+
+// ── the mode that is checked ──────────────────────────────────────────────────
+
+/// 480i at 60 Hz as a detailed timing lists it, 720 wide at 13.5 MHz.
+fn narrow_480i() -> VideoMode {
+    let mut mode = dtd(6);
+    mode.width = 720;
+    mode.h_front_porch /= 2;
+    mode.h_sync_width /= 2;
+    mode.h_blank = mode.h_blank.map(|blank| blank / 2);
+    mode.pixel_clock_khz = Some(13_500);
+    mode
+}
+
+/// A mode listed with its pixels unrepeated is checked and driven repeated.
+#[test]
+fn an_unrepeated_sd_mode_is_driven_repeated() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![];
+    let sink = sink(vec![narrow_480i()], cea);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let (configs, rejected) =
+        NegotiatorBuilder::default().negotiate_with_log(Inputs::new(&sink, &source, &cable));
+    assert!(!configs.is_empty());
+    let driven = configs
+        .iter()
+        .map(|c| c.resolved.mode())
+        .chain(rejected.iter().map(|r| &r.mode));
+    for mode in driven {
+        assert_eq!((mode.width, mode.pixel_clock_khz), (1440, Some(27_000)));
+    }
+    assert!(
+        configs
+            .iter()
+            .all(|c| c.sources == [narrow_480i().source.unwrap()])
+    );
+}
+
+/// The probe checks the mode a negotiation would drive: the unrepeated form's copies, and a
+/// declaration's timing where the mode states none.
+#[test]
+fn the_probe_checks_the_mode_that_would_be_driven() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(6, false), (16, false)];
+    let mut sink = sink(vec![svd(0, 6), svd(1, 16)], cea);
+    sink.max_pixel_clock_mhz = Some(20);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let rules = RuleOptions::new().with_pixel_clock_scope(RangeLimitScope::All);
+    let inputs = Inputs::new(&sink, &source, &cable).with_rules(&rules);
+    let required = |mode: &VideoMode| {
+        let config = CandidateConfig::new(
+            mode,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth8,
+            LinkMode::Tmds,
+        );
+        let violations = is_config_viable(inputs, &config).expect_err("over 20 MHz");
+        violations.iter().find_map(|tagged| match tagged.violation {
+            Violation::PixelClockExceeded { required_mhz, .. } => Some(required_mhz),
+            _ => None,
+        })
+    };
+    assert_eq!(required(&narrow_480i()), Some(27));
+    let untimed = VideoMode::new(1920, 1080, 60u16, false);
+    assert_eq!(required(&untimed), Some(148));
+}
+
+// ── unlisted modes ────────────────────────────────────────────────────────────
+
+/// A caller's own mode is refused, and accepted on request with no sources to name.
+#[test]
+fn a_custom_mode_names_no_sources() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(4, false)];
+    let sink = sink(vec![svd(0, 4)], cea);
+    let cable = CableCapabilities::unconstrained();
+    let custom = [dtd(16)];
+    let mut source = tmds_only_source();
+    let builder = || NegotiatorBuilder::default().with_enumerator(SliceEnumerator::new(&custom));
+
+    let (configs, rejected) = builder().negotiate_with_log(Inputs::new(&sink, &source, &cable));
+    assert!(configs.is_empty() && !rejected.is_empty());
+    for rejection in rejected {
+        assert!(rejection.sources.is_empty());
+        assert!(
+            rejection
+                .violations
+                .iter()
+                .any(|tagged| matches!(tagged.violation, Violation::ModeNotListed))
+        );
+    }
+
+    source.quirks = QuirkFlags::ACCEPT_UNLISTED_MODES;
+    let configs = builder().negotiate(Inputs::new(&sink, &source, &cable));
+    assert!(!configs.is_empty());
+    assert!(configs.iter().all(|config| config.sources.is_empty()));
+}
+
+/// What the negotiation reports of a mode is the mode it checked: the repeated form of a
+/// rejected one, and the timing an untimed one took.
+#[test]
+fn the_checked_mode_is_the_one_reported() {
+    let cea = Cea861Capabilities::new(Cea861Flags::empty());
+    let narrow = sink(vec![narrow_480i()], cea);
+    let cable = CableCapabilities::unconstrained();
+    let mut source = tmds_only_source();
+    source.max_tmds_clock_khz = Limit::Known(1_000);
+    let (_, rejected) =
+        NegotiatorBuilder::default().negotiate_with_log(Inputs::new(&narrow, &source, &cable));
+    assert!(!rejected.is_empty());
+    assert!(rejected.iter().all(|r| r.mode.width == 1440));
+
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(16, false)];
+    let listed = sink(vec![svd(0, 16)], cea);
+    let untimed = [VideoMode::new(1920, 1080, 60u16, false)];
+    let source = tmds_only_source();
+    let configs = NegotiatorBuilder::default()
+        .with_enumerator(SliceEnumerator::new(&untimed))
+        .negotiate(Inputs::new(&listed, &source, &cable));
+    assert!(!configs.is_empty());
+    for config in configs {
+        assert_eq!(config.resolved.mode().pixel_clock_khz, Some(148_500));
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+    }
+}
+
+/// 480i listed without a timing, then by a detailed timing in the unrepeated form and by
+/// VIC 6's Short Video Descriptor, which alone says the VIC takes YCbCr 4:2:0. The untimed
+/// entry is one mode with the detailed timing and not with the wide entry.
+fn untimed_and_both_forms_of_480i() -> [VideoMode; 3] {
+    let narrow = narrow_480i();
+    let rate = narrow.refresh_rate.expect("a rate");
+    let mut untimed = VideoMode::new(720, 480, rate, true);
+    untimed.source = Some(ModeSource::Standard {
+        place: None,
+        index: 0,
+        dmt_id: None,
+    });
+    [untimed, narrow, svd(0, 6)]
+}
+
+fn sink_of_480i() -> SinkCapabilities<'static> {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(6, false)];
+    cea.y420_capability_map = Some(vec![0b0000_0001]);
+    sink(untimed_and_both_forms_of_480i().to_vec(), cea)
+}
+
+/// The untimed entry, driven first here, takes the detailed timing and is 1440 wide, and
+/// only then does the wide entry speak for it.
+#[test]
+fn a_negotiation_matches_the_driven_mode() {
+    let [untimed, narrow, wide] = untimed_and_both_forms_of_480i();
+    let sink = sink_of_480i();
+    let configs = NegotiatorBuilder::default()
+        .with_enumerator(DefaultEnumerator::new(SameTiming, ListOrder))
+        .negotiate(Inputs::new(
+            &sink,
+            &tmds_only_source(),
+            &CableCapabilities::unconstrained(),
+        ));
+    let taken: Vec<_> = configs
+        .iter()
+        .filter(|config| config.resolved.mode().source == untimed.source)
+        .collect();
+    assert!(!taken.is_empty());
+    for config in taken {
+        assert_eq!(config.resolved.mode().width, 1440);
+        let named: Vec<ModeSource> = match config.resolved.color_encoding {
+            ColorFormat::YCbCr420 => [wide.source].into_iter().flatten().collect(),
+            _ => [narrow.source, wide.source].into_iter().flatten().collect(),
+        };
+        assert_eq!(
+            config.sources, named,
+            "{:?}",
+            config.resolved.color_encoding
+        );
+    }
+}
+
+#[test]
+fn the_probe_matches_the_driven_mode() {
+    let [untimed, ..] = untimed_and_both_forms_of_480i();
+    let sink = sink_of_480i();
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let config = CandidateConfig::new(
+        &untimed,
+        ColorFormat::YCbCr420,
+        ColorBitDepth::Depth8,
+        LinkMode::Tmds,
+    );
+    let verdict = is_config_viable(Inputs::new(&sink, &source, &cable), &config);
+    assert!(verdict.is_ok(), "{:?}", verdict.err());
 }

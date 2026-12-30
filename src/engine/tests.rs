@@ -35,7 +35,7 @@ fn debug_lists_rule_names() {
 fn the_default_rules_run_in_this_order() {
     assert_eq!(
         format!("{:?}", DefaultConstraintEngine::default()),
-        "[\"interlace\", \"stereo\", \"frl_ceiling\", \"refresh_rate_range\", \
+        "[\"mode_listed\", \"interlace\", \"stereo\", \"frl_ceiling\", \"refresh_rate_range\", \
          \"pixel_clock_ceiling\", \"tmds_clock_ceiling\", \"scrambling\", \"color_encoding\", \
          \"bit_depth\", \"source_format\", \"dsc\", \"frl_capacity\", \"source_unknown\"]"
     );

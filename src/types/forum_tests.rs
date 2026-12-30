@@ -63,7 +63,7 @@ fn one_block_counts_under_every_rule() {
         expected.dsc.clone_from(&only.dsc);
         assert_eq!(
             ForumFacts::from_blocks(None, Some(&only), rule),
-            Some(expected.clone())
+            Some(expected)
         );
         expected.scdb_tmds_mhz = Some(600);
         assert_eq!(

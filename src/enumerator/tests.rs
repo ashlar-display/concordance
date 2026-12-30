@@ -144,6 +144,18 @@ fn compressed(candidate: &CandidateConfig<'_>) -> bool {
     matches!(candidate.link, LinkMode::Frl { dsc: Some(_), .. })
 }
 
+/// The candidates of a `DefaultEnumerator`, from the slots it groups into.
+fn grouped<'a, M: ModeMatch + Sync, O: ModeOrder + Sync>(
+    enumerator: &'a DefaultEnumerator<M, O>,
+    inputs: Inputs<'a>,
+    slots: &'a mut [ModeSlot],
+) -> alloc::vec::Vec<CandidateConfig<'a>> {
+    enumerator
+        .group(inputs.sink.modes, slots)
+        .expect("a slot for each mode");
+    enumerator.enumerate(inputs, slots).collect()
+}
+
 fn collect_from<'a>(
     modes: &'a [VideoMode],
     sink: &'a SinkCapabilities,
@@ -582,8 +594,8 @@ fn slice_enumerator_uses_provided_slice_not_sink_modes() {
     let cable = CableCapabilities::default();
 
     let enumerator = SliceEnumerator::new(core::slice::from_ref(&slice_mode));
-    let candidates: alloc::vec::Vec<_> =
-        CandidateEnumerator::enumerate(&enumerator, Inputs::new(&sink, &source, &cable)).collect();
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let candidates: alloc::vec::Vec<_> = enumerator.enumerate(inputs, &[]).collect();
 
     assert!(!candidates.is_empty());
     assert!(
@@ -601,10 +613,9 @@ fn slice_enumerator_enumerate_is_repeatable() {
     let cable = CableCapabilities::default();
     let enumerator = SliceEnumerator::new(&modes);
 
-    let first: alloc::vec::Vec<_> =
-        CandidateEnumerator::enumerate(&enumerator, Inputs::new(&sink, &source, &cable)).collect();
-    let second: alloc::vec::Vec<_> =
-        CandidateEnumerator::enumerate(&enumerator, Inputs::new(&sink, &source, &cable)).collect();
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let first: alloc::vec::Vec<_> = enumerator.enumerate(inputs, &[]).collect();
+    let second: alloc::vec::Vec<_> = enumerator.enumerate(inputs, &[]).collect();
 
     assert_eq!(first, second);
 }
@@ -617,9 +628,8 @@ fn default_enumerator_empty_mode_list_yields_nothing() {
     let source = tmds_only_source();
     let cable = CableCapabilities::default();
     let enumerator = DefaultEnumerator::default();
-    let candidates: alloc::vec::Vec<_> =
-        CandidateEnumerator::enumerate(&enumerator, Inputs::new(&sink, &source, &cable)).collect();
-    assert!(candidates.is_empty());
+    let inputs = Inputs::new(&sink, &source, &cable);
+    assert!(grouped(&enumerator, inputs, &mut []).is_empty());
 }
 
 #[test]
@@ -640,23 +650,26 @@ fn default_enumerator_matches_slice_enumerator() {
     let cable = CableCapabilities::unconstrained();
 
     let enumerator = DefaultEnumerator::default();
-    let from_default: alloc::vec::Vec<_> =
-        CandidateEnumerator::enumerate(&enumerator, Inputs::new(&sink, &source, &cable)).collect();
+    let mut slots = [ModeSlot::EMPTY; 3];
+    let from_default = grouped(&enumerator, Inputs::new(&sink, &source, &cable), &mut slots);
     let slice_enumerator = SliceEnumerator::new(&listed);
-    let from_slice: alloc::vec::Vec<_> =
-        CandidateEnumerator::enumerate(&slice_enumerator, Inputs::new(&sink, &source, &cable))
-            .collect();
+    let from_slice: alloc::vec::Vec<_> = slice_enumerator
+        .enumerate(Inputs::new(&sink, &source, &cable), &[])
+        .collect();
 
     assert_eq!(from_default, from_slice);
 
     let slots = [None, Some(mode(60)), Some(mode(30)), None, Some(mode(24))];
     let slotted = SinkCapabilities {
         modes: SinkModes::slots(&slots),
-        ..sink.clone()
+        ..sink
     };
-    let from_slots: alloc::vec::Vec<_> =
-        CandidateEnumerator::enumerate(&enumerator, Inputs::new(&slotted, &source, &cable))
-            .collect();
+    let mut slots = [ModeSlot::EMPTY; 3];
+    let from_slots = grouped(
+        &enumerator,
+        Inputs::new(&slotted, &source, &cable),
+        &mut slots,
+    );
     assert_eq!(from_default, from_slots);
 }
 
@@ -731,20 +744,18 @@ fn default_enumerator_groups_by_its_rule() {
     let cable = CableCapabilities::default();
 
     let grouping = DefaultEnumerator::default();
-    let grouped: alloc::vec::Vec<_> = grouping
-        .enumerate(Inputs::new(&sink, &source, &cable))
-        .collect();
-    assert_eq!(grouped.len(), 2);
-    assert!(grouped[0].declarations.iter().eq([&plain, &dtd]));
-    assert!(grouped[1].declarations.iter().eq([&mode(30)]));
+    let mut slots = [ModeSlot::EMPTY; 3];
+    let candidates = grouped(&grouping, Inputs::new(&sink, &source, &cable), &mut slots);
+    assert_eq!(candidates.len(), 2);
+    // The detailed timing drives its group.
+    assert_eq!((candidates[0].mode, candidates[1].mode), (&dtd, &mode(30)));
 
     // A rule that never matches: one candidate mode per declaration.
     let never = DefaultEnumerator::new(|_: &VideoMode, _: &VideoMode| Some(()), DetailOrder);
-    let each: alloc::vec::Vec<_> = never
-        .enumerate(Inputs::new(&sink, &source, &cable))
-        .collect();
-    assert_eq!(each.len(), 3);
-    assert!(each.iter().all(|c| c.declarations.iter().eq([c.mode])));
+    let mut slots = [ModeSlot::EMPTY; 3];
+    let each = grouped(&never, Inputs::new(&sink, &source, &cable), &mut slots);
+    let driven: alloc::vec::Vec<_> = each.iter().map(|c| c.mode).collect();
+    assert_eq!(driven, [&plain, &dtd, &mode(30)]);
 }
 
 /// An unknown source is offered every rate the sink and cable allow, compressed where the
@@ -771,4 +782,55 @@ fn an_unknown_source_is_offered_what_the_sink_and_cable_allow() {
     let candidates = collect_from(&modes, &sink, &without_dsc, &cable);
     assert_eq!(candidates.len(), 2);
     assert!(candidates.iter().all(|c| !compressed(c)));
+}
+
+/// The iterator's `Debug` names the order it drives by, which has no `Debug` of its own.
+#[test]
+fn the_iterator_over_groups_shows_its_order() {
+    let sink = rgb8_sink();
+    let source = tmds_only_source();
+    let cable = CableCapabilities::default();
+    let enumerator = DefaultEnumerator::default();
+    let iter = enumerator.enumerate(Inputs::new(&sink, &source, &cable), &[]);
+    let shown = alloc::format!("{iter:?}");
+    assert!(shown.contains("order: Detail"), "{shown}");
+}
+
+/// The count is right at every step over groups too: two groups and two entries past the
+/// slots, with encodings that differ in their depths and several links.
+#[test]
+fn the_count_over_groups_decrements_on_each_next() {
+    let mut caps = display_types::ColorCapabilities::default();
+    caps.rgb444 = ColorBitDepths::BPC_8
+        .with(ColorBitDepth::Depth10)
+        .with(ColorBitDepth::Depth12);
+    caps.ycbcr444 = ColorBitDepths::BPC_8;
+    let listed = [mode(60), mode(60), mode(50), mode(30), mode(24)];
+    let sink = SinkCapabilities {
+        color_capabilities: caps,
+        modes: SinkModes::listed(&listed),
+        ..dsc_sink()
+    };
+    let source = dsc_source();
+    let cable = CableCapabilities::unconstrained();
+    let enumerator = DefaultEnumerator::default();
+    // Slots for three entries, two of them one mode.
+    let mut slots = [ModeSlot::EMPTY; 3];
+    enumerator
+        .group(SinkModes::listed(&listed[..3]), &mut slots)
+        .expect("a slot each");
+    let mut iter = enumerator.enumerate(Inputs::new(&sink, &source, &cable), &slots);
+    // 4 modes × 4 depths over the encodings × 7 links.
+    let total = 4 * 4 * 7;
+    assert_eq!(iter.len(), total);
+    for consumed in 1..=total {
+        assert!(iter.next().is_some(), "ended before {consumed}");
+        assert_eq!(
+            iter.len(),
+            total - consumed,
+            "wrong len after {consumed} calls"
+        );
+    }
+    assert!(iter.next().is_none());
+    assert_eq!(iter.len(), 0);
 }
