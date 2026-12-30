@@ -1,11 +1,12 @@
 //! The transfer function: SDR, or the HDR one that is asked for where the sink permits it.
 
-use display_types::cea861::{ColorimetryFlags, HdrEotf, HdrStaticMetadata};
+use display_types::cea861::{HdrEotf, HdrStaticMetadata};
 use display_types::{ColorBitDepth, ColorFormat, Eotf};
 
+use super::colorimetry::declares_bt2020;
 use crate::output::warning::{HdrMissing, Warning};
 use crate::resolver::{Derived, Recorder};
-use crate::types::{Inputs, SinkCapabilities};
+use crate::types::Inputs;
 
 /// The transfer functions of a sink's HDR static metadata block that are HDR ones.
 const HDR_EOTFS: HdrEotf = HdrEotf::HDR.union(HdrEotf::ST2084).union(HdrEotf::HLG);
@@ -51,7 +52,8 @@ pub enum HdrEotfGate {
 }
 
 /// Which HDR transfer functions need the sink to declare BT.2020 as well:
-/// [`RuleOptions::hdr_bt2020`][crate::RuleOptions::hdr_bt2020].
+/// [`RuleOptions::hdr_bt2020`][crate::RuleOptions::hdr_bt2020]. The declaration is read in the
+/// Colorimetry block as [`Bt2020Gate`][super::Bt2020Gate] says.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -127,19 +129,8 @@ pub enum TransferReason {
 }
 
 /// Whether the sink's HDR static metadata block declares static metadata type 1.
-fn declares_type_1(hdr: &HdrStaticMetadata) -> bool {
+pub(super) fn declares_type_1(hdr: &HdrStaticMetadata) -> bool {
     hdr.static_metadata_descriptors & STATIC_METADATA_TYPE_1 != 0
-}
-
-/// Whether the sink's Colorimetry block declares BT.2020 for `encoding`.
-fn declares_bt2020(sink: &SinkCapabilities<'_>, encoding: ColorFormat) -> bool {
-    let flag = if encoding == ColorFormat::Rgb444 {
-        ColorimetryFlags::BT2020RGB
-    } else {
-        ColorimetryFlags::BT2020YCC
-    };
-    sink.colorimetry
-        .is_some_and(|block| block.colorimetry.contains(flag))
 }
 
 /// The conditions of an HDR transfer function that `asked` fails in `encoding` at `depth`.
@@ -162,7 +153,7 @@ fn missing(
         HdrBt2020::ForEveryHdr => true,
         HdrBt2020::NotRequired => false,
     };
-    let bt2020 = !needs_bt2020 || declares_bt2020(sink, encoding);
+    let bt2020 = !needs_bt2020 || declares_bt2020(inputs, encoding);
     let type_1 = rules.hdr_metadata_type1 == HdrMetadataType1::NotRequired
         || hdr.is_some_and(declares_type_1);
     let deep =

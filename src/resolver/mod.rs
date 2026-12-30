@@ -24,12 +24,14 @@ use crate::types::slot::VicPair;
 use crate::types::{CandidateConfig, Declarations, Inputs};
 
 mod aspect;
+mod colorimetry;
 mod derived;
 mod range;
 mod repetition;
 mod transfer;
 
 pub use aspect::{AspectChoice, AspectReason};
+pub use colorimetry::{Bt2020Gate, ColorimetryReason, HdrColorimetry};
 pub use derived::Derived;
 pub use range::{DviCeRange, RangeReason, RgbRange, YcbcrRange};
 pub use repetition::RepetitionReason;
@@ -99,6 +101,16 @@ pub trait Recorder<W> {
 ///   [`hdr_metadata_type1`][crate::RuleOptions::hdr_metadata_type1] and
 ///   [`hdr_at_8_bits`][crate::RuleOptions::hdr_at_8_bits] permit it; else SDR, with
 ///   [`Warning::HdrNotPermitted`] naming each condition that fails.
+/// - **Colorimetry:** standard, unless one is asked for
+///   ([`SignalRequest::colorimetry`][crate::SignalRequest::colorimetry]), or
+///   [`RuleOptions::hdr_colorimetry`][crate::RuleOptions::hdr_colorimetry] asks for BT.2020
+///   with a kept HDR transfer function. BT.2020 is kept where
+///   [`RuleOptions::bt2020_gate`][crate::RuleOptions::bt2020_gate] permits it, else standard,
+///   with [`Warning::ColorimetryRefused`]. Another one is kept as asked, with
+///   [`Warning::ColorimetryUndeclared`] where the sink's Colorimetry block has a bit for it
+///   that is not set, and [`Warning::ColorimetryNotOfFormat`] where it is not one of the
+///   encoding's. To a DVI sink, a kept one gets [`Warning::ColorimetryNotSignallable`]
+///   instead of those two.
 ///
 /// # Without `alloc`
 ///
@@ -180,6 +192,7 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
             candidate.bit_depth,
             record,
         );
+        let colorimetry = colorimetry::derive(inputs, candidate.color_encoding, transfer, record);
         ResolvedDisplayConfig::new(
             mode,
             candidate.color_encoding,
@@ -188,6 +201,7 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
             range,
         )
         .with_transfer(transfer)
+        .with_colorimetry(colorimetry)
         .with_pixel_repetition(repetition)
     }
 }

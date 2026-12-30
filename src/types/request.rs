@@ -1,13 +1,13 @@
 //! What the caller wants sent.
 
-use display_types::{Eotf, PictureAspect, PixelRepetition, SignalRange};
+use display_types::{Eotf, PictureAspect, PixelRepetition, SignalColorimetry, SignalRange};
 
 /// What the caller wants sent, beside the mode and the format that are negotiated or checked.
 ///
 /// [`Inputs`][crate::Inputs] borrows one. [`Inputs::new`][crate::Inputs::new] takes the
 /// default, which asks for nothing; [`Inputs::with_request`][crate::Inputs::with_request]
 /// sets another. Each field that is `None` leaves the value to the rule for it, and a transfer
-/// function of traditional gamma SDR asks for nothing.
+/// function of traditional gamma SDR and a standard colorimetry ask for nothing.
 ///
 /// Serialized data without a field takes that field's default.
 ///
@@ -34,6 +34,8 @@ pub struct SignalRequest {
     /// The transfer function of the content. An HDR one is kept only where the sink permits
     /// it.
     pub transfer: Eotf,
+    /// The colorimetry of what is sent. BT.2020 is kept only where the sink permits it.
+    pub colorimetry: SignalColorimetry,
 }
 
 impl SignalRequest {
@@ -44,6 +46,7 @@ impl SignalRequest {
             picture_aspect: None,
             pixel_repetition: None,
             transfer: Eotf::TraditionalGammaSdr,
+            colorimetry: SignalColorimetry::Standard,
         }
     }
 
@@ -71,6 +74,12 @@ impl SignalRequest {
     /// This request with `transfer` in place of the one it has.
     pub const fn with_transfer(mut self, transfer: Eotf) -> Self {
         self.transfer = transfer;
+        self
+    }
+
+    /// This request with `colorimetry` in place of the one it has.
+    pub const fn with_colorimetry(mut self, colorimetry: SignalColorimetry) -> Self {
+        self.colorimetry = colorimetry;
         self
     }
 }

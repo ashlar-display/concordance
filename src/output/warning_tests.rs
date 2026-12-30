@@ -198,6 +198,30 @@ fn unknown_limits_are_named_in_words() {
 }
 
 #[test]
+fn each_colorimetry_warning_says_what_is_wrong() {
+    for (warning, message) in [
+        (
+            Warning::ColorimetryRefused,
+            "BT.2020 not permitted, sent with standard colorimetry",
+        ),
+        (
+            Warning::ColorimetryUndeclared,
+            "colorimetry asked for is not declared by the sink",
+        ),
+        (
+            Warning::ColorimetryNotOfFormat,
+            "colorimetry asked for is not one of the encoding's",
+        ),
+        (
+            Warning::ColorimetryNotSignallable,
+            "colorimetry asked of a DVI sink, which no frame tells of it",
+        ),
+    ] {
+        assert_eq!(format!("{warning}"), message);
+    }
+}
+
+#[test]
 fn the_conditions_hdr_fails_are_named() {
     let message = |missing| format!("{}", Warning::HdrNotPermitted { missing });
     let prefix = "HDR not permitted, sent SDR; missing: ";

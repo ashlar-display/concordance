@@ -310,6 +310,28 @@ pub enum Warning {
         /// Each condition that fails; never empty.
         missing: HdrMissing,
     },
+
+    /// BT.2020 was asked for and is not permitted
+    /// ([`RuleOptions::bt2020_gate`][crate::RuleOptions::bt2020_gate]), so the configuration's
+    /// colorimetry is the standard one.
+    #[error("BT.2020 not permitted, sent with standard colorimetry")]
+    ColorimetryRefused,
+
+    /// The colorimetry asked for is one the sink's Colorimetry block has a bit for, and that
+    /// is not set. It is kept as asked.
+    #[error("colorimetry asked for is not declared by the sink")]
+    ColorimetryUndeclared,
+
+    /// The colorimetry asked for is not one of the encoding's
+    /// ([`SignalColorimetry::fits`][display_types::SignalColorimetry::fits]). It is kept as
+    /// asked.
+    #[error("colorimetry asked for is not one of the encoding's")]
+    ColorimetryNotOfFormat,
+
+    /// A colorimetry was asked of a DVI sink, which gets no InfoFrame that says so. It is kept
+    /// as asked.
+    #[error("colorimetry asked of a DVI sink, which no frame tells of it")]
+    ColorimetryNotSignallable,
 }
 
 /// A constraint violation produced when a candidate configuration is rejected.

@@ -5,8 +5,8 @@ use crate::engine::checks::{
     ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::resolver::{
-    AspectChoice, DviCeRange, HdrAt8Bits, HdrBt2020, HdrEotfGate, HdrMetadataType1, RgbRange,
-    YcbcrRange,
+    AspectChoice, Bt2020Gate, DviCeRange, HdrAt8Bits, HdrBt2020, HdrColorimetry, HdrEotfGate,
+    HdrMetadataType1, RgbRange, YcbcrRange,
 };
 use display_types::Vic35Repetitions;
 
@@ -135,6 +135,14 @@ pub struct RuleOptions {
     ///
     /// [`DefaultResolver`][crate::DefaultResolver] reads it.
     pub hdr_at_8_bits: HdrAt8Bits,
+    /// Where BT.2020 is permitted, and how the sink's declaration of it is read.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub bt2020_gate: Bt2020Gate,
+    /// The colorimetry of an HDR transfer function for which none is asked for.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub hdr_colorimetry: HdrColorimetry,
 }
 
 impl RuleOptions {
@@ -161,6 +169,8 @@ impl RuleOptions {
             hdr_bt2020: HdrBt2020::ForPq,
             hdr_metadata_type1: HdrMetadataType1::NotRequired,
             hdr_at_8_bits: HdrAt8Bits::Permitted,
+            bt2020_gate: Bt2020Gate::Declared,
+            hdr_colorimetry: HdrColorimetry::AsAsked,
         }
     }
 
@@ -290,6 +300,18 @@ impl RuleOptions {
     /// Sets [`hdr_at_8_bits`][Self::hdr_at_8_bits].
     pub const fn with_hdr_at_8_bits(mut self, hdr_at_8_bits: HdrAt8Bits) -> Self {
         self.hdr_at_8_bits = hdr_at_8_bits;
+        self
+    }
+
+    /// Sets [`bt2020_gate`][Self::bt2020_gate].
+    pub const fn with_bt2020_gate(mut self, bt2020_gate: Bt2020Gate) -> Self {
+        self.bt2020_gate = bt2020_gate;
+        self
+    }
+
+    /// Sets [`hdr_colorimetry`][Self::hdr_colorimetry].
+    pub const fn with_hdr_colorimetry(mut self, hdr_colorimetry: HdrColorimetry) -> Self {
+        self.hdr_colorimetry = hdr_colorimetry;
         self
     }
 }
