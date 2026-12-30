@@ -1,0 +1,898 @@
+//! The negotiation of the EDIDs in `edids/`, compared with the text in `snapshots/`: what
+//! is offered, in which order, and what is rejected. `doc/testing.md` says how to read and
+//! update the files.
+//!
+//! The text is written here value by value, not with `Debug` or `Display` of the types of
+//! other crates, so that only a change in what is negotiated changes a file. A value with no
+//! text here fails the test.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
+use concordance::{
+    CableCapabilities, NegotiatorBuilder, SinkBuildWarning, SinkCapabilities, SourceCapabilities,
+    Warning, ranker::policy::NegotiationPolicy, sink_capabilities_from_display,
+};
+use display_types::cea861::{
+    AudioFormat, AudioFormatInfo, AudioSampleRates, HdmiForumFrl, ShortAudioDescriptor,
+};
+use display_types::{
+    ColorBitDepth, ColorFormat, DescriptorPlace, DisplayIdContainer, DisplayIdTiming, DscConfig,
+    DtdArea, Eotf, FrlRate, LinkMode, ModeSource, PictureAspect, ResolvedDisplayConfig, Scan,
+    SignalColorimetry, SignalRange, StereoMode, TimingCode, VideoMode, Vrr,
+};
+use piaf::{ExtensionLibrary, capabilities_from_edid, parse_edid};
+
+/// The environment variable that rewrites the files instead of comparing with them.
+const UPDATE: &str = "UPDATE_SNAPSHOTS";
+
+/// The command that rewrites the files, from the repository's root.
+const UPDATE_COMMAND: &str =
+    "UPDATE_SNAPSHOTS=1 cargo test --manifest-path examples/negotiate/Cargo.toml";
+
+/// How many differing lines of a file a failure prints.
+const SHOWN: usize = 5;
+
+/// The sources negotiated for: a name, the TMDS limit in kHz and the FRL rate. None of
+/// them compresses.
+const SOURCES: [(&str, u32, HdmiForumFrl); 3] = [
+    ("hdmi21", 600_000, HdmiForumFrl::Rate12Gbps4Lanes),
+    ("tmds340", 340_000, HdmiForumFrl::NotSupported),
+    ("tmds165", 165_000, HdmiForumFrl::NotSupported),
+];
+
+const PRESETS: [(&str, NegotiationPolicy); 3] = [
+    ("best_quality", NegotiationPolicy::BEST_QUALITY),
+    ("best_performance", NegotiationPolicy::BEST_PERFORMANCE),
+    ("power_saving", NegotiationPolicy::POWER_SAVING),
+];
+
+#[test]
+fn the_negotiation_of_each_edid_matches_its_snapshot() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let snapshots = root.join("snapshots");
+    let update = std::env::var(UPDATE).is_ok_and(|value| value == "1");
+
+    let mut expected = BTreeMap::new();
+    let edids: Vec<PathBuf> = files(&root.join("edids"))
+        .into_iter()
+        .filter(|path| path.file_name().is_some_and(|name| name != "README.md"))
+        .collect();
+    assert!(!edids.is_empty(), "no EDIDs in edids/");
+    for edid in &edids {
+        assert!(
+            edid.extension().is_some_and(|extension| extension == "bin"),
+            "{} is not a .bin file",
+            edid.display()
+        );
+        let stem = edid
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .expect("a UTF-8 name");
+        let library = ExtensionLibrary::with_standard_handlers();
+        let bytes = fs::read(edid).expect("readable EDID");
+        let parsed = parse_edid(&bytes, &library)
+            .unwrap_or_else(|error| panic!("{}: {error}", edid.display()));
+        let (sink, warnings) =
+            sink_capabilities_from_display(&capabilities_from_edid(&parsed, &library));
+        for (name, max_tmds_khz, max_frl) in SOURCES {
+            let source = SourceCapabilities::new(max_tmds_khz, max_frl, None);
+            expected.insert(
+                format!("{stem}.{name}.txt"),
+                snapshot(&sink, &warnings, &source),
+            );
+        }
+    }
+
+    let present: BTreeSet<String> = if snapshots.is_dir() {
+        files(&snapshots)
+            .iter()
+            .map(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .expect("a UTF-8 name")
+                    .to_owned()
+            })
+            .collect()
+    } else {
+        BTreeSet::new()
+    };
+
+    if update {
+        fs::create_dir_all(&snapshots).expect("snapshots/ can be made");
+        for name in present.iter().filter(|name| !expected.contains_key(*name)) {
+            fs::remove_file(snapshots.join(name)).expect("a stale snapshot can be removed");
+        }
+        for (name, text) in &expected {
+            fs::write(snapshots.join(name), text).expect("a snapshot can be written");
+        }
+        return;
+    }
+
+    let mut failures = String::new();
+    for name in present.iter().filter(|name| !expected.contains_key(*name)) {
+        writeln!(failures, "snapshots/{name}: no EDID and source give it").unwrap();
+    }
+    for (name, text) in &expected {
+        if !present.contains(name) {
+            writeln!(failures, "snapshots/{name}: missing").unwrap();
+            continue;
+        }
+        let stored = fs::read_to_string(snapshots.join(name)).expect("readable snapshot");
+        if stored != *text {
+            writeln!(failures, "snapshots/{name}: {}", difference(&stored, text)).unwrap();
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "\n{failures}\nTo rewrite the snapshots: {UPDATE_COMMAND}\n"
+    );
+}
+
+/// The files of `directory`, sorted.
+fn files(directory: &Path) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = fs::read_dir(directory)
+        .unwrap_or_else(|error| panic!("{}: {error}", directory.display()))
+        .map(|entry| entry.expect("a directory entry").path())
+        .collect();
+    paths.sort();
+    paths
+}
+
+/// The lines only in `stored` and those only in `now`, each counted, with the first of them and
+/// their numbers. Where there are none, the files hold the same lines in another order.
+fn difference(stored: &str, now: &str) -> String {
+    let stored: Vec<&str> = stored.split('\n').collect();
+    let now: Vec<&str> = now.split('\n').collect();
+    let removed = only_in(&stored, &now);
+    let added = only_in(&now, &stored);
+
+    if removed.is_empty() && added.is_empty() {
+        let first = stored.iter().zip(&now).take_while(|(a, b)| a == b).count();
+        return format!(
+            "only the order differs, first at line {}\n    - {}\n    + {}",
+            first + 1,
+            stored[first],
+            now[first]
+        );
+    }
+    let mut text = format!(
+        "{} line(s) only in the stored file, {} only in the new one",
+        removed.len(),
+        added.len()
+    );
+    for (sign, lines) in [('-', removed), ('+', added)] {
+        for (number, line) in lines.into_iter().take(SHOWN) {
+            write!(text, "\n  {sign} line {number}: {line}").unwrap();
+        }
+    }
+    text
+}
+
+/// The lines of `lines` that `other` has fewer of, with their numbers from 1. Of equal lines,
+/// the last are the ones left over.
+fn only_in<'a>(lines: &[&'a str], other: &[&str]) -> Vec<(usize, &'a str)> {
+    let mut unmatched = BTreeMap::new();
+    for line in other {
+        *unmatched.entry(*line).or_insert(0usize) += 1;
+    }
+    let mut only = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        match unmatched.get_mut(line) {
+            Some(left) if *left > 0 => *left -= 1,
+            _ => only.push((index + 1, *line)),
+        }
+    }
+    only
+}
+
+/// The file of one EDID and source.
+fn snapshot(
+    sink: &SinkCapabilities,
+    warnings: &[SinkBuildWarning],
+    source: &SourceCapabilities,
+) -> String {
+    let cable = CableCapabilities::unconstrained();
+    let mut text = String::from("conversion warnings:\n");
+    for warning in warnings {
+        writeln!(text, "{}", conversion_warning(warning)).unwrap();
+    }
+
+    let mut rejections = None;
+    let mut lists = String::new();
+    for (name, policy) in PRESETS {
+        let (accepted, rejected) = NegotiatorBuilder::default()
+            .with_policy(policy)
+            .negotiate_with_log(sink, source, &cable);
+        let mut by_rule = BTreeMap::new();
+        for candidate in &rejected {
+            *by_rule
+                .entry(candidate.violations[0].rule)
+                .or_insert(0usize) += 1;
+        }
+        let first = rejections.get_or_insert_with(|| by_rule.clone());
+        assert_eq!(*first, by_rule, "rejections depend on the preset");
+
+        writeln!(lists, "\n{name}: {}", accepted.len()).unwrap();
+        for config in &accepted {
+            let line = line(&config.resolved, &config.sources, &config.warnings);
+            writeln!(lists, "{line}").unwrap();
+        }
+    }
+
+    text.push_str("\nrejections by first rule:\n");
+    for (rule, count) in rejections.expect("there are presets") {
+        writeln!(text, "{rule} {count}").unwrap();
+    }
+    text.push_str(&lists);
+    text
+}
+
+fn conversion_warning(warning: &SinkBuildWarning) -> String {
+    match warning {
+        // Its `Display` shows the descriptor with `Debug`.
+        SinkBuildWarning::AudioDescriptorWithoutSampleRate(descriptor) => {
+            format!(
+                "audio-without-sample-rate {} {}ch rates={:#04x} {}",
+                audio_format(descriptor.format),
+                descriptor.max_channels,
+                descriptor.sample_rates.bits(),
+                format_info(descriptor.format_info),
+            )
+        }
+        SinkBuildWarning::DuplicateModes(_)
+        | SinkBuildWarning::ContradictoryYcbcr420(_)
+        | SinkBuildWarning::DisplayIdPreferredDropped(_)
+        | SinkBuildWarning::Ycbcr420DepthsWithoutModes(_) => warning.to_string(),
+        _ => panic!("no text for the conversion warning {warning:?}"),
+    }
+}
+
+/// One configuration: everything it says but the trace. A value `ResolvedDisplayConfig::new`
+/// would give is left out, as is a mode without stereo or aspect. A configuration with a
+/// value beyond those written here fails the test.
+fn line(config: &ResolvedDisplayConfig, sources: &[ModeSource], warnings: &[Warning]) -> String {
+    let mode = config.mode();
+    let mut text = format!(
+        "{} {} {} {} {}",
+        timing(mode),
+        encoding(config.color_encoding),
+        depth(config.bit_depth),
+        link(config.link),
+        range(config.range),
+    );
+
+    let default = ResolvedDisplayConfig::new(
+        mode.clone(),
+        config.color_encoding,
+        config.bit_depth,
+        config.link,
+        config.range,
+    );
+    if config.colorimetry != default.colorimetry {
+        write!(text, " colorimetry={}", colorimetry(config.colorimetry)).unwrap();
+    }
+    if config.transfer != default.transfer {
+        write!(text, " transfer={}", transfer(config.transfer)).unwrap();
+    }
+    if config.allm != default.allm {
+        write!(text, " allm={}", config.allm).unwrap();
+    }
+    if config.vrr != default.vrr {
+        write!(text, " vrr={}", vrr(config.vrr)).unwrap();
+    }
+    // Not a `let` chain, which Rust 1.85 does not have.
+    let stated = config
+        .pixel_repetition
+        .filter(|_| config.pixel_repetition != default.pixel_repetition);
+    if let Some(copies) = stated {
+        write!(text, " repetition={}", copies.get()).unwrap();
+    }
+    // `ResolvedDisplayConfig` can gain fields: built again from the values written here, it
+    // must be the one given.
+    let mut rebuilt = default
+        .with_colorimetry(config.colorimetry)
+        .with_transfer(config.transfer)
+        .with_allm(config.allm)
+        .with_vrr(config.vrr);
+    if let Some(copies) = config.pixel_repetition {
+        rebuilt = rebuilt.with_pixel_repetition(copies);
+    }
+    assert_eq!(
+        rebuilt, *config,
+        "the configuration has a value with no text"
+    );
+    if mode.stereo != StereoMode::None {
+        write!(text, " stereo={}", stereo(mode.stereo)).unwrap();
+    }
+    if let Some(picture) = mode.picture_aspect {
+        write!(text, " aspect={}", aspect(picture)).unwrap();
+    }
+
+    let sources: Vec<String> = sources.iter().map(source).collect();
+    write!(text, " [{}]", sources.join(" ")).unwrap();
+    for warning in warnings {
+        write!(text, " ! {}", self::warning(warning)).unwrap();
+    }
+    text
+}
+
+/// Size, `p` or `i`, rate in Hz to the millihertz and pixel clock in kHz.
+fn timing(mode: &VideoMode) -> String {
+    let scan = match mode.scan {
+        Scan::Progressive => 'p',
+        Scan::Interlaced(_) => 'i',
+    };
+    let rate = mode.refresh_rate.map_or_else(
+        || "-".to_owned(),
+        |rate| {
+            let denom = u64::from(rate.denom());
+            let millihertz = (u64::from(rate.numer()) * 1000 + denom / 2) / denom;
+            format!("{}.{:03}", millihertz / 1000, millihertz % 1000)
+        },
+    );
+    let clock = mode
+        .pixel_clock_khz
+        .map_or_else(|| "-".to_owned(), |khz| khz.to_string());
+    format!("{}x{}{scan} {rate} {clock}", mode.width, mode.height)
+}
+
+fn encoding(encoding: ColorFormat) -> &'static str {
+    match encoding {
+        ColorFormat::Rgb444 => "rgb",
+        ColorFormat::YCbCr444 => "ycc444",
+        ColorFormat::YCbCr422 => "ycc422",
+        ColorFormat::YCbCr420 => "ycc420",
+        _ => panic!("no text for the encoding {encoding:?}"),
+    }
+}
+
+fn depth(depth: ColorBitDepth) -> u8 {
+    depth.bits_per_primary()
+}
+
+fn link(link: LinkMode) -> String {
+    match link {
+        LinkMode::Tmds => "tmds".to_owned(),
+        LinkMode::Frl { rate, dsc } => {
+            let rate = frl_rate(rate);
+            // `DscConfig` can gain fields, which `+dsc` would not show.
+            let dsc = dsc.map_or("", |dsc| {
+                assert_eq!(dsc, DscConfig::new(), "no text for the compression");
+                "+dsc"
+            });
+            format!("frl{rate}{dsc}")
+        }
+        _ => panic!("no text for the link {link:?}"),
+    }
+}
+
+fn frl_rate(rate: FrlRate) -> &'static str {
+    match rate {
+        FrlRate::Rate3Gbps3Lanes => "3x3",
+        FrlRate::Rate6Gbps3Lanes => "6x3",
+        FrlRate::Rate6Gbps4Lanes => "6x4",
+        FrlRate::Rate8Gbps4Lanes => "8x4",
+        FrlRate::Rate10Gbps4Lanes => "10x4",
+        FrlRate::Rate12Gbps4Lanes => "12x4",
+        _ => panic!("no text for the FRL rate {rate:?}"),
+    }
+}
+
+/// The rate a warning names, in the link's notation; `tmds` where it is no FRL rate.
+fn warned_rate(rate: HdmiForumFrl) -> &'static str {
+    match rate {
+        HdmiForumFrl::NotSupported => "tmds",
+        _ => frl_rate(FrlRate::try_from(rate).expect("an FRL rate with a text")),
+    }
+}
+
+/// A warning, with every value it holds.
+fn warning(warning: &Warning) -> String {
+    match *warning {
+        Warning::DscActive => "dsc-active".to_owned(),
+        Warning::CableBandwidthMarginal => "cable-bandwidth-marginal".to_owned(),
+        Warning::FrlCapacityMarginal {
+            rate,
+            deciding,
+            shortfall: short,
+        } => format!(
+            "frl-marginal {} {} by {}",
+            warned_rate(rate),
+            shortfall(short),
+            assumptions(deciding)
+        ),
+        Warning::FrlCapacityUnverified { rate, reason } => {
+            format!(
+                "frl-unverified {} {}",
+                warned_rate(rate),
+                unverified(reason)
+            )
+        }
+        Warning::RefreshRateRangeInverted { min_hz, max_hz } => {
+            format!("refresh-range-inverted {min_hz}-{max_hz}")
+        }
+        _ => panic!("no text for the warning {warning:?}"),
+    }
+}
+
+fn shortfall(shortfall: FrlShortfall) -> String {
+    match shortfall {
+        FrlShortfall::AudioBlanking { needed, available } => {
+            format!("audio-blanking {needed}>{available}")
+        }
+        FrlShortfall::Borrow => "borrow".to_owned(),
+        FrlShortfall::BorrowLimit { borrowed, limit } => {
+            format!("borrow-limit {borrowed}>{limit}")
+        }
+        FrlShortfall::Utilisation { margin_ppm } => format!("utilisation {margin_ppm}ppm"),
+        _ => panic!("no text for the shortfall {shortfall:?}"),
+    }
+}
+
+/// The names of the flags set, joined by commas; `-` for none.
+fn assumptions(assumptions: Assumptions) -> String {
+    const NAMES: [(Assumptions, &str); 7] = [
+        (
+            Assumptions::CHARS_PER_LINE_ROUNDING,
+            "chars-per-line-rounding",
+        ),
+        (Assumptions::MARGIN_TOLERANCE, "margin-tolerance"),
+        (Assumptions::OVERHEAD_TRUNCATION, "overhead-truncation"),
+        (Assumptions::AUDIO_LAYOUT_SD_LINES, "audio-layout-sd-lines"),
+        (Assumptions::HBR_RATE, "hbr-rate"),
+        (Assumptions::AUDIO_LOAD, "audio-load"),
+        (Assumptions::DTD_BORDER_READING, "dtd-border-reading"),
+    ];
+    let mut unnamed = assumptions;
+    let mut names = Vec::new();
+    for (flag, name) in NAMES {
+        if assumptions.contains(flag) {
+            names.push(name);
+            unnamed.remove(flag);
+        }
+    }
+    assert!(
+        unnamed.is_empty(),
+        "no text for the assumptions {unnamed:?}"
+    );
+    if names.is_empty() {
+        "-".to_owned()
+    } else {
+        names.join(",")
+    }
+}
+
+fn unverified(reason: FrlUnverified) -> String {
+    match reason {
+        FrlUnverified::NoBlanking => "no-blanking".to_owned(),
+        FrlUnverified::NoPixelClock => "no-pixel-clock".to_owned(),
+        FrlUnverified::Tmds => "tmds".to_owned(),
+        FrlUnverified::UnknownRate => "unknown-rate".to_owned(),
+        FrlUnverified::UnsupportedEncoding => "unsupported-encoding".to_owned(),
+        FrlUnverified::Dsc => "dsc".to_owned(),
+        FrlUnverified::UnmodelledAudio(audio) => {
+            format!("unmodelled-audio:{}", unmodelled(audio))
+        }
+        FrlUnverified::AudioUnknown => "audio-unknown".to_owned(),
+        _ => panic!("no text for the reason {reason:?}"),
+    }
+}
+
+fn unmodelled(audio: UnmodelledAudio) -> String {
+    match audio {
+        UnmodelledAudio::Format(format) => audio_format(format),
+        UnmodelledAudio::MultiStream { max_streams } => format!("multi-stream:{max_streams}"),
+        UnmodelledAudio::Audio3d { descriptors } => format!("3d:{descriptors}"),
+        _ => panic!("no text for the audio {audio:?}"),
+    }
+}
+
+fn audio_format(format: AudioFormat) -> String {
+    let name = match format {
+        AudioFormat::Lpcm => "lpcm",
+        AudioFormat::Ac3 => "ac3",
+        AudioFormat::Mpeg1 => "mpeg1",
+        AudioFormat::Mp3 => "mp3",
+        AudioFormat::Mpeg2Multichannel => "mpeg2-multichannel",
+        AudioFormat::AacLc => "aac-lc",
+        AudioFormat::Dts => "dts",
+        AudioFormat::Atrac => "atrac",
+        AudioFormat::OneBitAudio => "one-bit",
+        AudioFormat::EnhancedAc3 => "eac3",
+        AudioFormat::DtsHd => "dts-hd",
+        AudioFormat::MlpTrueHd => "mlp-truehd",
+        AudioFormat::Dst => "dst",
+        AudioFormat::WmaPro => "wma-pro",
+        AudioFormat::Extended(code) => return format!("extended:{code}"),
+        AudioFormat::Reserved(code) => return format!("reserved:{code}"),
+        _ => panic!("no text for the audio format {format:?}"),
+    };
+    name.to_owned()
+}
+
+fn format_info(info: AudioFormatInfo) -> String {
+    match info {
+        AudioFormatInfo::Lpcm {
+            depth_16,
+            depth_20,
+            depth_24,
+        } => format!("depth16={depth_16} depth20={depth_20} depth24={depth_24}"),
+        AudioFormatInfo::MaxBitrateKbps(kbps) => format!("max={kbps}kbps"),
+        AudioFormatInfo::Raw(byte) => format!("raw={byte:#04x}"),
+        _ => panic!("no text for the format info {info:?}"),
+    }
+}
+
+fn range(range: SignalRange) -> &'static str {
+    match range {
+        SignalRange::Full => "full",
+        SignalRange::Limited => "limited",
+    }
+}
+
+fn colorimetry(colorimetry: SignalColorimetry) -> &'static str {
+    match colorimetry {
+        SignalColorimetry::Standard => "standard",
+        SignalColorimetry::Bt601 => "bt601",
+        SignalColorimetry::Bt709 => "bt709",
+        SignalColorimetry::XvYcc601 => "xvycc601",
+        SignalColorimetry::XvYcc709 => "xvycc709",
+        SignalColorimetry::SYcc601 => "sycc601",
+        SignalColorimetry::OpYcc601 => "opycc601",
+        SignalColorimetry::OpRgb => "oprgb",
+        SignalColorimetry::Bt2020 => "bt2020",
+        SignalColorimetry::Bt2020ConstantLuminance => "bt2020cl",
+        SignalColorimetry::DciP3D65 => "p3d65",
+        SignalColorimetry::DciP3Theater => "p3theater",
+        _ => panic!("no text for the colorimetry {colorimetry:?}"),
+    }
+}
+
+fn transfer(transfer: Eotf) -> &'static str {
+    match transfer {
+        Eotf::TraditionalGammaSdr => "sdr",
+        Eotf::TraditionalGammaHdr => "gamma-hdr",
+        Eotf::Pq => "pq",
+        Eotf::Hlg => "hlg",
+        _ => panic!("no text for the transfer function {transfer:?}"),
+    }
+}
+
+fn vrr(vrr: Vrr) -> String {
+    match vrr {
+        Vrr::No => "no".to_owned(),
+        Vrr::Permitted(range) => format!("permitted:{}-{}", range.min_hz, range.max_hz),
+        Vrr::Enabled(range) => format!("enabled:{}-{}", range.min_hz, range.max_hz),
+        _ => panic!("no text for {vrr:?}"),
+    }
+}
+
+fn stereo(stereo: StereoMode) -> &'static str {
+    match stereo {
+        StereoMode::None => "none",
+        StereoMode::FieldSequentialRightFirst => "field-right",
+        StereoMode::FieldSequentialLeftFirst => "field-left",
+        StereoMode::TwoWayInterleavedRightEven => "2way-right",
+        StereoMode::TwoWayInterleavedLeftEven => "2way-left",
+        StereoMode::FourWayInterleaved => "4way",
+        StereoMode::SideBySideInterleaved => "side-by-side",
+        _ => panic!("no text for the stereo mode {stereo:?}"),
+    }
+}
+
+fn aspect(aspect: PictureAspect) -> &'static str {
+    match aspect {
+        PictureAspect::R1_1 => "1:1",
+        PictureAspect::R5_4 => "5:4",
+        PictureAspect::R4_3 => "4:3",
+        PictureAspect::R15_9 => "15:9",
+        PictureAspect::R16_9 => "16:9",
+        PictureAspect::R16_10 => "16:10",
+        PictureAspect::R64_27 => "64:27",
+        PictureAspect::R256_135 => "256:135",
+        _ => panic!("no text for the aspect {aspect:?}"),
+    }
+}
+
+/// A declaration's source: its kind, then where it is. Block, slot and index count from 0.
+fn source(source: &ModeSource) -> String {
+    match *source {
+        ModeSource::Established { timing } => {
+            let (byte, bit) = timing.address();
+            format!("est:{byte:02x}.{bit}")
+        }
+        ModeSource::EstablishedIii { slot, timing } => {
+            let (byte, bit) = timing.address();
+            format!("est3:{slot}:{byte}.{bit}")
+        }
+        ModeSource::Standard {
+            place: at, index, ..
+        } => {
+            let at = at.map_or_else(String::new, |at| format!("{}:", place(at)));
+            format!("std:{at}{index}")
+        }
+        ModeSource::Cvt3Byte {
+            place: at,
+            index,
+            rate,
+        } => {
+            // The bit tells the two 60 Hz rates apart.
+            format!(
+                "cvt:{}:{index}:{}hz.{}",
+                place(at),
+                rate.refresh_hz(),
+                rate.bit()
+            )
+        }
+        ModeSource::Dtd { block, area, index } => match area {
+            DtdArea::Descriptors => format!("dtd:{block}:{index}"),
+            DtdArea::VtbExt => format!("vtbdtd:{block}:{index}"),
+            _ => panic!("no text for the DTD area {area:?}"),
+        },
+        ModeSource::Svd { block, index, vic } => {
+            format!("svd:{block}:{index}:v{}", vic.get())
+        }
+        ModeSource::Y420Vdb { block, index, vic } => {
+            format!("y420:{block}:{index}:v{}", vic.get())
+        }
+        ModeSource::DisplayId {
+            block,
+            container,
+            timing,
+            index,
+            code,
+        } => {
+            let container = match container {
+                DisplayIdContainer::Section => "did",
+                DisplayIdContainer::CtaDataBlock => "ctadid",
+                _ => panic!("no text for the DisplayID container {container:?}"),
+            };
+            let timing = match timing {
+                DisplayIdTiming::TypeI => "1",
+                DisplayIdTiming::TypeII => "2",
+                DisplayIdTiming::TypeIII => "3",
+                DisplayIdTiming::TypeIV => "4",
+                DisplayIdTiming::TypeV => "5",
+                DisplayIdTiming::TypeVI => "6",
+                DisplayIdTiming::TypeVII => "7",
+                DisplayIdTiming::TypeVIII => "8",
+                DisplayIdTiming::TypeIX => "9",
+                DisplayIdTiming::TypeX => "10",
+                _ => panic!("no text for the DisplayID timing {timing:?}"),
+            };
+            let code = code.map_or_else(String::new, |code| format!(":{}", timing_code(code)));
+            format!("{container}{timing}:{block}:{index}{code}")
+        }
+        ModeSource::Table(code) => format!("table:{}", timing_code(code)),
+        ModeSource::Extension { block, tag, index } => {
+            format!("ext:{block}:{tag:02x}:{index}")
+        }
+        _ => panic!("no text for the source {source:?}"),
+    }
+}
+
+fn place(place: DescriptorPlace) -> String {
+    match place {
+        DescriptorPlace::Descriptor { slot } => format!("desc{slot}"),
+        DescriptorPlace::VtbExt { block } => format!("vtb{block}"),
+        _ => panic!("no text for the place {place:?}"),
+    }
+}
+
+fn timing_code(code: TimingCode) -> String {
+    match code {
+        TimingCode::Dmt(code) => format!("d{:02x}", code.get()),
+        TimingCode::Vic(code) => format!("v{}", code.get()),
+        TimingCode::HdmiVic(code) => format!("h{}", code.get()),
+        _ => panic!("no text for the timing code {code:?}"),
+    }
+}
+
+#[test]
+fn a_line_holds_what_new_would_give_and_nothing_more() {
+    let mut mode = VideoMode::new(1920, 1080, 60u32, true);
+    mode.refresh_rate = Some(display_types::RefreshRate::fractional(60_000, 1001));
+    mode.pixel_clock_khz = Some(74_176);
+    let config = ResolvedDisplayConfig::new(
+        mode,
+        ColorFormat::YCbCr422,
+        ColorBitDepth::Depth10,
+        LinkMode::Tmds,
+        SignalRange::Limited,
+    );
+    let sources = [
+        ModeSource::Svd {
+            block: 1,
+            index: 0,
+            vic: display_types::Vic::new(5),
+        },
+        ModeSource::Dtd {
+            block: 0,
+            area: DtdArea::Descriptors,
+            index: 1,
+        },
+    ];
+    assert_eq!(
+        line(&config, &sources, &[]),
+        "1920x1080i 59.940 74176 ycc422 10 tmds limited [svd:1:0:v5 dtd:0:1]"
+    );
+}
+
+#[test]
+fn a_line_adds_each_value_that_differs() {
+    let mut mode = VideoMode::new(3840, 2160, 120u32, false);
+    mode.stereo = StereoMode::SideBySideInterleaved;
+    mode.picture_aspect = Some(PictureAspect::R64_27);
+    let config = ResolvedDisplayConfig::new(
+        mode,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        LinkMode::Frl {
+            rate: FrlRate::Rate10Gbps4Lanes,
+            dsc: Some(DscConfig::new()),
+        },
+        SignalRange::Full,
+    )
+    .with_colorimetry(SignalColorimetry::Bt2020)
+    .with_transfer(Eotf::Pq)
+    .with_allm(true)
+    .with_vrr(Vrr::Enabled(display_types::VrrRange::new(48, 120)))
+    .with_pixel_repetition(display_types::PixelRepetition::new(1).expect("in range"));
+    assert_eq!(
+        line(&config, &[], &[Warning::DscActive]),
+        "3840x2160p 120.000 - rgb 8 frl10x4+dsc full colorimetry=bt2020 transfer=pq allm=true \
+         vrr=enabled:48-120 repetition=1 stereo=side-by-side aspect=64:27 [] \
+         ! dsc-active"
+    );
+}
+
+#[test]
+fn each_warning_has_a_text_with_its_values() {
+    let marginal = Warning::FrlCapacityMarginal {
+        rate: HdmiForumFrl::Rate6Gbps3Lanes,
+        deciding: Assumptions::HBR_RATE | Assumptions::AUDIO_LOAD,
+        shortfall: FrlShortfall::AudioBlanking {
+            needed: 224,
+            available: 190,
+        },
+    };
+    let unverified = Warning::FrlCapacityUnverified {
+        rate: HdmiForumFrl::Rate12Gbps4Lanes,
+        reason: FrlUnverified::AudioUnknown,
+    };
+    let inverted = Warning::RefreshRateRangeInverted {
+        min_hz: 76,
+        max_hz: 56,
+    };
+    for (given, text) in [
+        (Warning::DscActive, "dsc-active"),
+        (Warning::CableBandwidthMarginal, "cable-bandwidth-marginal"),
+        (
+            marginal,
+            "frl-marginal 6x3 audio-blanking 224>190 by hbr-rate,audio-load",
+        ),
+        (unverified, "frl-unverified 12x4 audio-unknown"),
+        (inverted, "refresh-range-inverted 76-56"),
+    ] {
+        assert_eq!(warning(&given), text);
+    }
+}
+
+#[test]
+fn each_shortfall_has_a_text_with_its_numbers() {
+    let audio = FrlShortfall::AudioBlanking {
+        needed: 224,
+        available: 190,
+    };
+    let limit = FrlShortfall::BorrowLimit {
+        borrowed: 412,
+        limit: 400,
+    };
+    let utilisation = FrlShortfall::Utilisation { margin_ppm: -1250 };
+    assert_eq!(shortfall(audio), "audio-blanking 224>190");
+    assert_eq!(shortfall(FrlShortfall::Borrow), "borrow");
+    assert_eq!(shortfall(limit), "borrow-limit 412>400");
+    assert_eq!(shortfall(utilisation), "utilisation -1250ppm");
+}
+
+#[test]
+fn each_reason_and_assumption_has_a_text() {
+    for (reason, text) in [
+        (FrlUnverified::NoBlanking, "no-blanking"),
+        (FrlUnverified::NoPixelClock, "no-pixel-clock"),
+        (FrlUnverified::Tmds, "tmds"),
+        (FrlUnverified::UnknownRate, "unknown-rate"),
+        (FrlUnverified::UnsupportedEncoding, "unsupported-encoding"),
+        (FrlUnverified::Dsc, "dsc"),
+        (FrlUnverified::AudioUnknown, "audio-unknown"),
+        (
+            FrlUnverified::UnmodelledAudio(UnmodelledAudio::Format(AudioFormat::Dst)),
+            "unmodelled-audio:dst",
+        ),
+        (
+            FrlUnverified::UnmodelledAudio(UnmodelledAudio::MultiStream { max_streams: 4 }),
+            "unmodelled-audio:multi-stream:4",
+        ),
+        (
+            FrlUnverified::UnmodelledAudio(UnmodelledAudio::Audio3d { descriptors: 2 }),
+            "unmodelled-audio:3d:2",
+        ),
+    ] {
+        assert_eq!(unverified(reason), text);
+    }
+    assert_eq!(assumptions(Assumptions::empty()), "-");
+    assert_eq!(
+        assumptions(Assumptions::all()),
+        "chars-per-line-rounding,margin-tolerance,overhead-truncation,audio-layout-sd-lines,\
+         hbr-rate,audio-load,dtd-border-reading"
+    );
+    assert_eq!(warned_rate(HdmiForumFrl::NotSupported), "tmds");
+}
+
+#[test]
+fn a_descriptor_without_a_sample_rate_has_a_text() {
+    let descriptor = ShortAudioDescriptor::new(
+        AudioFormat::Ac3,
+        6,
+        AudioSampleRates::empty(),
+        AudioFormatInfo::MaxBitrateKbps(640),
+    );
+    assert_eq!(
+        conversion_warning(&SinkBuildWarning::AudioDescriptorWithoutSampleRate(
+            descriptor
+        )),
+        "audio-without-sample-rate ac3 6ch rates=0x00 max=640kbps"
+    );
+}
+
+#[test]
+fn an_inserted_line_is_the_only_one_reported() {
+    assert_eq!(
+        difference("a\nb\nc\n", "a\nx\nb\nc\n"),
+        "0 line(s) only in the stored file, 1 only in the new one\n  + line 2: x"
+    );
+}
+
+#[test]
+fn a_changed_line_is_reported_from_both_files() {
+    assert_eq!(
+        difference("a\nb\nc\n", "a\nb\ny\n"),
+        "1 line(s) only in the stored file, 1 only in the new one\n  - line 3: c\
+         \n  + line 3: y"
+    );
+}
+
+#[test]
+fn a_line_repeated_once_less_is_reported_once() {
+    assert_eq!(
+        difference("a\na\nb\n", "a\nb\n"),
+        "1 line(s) only in the stored file, 0 only in the new one\n  - line 2: a"
+    );
+}
+
+#[test]
+fn only_the_first_lines_of_each_file_are_shown() {
+    assert_eq!(
+        difference("1\n2\n3\n4\n5\n6", ""),
+        "6 line(s) only in the stored file, 1 only in the new one\n  - line 1: 1\
+         \n  - line 2: 2\n  - line 3: 3\n  - line 4: 4\n  - line 5: 5\n  + line 1: "
+    );
+}
+
+#[test]
+fn a_change_of_order_names_the_first_position() {
+    assert_eq!(
+        difference("a\nb\nc\n", "a\nc\nb\n"),
+        "only the order differs, first at line 2\n    - b\n    + c"
+    );
+}
+
+#[test]
+#[should_panic(expected = "no text for the assumptions")]
+fn an_assumption_without_a_name_fails() {
+    assumptions(Assumptions::from_bits_retain(1 << 7));
+}

@@ -41,6 +41,43 @@ testdata/
 Fixtures serve as a regression suite and a confidence base for refactoring negotiation logic
 without unintentionally changing behaviour.
 
+### Negotiation snapshot
+
+The snapshot shows what a change does to the negotiation of real displays: which
+configurations are offered, in which order, and how many candidates each rule rejects. It is
+a test of the negotiate example,
+[`examples/negotiate/tests/snapshot.rs`](https://github.com/ashlar-display/concordance/blob/develop/examples/negotiate/tests/snapshot.rs),
+and CI runs it.
+
+It negotiates each EDID in `examples/negotiate/edids/` for three sources, none of which
+compresses (`hdmi21`: 600 MHz TMDS and FRL at 12 Gbps on four lanes; `tmds340` and
+`tmds165`: TMDS to 340 and 165 MHz, no FRL), over an unconstrained cable, and compares the
+result with `examples/negotiate/snapshots/<edid>.<source>.txt`. A file holds:
+
+- the warnings of the conversion from the EDID, one per line;
+- the rejected candidates counted by the first rule that rejected them, which no preset
+  changes;
+- for each preset its name, the number of configurations and the whole list in order.
+
+A configuration's line is the mode (size, `p` or `i`, rate in Hz, pixel clock in kHz or `-`),
+encoding, depth, link and range; then each value that differs from what
+`ResolvedDisplayConfig::new` gives, and the mode's stereo and aspect where it has them; then
+its sources in brackets, as kind, block, index and code, counted from 0; then each warning,
+after a `!`, with the values it holds. All of it is written by the test itself, so that a file
+changes only when what is negotiated changes.
+
+To read a change, read the diff of the files. To update them after an intended change:
+
+```sh
+UPDATE_SNAPSHOTS=1 cargo test --manifest-path examples/negotiate/Cargo.toml
+```
+
+A pull request that changes a snapshot explains every kind of difference in it. A difference
+nobody meant is a defect. A value the test has no text for fails it: give it one there. So
+does a value of `ResolvedDisplayConfig` or `DscConfig` beyond those the test writes. A field
+added to `NegotiatedConfig` or to `VideoMode` is not noticed: add its text to the test by
+hand.
+
 ### Fuzzing
 
 Fuzzing is strongly recommended for the constraint engine and enumerator.
@@ -55,13 +92,14 @@ Important expectations:
 ## Feature sets
 
 CI runs the tests with the default features, with `serde`, with `alloc` only and with no
-default features, on stable and on the MSRV. Without `alloc` the builder and the ranker do
-not exist, so their tests are gated on `alloc` like the code they test, as are the
-enumerator's. The tests of the engine, `is_config_viable`, the rules and the FRL capacity
-model need `alloc` too; in every build run the tests of the individual constraint checks,
-`CheckResult`, the FRL model and the input types, and the README's probe example, which
-runs `is_config_viable` without an allocator. The bare `no_std` and `alloc`-only builds are
-compiled for `thumbv7em-none-eabi`, which has no `std`.
+default features, on stable and on the MSRV, and with `serde` and no `alloc` on stable.
+Without `alloc` the builder and the ranker do not exist, so their tests are gated on `alloc`
+like the code they test, as are the enumerator's. The tests of the engine,
+`is_config_viable`, the rules and the FRL capacity model need `alloc` too; in every build run
+the tests of the individual constraint checks, `CheckResult`, the FRL model and the input
+types, and the README's probe example, which runs `is_config_viable` without an allocator.
+The bare `no_std` and `alloc`-only builds are compiled for `thumbv7em-none-eabi`, which has no
+`std`.
 
 The README's Rust examples run as doctests (`ReadmeDoctests` in `src/lib.rs`), against a
 hidden sink that takes 4K60 RGB at 8 bpc, with hidden asserts on the outcomes; the probe

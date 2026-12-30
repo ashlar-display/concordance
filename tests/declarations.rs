@@ -310,10 +310,13 @@ fn the_trace_records_the_group_and_what_was_left_out() {
             rule: MatchKind::ExactTiming,
             order: OrderKind::Detail,
             declarations: 2,
+            ..
         }
     )));
     let left_out = rgb.trace.steps.iter().find_map(|step| match step {
-        DecisionStep::DeclarationLeftOut { source, violations } => Some((source, violations)),
+        DecisionStep::DeclarationLeftOut {
+            source, violations, ..
+        } => Some((source, violations)),
         _ => None,
     });
     let (source, violations) = left_out.expect("VIC 69 is left out of RGB");

@@ -39,7 +39,7 @@ dependencies = [
 [[package]]
 name = "piaf"
 version = "0.12.0"
-source = "git+https://github.com/ashlar-display/piaf?rev=c706b91840ddb54e8190adc0a6f2547a2a737406#c706b91840ddb54e8190adc0a6f2547a2a737406"
+source = "git+https://github.com/ashlar-display/piaf?rev=fe2a946039fb6eb5e3ce4db98d3bd4df9f5282ad#fe2a946039fb6eb5e3ce4db98d3bd4df9f5282ad"
 dependencies = [
  "bitflags",
  "display-types",

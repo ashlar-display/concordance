@@ -12,17 +12,8 @@ use crate::output::warning::{TaggedViolation, Violation};
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
 pub enum DecisionStep<V = TaggedViolation<Violation>> {
-    /// The configuration was accepted, possibly with adjustments.
-    Accepted {
-        /// Adjustments applied to bring the candidate within limits.
-        adjustments: Vec<Adjustment>,
-    },
-    /// The configuration was rejected by the constraint engine.
-    Rejected {
-        /// Human-readable reason for rejection.
-        details: String,
-    },
     /// The mode stands for the sink's declarations of one mode, grouped by the enumerator.
+    #[non_exhaustive]
     Grouped {
         /// The rule that called the declarations one mode.
         rule: MatchKind,
@@ -33,6 +24,7 @@ pub enum DecisionStep<V = TaggedViolation<Violation>> {
     },
     /// A declaration of the mode does not permit this configuration, so it is not among
     /// [`NegotiatedConfig::sources`][crate::NegotiatedConfig::sources].
+    #[non_exhaustive]
     DeclarationLeftOut {
         /// The declaration's source; `None` if it has none.
         source: Option<ModeSource>,
@@ -43,25 +35,6 @@ pub enum DecisionStep<V = TaggedViolation<Violation>> {
     PreferenceApplied {
         /// Description of the preference rule applied.
         rule: String,
-    },
-}
-
-/// An adjustment applied to a candidate to bring it within declared limits.
-#[non_exhaustive]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone)]
-pub enum Adjustment {
-    /// Bit depth was reduced to fit within available bandwidth.
-    BitDepthReduced {
-        /// Bit depth before adjustment.
-        from: u8,
-        /// Bit depth after adjustment.
-        to: u8,
-    },
-    /// Color encoding was changed to fit within available bandwidth.
-    ColorEncodingChanged {
-        /// Description of the change.
-        details: String,
     },
 }
 

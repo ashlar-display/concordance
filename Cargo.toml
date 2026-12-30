@@ -20,13 +20,12 @@ serde = ["dep:serde", "display-types/serde"]
 
 [dependencies]
 bitflags = "2.4"
-## Pinned to display-types' develop until its next release; drop `git` and `rev` then.
-display-types = { default-features = false, version = "0.8.1", git = "https://github.com/ashlar-display/display-types", rev = "8da50e77077de43712ae5cd73bd9186a3487b2f8" }
+display-types = { default-features = false, version = "0.8.1" }
 thiserror = { version = "2.0.21", default-features = false }
 serde = { version = "1.0", optional = true, default-features = false, features = ["derive"] }
 
 [dev-dependencies]
-display-types = { version = "0.8.1", features = ["std"], git = "https://github.com/ashlar-display/display-types", rev = "8da50e77077de43712ae5cd73bd9186a3487b2f8" }
+display-types = { version = "0.8.1", features = ["std"] }
 serde_json = "1"
 
 [package.metadata.docs.rs]
@@ -35,3 +34,8 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(docsrs)"] }
+
+# The unreleased display-types, for the whole graph. Once it is released: drop this section and
+# raise the `version`s above.
+[patch.crates-io]
+display-types = { git = "https://github.com/ashlar-display/display-types", rev = "8da50e77077de43712ae5cd73bd9186a3487b2f8" }

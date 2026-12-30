@@ -668,8 +668,6 @@ pub enum Warning {
 impl Diagnostic for Warning {}
 
 pub enum DecisionStep<V = TaggedViolation<Violation>> {
-    Accepted { adjustments: Vec<Adjustment> },
-    Rejected { details: String },
     Grouped { rule: MatchKind, order: OrderKind, declarations: usize },
     DeclarationLeftOut { source: Option<ModeSource>, violations: Vec<V> },
     PreferenceApplied { rule: String },
@@ -681,7 +679,7 @@ pub struct ReasoningTrace<V = TaggedViolation<Violation>> {
 ```
 
 The default pipeline records `Grouped` and `DeclarationLeftOut`, and `DefaultRanker` adds
-`PreferenceApplied`; `Accepted` and `Rejected` are there for custom components.
+`PreferenceApplied`.
 `sources` names the declarations the engine accepts on their own, and each of the others
 has a `DeclarationLeftOut` with the violations it met. Rejected candidates are not in a
 trace: `negotiate_with_log` returns them, with their violations and the sources of the
@@ -784,6 +782,12 @@ the previous optimistic behavior.
   genuinely needs to outlive its inputs.
 - **Stable output types** — `NegotiatedConfig` and the three input structs are
   `#[non_exhaustive]` and versioned. Consumers are insulated from internal changes.
+- **Variants that can grow, and closed ones.** `DecisionStep::Grouped` and
+  `DecisionStep::DeclarationLeftOut` are `#[non_exhaustive]`: only the builder makes them, and
+  one may gain a field. `DecisionStep::PreferenceApplied` is not, since a custom ranker records
+  it. Nor are the variants of `Warning`, `Violation`, `FrlShortfall` and `UnmodelledAudio`: an
+  outside `ConstraintRule` reports the built-in violations and warnings, their payloads
+  included, and a caller builds a sink's audio by hand.
 - **No unsafe code** — `#![forbid(unsafe_code)]` is a hard constraint, not a guideline.
 - **Serde on all public types** — every public type derives `Serialize`/`Deserialize` behind
   a `serde` feature flag, covering inputs, outputs, and policy types. Enables diagnostic

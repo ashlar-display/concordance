@@ -608,8 +608,10 @@ fn margin_deserializes_only_valid_fractions() {
     let m: Margin = serde_json::from_str(r#"{"numer":2,"denom":4}"#).unwrap();
     assert_eq!(m, Margin::new(1, 2)); // reduced, so == and cmp agree
     assert!(serde_json::from_str::<Margin>(r#"{"numer":1,"denom":0}"#).is_err());
-    let huge = alloc::format!(r#"{{"numer":{},"denom":1}}"#, Margin::MARGIN_LIMIT + 1);
-    assert!(serde_json::from_str::<Margin>(&huge).is_err());
+    // One above `MARGIN_LIMIT`, written out: this test runs without `alloc` too.
+    assert_eq!(Margin::MARGIN_LIMIT, 4_611_686_018_427_387_904);
+    let huge = r#"{"numer":4611686018427387905,"denom":1}"#;
+    assert!(serde_json::from_str::<Margin>(huge).is_err());
     let round_trip: Margin =
         serde_json::from_str(&serde_json::to_string(&Margin::new(-3, 7)).unwrap()).unwrap();
     assert_eq!(round_trip, Margin::new(-3, 7));
