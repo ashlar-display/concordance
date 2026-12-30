@@ -48,8 +48,8 @@
 //! [`FrlAudio::Descriptors`], in every build.
 
 use bitflags::bitflags;
-use display_types::cea861::{AudioFormat, AudioSampleRates, HdmiForumFrl, ShortAudioDescriptor};
-use display_types::{ColorBitDepth, ColorFormat, DtdBorderReading, VideoMode};
+use display_types::cea861::{AudioFormat, AudioSampleRates, ShortAudioDescriptor};
+use display_types::{ColorBitDepth, ColorFormat, DtdBorderReading, FrlRate, VideoMode};
 
 use crate::repetition::link_form;
 
@@ -320,8 +320,6 @@ pub enum FrlUnverified {
     NoBlanking,
     /// The mode has no exact pixel clock ([`VideoMode::pixel_clock_khz`] is `None` or 0).
     NoPixelClock,
-    /// The candidate uses TMDS, not FRL.
-    Tmds,
     /// The FRL rate is one the computation does not know (a rate added after this
     /// release).
     UnknownRate,
@@ -343,7 +341,6 @@ impl core::fmt::Display for FrlUnverified {
         match self {
             Self::NoBlanking => f.write_str("the mode has no horizontal blanking"),
             Self::NoPixelClock => f.write_str("the mode has no exact pixel clock"),
-            Self::Tmds => f.write_str("the candidate uses TMDS"),
             Self::UnknownRate => f.write_str("the FRL rate is unknown to the computation"),
             Self::UnsupportedEncoding => {
                 f.write_str("the colour format is unknown to the computation")
@@ -365,7 +362,7 @@ impl core::fmt::Display for FrlUnverified {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FrlCapacityInput<'a> {
     /// The FRL rate (lanes and Gbps per lane).
-    pub rate: HdmiForumFrl,
+    pub rate: FrlRate,
     /// The pixel clock in kHz.
     pub pixel_clock_khz: u32,
     /// Active pixels per line, borders included: HDMI sends border pixels as video data.
@@ -395,7 +392,7 @@ pub struct FrlCapacityInput<'a> {
 impl<'a> FrlCapacityInput<'a> {
     /// An input with no borders and no audio; `v_active` is 0 until set.
     pub const fn new(
-        rate: HdmiForumFrl,
+        rate: FrlRate,
         pixel_clock_khz: u32,
         h_active: u16,
         h_blank: u16,
@@ -457,21 +454,17 @@ impl<'a> FrlCapacityInput<'a> {
     ///
     /// # Errors
     ///
-    /// [`FrlUnverified::Tmds`] for [`HdmiForumFrl::NotSupported`],
     /// [`FrlUnverified::UnknownRate`] for a rate added after this release,
     /// [`FrlUnverified::NoBlanking`] or [`FrlUnverified::NoPixelClock`] when the mode lacks
     /// them, [`FrlUnverified::UnsupportedEncoding`] for a colour format the computation
     /// does not know.
     pub fn from_mode(
         mode: &VideoMode,
-        rate: HdmiForumFrl,
+        rate: FrlRate,
         encoding: ColorFormat,
         depth: ColorBitDepth,
         audio: FrlAudio<'a>,
     ) -> Result<Self, FrlUnverified> {
-        if rate == HdmiForumFrl::NotSupported {
-            return Err(FrlUnverified::Tmds);
-        }
         if lanes_and_gbps(rate).is_none() {
             return Err(FrlUnverified::UnknownRate);
         }
@@ -749,8 +742,8 @@ impl FrlCapacityReport {
 ///
 /// # Panics
 ///
-/// When `rate` is not a known FRL rate (it is [`HdmiForumFrl::NotSupported`], or a rate
-/// added after this release), the pixel clock is 0, or the colour format is not one the
+/// When `rate` is not a known FRL rate (a rate added after this release), the pixel clock
+/// is 0, or the colour format is not one the
 /// computation knows (RGB, YCbCr 4:4:4, 4:2:2, 4:2:0). [`FrlCapacityInput::from_mode`]
 /// rules out all three.
 pub fn frl_capacity(input: &FrlCapacityInput<'_>) -> FrlCapacityReport {
@@ -843,15 +836,15 @@ fn known_encoding(encoding: ColorFormat) -> bool {
     )
 }
 
-/// Lanes and Gbps per lane for an FRL rate; `None` for TMDS and unknown rates.
-fn lanes_and_gbps(rate: HdmiForumFrl) -> Option<(u128, u128)> {
+/// Lanes and Gbps per lane for an FRL rate; `None` for unknown rates.
+fn lanes_and_gbps(rate: FrlRate) -> Option<(u128, u128)> {
     match rate {
-        HdmiForumFrl::Rate3Gbps3Lanes => Some((3, 3)),
-        HdmiForumFrl::Rate6Gbps3Lanes => Some((3, 6)),
-        HdmiForumFrl::Rate6Gbps4Lanes => Some((4, 6)),
-        HdmiForumFrl::Rate8Gbps4Lanes => Some((4, 8)),
-        HdmiForumFrl::Rate10Gbps4Lanes => Some((4, 10)),
-        HdmiForumFrl::Rate12Gbps4Lanes => Some((4, 12)),
+        FrlRate::Rate3Gbps3Lanes => Some((3, 3)),
+        FrlRate::Rate6Gbps3Lanes => Some((3, 6)),
+        FrlRate::Rate6Gbps4Lanes => Some((4, 6)),
+        FrlRate::Rate8Gbps4Lanes => Some((4, 8)),
+        FrlRate::Rate10Gbps4Lanes => Some((4, 10)),
+        FrlRate::Rate12Gbps4Lanes => Some((4, 12)),
         _ => None,
     }
 }

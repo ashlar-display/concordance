@@ -64,7 +64,6 @@ fn frl_capacity_messages() {
             FrlUnverified::NoPixelClock,
             "the mode has no exact pixel clock",
         ),
-        (FrlUnverified::Tmds, "the candidate uses TMDS"),
         (
             FrlUnverified::UnknownRate,
             "the FRL rate is unknown to the computation",

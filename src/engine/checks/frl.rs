@@ -213,7 +213,7 @@ impl FrlCapacityCheck {
         Some(
             FrlCapacityInput::from_mode(
                 config.mode,
-                rate.into(),
+                rate,
                 config.color_encoding,
                 config.bit_depth,
                 audio,

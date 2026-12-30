@@ -7,13 +7,13 @@ use display_types::cea861::vic_to_mode;
 // above. That transcription also agreed with this module field by field on 3000 random
 // inputs (2026-10-25).
 
-const R3: HdmiForumFrl = HdmiForumFrl::Rate3Gbps3Lanes;
-const R6_3: HdmiForumFrl = HdmiForumFrl::Rate6Gbps3Lanes;
-const R6_4: HdmiForumFrl = HdmiForumFrl::Rate6Gbps4Lanes;
-const R12: HdmiForumFrl = HdmiForumFrl::Rate12Gbps4Lanes;
+const R3: FrlRate = FrlRate::Rate3Gbps3Lanes;
+const R6_3: FrlRate = FrlRate::Rate6Gbps3Lanes;
+const R6_4: FrlRate = FrlRate::Rate6Gbps4Lanes;
+const R12: FrlRate = FrlRate::Rate12Gbps4Lanes;
 
 fn rgb(
-    rate: HdmiForumFrl,
+    rate: FrlRate,
     p_khz: u32,
     ha: u16,
     hb: u16,
@@ -26,7 +26,7 @@ const EIGHT_192K: AudioLoad = AudioLoad::new(AudioPacketType::Sample, 192_000, 8
 const HBR_192K: AudioLoad = AudioLoad::new(AudioPacketType::HighBitRate, 192_000, 8);
 
 /// 3840×2160 @ 60 Hz (VIC 97: 594 MHz, h_blank 560), RGB 12-bit: the walkthrough mode.
-fn vic97_rgb12(rate: HdmiForumFrl) -> FrlCapacityReport {
+fn vic97_rgb12(rate: FrlRate) -> FrlCapacityReport {
     frl_capacity(&rgb(rate, 594_000, 3840, 560, ColorBitDepth::Depth12))
 }
 
@@ -65,17 +65,13 @@ fn walkthrough_mode_across_rates() {
     assert_eq!(r.strict.margin.ppm(), 81_177);
     assert!(r.deciding.is_empty());
 
-    for rate in [
-        HdmiForumFrl::Rate8Gbps4Lanes,
-        HdmiForumFrl::Rate10Gbps4Lanes,
-        R12,
-    ] {
+    for rate in [FrlRate::Rate8Gbps4Lanes, FrlRate::Rate10Gbps4Lanes, R12] {
         assert_eq!(vic97_rgb12(rate).verdict(), FrlVerdict::Fits, "{rate:?}");
     }
 }
 
 /// 3840×2160 @ 120 Hz (VIC 118: 1188 MHz, h_blank 560), no audio.
-fn vic118(rate: HdmiForumFrl, encoding: ColorFormat, depth: ColorBitDepth) -> FrlCapacityReport {
+fn vic118(rate: FrlRate, encoding: ColorFormat, depth: ColorBitDepth) -> FrlCapacityReport {
     frl_capacity(&FrlCapacityInput::new(
         rate, 1_188_000, 3840, 560, encoding, depth,
     ))
@@ -147,7 +143,7 @@ fn ycbcr422_is_24_bits_at_any_depth() {
     // 8 Gbps × 4: 6549 characters per line, 116 tribytes borrowed, margin
     // 18578447/239038500 ≈ +0.0777.
     for depth in [ColorBitDepth::Depth8, ColorBitDepth::Depth12] {
-        let r = vic118(HdmiForumFrl::Rate8Gbps4Lanes, ColorFormat::YCbCr422, depth);
+        let r = vic118(FrlRate::Rate8Gbps4Lanes, ColorFormat::YCbCr422, depth);
         assert_eq!(r.verdict(), FrlVerdict::Fits, "{depth:?}");
         assert_eq!(r.strict.chars_per_line, 6549);
         assert_eq!(r.strict.tribytes_active, 3840);
@@ -482,10 +478,6 @@ fn from_mode() {
             FrlAudio::None,
         )
     };
-    assert_eq!(
-        try_mode(&mode, HdmiForumFrl::NotSupported),
-        Err(FrlUnverified::Tmds)
-    );
     let mut no_blank = mode.clone();
     no_blank.h_blank = None;
     assert_eq!(try_mode(&no_blank, R6_4), Err(FrlUnverified::NoBlanking));
@@ -630,7 +622,7 @@ fn a_repeated_mode_is_taken_at_the_width_the_link_carries() {
     mode.v_blank = Some(22);
     let input = FrlCapacityInput::from_mode(
         &mode,
-        HdmiForumFrl::Rate3Gbps3Lanes,
+        FrlRate::Rate3Gbps3Lanes,
         ColorFormat::Rgb444,
         ColorBitDepth::Depth8,
         FrlAudio::None,
@@ -668,7 +660,7 @@ fn descriptors_are_counted_as_a_bound_over_their_loads() {
     let report = |audio| {
         let input = FrlCapacityInput::from_mode(
             &mode,
-            HdmiForumFrl::Rate12Gbps4Lanes,
+            FrlRate::Rate12Gbps4Lanes,
             ColorFormat::Rgb444,
             ColorBitDepth::Depth8,
             audio,
