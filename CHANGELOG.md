@@ -259,6 +259,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read, from 2 by default; and `color_depth` (`ColorDepthSource`), the base block's by
   default, or a DisplayID 2.x block's; and `forum_blocks` (`ForumBlocks`).
 - `SinkModes`, `ForumFacts` and `OwnedSinkCapabilities` with `OwnedSinkPreference`.
+  `SinkCapabilities`, `SinkPreference` and `ForumFacts` are `Copy`, and `SinkCapabilities::new`
+  is a `const fn`.
 - `SinkCapabilities::preference` (`SinkPreference`: the preferred mode, the DisplayID marks and
   the native size), which `SinkCapabilities::from_display` fills.
 - `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the

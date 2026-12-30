@@ -1514,13 +1514,13 @@ fn every_size_of_the_largest_pixel_count_is_native() {
 #[test]
 fn the_trace_says_where_the_native_size_came_from() {
     let sink = preferring(HD, 60);
-    let mut stating = sink.clone();
+    let mut stating = sink;
     stating.preference.native = Some(HD);
-    let mut preferred_only = sink.clone();
+    let mut preferred_only = sink;
     preferred_only.preference.native = None;
     let larger_ce = self::stating(Some(HD), None);
     let displayid = marking(preferring(QHD, 60), vec![timed(UHD)]);
-    let mut displayid_only = displayid.clone();
+    let mut displayid_only = displayid;
     displayid_only.preference.native = None;
 
     for (sink, size, expected) in [

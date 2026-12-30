@@ -765,7 +765,7 @@ fn an_added_rule_reads_the_callers_rules() {
     )));
 
     // Alone, the declaration's candidate is refused outright.
-    let mut alone = sink.clone();
+    let mut alone = sink;
     let second_alone = [declared(EstablishedTiming::M640x480At67)];
     alone.modes = crate::SinkModes::listed(&second_alone);
     let (configs, rejected) =

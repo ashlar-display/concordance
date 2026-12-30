@@ -638,7 +638,7 @@ fn default_enumerator_matches_slice_enumerator() {
     let slots = [None, Some(mode(60)), Some(mode(30)), None, Some(mode(24))];
     let slotted = SinkCapabilities {
         modes: SinkModes::slots(&slots),
-        ..sink.clone()
+        ..sink
     };
     let from_slots: alloc::vec::Vec<_> =
         CandidateEnumerator::enumerate(&enumerator, Inputs::new(&slotted, &source, &cable))
