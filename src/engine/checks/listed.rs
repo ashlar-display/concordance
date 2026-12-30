@@ -10,7 +10,11 @@ use crate::types::{CandidateConfig, Inputs};
 ///
 /// Refusing is chosen: one driver was found to do it, Amlogic's (`CoreELEC/common_drivers`
 /// `44c281f03228`, `drivers/media/vout/hdmitx_common/hdmitx_mode_set.c:193`–`:200`). The
-/// Linux DRM drivers accept a mode userspace supplies, which the flag does.
+/// Linux DRM drivers accept a mode userspace supplies, which the flag does: userspace's mode
+/// becomes the CRTC's (torvalds/linux `4dce97c6c265`,
+/// `drivers/gpu/drm/drm_atomic_uapi.c:147`–`:148`), and it is validated by the encoder, the
+/// bridges and the CRTC, against no list of the sink's
+/// (`drivers/gpu/drm/drm_atomic_helper.c:514`–`:547`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ModeListedCheck;
 
