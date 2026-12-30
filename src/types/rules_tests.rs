@@ -113,10 +113,10 @@ fn every_setting_is_read_back() {
         .with_vrr_range_values(VrrRangeValues::UsualOnly)
         .with_vrr_on_tmds(VrrOnTmds::FrlOnly)
         .with_vrr_interlaced(VrrInterlaced::Permitted)
-        .with_vrr_below_720_lines(VrrBelow720Lines::Permitted)
+        .with_vrr_below_720_lines(VrrBelow720Lines::Refused)
         .with_vrr_below_50_hz(VrrBelow50Hz::Refused)
-        .with_vrr_at_minimum(VrrAtMinimum::Permitted)
-        .with_vrr_above_maximum(VrrAboveMaximum::Permitted)
+        .with_vrr_at_minimum(VrrAtMinimum::Refused)
+        .with_vrr_above_maximum(VrrAboveMaximum::Refused)
         .with_vrr_margin(VrrMargin::Rate110Percent)
         .with_vrr_no_maximum(VrrNoMaximum::RangeLimits)
         .with_vrr_minimum(VrrMinimum::HalvedAtDouble)
@@ -147,10 +147,10 @@ fn every_setting_is_read_back() {
         "vrr_range_values": "UsualOnly",
         "vrr_on_tmds": "FrlOnly",
         "vrr_interlaced": "Permitted",
-        "vrr_below_720_lines": "Permitted",
+        "vrr_below_720_lines": "Refused",
         "vrr_below_50_hz": "Refused",
-        "vrr_at_minimum": "Permitted",
-        "vrr_above_maximum": "Permitted",
+        "vrr_at_minimum": "Refused",
+        "vrr_above_maximum": "Refused",
         "vrr_margin": "Rate110Percent",
         "vrr_no_maximum": "RangeLimits",
         "vrr_minimum": "HalvedAtDouble",
@@ -218,21 +218,21 @@ fn each_derived_value_setting_has_its_setter() {
     expected.vrr_interlaced = VrrInterlaced::Permitted;
     assert_eq!(new.with_vrr_interlaced(VrrInterlaced::Permitted), expected);
     let mut expected = new;
-    expected.vrr_below_720_lines = VrrBelow720Lines::Permitted;
+    expected.vrr_below_720_lines = VrrBelow720Lines::Refused;
     assert_eq!(
-        new.with_vrr_below_720_lines(VrrBelow720Lines::Permitted),
+        new.with_vrr_below_720_lines(VrrBelow720Lines::Refused),
         expected
     );
     let mut expected = new;
     expected.vrr_below_50_hz = VrrBelow50Hz::Refused;
     assert_eq!(new.with_vrr_below_50_hz(VrrBelow50Hz::Refused), expected);
     let mut expected = new;
-    expected.vrr_at_minimum = VrrAtMinimum::Permitted;
-    assert_eq!(new.with_vrr_at_minimum(VrrAtMinimum::Permitted), expected);
+    expected.vrr_at_minimum = VrrAtMinimum::Refused;
+    assert_eq!(new.with_vrr_at_minimum(VrrAtMinimum::Refused), expected);
     let mut expected = new;
-    expected.vrr_above_maximum = VrrAboveMaximum::Permitted;
+    expected.vrr_above_maximum = VrrAboveMaximum::Refused;
     assert_eq!(
-        new.with_vrr_above_maximum(VrrAboveMaximum::Permitted),
+        new.with_vrr_above_maximum(VrrAboveMaximum::Refused),
         expected
     );
     let mut expected = new;

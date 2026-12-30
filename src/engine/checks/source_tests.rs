@@ -362,8 +362,8 @@ fn unknown_vrr_is_relied_on_where_it_is_asked_for_and_possible() {
     let unknown = Support::Unknown;
     assert_eq!(unknown_of_vrr(unknown, 60, true), Some(UnknownLimits::VRR));
     assert_eq!(unknown_of_vrr(unknown, 60, false), None);
-    // Above the sink's maximum.
-    assert_eq!(unknown_of_vrr(unknown, 144, true), None);
+    // Below the sink's minimum.
+    assert_eq!(unknown_of_vrr(unknown, 30, true), None);
     assert_eq!(unknown_of_vrr(Support::No, 60, true), None);
     let stated = Support::Yes(SourceVrr::default());
     assert_eq!(unknown_of_vrr(stated, 60, true), None);

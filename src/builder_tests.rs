@@ -1137,13 +1137,13 @@ fn resolve_gives_what_a_negotiation_gives() {
     assert_eq!(assert_resolve_agrees(inputs), counts);
 }
 
-/// With VRR asked for, of the three accepted the one the sink's range covers has it and the
-/// others say why not; a source whose VRR is unknown is relied on for the one.
+/// With VRR asked for, of the three accepted the two the sink's range covers have it and the
+/// other says why not; a source whose VRR is unknown is relied on for the two.
 #[test]
 fn resolve_and_negotiate_agree_on_vrr() {
     use crate::{SignalRequest, UnknownLimits};
     use display_types::Vrr;
-    // 720p60; 480p60, too few lines; 1080p60, over the source's rate; 1080p30, below the range.
+    // 720p60; 480p60; 1080p60, over the source's rate; 1080p30, below the range.
     let listed = [4, 2, 16, 34].map(|vic| display_types::cea861::vic_to_mode(vic).unwrap());
     let mut forum = crate::types::ForumFacts::new();
     forum.vrr_min_hz = Some(40);
@@ -1174,7 +1174,7 @@ fn resolve_and_negotiate_agree_on_vrr() {
     let enabled = configs
         .iter()
         .filter(|config| matches!(config.resolved.vrr, Vrr::Enabled(_)));
-    assert_eq!(enabled.count(), 1);
+    assert_eq!(enabled.count(), 2);
 }
 
 /// One mode gives a configuration that keeps HDR and one that does not: by the depth under a

@@ -145,7 +145,7 @@ fn a_tmds_link_has_vrr_unless_only_frl_gives_it() {
 }
 
 #[test]
-fn an_interlaced_mode_and_one_below_720_lines_are_refused_by_default() {
+fn an_interlaced_mode_is_refused_by_default_and_one_below_720_lines_by_the_setting() {
     let sink = sink(40, Some(120));
     let mut interlaced = at(60);
     interlaced.scan = VideoMode::new(1920, 1080, 60u16, true).scan;
@@ -158,10 +158,14 @@ fn an_interlaced_mode_and_one_below_720_lines_are_refused_by_default() {
         mode.height = height;
         mode
     };
+    let refused = rules().with_vrr_below_720_lines(VrrBelow720Lines::Refused);
+    assert_eq!(outcome(&sink, &lines(720), &refused), Ok((40, 60)));
+    assert_eq!(
+        outcome(&sink, &lines(719), &refused),
+        Err(VrrObstacle::FewLines)
+    );
     assert_eq!(by_default(&sink, &lines(720)), Ok((40, 60)));
-    assert_eq!(by_default(&sink, &lines(719)), Err(VrrObstacle::FewLines));
-    let any = rules().with_vrr_below_720_lines(VrrBelow720Lines::Permitted);
-    assert_eq!(outcome(&sink, &lines(719), &any), Ok((40, 60)));
+    assert_eq!(by_default(&sink, &lines(719)), Ok((40, 60)));
 }
 
 #[test]
@@ -188,45 +192,50 @@ fn a_mode_without_a_rate_has_no_range() {
 }
 
 #[test]
-fn the_rate_has_to_be_above_the_minimum_unless_at_it_is_enough() {
+fn the_rate_has_to_reach_the_minimum_or_by_the_setting_be_above_it() {
     let sink = sink(48, Some(120));
-    let enough = rules().with_vrr_at_minimum(VrrAtMinimum::Permitted);
+    let above = rules().with_vrr_at_minimum(VrrAtMinimum::Refused);
     let refused = Err(VrrObstacle::AtMinimum);
     assert_eq!(by_default(&sink, &at(47)), refused);
-    assert_eq!(by_default(&sink, &at(48)), refused);
+    assert_eq!(by_default(&sink, &at(48)), Ok((48, 48)));
     assert_eq!(by_default(&sink, &at(49)), Ok((48, 49)));
-    assert_eq!(outcome(&sink, &at(47), &enough), refused);
-    assert_eq!(outcome(&sink, &at(48), &enough), Ok((48, 48)));
-    assert_eq!(outcome(&sink, &at(49), &enough), Ok((48, 49)));
+    assert_eq!(outcome(&sink, &at(47), &above), refused);
+    assert_eq!(outcome(&sink, &at(48), &above), refused);
+    assert_eq!(outcome(&sink, &at(49), &above), Ok((48, 49)));
     // In whole hertz: 48/1.001 Hz is 48.
     let near = fraction(48_000, 1001);
-    assert_eq!(by_default(&sink, &near), refused);
-    assert_eq!(outcome(&sink, &near, &enough), Ok((48, 48)));
+    assert_eq!(by_default(&sink, &near), Ok((48, 48)));
+    assert_eq!(outcome(&sink, &near, &above), refused);
 }
 
 #[test]
-fn a_rate_above_the_maximum_is_refused_unless_no_maximum_is_read() {
+fn a_rate_above_the_maximum_is_refused_by_the_setting() {
     let sink = sink(40, Some(120));
-    assert_eq!(by_default(&sink, &at(119)), Ok((40, 119)));
+    let refused = rules().with_vrr_above_maximum(VrrAboveMaximum::Refused);
+    assert_eq!(outcome(&sink, &at(119), &refused), Ok((40, 119)));
+    assert_eq!(outcome(&sink, &at(120), &refused), Ok((40, 120)));
+    assert_eq!(
+        outcome(&sink, &at(121), &refused),
+        Err(VrrObstacle::AboveMaximum)
+    );
     assert_eq!(by_default(&sink, &at(120)), Ok((40, 120)));
-    assert_eq!(by_default(&sink, &at(121)), Err(VrrObstacle::AboveMaximum));
-    let unread = rules().with_vrr_above_maximum(VrrAboveMaximum::Permitted);
-    assert_eq!(outcome(&sink, &at(121), &unread), Ok((40, 121)));
+    assert_eq!(by_default(&sink, &at(121)), Ok((40, 121)));
 }
 
 #[test]
 fn rates_are_compared_with_the_maximum_in_whole_hertz() {
+    let refused = rules().with_vrr_above_maximum(VrrAboveMaximum::Refused);
     let up_to = |maximum| sink(40, Some(maximum));
     assert_eq!(
-        by_default(&up_to(120), &fraction(120_000, 1001)),
+        outcome(&up_to(120), &fraction(120_000, 1001), &refused),
         Ok((40, 120))
     );
     assert_eq!(
-        by_default(&up_to(144), &fraction(144_028, 1000)),
+        outcome(&up_to(144), &fraction(144_028, 1000), &refused),
         Ok((40, 144))
     );
     let limits = limited(40, None, (None, Some(60)));
-    let from_limits = rules().with_vrr_no_maximum(VrrNoMaximum::RangeLimits);
+    let from_limits = refused.with_vrr_no_maximum(VrrNoMaximum::RangeLimits);
     let found = outcome(&limits, &fraction(60_000, 1001), &from_limits);
     assert_eq!(found, Ok((40, 60)));
 }
@@ -294,19 +303,22 @@ fn the_first_condition_that_fails_is_reported() {
     small.height = 480;
     assert_eq!(by_default(&good, &small), Err(VrrObstacle::Interlaced));
 
+    let few = rules().with_vrr_below_720_lines(VrrBelow720Lines::Refused);
     let mut unrated = at(60);
     unrated.height = 480;
     unrated.refresh_rate = None;
-    assert_eq!(by_default(&good, &unrated), Err(VrrObstacle::FewLines));
+    assert_eq!(outcome(&good, &unrated, &few), Err(VrrObstacle::FewLines));
 
-    let low = rules().with_vrr_below_50_hz(VrrBelow50Hz::Refused);
+    let low = few.with_vrr_below_50_hz(VrrBelow50Hz::Refused);
     let mut slow = at(24);
     slow.height = 480;
     assert_eq!(outcome(&good, &slow, &low), Err(VrrObstacle::FewLines));
     assert_eq!(outcome(&good, &at(24), &low), Err(VrrObstacle::LowRate));
 
     // The maximum is below the minimum, and the rate between them.
-    let from_limits = rules().with_vrr_no_maximum(VrrNoMaximum::RangeLimits);
+    let from_limits = rules()
+        .with_vrr_no_maximum(VrrNoMaximum::RangeLimits)
+        .with_vrr_above_maximum(VrrAboveMaximum::Refused);
     let crossed = limited(48, None, (None, Some(40)));
     assert_eq!(
         outcome(&crossed, &at(45), &from_limits),
@@ -445,7 +457,9 @@ fn dividing_by_the_ratio_can_fall_below_the_minimum_and_the_sources_limit() {
 
 #[test]
 fn a_block_without_a_usable_maximum_takes_the_range_limits_by_the_setting() {
-    let from_limits = rules().with_vrr_no_maximum(VrrNoMaximum::RangeLimits);
+    let from_limits = rules()
+        .with_vrr_no_maximum(VrrNoMaximum::RangeLimits)
+        .with_vrr_above_maximum(VrrAboveMaximum::Refused);
     let above = Err(VrrObstacle::AboveMaximum);
     let ok = Ok((40, 90));
     // Range limits, then the outcome at 90 Hz.
@@ -520,14 +534,14 @@ fn a_refusal_is_warned_of_where_asked_for_and_traced_where_there_is_a_range() {
         reason: VrrReason::Refused(why),
     };
     // A sink with a range: a step either way, a warning where asked for.
-    let above = sink(40, Some(100));
+    let below = sink(63, Some(120));
     for asked in [true, false] {
-        let (found, record) = derived(&above, &at(120), asked);
+        let (found, record) = derived(&below, &at(60), asked);
         assert_eq!(found, value);
-        assert_eq!(record.derived, [step(VrrObstacle::AboveMaximum)]);
+        assert_eq!(record.derived, [step(VrrObstacle::AtMinimum)]);
         match record.warnings[..] {
             [Warning::VrrNotPossible { why }] if asked => {
-                assert_eq!(why, VrrObstacle::AboveMaximum);
+                assert_eq!(why, VrrObstacle::AtMinimum);
             }
             [] if !asked => {}
             _ => panic!("{asked}: {:?}", record.warnings),

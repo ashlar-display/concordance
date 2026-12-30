@@ -181,15 +181,16 @@ pub enum VrrObstacle {
     TmdsLink,
     /// The mode is interlaced (`vrr_interlaced`).
     Interlaced,
-    /// The mode has fewer than 720 active lines (`vrr_below_720_lines`).
+    /// The mode has fewer than 720 active lines, and `vrr_below_720_lines` refuses that.
     FewLines,
     /// The mode states no refresh rate.
     NoRate,
     /// The mode's rate is below 50 Hz (`vrr_below_50_hz`).
     LowRate,
-    /// The mode's rate is not above the sink's minimum (`vrr_at_minimum`).
+    /// The mode's rate is below the sink's minimum, or is the minimum and `vrr_at_minimum`
+    /// refuses that.
     AtMinimum,
-    /// The mode's rate is above the sink's maximum (`vrr_above_maximum`).
+    /// The mode's rate is above the sink's maximum, and `vrr_above_maximum` refuses that.
     AboveMaximum,
     /// The sink's range is too narrow (`vrr_margin`).
     Narrow,

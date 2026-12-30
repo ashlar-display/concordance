@@ -99,21 +99,22 @@ pub enum VrrInterlaced {
 /// Whether a mode with fewer than 720 active lines gets VRR.
 /// [`RuleOptions::vrr_below_720_lines`][crate::RuleOptions::vrr_below_720_lines].
 ///
-/// Implementations do not agree, and [`Refused`][Self::Refused] is chosen.
+/// Implementations do not agree. The majority, amdgpu and Amlogic, is
+/// [`Permitted`][Self::Permitted].
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum VrrBelow720Lines {
-    /// It does not: NVIDIA (open-gpu-kernel-modules `a4b95f6a2db0`,
-    /// `src/nvidia-modeset/src/nvkms-vrr.c:169`–`:176`).
-    #[default]
-    Refused,
     /// It does: amdgpu, which has no test of the size (torvalds/linux `4dce97c6c265`,
     /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:130`–`:132`), and
-    /// Amlogic's encoder path, which decides by the range's two values alone
-    /// (`CoreELEC/common_drivers` `44c281f03228`,
-    /// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1647`–`:1675`).
+    /// Amlogic, which tests it on neither its packet path for a game's VRR nor its encoder
+    /// path (`CoreELEC/common_drivers` `44c281f03228`,
+    /// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1523`–`:1630`, `:1647`–`:1675`).
+    #[default]
     Permitted,
+    /// It does not: NVIDIA (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/nvidia-modeset/src/nvkms-vrr.c:169`–`:176`).
+    Refused,
 }
 
 /// Whether a mode below 50 Hz gets VRR.
@@ -127,9 +128,9 @@ pub enum VrrBelow720Lines {
 pub enum VrrBelow50Hz {
     /// It does: amdgpu, which has no such test (torvalds/linux `4dce97c6c265`,
     /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:130`–`:132`), and
-    /// Amlogic's encoder path, which decides by the range's two values alone
+    /// Amlogic, which tests for 50 Hz on neither its packet path nor its encoder path
     /// (`CoreELEC/common_drivers` `44c281f03228`,
-    /// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1647`–`:1675`).
+    /// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1523`–`:1630`, `:1647`–`:1675`).
     #[default]
     Permitted,
     /// It does not: NVIDIA (open-gpu-kernel-modules `a4b95f6a2db0`,
@@ -141,44 +142,48 @@ pub enum VrrBelow50Hz {
 /// [`RuleOptions::vrr_at_minimum`][crate::RuleOptions::vrr_at_minimum]. Both rates are in
 /// whole hertz.
 ///
-/// Implementations do not agree, and [`Refused`][Self::Refused] is chosen.
+/// Implementations do not agree. The majority, amdgpu and Amlogic, is
+/// [`Permitted`][Self::Permitted].
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum VrrAtMinimum {
+    /// It does, and the range is then the one rate, as 48 to 48 Hz: amdgpu (torvalds/linux
+    /// `4dce97c6c265`,
+    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:130`–`:132`), and
+    /// Amlogic, which compares with the sink's minimum on neither its packet path nor its
+    /// encoder path (`CoreELEC/common_drivers` `44c281f03228`,
+    /// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1523`–`:1630`, `:1647`–`:1675`).
+    #[default]
+    Permitted,
     /// It does not: the rate has to be above the minimum. NVIDIA asks for more still
     /// (open-gpu-kernel-modules `a4b95f6a2db0`,
     /// `src/nvidia-modeset/src/nvkms-vrr.c:308`–`:312`).
-    #[default]
     Refused,
-    /// It does: amdgpu (torvalds/linux `4dce97c6c265`,
-    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:130`–`:132`), and
-    /// Amlogic's encoder path, which decides by the range's two values alone
-    /// (`CoreELEC/common_drivers` `44c281f03228`,
-    /// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1647`–`:1675`).
-    Permitted,
 }
 
 /// Whether a mode whose rate is above the sink's maximum gets VRR.
 /// [`RuleOptions::vrr_above_maximum`][crate::RuleOptions::vrr_above_maximum]. Both rates are
 /// in whole hertz, and the maximum is the one [`VrrNoMaximum`] describes.
 ///
-/// Implementations do not agree, and [`Refused`][Self::Refused] is chosen.
+/// Implementations do not agree. The majority, NVIDIA and Amlogic, is
+/// [`Permitted`][Self::Permitted].
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum VrrAboveMaximum {
-    /// It does not: amdgpu (torvalds/linux `4dce97c6c265`,
-    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:130`–`:132`).
-    #[default]
-    Refused,
     /// It does, with a range up to the mode's rate: NVIDIA, which reads no maximum
     /// (open-gpu-kernel-modules `a4b95f6a2db0`,
-    /// `src/common/modeset/timing/nvt_util.c:565`–`:570`), and Amlogic's encoder path, which
-    /// does not compare the mode's rate with the maximum and makes no frame shorter than the
-    /// mode's (`CoreELEC/common_drivers` `44c281f03228`,
-    /// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1647`–`:1675`).
+    /// `src/common/modeset/timing/nvt_util.c:565`–`:570`), and Amlogic, neither of whose
+    /// paths compares the mode's rate with the sink's maximum: the packet's takes no rate
+    /// above the mode's, and the encoder's makes no frame shorter than the mode's
+    /// (`CoreELEC/common_drivers` `44c281f03228`,
+    /// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1523`–`:1630`, `:1647`–`:1675`).
+    #[default]
     Permitted,
+    /// It does not: amdgpu (torvalds/linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:130`–`:132`).
+    Refused,
 }
 
 /// How wide a range has to be. [`RuleOptions::vrr_margin`][crate::RuleOptions::vrr_margin].

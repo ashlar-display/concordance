@@ -871,11 +871,11 @@ and their minimum is not above it; else there is none.
 | a value is out of the usual range: a minimum above 48, or a maximum of 1 to 99 | `RangeValues` | `vrr_range_values` |
 | the link is TMDS | `TmdsLink` | `vrr_on_tmds` |
 | the mode is interlaced | `Interlaced` | `vrr_interlaced` |
-| the mode has fewer than 720 active lines | `FewLines` | `vrr_below_720_lines` |
+| the mode has fewer than 720 active lines, under `Refused` | `FewLines` | `vrr_below_720_lines` |
 | the mode states no refresh rate | `NoRate` | |
 | the exact rate is below 50 Hz | `LowRate` | `vrr_below_50_hz` |
-| the rate is not above the minimum | `AtMinimum` | `vrr_at_minimum` |
-| the rate is above the maximum | `AboveMaximum` | `vrr_above_maximum` |
+| the rate is below the minimum, or is the minimum under `Refused` | `AtMinimum` | `vrr_at_minimum` |
+| the rate is above the maximum, under `Refused` | `AboveMaximum` | `vrr_above_maximum` |
 | the range is too narrow: the maximum (else the rate) is not more than 10 Hz above the minimum | `Narrow` | `vrr_margin` |
 
 The range's maximum is the mode's rate. Its minimum is the block's, raised to the lowest rate
@@ -890,20 +890,21 @@ the default stands:
 | `vrr_range_values` | `AsStated` | `UsualOnly` | `AsStated` | `UsualAndStated` |
 | `vrr_on_tmds` | `Permitted` | `FrlOnly` | `Permitted` | `Permitted` |
 | `vrr_interlaced` | `Refused` | — | — | — |
-| `vrr_below_720_lines` | `Refused` | `Permitted` | `Refused` | `Permitted` |
+| `vrr_below_720_lines` | `Permitted` | `Permitted` | `Refused` | `Permitted` |
 | `vrr_below_50_hz` | `Permitted` | `Permitted` | `Refused` | `Permitted` |
-| `vrr_at_minimum` | `Refused` | `Permitted` | `Refused` | `Permitted` |
-| `vrr_above_maximum` | `Refused` | `Refused` | `Permitted` | `Permitted` |
+| `vrr_at_minimum` | `Permitted` | `Permitted` | `Refused` | `Permitted` |
+| `vrr_above_maximum` | `Permitted` | `Refused` | `Permitted` | `Permitted` |
 | `vrr_margin` | `Over10Hz` | `Over10Hz` | `Rate110Percent` | `None` |
 | `vrr_no_maximum` | `ModeRate` | `RangeLimits` | `ModeRate` | `ModeRate` |
 | `vrr_minimum` | `Declared` | `HalvedAtDouble` | `Declared` | `DividedByRatio` |
 | `allm_follows_vrr` | `No` | `Enabled` | `Enabled`, as a mode its caller sets | — |
 
-Amlogic's column is its encoder path (`CoreELEC/common_drivers` `44c281f03228`,
-`drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1647`–`:1675`), which decides by the range's two
-values alone, and whose frames are never shorter than the mode's, so that its range goes up to
-the mode's rate. `vrr_no_maximum` is from where it lists a mode's rates (`:1274`–`:1279`),
-since the encoder path refuses a range without a maximum.
+Amlogic has two paths, the packet's and the encoder's (`CoreELEC/common_drivers`
+`44c281f03228`, `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1523`–`:1630`, `:1647`–`:1675`),
+and its column is what both do. Neither makes a frame shorter than the mode's, so its range
+goes up to the mode's rate. They differ on `vrr_range_values`, where the column is the
+encoder's: the packet's tests neither value. `vrr_no_maximum` is from where it lists a mode's
+rates (`:1274`–`:1279`), since the encoder path refuses a range without a maximum.
 
 amdgpu's `max_v_total` comes from its hardware. NVIDIA also refuses HDMI VRR for HDMI 3D
 modes, since its hardware has one packet for both: a caller with such hardware asks for no VRR
