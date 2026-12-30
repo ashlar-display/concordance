@@ -67,7 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `one_mode`, its grouping rule, by default `SameTiming`. An enumerator of your own that
   does not group needs neither.
 - **`DefaultEnumerator` drives an entry that is not stereo** for a source whose `stereo` is
-  `false`, where the mode has one.
+  `false`, where the mode has one. Only a grouping rule of your own, `ExactTiming` among
+  them, groups the two.
 - **A candidate's declarations are every entry of the sink's list that is its mode**, not the
   enumerator's group: those equal to it, one mode with it under the grouping rule, or of the
   same VIC with the same stereo signalling. `negotiate` and `is_config_viable` set them,
@@ -253,8 +254,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   blankings agree. So 480i listed 720 and 1440 wide is one mode, and so is an SD mode listed
   by its VIC (60 Hz) and by a detailed timing of the same clock (59.94 Hz): one candidate,
   driven with the first entry's values, the detailed timing's. A configuration can then lack
-  what only the other entry stated, such as its picture aspect. For the grouping of 0.6.0
-  write `DefaultEnumerator::new(ExactTiming, DetailOrder)`.
+  what only the other entry stated, such as its picture aspect. A stereo entry and a plain
+  one of the same timing are two modes, where 0.6.0 made a `type_ix_stereo` entry and a
+  plain one one mode: a source without stereo is offered the plain one and has the stereo
+  one refused, and a source with stereo is offered both. For the grouping of 0.6.0 write
+  `DefaultEnumerator::new(ExactTiming, DetailOrder)`.
 - **A candidate states its link**, as display-types' `LinkMode`. `CandidateConfig::link` and
   `RejectedConfig::link` replace `frl_rate` and `dsc_enabled`, and `CandidateConfig::new`
   takes the link as its last argument. A link compresses on FRL only, so a candidate can no

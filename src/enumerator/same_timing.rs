@@ -1,7 +1,8 @@
 //! The default enumerator's grouping rule.
 
 use display_types::{
-    ExactTiming, MatchKind, ModeMatch, PolicyName, TimingFields, VideoMode, repeated_form,
+    ExactTiming, MatchKind, ModeMatch, PolicyName, StereoMode, TimingFields, VideoMode,
+    repeated_form,
 };
 
 use crate::repetition::may_repeat;
@@ -12,7 +13,7 @@ const NAME: PolicyName = PolicyName::new("same-timing");
 /// One mode where the timings are the same: the rule [`DefaultEnumerator`] groups a sink's
 /// declarations by.
 ///
-/// It is [`ExactTiming`] with two differences:
+/// It is [`ExactTiming`] with three differences:
 ///
 /// - Both modes are compared in the form the link carries ([`repeated_form`]), so 480i listed
 ///   720 wide and 1440 wide is one mode.
@@ -20,6 +21,10 @@ const NAME: PolicyName = PolicyName::new("same-timing");
 ///   blanking are stated and agree, as does every other field: those values fix the rate. The
 ///   VIC table states 60 Hz beside the SD clock of 59.94 Hz, where a detailed timing states
 ///   the exact rate.
+/// - A stereo timing and one that is not ([`VideoMode::is_stereo`]) are two modes, also where
+///   one has no timing or leaves [`type_ix_stereo`][VideoMode::type_ix_stereo] unstated,
+///   which `ExactTiming` does not compare. A mode that is mono or stereo by the user's
+///   choice is not stereo.
 ///
 /// 59.94 Hz and 60 Hz at different clocks stay two modes.
 ///
@@ -50,10 +55,22 @@ impl ModeMatch for SameTiming {
         // Widening looks a VIC up, and grouping compares every pair.
         let widened = may_repeat(a.width, b.width).then(|| (repeated_form(a), repeated_form(b)));
         let (a, b) = widened.as_ref().map_or((a, b), |(a, b)| (a, b));
-        let apart = ExactTiming.differences(a, b)?;
+        let mut apart = ExactTiming
+            .differences(a, b)
+            .unwrap_or(TimingFields::empty());
         // Where only the rate differs, the clock and the blanking the two state agree.
-        let rate_is_fixed = apart == TimingFields::REFRESH_RATE && fixes_rate(a) && fixes_rate(b);
-        (!rate_is_fixed).then_some(apart)
+        if apart == TimingFields::REFRESH_RATE && fixes_rate(a) && fixes_rate(b) {
+            apart = TimingFields::empty();
+        }
+        if a.is_stereo() != b.is_stereo() {
+            let stereo = if a.is_stereo() { a } else { b };
+            apart |= if stereo.stereo == StereoMode::None {
+                TimingFields::TYPE_IX_STEREO
+            } else {
+                TimingFields::STEREO
+            };
+        }
+        apart.non_empty()
     }
 
     fn kind(&self) -> MatchKind {

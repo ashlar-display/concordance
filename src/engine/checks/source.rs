@@ -34,11 +34,12 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for InterlaceCheck {
 /// source adds the 3D signalling itself: the configuration does not carry it. HDMI 3D sent
 /// on an ordinary mode is not seen, so this neither offers nor refuses it.
 ///
-/// A timing is refused if every declaration that says something about it declares it stereo,
-/// so one the sink also declares without stereo is taken. The mode that is driven may still
-/// be an entry that marks it so: `resolved.mode()` can then carry a
-/// [`type_ix_stereo`][display_types::VideoMode::type_ix_stereo] of `Stereo`, and `sources`
-/// names the declarations without it.
+/// A timing is refused if every declaration that says something about it declares it stereo.
+/// Under the default grouping rule
+/// ([`SameTiming`][crate::enumerator::SameTiming]) a stereo entry and a plain one are two
+/// modes, so the plain one is offered and the stereo one refused. A caller's own rule can
+/// make them one mode, which is then taken: the mode that is driven is an entry that is not
+/// stereo, and `sources` names the declarations without stereo.
 ///
 /// That a source which does not signal 3D refuses the timing is a choice: Linux refuses a
 /// stereo detailed timing as it decodes it (`4dce97c6c265`,

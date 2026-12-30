@@ -2,17 +2,17 @@
 //! every build, with and without `alloc`, against the same expected values.
 
 use concordance::enumerator::{
-    CandidateEnumerator, DefaultEnumerator, EnumeratorIter, SliceEnumerator,
+    CandidateEnumerator, DefaultEnumerator, EnumeratorIter, SameTiming, SliceEnumerator,
 };
 use concordance::types::source::QuirkFlags;
 use concordance::{
     CableCapabilities, CandidateConfig, Declarations, Inputs, Limit, ModeSlot, SinkCapabilities,
-    SinkModes, SlotsTooSmall, SourceCapabilities, Violation, is_config_viable,
+    SinkModes, SlotsTooSmall, SourceCapabilities, is_config_viable,
 };
 use display_types::cea861::{HdmiForumFrl, vic_to_mode};
 use display_types::{
-    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DetailOrder, DtdArea, LinkMode,
-    ModeSource, SinkInterface, TypeIxStereoMode, VideoMode,
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DetailOrder, DtdArea,
+    ExactTiming, LinkMode, ModeMatchExt, ModeSource, SinkInterface, TypeIxStereoMode, VideoMode,
 };
 
 /// The mode of `vic`.
@@ -243,12 +243,13 @@ fn the_order_picks_the_driven_entry() {
 }
 
 /// A source that does not signal 3D is driven by an entry that is not stereo, where the group
-/// has one, whichever comes first.
+/// has one, whichever comes first. `ExactTiming` groups a Type IX stereo entry with a plain
+/// one; the default rule does not.
 #[test]
 fn a_plain_entry_drives_for_a_source_without_stereo() {
     let plain = dtd(1, vic(16));
     let stereo = dtd(0, vic(16)).with_type_ix_stereo(TypeIxStereoMode::Stereo);
-    let enumerator = DefaultEnumerator::default();
+    let enumerator = DefaultEnumerator::new(ExactTiming, DetailOrder);
     for listed in [
         [stereo.clone(), plain.clone()],
         [plain.clone(), stereo.clone()],
@@ -256,6 +257,12 @@ fn a_plain_entry_drives_for_a_source_without_stereo() {
         assert_drives(&enumerator, &listed, false, &[&plain]);
         // With 3D signalled, the order alone decides.
         assert_drives(&enumerator, &listed, true, &[&listed[0]]);
+        assert_drives(
+            &DefaultEnumerator::default(),
+            &listed,
+            false,
+            &[&listed[0], &listed[1]],
+        );
     }
     // The order still ranks the plain entries among themselves.
     let svd = vic(16);
@@ -264,6 +271,39 @@ fn a_plain_entry_drives_for_a_source_without_stereo() {
     // Where every entry is stereo, one of them is driven.
     let listed = [stereo.clone()];
     assert_drives(&enumerator, &listed, false, &[&stereo]);
+}
+
+/// A stereo entry and a plain one of one timing are two modes: the plain one is viable for a
+/// source without stereo and the stereo one is refused, whichever is listed first. A 2D mode
+/// is not listed by a 3D entry, nor the reverse.
+#[test]
+fn a_stereo_and_a_plain_entry_are_two_modes() {
+    let plain = dtd(1, vic(16));
+    let marked = dtd(0, vic(16)).with_type_ix_stereo(TypeIxStereoMode::Stereo);
+    let mono_or_stereo = dtd(2, vic(16)).with_type_ix_stereo(TypeIxStereoMode::MonoOrStereoByUser);
+    let same = |a: &VideoMode, b: &VideoMode| SameTiming.same(a, b);
+    for listed in [
+        [marked.clone(), plain.clone()],
+        [plain.clone(), marked.clone()],
+    ] {
+        for mode in &listed {
+            let found = Declarations::matching(SinkModes::listed(&listed), None, mode, &same);
+            assert!(found.iter().eq([mode]), "{mode:?}");
+        }
+        assert_eq!(broken(&listed, &plain, &source(false)), NONE);
+        assert_eq!(broken(&listed, &marked, &source(false)), ["stereo"]);
+        assert_eq!(broken(&listed, &plain, &source(true)), NONE);
+        assert_eq!(broken(&listed, &marked, &source(true)), NONE);
+    }
+    for (listed, mode) in [(&plain, &marked), (&marked, &plain)] {
+        let listed = core::slice::from_ref(listed);
+        let found = Declarations::matching(SinkModes::listed(listed), None, mode, &same);
+        assert!(!found.is_listed());
+        assert_eq!(broken(listed, mode, &source(true)), ["mode_listed"]);
+    }
+    // Mono or stereo by the user's choice is not stereo.
+    let listed = [mono_or_stereo, plain.clone()];
+    assert_drives(&DefaultEnumerator::default(), &listed, false, &[&listed[0]]);
 }
 
 /// An async caller holds these across an await in a future that is `Send`.
@@ -282,8 +322,15 @@ fn an_unused_slot_is_the_default() {
 
 // ── verdicts ──────────────────────────────────────────────────────────────────
 
-/// The rules `mode` breaks on `listed`'s sink, over RGB at 8 bits on TMDS.
-fn broken_rules(listed: &[VideoMode], mode: &VideoMode, source: &SourceCapabilities) -> u32 {
+/// No rule.
+const NONE: [&str; 0] = [];
+
+/// The names of the rules `mode` breaks on `listed`'s sink, over RGB at 8 bits on TMDS.
+fn broken(
+    listed: &[VideoMode],
+    mode: &VideoMode,
+    source: &SourceCapabilities,
+) -> Vec<&'static str> {
     let sink = sink(SinkModes::listed(listed));
     let cable = CableCapabilities::unconstrained();
     let config = CandidateConfig::new(
@@ -292,17 +339,11 @@ fn broken_rules(listed: &[VideoMode], mode: &VideoMode, source: &SourceCapabilit
         ColorBitDepth::Depth8,
         LinkMode::Tmds,
     );
-    let Err(violations) = is_config_viable(Inputs::new(&sink, source, &cable), &config) else {
-        return 0;
-    };
-    let unlisted = violations
-        .iter()
-        .any(|tagged| matches!(tagged.violation, Violation::ModeNotListed));
-    if unlisted { NOT_LISTED } else { OTHER }
+    match is_config_viable(Inputs::new(&sink, source, &cable), &config) {
+        Ok(_) => Vec::new(),
+        Err(violations) => violations.iter().map(|tagged| tagged.rule).collect(),
+    }
 }
-
-const NOT_LISTED: u32 = 1;
-const OTHER: u32 = 2;
 
 /// 480i at 60 Hz as a detailed timing lists it, 720 wide.
 fn narrow_480i() -> VideoMode {
@@ -321,10 +362,10 @@ fn a_mode_the_sink_does_not_list_is_refused_unless_accepted() {
     let refusing = source(false);
     let mut accepting = source(false);
     accepting.quirks = QuirkFlags::ACCEPT_UNLISTED_MODES;
-    assert_eq!(broken_rules(&listed, &vic(4), &refusing), 0);
-    assert_eq!(broken_rules(&listed, &vic(16), &refusing), NOT_LISTED);
-    assert_eq!(broken_rules(&listed, &vic(16), &accepting), 0);
-    assert_eq!(broken_rules(&[], &vic(4), &refusing), NOT_LISTED);
+    assert_eq!(broken(&listed, &vic(4), &refusing), NONE);
+    assert_eq!(broken(&listed, &vic(16), &refusing), ["mode_listed"]);
+    assert_eq!(broken(&listed, &vic(16), &accepting), NONE);
+    assert_eq!(broken(&[], &vic(4), &refusing), ["mode_listed"]);
 }
 
 /// Every mode the enumerator yields is listed: the entry it drives speaks for itself, in
@@ -356,10 +397,9 @@ fn no_enumerated_mode_is_refused_as_unlisted() {
         .expect("a slot each");
     let mut checked = 0;
     for mode in driven(&enumerator, &sink, &source, &cable, &slots) {
-        assert_eq!(broken_rules(&listed, mode, &source), 0, "{mode:?}");
+        assert_eq!(broken(&listed, mode, &source), NONE, "{mode:?}");
         checked += 1;
     }
-    // 480i, the untimed mode, and one each for VIC 4 and VIC 16: the rule calls VIC 16's
-    // stereo entry one mode with its plain one.
-    assert_eq!(checked, 4);
+    // 480i, the untimed mode, VIC 4, and VIC 16 plain and stereo.
+    assert_eq!(checked, 5);
 }

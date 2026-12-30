@@ -291,13 +291,14 @@ Determines whether a given configuration is valid for the supplied sink, source,
 Returns structured violations, not just a boolean.
 
 The default implementation enforces HDMI rules, in this order
-(`engine::checks::DEFAULT_CHECKS`): the sink listing the mode, the source's interlace and stereo, FRL ceiling, refresh
-rate range, pixel clock ceiling, TMDS clock ceiling, scrambling, colour encoding, bit depth,
-the source's format, DSC, FRL capacity (the costliest, and a candidate rejected for a more
-basic reason is reported for that reason), and last the unknown limits of the source, a rule
-that refuses nothing: a check list without it loses `Warning::SourceUnknown`. Callers can
-wrap or replace it to add vendor-specific constraint rules (e.g. platform bandwidth caps,
-quirk overrides) without touching the rest of the pipeline.
+(`engine::checks::DEFAULT_CHECKS`): the sink listing the mode, the source's interlace and
+stereo, FRL ceiling, refresh rate range, pixel clock ceiling, TMDS clock ceiling,
+scrambling, colour encoding, bit depth, the source's format, DSC, FRL capacity (the
+costliest, and a candidate rejected for a more basic reason is reported for that reason),
+and last the unknown limits of the source, a rule that refuses nothing: a check list without
+it loses `Warning::SourceUnknown`. Callers can wrap or replace it to add vendor-specific
+constraint rules (e.g. platform bandwidth caps, quirk overrides) without touching the rest
+of the pipeline.
 
 `ModeListedCheck` refuses a mode the sink does not list
 (`Violation::ModeNotListed`), unless the source sets `QuirkFlags::ACCEPT_UNLISTED_MODES`: for
@@ -313,7 +314,8 @@ every rule that asks what the sink declared reads them from
 `negotiate` and `is_config_viable` set the declarations, and check the mode that would be
 driven: a mode listed with its pixels unrepeated in the form the link carries, and a mode
 without a pixel clock with the timing of a matching declaration that has one (at its exact
-rate first, then not stereo, then of the VIC it carries, then by `DetailOrder`). Where none
+rate first, then, for a 2D mode, a 2D one, then of the VIC it carries, then by
+`DetailOrder`). Where none
 has, the rate checks take an estimate and an accepted configuration carries
 `Warning::TimingEstimated`. A caller of a constraint engine alone sets
 `CandidateConfig::declarations` itself; `CandidateConfig::new` takes the mode as listed.
@@ -329,11 +331,12 @@ What a source states it cannot do is refused, each by a rule of its own:
 
 A stereo timing is one that `stereo` or a `type_ix_stereo` of `Stereo` marks. `source.stereo`
 means that the source adds the 3D signalling itself, since the configuration does not carry
-it, and HDMI 3D sent on an ordinary mode is not seen. A timing is refused only if every
-declaration that describes it is stereo, so one the sink also declares without stereo is
-taken, and `sources` names the declarations that are not. NVIDIA, Qualcomm and Tegra do not
-read the stereo bits and send such a timing like any other; `stereo` set to `true` offers it
-as they do.
+it, and HDMI 3D sent on an ordinary mode is not seen. A timing is refused if every
+declaration that describes it is stereo. Under `SameTiming` a stereo entry and a plain one
+are two modes, so the plain one is offered and the stereo one refused; a grouping rule of the
+caller's that makes them one mode has it taken, driven by an entry that is not stereo.
+NVIDIA, Qualcomm and Tegra do not read the stereo bits and send such a timing like any other;
+`stereo` set to `true` offers it as they do.
 
 Where drivers differ, the built-in rules take a setting, a field of `RuleOptions`:
 

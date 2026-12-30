@@ -1,6 +1,6 @@
 use super::*;
 use display_types::cea861::vic_to_mode;
-use display_types::{ModeMatchExt, RefreshRate};
+use display_types::{ModeMatchExt, RefreshRate, StereoMode, TypeIxStereoMode};
 
 /// The mode of `vic`.
 fn vic(vic: u8) -> VideoMode {
@@ -112,4 +112,43 @@ fn the_rule_names_itself() {
         SameTiming.kind(),
         MatchKind::Custom(PolicyName::try_new("same-timing"))
     );
+}
+
+/// A stereo timing and one that is not are two modes, under the flag of the field that makes
+/// the one stereo, also where `ExactTiming` compares neither.
+#[test]
+fn a_stereo_timing_and_a_plain_one_are_two_modes() {
+    let plain = vic(16);
+    let type_ix = plain.clone().with_type_ix_stereo(TypeIxStereoMode::Stereo);
+    let fields = changed(&plain, |mode| {
+        mode.stereo = StereoMode::FieldSequentialRightFirst;
+    });
+    let untimed = VideoMode::new(1920, 1080, 60u32, false);
+    for other in [&plain, &untimed] {
+        assert_eq!(
+            differences(other, &type_ix),
+            Some(TimingFields::TYPE_IX_STEREO)
+        );
+        assert_eq!(differences(other, &fields), Some(TimingFields::STEREO));
+    }
+    // Two stereo timings are not told apart by being stereo.
+    let both = untimed
+        .clone()
+        .with_type_ix_stereo(TypeIxStereoMode::Stereo);
+    assert_eq!(differences(&type_ix, &both), None);
+    // With another difference, both are named.
+    let wider = changed(&type_ix, |mode| mode.h_front_porch += 1);
+    assert_eq!(
+        differences(&plain, &wider),
+        Some(TimingFields::H_FRONT_PORCH | TimingFields::TYPE_IX_STEREO)
+    );
+}
+
+/// A mode that is not stereo, though it says something of stereo, is one with a plain one.
+#[test]
+fn a_mode_that_can_be_used_as_mono_is_not_stereo() {
+    for stated in [TypeIxStereoMode::MonoOrStereoByUser, TypeIxStereoMode::Mono] {
+        let mode = vic(16).with_type_ix_stereo(stated);
+        assert_eq!(differences(&vic(16), &mode), None, "{stated:?}");
+    }
 }
