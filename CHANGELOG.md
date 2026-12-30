@@ -317,8 +317,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `#[non_exhaustive]`, so a `match` on it needs a wildcard arm.
 - **A configuration's signalling is worked out by a `ConfigResolver`**, the builder's new
   fourth component, `DefaultResolver` unless `with_resolver` replaces it. The negotiator and
-  the resolver add warnings of their own, so `negotiate` needs an engine whose warning type is
-  `From<Warning>`, and a resolver for that type. An engine with a warning type of its own
+  the resolver add warnings of their own, so `negotiate` needs an engine whose warning type
+  is `From<Warning>`, and a resolver for that type. An engine with a warning type of its own
   gives it that conversion and names the resolver:
 
   ```text
@@ -334,10 +334,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A function generic over the builder's components adds
   `E::Warning: From<Warning>` and `Re: ConfigResolver<Warning = E::Warning>` to its bounds.
 - **A configuration states its pixel repetition and its picture aspect.**
-  `resolved.pixel_repetition` is always `Some`, 0 where each pixel is sent once. The aspect in
-  `resolved.mode()` is the one asked for, else what the declarations that permit the
-  configuration state, so it can differ from that of the sink's entry, and the mode can differ
-  from every entry: find the declarations by `sources`, not by comparing modes.
+  `resolved.pixel_repetition` is always `Some`, 0 where each pixel is sent once. The aspect
+  in `resolved.mode()` is the one asked for, else what the declarations that permit the
+  configuration state, so it can differ from that of the sink's entry, and the mode can
+  differ from every entry: find the declarations by `sources`, not by comparing modes.
 - **Of a mode's declarations only the first 128 can permit a configuration.** Each later one
   has a `DecisionStep::DeclarationLeftOut` with no violations.
 

@@ -18,7 +18,7 @@ use crate::types::{CandidateConfig, Inputs};
 /// Returns structured violations rather than a boolean, giving the caller enough
 /// information to surface specific rejection reasons.
 ///
-/// The candidate is prepared as for [`resolve`]. Its
+/// The candidate is prepared as a negotiation prepares one. Its
 /// [`declarations`][CandidateConfig::declarations] are set from `inputs.sink`, whatever
 /// `config` holds there: the entries that are its mode, by [`SameTiming`]
 /// ([`Declarations::matching`][crate::Declarations::matching]). The mode that is checked is

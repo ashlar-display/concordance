@@ -47,7 +47,7 @@ pub enum RgbRange {
     /// ([`SinkCapabilities::rgb_range_selectable`][crate::SinkCapabilities::rgb_range_selectable]):
     /// Tegra (`OE4T/linux-tegra-4.9` `ea4853708c52`,
     /// `nvidia/drivers/video/tegra/dc/edid.c:925`) and tda998x (torvalds/linux
-    /// `drivers/gpu/drm/bridge/tda998x_drv.c:1467`–`:1470`).
+    /// `4dce97c6c265`, `drivers/gpu/drm/bridge/tda998x_drv.c:1467`–`:1470`).
     FullWhenSelectable,
 }
 

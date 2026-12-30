@@ -19,13 +19,13 @@ on this display, in what priority order, using what color format and bit depth?"
 
 The library takes three caller-supplied structs — `SinkCapabilities`, `SourceCapabilities`,
 and `CableCapabilities` — and runs them through a pipeline: enumerate all candidate
-configurations, check each against HDMI constraints, complete each accepted one with what
-is not enumerated (quantization range, pixel repetition, picture aspect), and rank them
-according to a policy. A `SignalRequest` says what the caller wants sent. The output is a ranked `Vec<NegotiatedConfig>`,
-each entry carrying the resolved mode, color format, FRL tier, the sources of the sink's
-declarations that permit it, and any non-fatal warnings. A sink that declares one timing
-several times gets one candidate for it, and the entry's `ReasoningTrace` says which
-declarations do not permit the configuration, and why.
+configurations, check each against HDMI constraints, complete each accepted one with what is
+not enumerated (quantization range, pixel repetition, picture aspect), and rank them
+according to a policy. A `SignalRequest` says what the caller wants sent. The output is a
+ranked `Vec<NegotiatedConfig>`, each entry carrying the resolved mode, color format, FRL
+tier, the sources of the sink's declarations that permit it, and any non-fatal warnings. A
+sink that declares one timing several times gets one candidate for it, and the entry's
+`ReasoningTrace` says which declarations do not permit the configuration, and why.
 
 For embedded and firmware targets, the constraint engine is also exposed as a standalone
 `no_std`-compatible probe:
@@ -269,10 +269,10 @@ same settings for `is_config_viable` and for the negotiation pipeline.
 the pipeline does.
 
 **Extensible without forking.** The four pipeline components — `ConstraintEngine`,
-`CandidateEnumerator`, `ConfigResolver`, `ConfigRanker` — are traits with default implementations. Any
-component can be replaced or wrapped via `NegotiatorBuilder` without touching crate source.
-For the common case of adding a rule on top of the default checks, `with_extra_rule` injects
-a single `ConstraintRule` without reimplementing everything else.
+`CandidateEnumerator`, `ConfigResolver`, `ConfigRanker` — are traits with default
+implementations. Any component can be replaced or wrapped via `NegotiatorBuilder` without
+touching crate source. For the common case of adding a rule on top of the default checks,
+`with_extra_rule` injects a single `ConstraintRule` without reimplementing everything else.
 
 **Custom violation and warning types.** `ConstraintEngine` declares associated `Warning`
 and `Violation` types bounded by `Diagnostic`, `ConfigRanker` a `Warning` type, and a

@@ -7,8 +7,8 @@ use crate::engine::checks::{
 use crate::resolver::{AspectChoice, DviCeRange, RgbRange, YcbcrRange};
 use display_types::Vic35Repetitions;
 
-/// The settings of the built-in constraint rules and resolver, for behaviour on which implementations
-/// differ.
+/// The settings of the built-in constraint rules and resolver, for behaviour on which
+/// implementations differ.
 ///
 /// [`Inputs`][crate::Inputs] borrows one, so every check, probe and negotiation of the same
 /// inputs reads the same settings. [`Inputs::new`][crate::Inputs::new] takes the defaults;

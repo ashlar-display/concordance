@@ -18,7 +18,7 @@ broken.
 ### Integration tests
 
 A single integration test verifies that `NegotiatorBuilder::default()` wires the pipeline
-correctly and that `negotiate` invokes all three components. It does not duplicate the
+correctly and that `negotiate` invokes all four components. It does not duplicate the
 field-level assertions that belong in component unit tests.
 
 ### Fixture tests
