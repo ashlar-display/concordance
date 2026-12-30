@@ -3,7 +3,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use display_types::{ModeSource, ResolvedDisplayConfig, format_default_range};
+use display_types::{ModeSource, ResolvedDisplayConfig, VideoMode, format_default_range};
 
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
@@ -203,56 +203,68 @@ where
         let grouped = self.enumerator.group(sink.modes, &mut slots);
         debug_assert!(grouped.is_ok(), "{grouped:?} with a slot for each mode");
 
-        for config in self.enumerator.enumerate(inputs, &slots) {
-            match self.engine.check(inputs, &config) {
-                Ok(warnings) => {
-                    let mut trace = ReasoningTrace::new();
-                    if let Some((rule, order)) = grouping {
-                        trace.steps.push(DecisionStep::Grouped {
-                            rule,
-                            order,
-                            declarations: config.declarations.iter().count(),
-                        });
-                    }
-                    let negotiated = NegotiatedConfig {
-                        sources: self.permitting_sources(inputs, &config, &mut trace),
-                        resolved: ResolvedDisplayConfig::new(
-                            config.mode.clone(),
-                            config.color_encoding,
-                            config.bit_depth,
-                            config.link,
-                            format_default_range(
-                                config.mode,
+        let one_mode = |a: &VideoMode, b: &VideoMode| self.enumerator.one_mode(a, b);
+        let mut candidates = self.enumerator.enumerate(inputs, &slots).peekable();
+        // An enumerator yields a mode's candidates together, so the declarations are worked
+        // out once for each run of them.
+        while let Some(first) = candidates.next() {
+            let mode = first.mode;
+            let declarations = Declarations::matching(sink.modes, Some(&slots), mode, &one_mode);
+            let mut next = Some(first);
+            while let Some(mut config) = next {
+                config.declarations = declarations;
+                match self.engine.check(inputs, &config) {
+                    Ok(warnings) => {
+                        let mut trace = ReasoningTrace::new();
+                        if let Some((rule, order)) = grouping {
+                            trace.steps.push(DecisionStep::Grouped {
+                                rule,
+                                order,
+                                declarations: config.declarations.iter().count(),
+                            });
+                        }
+                        let negotiated = NegotiatedConfig {
+                            sources: self.permitting_sources(inputs, &config, &mut trace),
+                            resolved: ResolvedDisplayConfig::new(
+                                config.mode.clone(),
                                 config.color_encoding,
-                                sink.interface,
+                                config.bit_depth,
+                                config.link,
+                                format_default_range(
+                                    config.mode,
+                                    config.color_encoding,
+                                    sink.interface,
+                                ),
                             ),
-                        ),
-                        warnings: warnings.into_vec(),
-                        trace,
-                    };
+                            warnings: warnings.into_vec(),
+                            trace,
+                        };
 
-                    // O(n²) dedup — candidate lists are small enough that this is acceptable.
-                    let is_dup = accepted.iter().any(|c| c.resolved == negotiated.resolved);
-                    if !is_dup {
-                        accepted.push(negotiated);
+                        // O(n²) dedup — candidate lists are small enough that this is
+                        // acceptable.
+                        let is_dup = accepted.iter().any(|c| c.resolved == negotiated.resolved);
+                        if !is_dup {
+                            accepted.push(negotiated);
+                        }
+                    }
+                    Err(violations) => {
+                        if collect_rejections {
+                            rejected.push(RejectedConfig {
+                                mode: config.mode.clone(),
+                                color_encoding: config.color_encoding,
+                                bit_depth: config.bit_depth,
+                                link: config.link,
+                                violations: violations.into_vec(),
+                                sources: config
+                                    .declarations
+                                    .iter()
+                                    .filter_map(|declaration| declaration.source)
+                                    .collect(),
+                            });
+                        }
                     }
                 }
-                Err(violations) => {
-                    if collect_rejections {
-                        rejected.push(RejectedConfig {
-                            mode: config.mode.clone(),
-                            color_encoding: config.color_encoding,
-                            bit_depth: config.bit_depth,
-                            link: config.link,
-                            violations: violations.into_vec(),
-                            sources: config
-                                .declarations
-                                .iter()
-                                .filter_map(|declaration| declaration.source)
-                                .collect(),
-                        });
-                    }
-                }
+                next = candidates.next_if(|candidate| core::ptr::eq(candidate.mode, mode));
             }
         }
 

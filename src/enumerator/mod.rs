@@ -4,9 +4,6 @@ mod same_timing;
 
 pub use same_timing::SameTiming;
 
-#[cfg(any(feature = "alloc", feature = "std"))]
-use alloc::{sync::Arc, vec::Vec};
-
 use display_types::cea861::HdmiForumFrl;
 use display_types::{
     ColorBitDepth, ColorBitDepths, ColorFormat, DetailOrder, DscConfig, FrlRate, LinkMode,
@@ -24,9 +21,12 @@ use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkModes, S
 /// by the pipeline before ranking.
 ///
 /// A sink's list holds one entry per declaration, so one timing can be in it several times.
-/// The enumerator says which entries are one mode, and works on storage the caller lends: one
+/// The enumerator says which entries are one mode, offers each mode once, and works on storage the caller lends: one
 /// [`ModeSlot`] for each entry of the list. [`group`][Self::group] fills the slots, and
 /// [`enumerate`][Self::enumerate] reads them.
+///
+/// An enumerator need not set [`CandidateConfig::declarations`]: the negotiator does, from the
+/// sink's list and [`one_mode`][Self::one_mode].
 ///
 /// Custom enumerators can restrict or expand the candidate set (e.g. to limit
 /// enumeration to a specific resolution list on embedded targets) without altering
@@ -113,16 +113,14 @@ impl<'a> Grouped<'a> {
         groups.len() + groups.ungrouped()
     }
 
-    /// The group at `index`, if there is one: the entry to drive and the declarations.
-    fn get(&self, index: usize) -> Option<(&'a VideoMode, Declarations<'a>)> {
+    /// The entry to drive of the group at `index`, if there is one.
+    fn get(&self, index: usize) -> Option<&'a VideoMode> {
         let groups = self.groups();
         if let Some(group) = groups.iter().nth(index) {
-            let driven = self.driven(group.members())?;
-            return Some((driven, declarations(driven, group.members())));
+            return self.driven(group.members());
         }
         let past = index - groups.len();
-        let mode = self.modes.iter().nth(groups.grouped() + past)?;
-        Some((mode, Declarations::of(mode)))
+        self.modes.iter().nth(groups.grouped() + past)
     }
 
     /// The first of `members` by the order; for a source that does not signal 3D, the first
@@ -139,24 +137,6 @@ impl<'a> Grouped<'a> {
     }
 }
 
-/// The declarations of one group.
-#[cfg(any(feature = "alloc", feature = "std"))]
-fn declarations<'a>(
-    driven: &'a VideoMode,
-    members: impl Iterator<Item = &'a VideoMode>,
-) -> Declarations<'a> {
-    let members: Arc<[&'a VideoMode]> = members.collect::<Vec<_>>().into();
-    Declarations::group(members).unwrap_or_else(|| Declarations::of(driven))
-}
-
-#[cfg(not(any(feature = "alloc", feature = "std")))]
-fn declarations<'a>(
-    driven: &'a VideoMode,
-    _: impl Iterator<Item = &'a VideoMode>,
-) -> Declarations<'a> {
-    Declarations::of(driven)
-}
-
 impl<'a> Modes<'a> {
     fn len(&self) -> usize {
         match self {
@@ -165,13 +145,10 @@ impl<'a> Modes<'a> {
         }
     }
 
-    /// The mode at `index`, with its declarations.
-    fn get(&self, index: usize) -> Option<(&'a VideoMode, Declarations<'a>)> {
+    /// The mode at `index`.
+    fn get(&self, index: usize) -> Option<&'a VideoMode> {
         match self {
-            Self::Slice(modes) => {
-                let mode = modes.get(index)?;
-                Some((mode, Declarations::of(mode)))
-            }
+            Self::Slice(modes) => modes.get(index),
             Self::Grouped(groups) => groups.get(index),
         }
     }
@@ -189,8 +166,8 @@ const LINKS: usize = 13;
 pub struct EnumeratorIter<'a> {
     modes: Modes<'a>,
     mode_count: usize,
-    /// The mode at `mode_idx`, with its declarations.
-    current: Option<(&'a VideoMode, Declarations<'a>)>,
+    /// The mode at `mode_idx`.
+    current: Option<&'a VideoMode>,
     encodings: [ColorFormat; 4],
     enc_len: usize,
     depths: [[ColorBitDepth; 4]; 4],
@@ -231,10 +208,10 @@ impl<'a> Iterator for EnumeratorIter<'a> {
             return None;
         }
 
-        let (mode, declarations) = self.current.clone()?;
+        let mode = self.current?;
         let candidate = CandidateConfig {
             mode,
-            declarations,
+            declarations: Declarations::of(mode),
             color_encoding: self.encodings[self.enc_idx],
             bit_depth: self.depths[self.enc_idx][self.dep_idx],
             link: self.links[self.link_idx],

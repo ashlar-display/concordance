@@ -194,25 +194,15 @@ fn dtd_takes_the_lowest_listed_vics_restriction() {
 
 // ── how a DTD was read does not split it from its VIC ─────────────────────────
 
-/// Asserts that the DTD `mode` and the SVD of `vic` are one candidate mode: every candidate
-/// carries both declarations.
+/// Asserts that the DTD `mode` and the SVD of `vic` are one candidate mode, driven by the
+/// DTD.
 fn assert_dtd_joins_its_vic(mode: VideoMode, vic: u8) {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.vics = vec![(vic, false)];
+    let driven = mode.source;
     let sink = sink(vec![mode, svd(0, vic)], cea);
-    let source = tmds_only_source();
-    let cable = CableCapabilities::unconstrained();
 
-    let enumerator = DefaultEnumerator::default();
-    let mut slots = [ModeSlot::EMPTY; 2];
-    enumerator.group(sink.modes, &mut slots).expect("two slots");
-    let mut candidates = enumerator
-        .enumerate(Inputs::new(&sink, &source, &cable), &slots)
-        .peekable();
-    assert!(candidates.peek().is_some());
-    for candidate in candidates {
-        assert_eq!(candidate.declarations.iter().count(), 2);
-    }
+    assert_eq!(modes_of(&DefaultEnumerator::default(), &sink), [driven]);
 }
 
 /// An interlaced DTD records how its vertical fields were read; the VIC's mode does not.
@@ -242,12 +232,11 @@ fn exact_dtd_2() -> VideoMode {
     mode
 }
 
-/// The candidate modes `enumerator` yields for `sink`: the source of the entry each drives,
-/// with its number of declarations.
+/// The candidate modes `enumerator` yields for `sink`: the source of the entry each drives.
 fn modes_of<E: CandidateEnumerator>(
     enumerator: &E,
     sink: &SinkCapabilities<'_>,
-) -> Vec<(Option<ModeSource>, usize)> {
+) -> Vec<Option<ModeSource>> {
     let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
     let mut slots = vec![ModeSlot::EMPTY; sink.modes.len()];
@@ -256,7 +245,7 @@ fn modes_of<E: CandidateEnumerator>(
         .expect("a slot each");
     let mut modes: Vec<_> = enumerator
         .enumerate(Inputs::new(sink, &source, &cable), &slots)
-        .map(|c| (c.mode.source, c.declarations.iter().count()))
+        .map(|c| c.mode.source)
         .collect();
     modes.dedup();
     modes
@@ -271,13 +260,10 @@ fn an_sd_mode_by_vic_and_by_detailed_timing_is_one() {
     let sink = sink(vec![svd(0, 2), exact_dtd_2()], cea);
 
     let detailed = exact_dtd_2().source;
-    assert_eq!(
-        modes_of(&DefaultEnumerator::default(), &sink),
-        [(detailed, 2)]
-    );
+    assert_eq!(modes_of(&DefaultEnumerator::default(), &sink), [detailed]);
     assert_eq!(
         modes_of(&DefaultEnumerator::new(ExactTiming, DetailOrder), &sink),
-        [(svd(0, 2).source, 1), (detailed, 1)]
+        [svd(0, 2).source, detailed]
     );
 }
 
@@ -297,7 +283,7 @@ fn an_sd_mode_in_both_its_forms_is_one() {
     // The detailed timing drives.
     assert_eq!(
         modes_of(&DefaultEnumerator::default(), &sink),
-        [(dtd(6).source, 2)]
+        [dtd(6).source]
     );
 }
 
@@ -448,6 +434,8 @@ fn a_declaration_without_a_timing_does_not_decide_a_driven_timings_colour() {
     let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
     cea.y420_vics = vec![63];
     let shared = vec![standard.source.unwrap(), reduced.source.unwrap()];
+    // A standard timing says nothing about a signal, so it is named wherever it matches.
+    let vic_63 = vec![standard.source.unwrap(), y420_vdb(0, 63).source.unwrap()];
     let sink = sink(vec![standard, reduced, y420_vdb(0, 63)], cea);
 
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
@@ -458,7 +446,7 @@ fn a_declaration_without_a_timing_does_not_decide_a_driven_timings_colour() {
     assert!(!configs.is_empty());
     for config in &configs {
         let (clock, sources) = match config.resolved.color_encoding {
-            ColorFormat::YCbCr420 => (297_000, vec![y420_vdb(0, 63).source.unwrap()]),
+            ColorFormat::YCbCr420 => (297_000, vic_63.clone()),
             _ => (285_500, shared.clone()),
         };
         assert_eq!(

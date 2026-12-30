@@ -82,6 +82,21 @@ impl VicPair {
             pair: found.pair.unwrap_or(0),
         })
     }
+
+    /// The pair of `declaration`, as its slot holds it; looked up where there is no slot or
+    /// it was never filled.
+    pub(crate) fn of_slot(slot: Option<&ModeSlot>, declaration: &VideoMode) -> Self {
+        match slot {
+            Some(slot) if *slot != ModeSlot::EMPTY => slot.vics,
+            _ => Self::of(declaration),
+        }
+    }
+
+    /// Whether the two modes are of one VIC. A VIC's pair names it back, so one side's VIC
+    /// is enough to ask for.
+    pub(crate) fn meets(self, other: Self) -> bool {
+        self.vic != 0 && (self.vic == other.vic || self.vic == other.pair)
+    }
 }
 
 /// The group slots of a list of [`ModeSlot`]s, to group into.
@@ -135,3 +150,7 @@ pub(crate) fn fill<M: ModeMatch + ?Sized>(
     group_modes(modes.iter(), rule, Filling(slots));
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "slot_tests.rs"]
+mod tests;

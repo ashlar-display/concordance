@@ -68,6 +68,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   does not group needs neither.
 - **`DefaultEnumerator` drives an entry that is not stereo** for a source whose `stereo` is
   `false`, where the mode has one.
+- **A candidate's declarations are every entry of the sink's list that is its mode**, not the
+  enumerator's group: those equal to it, one mode with it under the grouping rule, or of the
+  same VIC with the same stereo signalling. `negotiate` and `is_config_viable` set them,
+  whatever a candidate holds; a caller of a constraint engine alone sets them itself.
+  `Declarations::group` is gone:
+
+  ```text
+  // before
+  candidate.declarations = Declarations::group(entries).unwrap();
+  // after
+  let same = |a: &VideoMode, b: &VideoMode| SameTiming.same(a, b);
+  candidate.declarations = Declarations::matching(sink.modes, None, candidate.mode, &same);
+  ```
+
+  `Declarations` is `Copy` and there without `alloc`. It borrows the rule, so it and
+  `CandidateConfig` are no longer `Send` or `Sync`. A configuration can name more `sources`,
+  and `Grouped` in its trace counts the matching entries.
 - **The settings of the built-in rules are fields of `RuleOptions`**, which `Inputs` borrows:
   `Inputs::new` takes the defaults, and `with_rules` sets others, which `is_config_viable`, an
   engine and a negotiation then read alike. `RefreshRateCheck` and `TmdsClockCheck` are unit
