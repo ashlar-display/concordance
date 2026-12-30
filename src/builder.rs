@@ -219,6 +219,13 @@ where
     ///
     /// No ranker takes part, so the trace has none of a ranker's steps.
     ///
+    /// `candidate.mode` is a mode as the sink or the caller lists it. The mode of a
+    /// configuration that was already resolved no longer shows how it was widened, and the
+    /// aspect it holds counts as asked for. To get the same values from it, state them in the
+    /// request
+    /// ([`SignalRequest::pixel_repetition`][crate::SignalRequest::pixel_repetition],
+    /// [`picture_aspect`][crate::SignalRequest::picture_aspect]).
+    ///
     /// # Errors
     ///
     /// The violations of a rejected candidate.

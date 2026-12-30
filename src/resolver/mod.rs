@@ -91,6 +91,24 @@ pub trait Recorder<W> {
 ///   several, and none where they state none. What `candidate.mode` itself states is not read,
 ///   except as one of those declarations.
 ///
+/// # Without `alloc`
+///
+/// A negotiation and `resolve` prepare what the resolver is given. A caller that has neither
+/// does so itself:
+///
+/// - `candidate.mode` is the mode that is driven: where the caller's mode states no pixel
+///   clock, with the timing of a declaration that matches it. The resolver repeats the pixels
+///   of an unrepeated form itself; where the caller already did,
+///   [`CandidateConfig::widened_repetition`] says how many copies that added.
+/// - `candidate.declarations` is [`Declarations::matching`] the sink's list;
+///   [`CandidateConfig::new`] holds the mode alone.
+/// - The aspect the caller's own mode states goes into the request, where the request has
+///   none: the resolver does not read it from the mode.
+/// - `permitting` can only be the whole of `candidate.declarations`, since no filtered set can
+///   be built. The aspect is then read from every declaration of the mode, so it can be one
+///   that only a declaration states which does not permit the configuration, or be chosen
+///   among more aspects than the permitting declarations state.
+///
 /// It records warnings of the type `W`, which is the engine's: any type that is
 /// `From<`[`Warning`]`>`.
 pub struct DefaultResolver<W = Warning> {

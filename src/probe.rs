@@ -55,8 +55,10 @@ pub fn is_config_viable(
 ///
 /// This is [`NegotiatorBuilder::resolve`][crate::NegotiatorBuilder::resolve] with every
 /// component and policy at its default; a caller with rules, a grouping rule or a resolver of
-/// its own calls that one. It needs `alloc`: without it, [`is_config_viable`] judges the
-/// candidate and a [`ConfigResolver`][crate::ConfigResolver] completes it.
+/// its own calls that one, and its documentation says which mode a candidate takes. This
+/// call needs `alloc`: without it, [`is_config_viable`] judges the candidate and a
+/// [`ConfigResolver`][crate::ConfigResolver] completes it, from what
+/// [`DefaultResolver`][crate::DefaultResolver] says the caller prepares.
 ///
 /// ```
 /// use concordance::{CandidateConfig, Inputs, SinkCapabilities, SinkModes, SourceCapabilities};

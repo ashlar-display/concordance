@@ -438,8 +438,10 @@ configuration as a negotiation does, without a ranker. Two things differ from a 
 of the same inputs, since the request and the mode are this one candidate's: the picture
 aspect the candidate's mode states is asked for where the request has none, and a requested
 pixel repetition is carried, with a warning, also where the mode's VIC does not allow it.
-Both calls need `alloc`; without it, `is_config_viable` judges and a `ConfigResolver`
-completes.
+Both calls take a mode as the sink or the caller lists it, not the mode of a resolved
+configuration. Both need `alloc`; without it, `is_config_viable` judges and a
+`ConfigResolver` completes, from what the caller prepares (`DefaultResolver`'s documentation
+lists it).
 
 #### Constructing a `VideoMode` on firmware targets
 
