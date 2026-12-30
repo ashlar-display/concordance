@@ -4,9 +4,7 @@ use crate::engine::{ConstraintEngine, DefaultConstraintEngine, Violations};
 use crate::output::warning::Violation;
 use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
-use crate::types::{
-    CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities,
-};
+use crate::types::{CableCapabilities, CandidateConfig, Inputs, SinkCapabilities};
 use alloc::vec::Vec;
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
 
@@ -26,9 +24,6 @@ fn config(mode: &VideoMode) -> CandidateConfig<'_> {
 
 fn sink() -> SinkCapabilities<'static> {
     hdmi_sink()
-}
-fn source() -> SourceCapabilities {
-    tmds_only_source()
 }
 fn cable() -> CableCapabilities {
     CableCapabilities::default()
@@ -119,7 +114,7 @@ fn layered_rule_both_pass() {
     let rule = Layered::new(AlwaysPass, AlwaysPass);
     let result = ConstraintRule::<Violation>::check(
         &rule,
-        Inputs::new(&sink(), &source(), &cable()),
+        Inputs::new(&sink(), &tmds_only_source(), &cable()),
         &config(&m),
     );
     assert!(result.is_none());
@@ -133,7 +128,7 @@ fn layered_rule_base_fails_short_circuits() {
     let rule = Layered::new(FailEncoding, FailDepth);
     let result = ConstraintRule::<Violation>::check(
         &rule,
-        Inputs::new(&sink(), &source(), &cable()),
+        Inputs::new(&sink(), &tmds_only_source(), &cable()),
         &config(&m),
     );
     assert!(matches!(result, Some(Violation::ColorEncodingUnsupported)));
@@ -145,7 +140,7 @@ fn layered_rule_base_passes_extra_fails() {
     let rule = Layered::new(AlwaysPass, FailDepth);
     let result = ConstraintRule::<Violation>::check(
         &rule,
-        Inputs::new(&sink(), &source(), &cable()),
+        Inputs::new(&sink(), &tmds_only_source(), &cable()),
         &config(&m),
     );
     assert!(matches!(result, Some(Violation::BitDepthUnsupported)));
@@ -163,7 +158,10 @@ fn layered_engine_both_pass() {
     let engine = Layered::new(empty_engine(), TaggingAdapter(AlwaysPass));
     assert!(
         engine
-            .check(Inputs::new(&sink(), &source(), &cable()), &config(&m))
+            .check(
+                Inputs::new(&sink(), &tmds_only_source(), &cable()),
+                &config(&m)
+            )
             .is_ok()
     );
 }
@@ -173,7 +171,10 @@ fn layered_engine_base_passes_extra_fails() {
     let m = mode();
     let engine = Layered::new(empty_engine(), TaggingAdapter(FailDepth));
     let violations = engine
-        .check(Inputs::new(&sink(), &source(), &cable()), &config(&m))
+        .check(
+            Inputs::new(&sink(), &tmds_only_source(), &cable()),
+            &config(&m),
+        )
         .unwrap_err();
     assert!(
         violations
@@ -193,7 +194,10 @@ fn layered_engine_base_fails_extra_violation_also_collected() {
         TaggingAdapter(FailDepth),
     );
     let violations = engine
-        .check(Inputs::new(&sink(), &source(), &cable()), &config(&m))
+        .check(
+            Inputs::new(&sink(), &tmds_only_source(), &cable()),
+            &config(&m),
+        )
         .unwrap_err();
     assert!(
         violations
@@ -217,7 +221,10 @@ fn layered_engine_base_fails_extra_passes_only_base_violations() {
         TaggingAdapter(AlwaysPass),
     );
     let violations = engine
-        .check(Inputs::new(&sink(), &source(), &cable()), &config(&m))
+        .check(
+            Inputs::new(&sink(), &tmds_only_source(), &cable()),
+            &config(&m),
+        )
         .unwrap_err();
     assert_eq!(violations.len(), 1);
     assert!(matches!(
@@ -249,7 +256,10 @@ fn layered_engine_base_stopped_early_skips_the_extra_rule() {
     let m = mode();
     let engine = Layered::new(StopsEarly, TaggingAdapter(FailDepth));
     let violations = engine
-        .check(Inputs::new(&sink(), &source(), &cable()), &config(&m))
+        .check(
+            Inputs::new(&sink(), &tmds_only_source(), &cable()),
+            &config(&m),
+        )
         .unwrap_err();
     assert_eq!(violations.len(), 1);
     assert_eq!(violations.first().rule, "stops_early");
@@ -277,7 +287,7 @@ fn collect<R: ConstraintRule<V, W>, V: Diagnostic, W: Diagnostic>(rule: &R) -> V
     let m = mode();
     let mut out = Vec::new();
     rule.warnings(
-        Inputs::new(&sink(), &source(), &cable()),
+        Inputs::new(&sink(), &tmds_only_source(), &cable()),
         &config(&m),
         &mut |w| out.push(w),
     );
@@ -312,7 +322,10 @@ fn layered_engine_adds_the_extra_rules_warnings() {
     );
     let m = mode();
     let w = engine
-        .check(Inputs::new(&sink(), &source(), &cable()), &config(&m))
+        .check(
+            Inputs::new(&sink(), &tmds_only_source(), &cable()),
+            &config(&m),
+        )
         .unwrap()
         .into_vec();
     assert!(matches!(w[..], [Warning::CableBandwidthMarginal]));

@@ -328,6 +328,20 @@ fn no_hf_scdb_yields_only_tmds() {
 }
 
 #[test]
+fn source_is_binding_frl_ceiling() {
+    let modes = [mode(60)];
+    let sink = SinkCapabilities {
+        forum: hf_vsdb_facts(hf_sink_dsc(HdmiForumFrl::Rate12Gbps4Lanes)),
+        ..rgb8_sink()
+    };
+    let source = dsc_source();
+    let cable = CableCapabilities::unconstrained();
+    let candidates = collect_from(&modes, &sink, &source, &cable);
+    let max_frl = candidates.iter().map(frl_rate).max().unwrap();
+    assert_eq!(max_frl, HdmiForumFrl::Rate6Gbps4Lanes);
+}
+
+#[test]
 fn cable_is_binding_frl_ceiling() {
     // Source and sink both support Rate6Gbps4Lanes, but cable only Rate3Gbps3Lanes.
     let modes = [mode(60)];
@@ -677,23 +691,37 @@ fn size_hint_equals_collect_len() {
 
 #[test]
 fn size_hint_decrements_on_each_next() {
-    // size_hint must decrease by exactly 1 after each call to next().
-    let modes = [mode(60)];
-    let sink = rgb8_sink();
-    let source = tmds_only_source();
-    let cable = CableCapabilities::default();
+    // Every dimension has more than one value, and the encodings differ in how many depths
+    // they have: RGB 3, 4:4:4 2, 4:2:2 always 3, 4:2:0 1.
+    let mut caps = display_types::ColorCapabilities::default();
+    caps.rgb444 = ColorBitDepths::BPC_8
+        .with(ColorBitDepth::Depth10)
+        .with(ColorBitDepth::Depth12);
+    caps.ycbcr444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
+    caps.ycbcr422 = ColorBitDepths::BPC_8;
+    caps.ycbcr420 = ColorBitDepths::BPC_8;
+    let sink = SinkCapabilities {
+        color_capabilities: caps,
+        ..dsc_sink()
+    };
+    let source = dsc_source();
+    let modes = [mode(60), mode(50), mode(30)];
+    let cable = CableCapabilities::unconstrained();
     let mut iter = build_iter(Modes::Slice(&modes), Inputs::new(&sink, &source, &cable));
-    let total = iter.len();
+    // 3 modes × 9 depths over the encodings × 7 links: three FRL rates, each uncompressed
+    // and compressed, and TMDS.
+    let total = 3 * 9 * 7;
+    assert_eq!(iter.len(), total);
     for consumed in 1..=total {
-        iter.next();
+        assert!(iter.next().is_some(), "ended before {consumed}");
         assert_eq!(
             iter.len(),
             total - consumed,
             "wrong len after {consumed} calls"
         );
     }
-    assert_eq!(iter.len(), 0);
     assert!(iter.next().is_none());
+    assert_eq!(iter.len(), 0);
 }
 
 #[test]
