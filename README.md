@@ -25,10 +25,10 @@ colorimetry, ALLM), and rank them according to a policy. A `SignalRequest` says 
 caller wants sent: range, picture aspect, pixel repetition, an HDR transfer function,
 colorimetry and the sink's low latency mode (ALLM). An HDR transfer function, BT.2020 and
 ALLM are sent only where the sink permits them, and a configuration says where not. The
-output is a ranked `Vec<NegotiatedConfig>`, each entry carrying the resolved mode, color format, FRL
-tier, the sources of the sink's declarations that permit it, and any non-fatal warnings. A
-sink that declares one timing several times gets one candidate for it, and the entry's
-`ReasoningTrace` says which declarations do not permit the configuration, and why.
+output is a ranked `Vec<NegotiatedConfig>`, each entry carrying the resolved mode, color
+format, FRL tier, the sources of the sink's declarations that permit it, and any non-fatal
+warnings. A sink that declares one timing several times gets one candidate for it, and the
+entry's `ReasoningTrace` says which declarations do not permit the configuration, and why.
 
 For embedded and firmware targets, the constraint engine is also exposed as a standalone
 `no_std`-compatible probe:

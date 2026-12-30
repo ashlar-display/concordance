@@ -98,7 +98,8 @@ pub trait Recorder<W> {
 ///   except as one of those declarations.
 /// - **Transfer function:** SDR, unless an HDR one is asked for
 ///   ([`SignalRequest::transfer`][crate::SignalRequest::transfer]). That one is kept where
-///   the sink is an HDMI one, and [`RuleOptions::hdr_eotf_gate`][crate::RuleOptions::hdr_eotf_gate],
+///   the sink is an HDMI one, and
+///   [`RuleOptions::hdr_eotf_gate`][crate::RuleOptions::hdr_eotf_gate],
 ///   [`hdr_bt2020`][crate::RuleOptions::hdr_bt2020],
 ///   [`hdr_metadata_type1`][crate::RuleOptions::hdr_metadata_type1] and
 ///   [`hdr_at_8_bits`][crate::RuleOptions::hdr_at_8_bits] permit it; else SDR, with
