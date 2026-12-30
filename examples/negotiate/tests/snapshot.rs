@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
 use concordance::output::trace::DecisionStep;
-use concordance::resolver::{RangeReason, RepetitionReason};
+use concordance::resolver::{AspectReason, RangeReason, RepetitionReason};
 use concordance::types::source::DscCapabilities;
 use concordance::{
     CableCapabilities, Derived, Inputs, Limit, NegotiatorBuilder, SinkBuildWarning,
@@ -434,6 +434,16 @@ fn derived(step: Derived) -> String {
             };
             format!("repetition:{}:{reason}", value.get())
         }
+        Derived::PictureAspect { value, reason } => {
+            let reason = match reason {
+                AspectReason::Requested => "requested",
+                AspectReason::Widescreen => "widescreen",
+                AspectReason::LowerVic => "lower-vic",
+                AspectReason::NoneOfAVic => "none-of-a-vic",
+                _ => panic!("no text for the reason {reason:?}"),
+            };
+            format!("aspect:{}:{reason}", value.map_or("none", aspect))
+        }
         _ => panic!("no text for the derived value {step:?}"),
     }
 }
@@ -524,6 +534,9 @@ fn warning(warning: &Warning) -> String {
         }
         Warning::TimingEstimated => "timing-estimated".into(),
         Warning::RangeNotSignallable => "range-not-signallable".into(),
+        Warning::AspectNotListed { aspect: asked } => {
+            format!("aspect-not-listed {}", aspect(asked))
+        }
         Warning::RepetitionNotAllowed { repetition } => {
             format!("repetition-not-allowed {}", repetition.get())
         }
@@ -926,6 +939,26 @@ fn a_repetition_of_0_is_left_out_and_derived_steps_follow() {
         };
         assert_eq!(derived(step), text);
     }
+    for (value, reason, text) in [
+        (
+            Some(PictureAspect::R4_3),
+            AspectReason::Requested,
+            "aspect:4:3:requested",
+        ),
+        (
+            Some(PictureAspect::R16_9),
+            AspectReason::Widescreen,
+            "aspect:16:9:widescreen",
+        ),
+        (
+            Some(PictureAspect::R4_3),
+            AspectReason::LowerVic,
+            "aspect:4:3:lower-vic",
+        ),
+        (None, AspectReason::NoneOfAVic, "aspect:none:none-of-a-vic"),
+    ] {
+        assert_eq!(derived(Derived::PictureAspect { value, reason }), text);
+    }
 }
 
 #[test]
@@ -970,6 +1003,12 @@ fn each_warning_has_a_text_with_its_values() {
                 repetition: display_types::PixelRepetition::new(3).expect("in range"),
             },
             "repetition-not-allowed 3",
+        ),
+        (
+            Warning::AspectNotListed {
+                aspect: PictureAspect::R64_27,
+            },
+            "aspect-not-listed 64:27",
         ),
         (
             Warning::SourceUnknown {

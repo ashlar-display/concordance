@@ -4,7 +4,7 @@ use crate::engine::checks::{
     DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, SCRAMBLING_THRESHOLD_MHZ,
     ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
-use crate::resolver::{DviCeRange, RgbRange, YcbcrRange};
+use crate::resolver::{AspectChoice, DviCeRange, RgbRange, YcbcrRange};
 use display_types::Vic35Repetitions;
 
 /// The settings of the built-in constraint rules and resolver, for behaviour on which implementations
@@ -94,6 +94,11 @@ pub struct RuleOptions {
     ///
     /// [`FrlCeilingCheck`][crate::engine::checks::FrlCeilingCheck] reads it.
     pub dvi_frl: DviFrl,
+    /// Which aspect is taken where a mode's permitting declarations state several and none
+    /// is asked for.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub aspect_choice: AspectChoice,
     /// How often VICs 35 to 38, 2880×480p and 2880×576p, may send each pixel.
     ///
     /// [`DefaultResolver`][crate::DefaultResolver] reads it, and the negotiator for a
@@ -128,6 +133,7 @@ impl RuleOptions {
             ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::Allowed,
             ycbcr422_depth: Ycbcr422Depth::AsDeclared,
             dvi_frl: DviFrl::Refused,
+            aspect_choice: AspectChoice::Widescreen,
             repetition_vic35: Vic35Repetitions::OneTwoOrFour,
             rgb_range: RgbRange::FormatDefault,
             dvi_ce_range: DviCeRange::Full,
@@ -207,6 +213,12 @@ impl RuleOptions {
     /// Sets [`dvi_frl`][Self::dvi_frl].
     pub const fn with_dvi_frl(mut self, dvi_frl: DviFrl) -> Self {
         self.dvi_frl = dvi_frl;
+        self
+    }
+
+    /// Sets [`aspect_choice`][Self::aspect_choice].
+    pub const fn with_aspect_choice(mut self, aspect_choice: AspectChoice) -> Self {
+        self.aspect_choice = aspect_choice;
         self
     }
 

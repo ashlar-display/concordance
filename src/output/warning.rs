@@ -244,6 +244,14 @@ pub enum Warning {
         repetition: display_types::PixelRepetition,
     },
 
+    /// A picture aspect was asked for that no member of the mode's VIC pair has. It is
+    /// kept as asked. A mode without a VIC gets no such warning.
+    #[error("picture aspect {aspect:?} is not one of the mode's VIC")]
+    AspectNotListed {
+        /// The aspect asked for.
+        aspect: display_types::PictureAspect,
+    },
+
     /// The mode states no pixel clock and no declaration of it does, so its rates were
     /// checked at an estimate from its size and refresh rate, which can be too low.
     ///

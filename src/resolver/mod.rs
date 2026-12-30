@@ -20,10 +20,12 @@ use display_types::{ResolvedDisplayConfig, SignalRange};
 use crate::output::warning::Warning;
 use crate::types::{CandidateConfig, Declarations, Inputs};
 
+mod aspect;
 mod derived;
 mod range;
 mod repetition;
 
+pub use aspect::{AspectChoice, AspectReason};
 pub use derived::Derived;
 pub use range::{DviCeRange, RangeReason, RgbRange, YcbcrRange};
 pub use repetition::RepetitionReason;
@@ -77,6 +79,13 @@ pub trait Recorder<W> {
 ///   [`RuleOptions::repetition_vic35`][crate::RuleOptions::repetition_vic35]), 0 without a
 ///   VIC, or what widening the mode added
 ///   ([`CandidateConfig::widened_repetition`]) where that is more.
+/// - **Picture aspect,** in the configuration's mode: the one asked for
+///   ([`SignalRequest::picture_aspect`][crate::SignalRequest::picture_aspect]), with
+///   [`Warning::AspectNotListed`] where no member of the mode's VIC pair has it. Else the one
+///   the permitting declarations state, the one of
+///   [`RuleOptions::aspect_choice`][crate::RuleOptions::aspect_choice] where they state
+///   several, and none where they state none. What `candidate.mode` itself states is not read,
+///   except as one of those declarations.
 ///
 /// It records warnings of the type `W`, which is the engine's: any type that is
 /// `From<`[`Warning`]`>`.
@@ -120,7 +129,7 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
         &self,
         inputs: Inputs<'_>,
         candidate: &CandidateConfig<'_>,
-        _: Declarations<'_>,
+        permitting: Declarations<'_>,
         record: &mut dyn Recorder<W>,
     ) -> ResolvedDisplayConfig {
         // The mode in the form the link carries, which the values are derived from. Its range
@@ -136,7 +145,9 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
         // A mode widened only here states what that added.
         let widened = candidate.widened_repetition.max(config.pixel_repetition);
         let repetition = repetition::derive(inputs, config.mode(), widened, record);
-        config.with_pixel_repetition(repetition)
+        let mut mode = config.mode().clone();
+        mode.picture_aspect = aspect::derive(inputs, &mode, permitting, record);
+        config.with_mode(mode).with_pixel_repetition(repetition)
     }
 }
 

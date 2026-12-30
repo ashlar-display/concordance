@@ -2,14 +2,14 @@ use alloc::vec::Vec;
 
 use display_types::cea861::vic_to_mode;
 use display_types::{
-    ColorBitDepth, ColorFormat, LinkMode, ModeSource, PixelRepetition, SignalRange, SinkInterface,
-    Vic, Vic35Repetitions, VideoMode,
+    ColorBitDepth, ColorFormat, LinkMode, ModeSource, PictureAspect, PixelRepetition, SignalRange,
+    SinkInterface, Vic, Vic35Repetitions, VideoMode,
 };
 
 use super::*;
 use crate::types::sink::hdmi_sink;
 use crate::types::{
-    CableCapabilities, RuleOptions, SignalRequest, SinkCapabilities, SourceCapabilities,
+    CableCapabilities, RuleOptions, SignalRequest, SinkCapabilities, SinkModes, SourceCapabilities,
 };
 
 /// What a resolver recorded.
@@ -425,4 +425,196 @@ fn a_requested_repetition_is_carried_and_warned_about_where_not_allowed() {
             );
         }
     }
+}
+
+/// The mode of `vic` stating `aspect`.
+fn stating(vic: u8, aspect: Option<PictureAspect>) -> VideoMode {
+    let mut mode = vic_to_mode(vic).unwrap();
+    mode.picture_aspect = aspect;
+    mode
+}
+
+/// The aspect of the configuration of `driven` that `declared` permit, whether it is warned
+/// about, and what is recorded.
+fn aspect(
+    driven: &VideoMode,
+    declared: &[VideoMode],
+    request: Option<PictureAspect>,
+    choice: AspectChoice,
+) -> (Option<PictureAspect>, bool, Option<AspectReason>) {
+    let sink = hdmi_sink();
+    let source = SourceCapabilities::default();
+    let cable = CableCapabilities::unconstrained();
+    let request = SignalRequest::new().with_picture_aspect(request);
+    let rules = RuleOptions::new().with_aspect_choice(choice);
+    let one = |entry: &VideoMode, mode: &VideoMode| {
+        entry.width == mode.width && entry.height == mode.height
+    };
+    let permitting = Declarations::matching(SinkModes::listed(declared), None, driven, &one);
+    let candidate = CandidateConfig::new(
+        driven,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        LinkMode::Tmds,
+    );
+    let inputs = Inputs::new(&sink, &source, &cable)
+        .with_request(&request)
+        .with_rules(&rules);
+    let mut record = Recorded::default();
+    let config =
+        DefaultResolver::<Warning>::new().resolve(inputs, &candidate, permitting, &mut record);
+    let found = config.mode().picture_aspect;
+    let warned = match record.warnings[..] {
+        [] => false,
+        [Warning::AspectNotListed { aspect }] => {
+            assert_eq!(Some(aspect), request.picture_aspect);
+            true
+        }
+        _ => panic!("{:?}", record.warnings),
+    };
+    let reasons: Vec<AspectReason> = record
+        .derived
+        .iter()
+        .filter_map(|step| match *step {
+            Derived::PictureAspect { value, reason } => {
+                assert_eq!(value, found);
+                Some(reason)
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(reasons.len() <= 1);
+    (found, warned, reasons.first().copied())
+}
+
+#[test]
+fn without_a_request_the_permitting_declarations_decide() {
+    use AspectChoice::{LowerVic, Widescreen};
+    use PictureAspect::{R4_3, R5_4, R16_9, R16_10, R64_27};
+    // 720x480p, VIC 2 at 4:3 and VIC 3 at 16:9. The mode's own aspect is not read.
+    let sd = stating(2, Some(R4_3));
+    for choice in [Widescreen, LowerVic] {
+        // None declared, and one, however often.
+        assert_eq!(
+            aspect(&sd, &[stating(2, None)], None, choice),
+            (None, false, None)
+        );
+        for one in [R4_3, R16_9, R5_4] {
+            let declared = [
+                stating(2, Some(one)),
+                stating(2, None),
+                stating(3, Some(one)),
+            ];
+            assert_eq!(
+                aspect(&sd, &declared, None, choice),
+                (Some(one), false, None)
+            );
+        }
+    }
+    // Both members of the pair, in either order.
+    for declared in [
+        [stating(2, Some(R4_3)), stating(3, Some(R16_9))],
+        [stating(3, Some(R16_9)), stating(2, Some(R4_3))],
+    ] {
+        assert_eq!(
+            aspect(&sd, &declared, None, Widescreen),
+            (Some(R16_9), false, Some(AspectReason::Widescreen))
+        );
+        assert_eq!(
+            aspect(&sd, &declared, None, LowerVic),
+            (Some(R4_3), false, Some(AspectReason::LowerVic))
+        );
+    }
+    // 1080p: VIC 16 at 16:9 and VIC 76 at 64:27.
+    let hd = stating(16, None);
+    let both = [stating(76, Some(R64_27)), stating(16, Some(R16_9))];
+    for (choice, reason) in [
+        (Widescreen, AspectReason::Widescreen),
+        (LowerVic, AspectReason::LowerVic),
+    ] {
+        assert_eq!(
+            aspect(&hd, &both, None, choice),
+            (Some(R16_9), false, Some(reason))
+        );
+    }
+    // Several without 16:9: the lowest VIC whose aspect is among them.
+    let narrow = [stating(2, Some(R16_10)), stating(2, Some(R4_3))];
+    assert_eq!(
+        aspect(&sd, &narrow, None, Widescreen),
+        (Some(R4_3), false, Some(AspectReason::LowerVic))
+    );
+    // Several that no VIC of the mode has, and a mode without a VIC.
+    let neither = [stating(2, Some(R16_10)), stating(2, Some(R5_4))];
+    let own = VideoMode::new(1234, 567, 60u32, false);
+    let mut two = [own.clone(), own.clone()];
+    two[0].picture_aspect = Some(R5_4);
+    two[1].picture_aspect = Some(R16_10);
+    for choice in [Widescreen, LowerVic] {
+        for (driven, declared) in [(&sd, &neither), (&own, &two)] {
+            assert_eq!(
+                aspect(driven, declared, None, choice),
+                (None, false, Some(AspectReason::NoneOfAVic))
+            );
+        }
+    }
+}
+
+/// A declaration that does not permit the configuration says nothing of its aspect.
+#[test]
+fn a_declaration_outside_the_permitting_set_is_not_read() {
+    let listed = [
+        stating(2, Some(PictureAspect::R4_3)),
+        stating(3, Some(PictureAspect::R16_9)),
+    ];
+    let driven = stating(2, None);
+    let same = |_: &VideoMode, _: &VideoMode| true;
+    let all = Declarations::matching(SinkModes::listed(&listed), None, &driven, &same);
+    let sink = hdmi_sink();
+    let source = SourceCapabilities::default();
+    let cable = CableCapabilities::unconstrained();
+    let candidate = CandidateConfig::new(
+        &driven,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        LinkMode::Tmds,
+    );
+    for (mask, aspect) in [(1, PictureAspect::R4_3), (2, PictureAspect::R16_9)] {
+        let mut record = Recorded::default();
+        let config = DefaultResolver::<Warning>::new().resolve(
+            Inputs::new(&sink, &source, &cable),
+            &candidate,
+            all.restricted(mask),
+            &mut record,
+        );
+        assert_eq!(config.mode().picture_aspect, Some(aspect));
+    }
+}
+
+#[test]
+fn a_requested_aspect_is_carried_and_warned_about_where_no_vic_has_it() {
+    use PictureAspect::{R4_3, R16_9, R64_27};
+    let requested = Some(AspectReason::Requested);
+    let both = |vic, request| {
+        aspect(
+            &stating(vic, None),
+            &[stating(vic, Some(R16_9))],
+            Some(request),
+            AspectChoice::Widescreen,
+        )
+    };
+    // Either member of the pair, from either of its VICs.
+    for vic in [2, 3] {
+        assert_eq!(both(vic, R4_3), (Some(R4_3), false, requested));
+        assert_eq!(both(vic, R16_9), (Some(R16_9), false, requested));
+        assert_eq!(both(vic, R64_27), (Some(R64_27), true, requested));
+    }
+    // VIC 1 is alone, at 4:3.
+    assert_eq!(both(1, R4_3), (Some(R4_3), false, requested));
+    assert_eq!(both(1, R16_9), (Some(R16_9), true, requested));
+    // A mode without a VIC.
+    let own = VideoMode::new(1234, 567, 60u32, false);
+    assert_eq!(
+        aspect(&own, &[], Some(R64_27), AspectChoice::Widescreen),
+        (Some(R64_27), false, requested)
+    );
 }

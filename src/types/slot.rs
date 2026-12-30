@@ -97,6 +97,11 @@ impl VicPair {
         self.vic
     }
 
+    /// The VIC and the other member of its aspect pair, 0 where there is none.
+    pub(crate) fn vics(self) -> [u8; 2] {
+        [self.vic, self.pair]
+    }
+
     /// Whether the two modes are of one VIC. A VIC's pair names it back, so one side's VIC
     /// is enough to ask for.
     pub(crate) fn meets(self, other: Self) -> bool {
