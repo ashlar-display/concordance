@@ -34,7 +34,7 @@ pub enum AllmFollowsVrr {
     /// It is: amdgpu (torvalds/linux `4dce97c6c265`,
     /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:314`–`:320`), and NVIDIA
     /// as a mode its caller can set (open-gpu-kernel-modules `a4b95f6a2db0`,
-    /// `src/nvidia-modeset/src/nvkms-hdmi.c:558`–`:564`).
+    /// `src/nvidia-modeset/src/nvkms-hdmi.c:562`–`:564`).
     Enabled,
 }
 

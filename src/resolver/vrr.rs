@@ -68,7 +68,11 @@ pub enum VrrRangeValues {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum VrrOnTmds {
-    /// It does.
+    /// It does: NVIDIA (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/nvidia-modeset/src/nvkms-hdmi.c:1592`–`:1613`,
+    /// `src/nvidia-modeset/src/nvkms-vrr.c:141`–`:209`) and Amlogic (`CoreELEC/common_drivers`
+    /// `44c281f03228`, `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1647`–`:1675`), which test
+    /// no link where they decide on VRR.
     #[default]
     Permitted,
     /// It does not, only an FRL link does: amdgpu, which on a TMDS HDMI link drops VRR for a
@@ -113,12 +117,13 @@ pub enum VrrBelow720Lines {
 /// [`RuleOptions::vrr_below_50_hz`][crate::RuleOptions::vrr_below_50_hz]. The rate is compared
 /// exactly, so 50/1.001 Hz is below.
 ///
-/// [`Permitted`][Self::Permitted] is chosen.
+/// Implementations do not agree.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum VrrBelow50Hz {
-    /// It does.
+    /// It does: amdgpu, which has no such test (torvalds/linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:130`–`:132`).
     #[default]
     Permitted,
     /// It does not: NVIDIA (open-gpu-kernel-modules `a4b95f6a2db0`,
@@ -216,7 +221,11 @@ pub enum VrrNoMaximum {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum VrrMinimum {
     /// The sink's, raised to the source's lowest rate for the mode
-    /// ([`SourceVrr::max_v_total`][crate::types::source::SourceVrr::max_v_total]).
+    /// ([`SourceVrr::max_v_total`][crate::types::source::SourceVrr::max_v_total]): amdgpu,
+    /// apart from its halving (torvalds/linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/amd/display/modules/freesync/freesync.c:1021`–`:1032`), and NVIDIA,
+    /// which takes the block's minimum unless its caller sets another (open-gpu-kernel-modules
+    /// `a4b95f6a2db0`, `src/nvidia-modeset/src/nvkms-vrr.c:283`–`:306`).
     #[default]
     Declared,
     /// [`Declared`][Self::Declared], but where the sink's maximum is twice its block's minimum
