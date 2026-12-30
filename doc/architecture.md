@@ -315,9 +315,8 @@ every rule that asks what the sink declared reads them from
 driven: a mode listed with its pixels unrepeated in the form the link carries, and a mode
 without a pixel clock with the timing of a matching declaration that has one (at its exact
 rate first, then, for a 2D mode, a 2D one, then of the VIC it carries, then by
-`DetailOrder`). Where none
-has, the rate checks take an estimate and an accepted configuration carries
-`Warning::TimingEstimated`. A caller of a constraint engine alone sets
+`DetailOrder`). Where none has, the rate checks take an estimate and an accepted
+configuration carries `Warning::TimingEstimated`. A caller of a constraint engine alone sets
 `CandidateConfig::declarations` itself; `CandidateConfig::new` takes the mode as listed.
 
 What a source states it cannot do is refused, each by a rule of its own:
