@@ -4,8 +4,8 @@ use crate::output::warning::{Violation, Warning};
 use crate::types::source::QuirkFlags;
 use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
 use display_types::{
-    ColorBitDepth, ColorFormat, LinkMode, VideoMode, pixel_clock_khz, repeated_form,
-    tmds_character_rate_khz,
+    ColorBitDepth, ColorFormat, LinkMode, TMDS_SCRAMBLING_THRESHOLD_KHZ, VideoMode,
+    pixel_clock_khz, repeated_form, tmds_character_rate_khz,
 };
 
 /// How a mode's refresh rate is compared with a sink's range limits, which are whole hertz.
@@ -381,9 +381,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
     }
 }
 
-/// The TMDS rate above which a link is scrambled, which a sink is told over SCDC.
-// Linux `intel_hdmi.c` (4dce97c6c265) 2437 and `nouveau_connector.c` 1126-1132.
-pub(crate) const SCRAMBLED_ABOVE_MHZ: u16 = 340;
+/// [`TMDS_SCRAMBLING_THRESHOLD_KHZ`] in the whole MHz a sink states its rates in.
+pub(crate) const SCRAMBLING_THRESHOLD_MHZ: u16 = (TMDS_SCRAMBLING_THRESHOLD_KHZ / 1000) as u16;
 
 /// The TMDS character rate `mode` is sent at, in kHz and rounded up; `None` where there is
 /// none for the encoding and depth, or none a `u32` holds. A mode sent with its pixels
@@ -573,15 +572,15 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         let chosen_mhz = match rules.tmds_rate_choice {
             TmdsRateChoice::ForumWhereStated => forum_mhz.or(vsdb_mhz),
             TmdsRateChoice::ForumAbove340Mhz => forum_mhz
-                .filter(|&mhz| mhz > SCRAMBLED_ABOVE_MHZ)
+                .filter(|&mhz| mhz > SCRAMBLING_THRESHOLD_MHZ)
                 .or(vsdb_mhz),
             TmdsRateChoice::Nvidia => match scdb_mhz {
-                Some(mhz) => Some(mhz.max(SCRAMBLED_ABOVE_MHZ)),
+                Some(mhz) => Some(mhz.max(SCRAMBLING_THRESHOLD_MHZ)),
                 // `None` orders below every rate, so `max` keeps whichever rates are stated.
                 None if sink.hdmi_vsdb && forum.is_some() => {
-                    forum_mhz.max(vsdb_mhz).max(Some(SCRAMBLED_ABOVE_MHZ))
+                    forum_mhz.max(vsdb_mhz).max(Some(SCRAMBLING_THRESHOLD_MHZ))
                 }
-                None => (sink.hdmi_vsdb || forum.is_some()).then_some(SCRAMBLED_ABOVE_MHZ),
+                None => (sink.hdmi_vsdb || forum.is_some()).then_some(SCRAMBLING_THRESHOLD_MHZ),
             },
             TmdsRateChoice::ForumIncludingZero if forum.is_some() => forum_mhz,
             TmdsRateChoice::ForumIncludingZero => vsdb_mhz,
@@ -597,9 +596,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         let can_be_scrambled = forum_mhz.is_some() && forum.is_some_and(|hf| hf.scdc_present);
         // Scrambling is a matter of the rate sent, so this cap is apart from the sink's ceiling.
         let unscrambled_limit = match rules.scdc_requirement {
-            ScdcRequirement::Above340Mhz if !can_be_scrambled => {
-                u32::from(SCRAMBLED_ABOVE_MHZ) * 1000
-            }
+            ScdcRequirement::Above340Mhz if !can_be_scrambled => TMDS_SCRAMBLING_THRESHOLD_KHZ,
             _ => u32::MAX,
         };
         let sink_limit = stated_mhz.map_or(u32::MAX, |mhz| u32::from(mhz) * 1000);

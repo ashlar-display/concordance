@@ -10,7 +10,7 @@ pub use frl::{DviFrl, FrlCapacityCheck, FrlCeilingCheck};
 pub use source::{
     InterlaceCheck, ScramblingCheck, SourceFormatCheck, SourceUnknownCheck, StereoCheck,
 };
-pub(crate) use timing::SCRAMBLED_ABOVE_MHZ;
+pub(crate) use timing::SCRAMBLING_THRESHOLD_MHZ;
 pub use timing::{
     InvertedRange, PixelClockCheck, RangeLimitScope, RangeRateComparison, RefreshRateCheck,
     ScdcRequirement, TmdsClockCheck, TmdsRateChoice, Ycbcr422SinkRate,
