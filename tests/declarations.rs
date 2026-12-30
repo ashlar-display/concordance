@@ -732,3 +732,32 @@ fn a_custom_mode_names_no_sources() {
     assert!(!configs.is_empty());
     assert!(configs.iter().all(|config| config.sources.is_empty()));
 }
+
+/// What the negotiation reports of a mode is the mode it checked: the repeated form of a
+/// rejected one, and the timing an untimed one took.
+#[test]
+fn the_checked_mode_is_the_one_reported() {
+    let cea = Cea861Capabilities::new(Cea861Flags::empty());
+    let narrow = sink(vec![narrow_480i()], cea);
+    let cable = CableCapabilities::unconstrained();
+    let mut source = tmds_only_source();
+    source.max_tmds_clock_khz = Limit::Known(1_000);
+    let (_, rejected) =
+        NegotiatorBuilder::default().negotiate_with_log(Inputs::new(&narrow, &source, &cable));
+    assert!(!rejected.is_empty());
+    assert!(rejected.iter().all(|r| r.mode.width == 1440));
+
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(16, false)];
+    let listed = sink(vec![svd(0, 16)], cea);
+    let untimed = [VideoMode::new(1920, 1080, 60u16, false)];
+    let source = tmds_only_source();
+    let configs = NegotiatorBuilder::default()
+        .with_enumerator(SliceEnumerator::new(&untimed))
+        .negotiate(Inputs::new(&listed, &source, &cable));
+    assert!(!configs.is_empty());
+    for config in configs {
+        assert_eq!(config.resolved.mode().pixel_clock_khz, Some(148_500));
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+    }
+}

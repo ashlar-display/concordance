@@ -2,17 +2,14 @@
 
 use display_types::{VideoMode, repeated_form};
 
-/// The width of every pixel-repeated format's unrepeated form.
-const UNREPEATED_WIDTH: u16 = 720;
-
-/// The active heights of those forms.
-const UNREPEATED_HEIGHTS: [u16; 4] = [240, 288, 480, 576];
+/// The active sizes of the pixel-repeated formats' unrepeated forms.
+const UNREPEATED_SIZES: [(u16, u16); 4] = [(720, 240), (720, 288), (720, 480), (720, 576)];
 
 /// `mode` as the link carries it, where that is not `mode` itself: the [`repeated_form`] of
 /// an unrepeated form of a pixel-repeated VIC. The VIC lookup is made only for a size some
 /// such format has, since this runs for every candidate.
 pub(crate) fn link_form(mode: &VideoMode) -> Option<VideoMode> {
-    if mode.width != UNREPEATED_WIDTH || !UNREPEATED_HEIGHTS.contains(&mode.height) {
+    if !UNREPEATED_SIZES.contains(&(mode.width, mode.height)) {
         return None;
     }
     let form = repeated_form(mode);

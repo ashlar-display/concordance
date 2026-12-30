@@ -863,6 +863,15 @@ fn required_scdc_counts_any_forum_rate_as_scramblable() {
     );
 }
 
+/// A Forum rate of 340 MHz is not above it, so the VSDB's holds.
+#[test]
+fn a_forum_rate_of_340mhz_is_not_above_it() {
+    let rules = RuleOptions::new().with_tmds_rate_choice(TmdsRateChoice::ForumAbove340Mhz);
+    let limit = |forum| sink_limit_mhz(rules, &sink_with_both_tmds_limits(300, forum));
+    assert_eq!(limit(340), Some(300));
+    assert_eq!(limit(345), Some(345));
+}
+
 #[test]
 fn required_scdc_leaves_other_limits() {
     assert!(scdc_verdict(&sink_with_both_tmds_limits(300, 600)).is_none());
