@@ -3,7 +3,9 @@ use display_types::{ColorFormat, FrlRate, RefreshRate, Scan, SinkInterface};
 use super::*;
 use crate::resolver::tests::{Recorded, resolved};
 use crate::types::sink::hdmi_sink;
-use crate::types::{CableCapabilities, RuleOptions, SinkCapabilities, SourceCapabilities};
+use crate::types::{
+    CableCapabilities, RuleOptions, SignalRequest, SinkCapabilities, SourceCapabilities,
+};
 
 const TMDS: LinkMode = LinkMode::Tmds;
 
@@ -482,4 +484,66 @@ fn the_default_resolver_permits_the_range() {
     let config = resolved(&hdmi_sink(), &mode, ColorFormat::Rgb444, &mut record);
     assert_eq!(config.vrr, Vrr::No);
     assert!(record.warnings.is_empty());
+}
+
+/// What `derive` gives for a sink at `mode`, asked or not, with what it records.
+fn derived(sink: &SinkCapabilities<'_>, mode: &VideoMode, asked: bool) -> (Vrr, Recorded) {
+    let source = SourceCapabilities::default();
+    let cable = CableCapabilities::unconstrained();
+    let request = SignalRequest::new().with_vrr(asked);
+    let inputs = Inputs::new(sink, &source, &cable).with_request(&request);
+    let mut record = Recorded::default();
+    let value = derive::<Warning>(inputs, mode, TMDS, &mut record);
+    (value, record)
+}
+
+#[test]
+fn a_range_is_enabled_where_asked_for_and_permitted_where_not() {
+    let sink = sink(40, Some(120));
+    let range = VrrRange::new(40, 60);
+    for (asked, value, reason) in [
+        (true, Vrr::Enabled(range), VrrReason::Requested),
+        (false, Vrr::Permitted(range), VrrReason::NotRequested),
+    ] {
+        let (found, record) = derived(&sink, &at(60), asked);
+        assert_eq!(found, value);
+        assert!(record.warnings.is_empty());
+        assert_eq!(record.derived, [Derived::Vrr { value, reason }]);
+    }
+}
+
+#[test]
+fn a_refusal_is_warned_of_where_asked_for_and_traced_where_there_is_a_range() {
+    let value = Vrr::No;
+    let step = |why| Derived::Vrr {
+        value,
+        reason: VrrReason::Refused(why),
+    };
+    // A sink with a range: a step either way, a warning where asked for.
+    let above = sink(40, Some(100));
+    for asked in [true, false] {
+        let (found, record) = derived(&above, &at(120), asked);
+        assert_eq!(found, value);
+        assert_eq!(record.derived, [step(VrrObstacle::AboveMaximum)]);
+        match record.warnings[..] {
+            [Warning::VrrNotPossible { why }] if asked => {
+                assert_eq!(why, VrrObstacle::AboveMaximum);
+            }
+            [] if !asked => {}
+            _ => panic!("{asked}: {:?}", record.warnings),
+        }
+    }
+    // A sink without one: nothing unless asked for.
+    for sink in [hdmi_sink(), sink(0, Some(120))] {
+        let (_, record) = derived(&sink, &at(60), false);
+        assert!(record.warnings.is_empty() && record.derived.is_empty());
+        let (_, record) = derived(&sink, &at(60), true);
+        assert_eq!(record.derived, [step(VrrObstacle::NoRange)]);
+        assert!(matches!(
+            record.warnings[..],
+            [Warning::VrrNotPossible {
+                why: VrrObstacle::NoRange
+            }]
+        ));
+    }
 }

@@ -15,12 +15,13 @@ use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio
 use concordance::output::trace::DecisionStep;
 use concordance::resolver::{
     AllmReason, AspectReason, ColorimetryReason, RangeReason, RepetitionReason, TransferReason,
+    VrrReason,
 };
 use concordance::types::source::DscCapabilities;
 use concordance::{
     CableCapabilities, Derived, HdrMissing, Inputs, Limit, NegotiatorBuilder, SignalRequest,
     SinkBuildWarning, SinkCapabilities, SinkConversion, SourceCapabilities, Support, UnknownLimits,
-    Warning, ranker::policy::NegotiationPolicy,
+    VrrObstacle, Warning, ranker::policy::NegotiationPolicy,
 };
 use display_types::SinkInterface;
 use display_types::cea861::{
@@ -493,6 +494,15 @@ fn derived(step: Derived) -> String {
             };
             format!("allm:{value}:{reason}")
         }
+        Derived::Vrr { value, reason } => {
+            let reason = match reason {
+                VrrReason::Requested => "requested".to_owned(),
+                VrrReason::NotRequested => "not-requested".to_owned(),
+                VrrReason::Refused(why) => format!("refused:{}", obstacle(why)),
+                _ => panic!("no text for the reason {reason:?}"),
+            };
+            format!("vrr:{}:{reason}", vrr(value))
+        }
         _ => panic!("no text for the derived value {step:?}"),
     }
 }
@@ -597,7 +607,26 @@ fn warning(warning: &Warning) -> String {
         Warning::ColorimetryNotOfFormat => "colorimetry-not-of-format".into(),
         Warning::ColorimetryNotSignallable => "colorimetry-not-signallable".into(),
         Warning::AllmNotDeclared => "allm-not-declared".into(),
+        Warning::VrrNotPossible { why } => format!("vrr-not-possible {}", obstacle(why)),
         _ => panic!("no text for the warning {warning:?}"),
+    }
+}
+
+fn obstacle(why: VrrObstacle) -> &'static str {
+    match why {
+        VrrObstacle::Dvi => "dvi",
+        VrrObstacle::Source => "source",
+        VrrObstacle::NoRange => "no-range",
+        VrrObstacle::RangeValues => "range-values",
+        VrrObstacle::TmdsLink => "tmds-link",
+        VrrObstacle::Interlaced => "interlaced",
+        VrrObstacle::FewLines => "few-lines",
+        VrrObstacle::NoRate => "no-rate",
+        VrrObstacle::LowRate => "low-rate",
+        VrrObstacle::AtMinimum => "at-minimum",
+        VrrObstacle::AboveMaximum => "above-maximum",
+        VrrObstacle::Narrow => "narrow",
+        _ => panic!("no text for the obstacle {why:?}"),
     }
 }
 
@@ -624,11 +653,12 @@ fn hdr_missing(missing: HdrMissing) -> String {
 
 /// The names of the limits set, joined by commas.
 fn unknown(limits: UnknownLimits) -> String {
-    const NAMES: [(UnknownLimits, &str); 4] = [
+    const NAMES: [(UnknownLimits, &str); 5] = [
         (UnknownLimits::TMDS_RATE, "tmds-rate"),
         (UnknownLimits::FRL_RATE, "frl-rate"),
         (UnknownLimits::DSC, "dsc"),
         (UnknownLimits::FORMATS, "formats"),
+        (UnknownLimits::VRR, "vrr"),
     ];
     let mut unnamed = limits;
     let mut names = Vec::new();
@@ -1116,7 +1146,7 @@ fn each_warning_has_a_text_with_its_values() {
             Warning::SourceUnknown {
                 limits: UnknownLimits::all(),
             },
-            "source-unknown tmds-rate,frl-rate,dsc,formats",
+            "source-unknown tmds-rate,frl-rate,dsc,formats,vrr",
         ),
         (
             Warning::HdrNotPermitted {
@@ -1132,6 +1162,12 @@ fn each_warning_has_a_text_with_its_values() {
             "colorimetry-not-signallable",
         ),
         (Warning::AllmNotDeclared, "allm-not-declared"),
+        (
+            Warning::VrrNotPossible {
+                why: VrrObstacle::Narrow,
+            },
+            "vrr-not-possible narrow",
+        ),
     ] {
         assert_eq!(warning(&given), text);
     }
@@ -1152,6 +1188,46 @@ fn each_shortfall_has_a_text_with_its_numbers() {
     assert_eq!(shortfall(FrlShortfall::Borrow), "borrow");
     assert_eq!(shortfall(limit), "borrow-limit 412>400");
     assert_eq!(shortfall(utilisation), "utilisation -1250ppm");
+}
+
+#[test]
+fn each_vrr_obstacle_and_reason_has_a_text() {
+    for (why, text) in [
+        (VrrObstacle::Dvi, "dvi"),
+        (VrrObstacle::Source, "source"),
+        (VrrObstacle::NoRange, "no-range"),
+        (VrrObstacle::RangeValues, "range-values"),
+        (VrrObstacle::TmdsLink, "tmds-link"),
+        (VrrObstacle::Interlaced, "interlaced"),
+        (VrrObstacle::FewLines, "few-lines"),
+        (VrrObstacle::NoRate, "no-rate"),
+        (VrrObstacle::LowRate, "low-rate"),
+        (VrrObstacle::AtMinimum, "at-minimum"),
+        (VrrObstacle::AboveMaximum, "above-maximum"),
+        (VrrObstacle::Narrow, "narrow"),
+    ] {
+        assert_eq!(obstacle(why), text);
+    }
+    let range = display_types::VrrRange::new(40, 120);
+    for (value, reason, text) in [
+        (
+            Vrr::Enabled(range),
+            VrrReason::Requested,
+            "vrr:enabled:40-120:requested",
+        ),
+        (
+            Vrr::Permitted(range),
+            VrrReason::NotRequested,
+            "vrr:permitted:40-120:not-requested",
+        ),
+        (
+            Vrr::No,
+            VrrReason::Refused(VrrObstacle::Dvi),
+            "vrr:no:refused:dvi",
+        ),
+    ] {
+        assert_eq!(derived(Derived::Vrr { value, reason }), text);
+    }
 }
 
 #[test]

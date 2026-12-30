@@ -3,7 +3,8 @@
 
 use display_types::{LinkMode, RefreshRate, VideoMode, Vrr, VrrRange};
 
-use crate::output::warning::VrrObstacle;
+use crate::output::warning::{VrrObstacle, Warning};
+use crate::resolver::{Derived, Recorder};
 use crate::types::source::SourceVrr;
 use crate::types::{ForumFacts, Inputs, Support};
 
@@ -25,6 +26,19 @@ const MARGIN_HZ: u32 = 10;
 
 /// [`VrrMargin::Rate110Percent`] needs the rate to be at least this share of the minimum.
 const MARGIN_PERCENT: u64 = 110;
+
+/// Why a configuration runs with a variable refresh rate, could, or cannot.
+#[non_exhaustive]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VrrReason {
+    /// It was asked for, and it does.
+    Requested,
+    /// It could, and it was not asked for.
+    NotRequested,
+    /// It cannot.
+    Refused(VrrObstacle),
+}
 
 /// What a range with a value out of the usual range does: a minimum above 48 Hz, or a
 /// maximum of 1 to 99 Hz. [`RuleOptions::vrr_range_values`][crate::RuleOptions::vrr_range_values].
@@ -364,9 +378,32 @@ fn saturated(hertz: u64) -> u16 {
     u16::try_from(hertz).unwrap_or(u16::MAX)
 }
 
-/// Whether a configuration can run with a variable refresh rate.
-pub(super) fn derive(inputs: Inputs<'_>, mode: &VideoMode, link: LinkMode) -> Vrr {
-    possible(inputs, mode, link).map_or(Vrr::No, Vrr::Permitted)
+/// Whether the configuration's refresh rate varies or could, with what there is to say about
+/// it recorded.
+///
+/// It is worked out whether or not asked for. A step is recorded where it is asked for, or the
+/// sink's HDMI Forum block states a range.
+pub(super) fn derive<W: From<Warning>>(
+    inputs: Inputs<'_>,
+    mode: &VideoMode,
+    link: LinkMode,
+    record: &mut dyn Recorder<W>,
+) -> Vrr {
+    let asked = inputs.request.vrr;
+    let (value, reason) = match possible(inputs, mode, link) {
+        Ok(range) if asked => (Vrr::Enabled(range), VrrReason::Requested),
+        Ok(range) => (Vrr::Permitted(range), VrrReason::NotRequested),
+        Err(why) => {
+            if asked {
+                record.warn(Warning::VrrNotPossible { why }.into());
+            }
+            (Vrr::No, VrrReason::Refused(why))
+        }
+    };
+    if asked || sink_range(inputs.sink.forum).is_some() {
+        record.derived(Derived::Vrr { value, reason });
+    }
+    value
 }
 
 #[cfg(test)]

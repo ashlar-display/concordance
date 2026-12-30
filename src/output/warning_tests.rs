@@ -184,9 +184,10 @@ fn unknown_limits_are_named_in_words() {
         (UnknownLimits::FRL_RATE, "maximum FRL rate"),
         (UnknownLimits::DSC, "DSC support"),
         (UnknownLimits::FORMATS, "output formats"),
+        (UnknownLimits::VRR, "VRR support"),
         (
             UnknownLimits::all(),
-            "maximum TMDS rate, maximum FRL rate, DSC support, output formats",
+            "maximum TMDS rate, maximum FRL rate, DSC support, output formats, VRR support",
         ),
         (
             UnknownLimits::TMDS_RATE | UnknownLimits::FORMATS,
@@ -292,6 +293,17 @@ fn what_a_source_cannot_do_is_said_in_words() {
 #[test]
 fn an_assumed_sink_limit_is_said_to_be_one() {
     assert_eq!(format!("{}", LimitSource::SinkAssumed), "assumed sink");
+}
+
+#[test]
+fn a_refused_vrr_says_why() {
+    let warning = Warning::VrrNotPossible {
+        why: VrrObstacle::Narrow,
+    };
+    assert_eq!(
+        alloc::format!("{warning}"),
+        "VRR not possible: the sink's range is too narrow"
+    );
 }
 
 #[test]

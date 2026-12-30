@@ -89,17 +89,20 @@ bitflags::bitflags! {
         const DSC = 1 << 2;
         /// The encodings and depths the source outputs, for anything but RGB at 8 bits.
         const FORMATS = 1 << 3;
+        /// Whether the source has VRR, where it is asked for and possible.
+        const VRR = 1 << 4;
     }
 }
 
 /// The limits in words, separated by commas.
 impl core::fmt::Display for UnknownLimits {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        const NAMES: [(UnknownLimits, &str); 4] = [
+        const NAMES: [(UnknownLimits, &str); 5] = [
             (UnknownLimits::TMDS_RATE, "maximum TMDS rate"),
             (UnknownLimits::FRL_RATE, "maximum FRL rate"),
             (UnknownLimits::DSC, "DSC support"),
             (UnknownLimits::FORMATS, "output formats"),
+            (UnknownLimits::VRR, "VRR support"),
         ];
         let mut separator = "";
         for (limit, name) in NAMES {
@@ -392,6 +395,13 @@ pub enum Warning {
     /// ALLM was asked for and the sink does not declare it, or is a DVI sink, so it is off.
     #[error("ALLM asked for and not declared by the sink; off")]
     AllmNotDeclared,
+
+    /// VRR was asked for and the configuration cannot run so.
+    #[error("VRR not possible: {why}")]
+    VrrNotPossible {
+        /// The first condition that fails.
+        why: VrrObstacle,
+    },
 }
 
 /// A constraint violation produced when a candidate configuration is rejected.

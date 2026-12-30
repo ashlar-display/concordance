@@ -7,8 +7,8 @@ use display_types::{Eotf, PictureAspect, PixelRepetition, SignalColorimetry, Sig
 /// [`Inputs`][crate::Inputs] borrows one. [`Inputs::new`][crate::Inputs::new] takes the
 /// default, which asks for nothing; [`Inputs::with_request`][crate::Inputs::with_request]
 /// sets another. Each field that is `None` leaves the value to the rule for it, and a transfer
-/// function of traditional gamma SDR, a standard colorimetry and an `allm` of `false` ask for
-/// nothing.
+/// function of traditional gamma SDR, a standard colorimetry, and an `allm` and a `vrr` of
+/// `false` ask for nothing.
 ///
 /// Serialized data without a field takes that field's default.
 ///
@@ -47,6 +47,10 @@ pub struct SignalRequest {
     /// Whether the sink is to be asked for its low latency mode (ALLM). It is asked only
     /// where it declares it.
     pub allm: bool,
+    /// Whether the refresh rate is to vary (VRR). It does only where the configuration can
+    /// run so ([`Warning::VrrNotPossible`][crate::Warning::VrrNotPossible] where it cannot).
+    /// Whether it could is worked out either way.
+    pub vrr: bool,
 }
 
 impl SignalRequest {
@@ -59,6 +63,7 @@ impl SignalRequest {
             transfer: Eotf::TraditionalGammaSdr,
             colorimetry: SignalColorimetry::Standard,
             allm: false,
+            vrr: false,
         }
     }
 
@@ -98,6 +103,12 @@ impl SignalRequest {
     /// This request with `allm` in place of the one it has.
     pub const fn with_allm(mut self, allm: bool) -> Self {
         self.allm = allm;
+        self
+    }
+
+    /// This request with `vrr` in place of the one it has.
+    pub const fn with_vrr(mut self, vrr: bool) -> Self {
+        self.vrr = vrr;
         self
     }
 }

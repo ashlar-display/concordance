@@ -1137,6 +1137,46 @@ fn resolve_gives_what_a_negotiation_gives() {
     assert_eq!(assert_resolve_agrees(inputs), counts);
 }
 
+/// With VRR asked for, of the three accepted the one the sink's range covers has it and the
+/// others say why not; a source whose VRR is unknown is relied on for the one.
+#[test]
+fn resolve_and_negotiate_agree_on_vrr() {
+    use crate::{SignalRequest, UnknownLimits};
+    use display_types::Vrr;
+    // 720p60; 480p60, too few lines; 1080p60, over the source's rate; 1080p30, below the range.
+    let listed = [4, 2, 16, 34].map(|vic| display_types::cea861::vic_to_mode(vic).unwrap());
+    let mut forum = crate::types::ForumFacts::new();
+    forum.vrr_min_hz = Some(40);
+    forum.vrr_max_hz = Some(120);
+    let mut sink = rgb8_sink().with_forum(Some(forum));
+    sink.modes = crate::SinkModes::listed(&listed);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let mut source = source;
+    source.max_tmds_clock_khz = Limit::Known(100_000);
+    let request = SignalRequest::new().with_vrr(true);
+    let inputs = Inputs::new(&sink, &source, &cable).with_request(&request);
+    assert_eq!(assert_resolve_agrees(inputs), (3, 1));
+    let configs = NegotiatorBuilder::default().negotiate(inputs);
+    for config in &configs {
+        let warned = config
+            .warnings
+            .iter()
+            .any(|warning| matches!(warning, Warning::VrrNotPossible { .. }));
+        let relies = config.warnings.iter().any(|warning| {
+            matches!(warning, Warning::SourceUnknown { limits }
+                if limits.contains(UnknownLimits::VRR))
+        });
+        let enabled = matches!(config.resolved.vrr, Vrr::Enabled(_));
+        assert_eq!(warned, !enabled);
+        assert_eq!(relies, enabled);
+    }
+    let enabled = configs
+        .iter()
+        .filter(|config| matches!(config.resolved.vrr, Vrr::Enabled(_)));
+    assert_eq!(enabled.count(), 1);
+}
+
 /// One mode gives a configuration that keeps HDR and one that does not: by the depth under a
 /// setting, and by the encoding under the gate on BT.2020.
 #[test]

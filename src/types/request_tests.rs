@@ -13,6 +13,7 @@ fn a_new_request_asks_for_nothing() {
     assert_eq!(request.transfer, Eotf::TraditionalGammaSdr);
     assert_eq!(request.colorimetry, SignalColorimetry::Standard);
     assert!(!request.allm);
+    assert!(!request.vrr);
     assert_eq!(request, SignalRequest::default());
 }
 
@@ -55,6 +56,12 @@ fn each_with_method_sets_its_own_field() {
     let low_latency = new.with_allm(true);
     assert_eq!(low_latency, expected);
     assert_eq!(low_latency.with_allm(false), new);
+
+    let mut expected = new;
+    expected.vrr = true;
+    let variable = new.with_vrr(true);
+    assert_eq!(variable, expected);
+    assert_eq!(variable.with_vrr(false), new);
 }
 
 #[test]
@@ -87,7 +94,8 @@ fn an_absent_field_asks_for_nothing() {
         .with_pixel_repetition(PixelRepetition::new(1))
         .with_transfer(Eotf::Hlg)
         .with_colorimetry(SignalColorimetry::Bt2020ConstantLuminance)
-        .with_allm(true);
+        .with_allm(true)
+        .with_vrr(true);
     let json = serde_json::to_string(&asked).unwrap();
     assert_eq!(serde_json::from_str::<SignalRequest>(&json).unwrap(), asked);
 }
