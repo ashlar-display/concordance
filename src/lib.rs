@@ -43,6 +43,7 @@ pub mod frl;
 pub mod output;
 pub mod probe;
 mod repetition;
+pub mod resolver;
 pub mod types;
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -58,6 +59,7 @@ pub use engine::{CheckList, CheckResult, MAX_WARNINGS, Violations, Warnings};
 pub use error::Error;
 pub use output::warning::{LimitSource, TaggedViolation, UnknownLimits, Violation, Warning};
 pub use probe::is_config_viable;
+pub use resolver::{ConfigResolver, DefaultResolver, Derived, Recorder};
 pub use types::{
     CableCapabilities, CandidateConfig, Declarations, ForumFacts, Inputs, Limit, ModeSlot,
     RuleOptions, SignalRequest, SinkCapabilities, SinkModes, SinkPreference, SlotsTooSmall,

@@ -1,9 +1,9 @@
-//! Pipeline builder for wiring together the three negotiation components.
+//! Pipeline builder for wiring together the four negotiation components.
 
 use alloc::vec;
 use alloc::vec::Vec;
 
-use display_types::{ResolvedDisplayConfig, VideoMode, format_default_range};
+use display_types::VideoMode;
 
 use crate::checked_mode::checked_mode;
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
@@ -18,9 +18,10 @@ use crate::output::warning::TaggedViolation;
 pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W, V>>, Vec<RejectedConfig<V>>);
 use crate::ranker::policy::NegotiationPolicy;
 use crate::ranker::{ConfigRanker, DefaultRanker};
+use crate::resolver::{ConfigResolver, DefaultResolver, Derived, Recorder};
 use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkCapabilities};
 
-/// Wires the three pipeline components together and drives the negotiation run.
+/// Wires the four pipeline components together and drives the negotiation run.
 ///
 /// Default implementations are used for any slot not explicitly configured.
 /// Callers can substitute any component without forking the crate.
@@ -36,11 +37,16 @@ use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkCapabili
 /// let configs = NegotiatorBuilder::default()
 ///     .negotiate(Inputs::new(&sink, &source, &cable));
 /// ```
-pub struct NegotiatorBuilder<E = DefaultConstraintEngine, En = DefaultEnumerator, R = DefaultRanker>
-{
+pub struct NegotiatorBuilder<
+    E = DefaultConstraintEngine,
+    En = DefaultEnumerator,
+    R = DefaultRanker,
+    Re = DefaultResolver,
+> {
     engine: E,
     enumerator: En,
     ranker: R,
+    resolver: Re,
     policy: NegotiationPolicy,
 }
 
@@ -50,18 +56,20 @@ impl Default for NegotiatorBuilder {
             engine: DefaultConstraintEngine::default(),
             enumerator: DefaultEnumerator::default(),
             ranker: DefaultRanker,
+            resolver: DefaultResolver::new(),
             policy: NegotiationPolicy::default(),
         }
     }
 }
 
-impl<E, En, R> NegotiatorBuilder<E, En, R> {
+impl<E, En, R, Re> NegotiatorBuilder<E, En, R, Re> {
     /// Overrides the constraint engine.
-    pub fn with_engine<E2: ConstraintEngine>(self, engine: E2) -> NegotiatorBuilder<E2, En, R> {
+    pub fn with_engine<E2: ConstraintEngine>(self, engine: E2) -> NegotiatorBuilder<E2, En, R, Re> {
         NegotiatorBuilder {
             engine,
             enumerator: self.enumerator,
             ranker: self.ranker,
+            resolver: self.resolver,
             policy: self.policy,
         }
     }
@@ -70,21 +78,39 @@ impl<E, En, R> NegotiatorBuilder<E, En, R> {
     pub fn with_enumerator<En2: CandidateEnumerator>(
         self,
         enumerator: En2,
-    ) -> NegotiatorBuilder<E, En2, R> {
+    ) -> NegotiatorBuilder<E, En2, R, Re> {
         NegotiatorBuilder {
             engine: self.engine,
             enumerator,
             ranker: self.ranker,
+            resolver: self.resolver,
             policy: self.policy,
         }
     }
 
     /// Overrides the configuration ranker.
-    pub fn with_ranker<R2: ConfigRanker>(self, ranker: R2) -> NegotiatorBuilder<E, En, R2> {
+    pub fn with_ranker<R2: ConfigRanker>(self, ranker: R2) -> NegotiatorBuilder<E, En, R2, Re> {
         NegotiatorBuilder {
             engine: self.engine,
             enumerator: self.enumerator,
             ranker,
+            resolver: self.resolver,
+            policy: self.policy,
+        }
+    }
+
+    /// Overrides the resolver, which works out what is not enumerated. Its warnings are the
+    /// engine's: with an engine whose warnings are its own,
+    /// [`DefaultResolver::new`] gives the built-in resolver for that type.
+    pub fn with_resolver<Re2: ConfigResolver>(
+        self,
+        resolver: Re2,
+    ) -> NegotiatorBuilder<E, En, R, Re2> {
+        NegotiatorBuilder {
+            engine: self.engine,
+            enumerator: self.enumerator,
+            ranker: self.ranker,
+            resolver,
             policy: self.policy,
         }
     }
@@ -103,7 +129,7 @@ impl<E, En, R> NegotiatorBuilder<E, En, R> {
     pub fn with_extra_rule<X, InnerV>(
         self,
         rule: X,
-    ) -> NegotiatorBuilder<Layered<E, TaggingAdapter<X>>, En, R>
+    ) -> NegotiatorBuilder<Layered<E, TaggingAdapter<X>>, En, R, Re>
     where
         E: ConstraintEngine<Violation = TaggedViolation<InnerV>>,
         X: ConstraintRule<InnerV, E::Warning>,
@@ -113,6 +139,7 @@ impl<E, En, R> NegotiatorBuilder<E, En, R> {
             engine: Layered::new(self.engine, TaggingAdapter(rule)),
             enumerator: self.enumerator,
             ranker: self.ranker,
+            resolver: self.resolver,
             policy: self.policy,
         }
     }
@@ -124,6 +151,22 @@ impl<E, En, R> NegotiatorBuilder<E, En, R> {
     }
 }
 
+/// The warnings and the trace of a configuration, for the resolver to add to.
+struct Record<'a, W, V> {
+    warnings: Vec<W>,
+    steps: &'a mut Vec<DecisionStep<V>>,
+}
+
+impl<W, V> Recorder<W> for Record<'_, W, V> {
+    fn warn(&mut self, warning: W) {
+        self.warnings.push(warning);
+    }
+
+    fn derived(&mut self, step: Derived) {
+        self.steps.push(DecisionStep::Derived(step));
+    }
+}
+
 /// The sink's entries among `declarations`: none for a mode it does not list.
 fn listed<'s, 'a: 's>(
     declarations: &'s Declarations<'a>,
@@ -132,11 +175,12 @@ fn listed<'s, 'a: 's>(
     declarations.iter().filter(move |_| is_listed)
 }
 
-impl<E, En, R> NegotiatorBuilder<E, En, R>
+impl<E, En, R, Re> NegotiatorBuilder<E, En, R, Re>
 where
     E: ConstraintEngine,
     En: CandidateEnumerator + Sync,
     R: ConfigRanker<Warning = E::Warning>,
+    Re: ConfigResolver<Warning = E::Warning>,
 {
     /// Runs the negotiation pipeline and returns a ranked list of viable configurations.
     ///
@@ -247,22 +291,20 @@ where
                             });
                         }
                         let permitting = self.permitting(inputs, &config, &mut trace);
-                        let negotiated = NegotiatedConfig {
-                            sources: listed(&permitting)
-                                .filter_map(|declaration| declaration.source)
-                                .collect(),
-                            resolved: ResolvedDisplayConfig::new(
-                                config.mode.clone(),
-                                config.color_encoding,
-                                config.bit_depth,
-                                config.link,
-                                format_default_range(
-                                    config.mode,
-                                    config.color_encoding,
-                                    sink.interface,
-                                ),
-                            ),
+                        let sources = listed(&permitting)
+                            .filter_map(|declaration| declaration.source)
+                            .collect();
+                        let mut record = Record {
                             warnings: warnings.into_vec(),
+                            steps: &mut trace.steps,
+                        };
+                        let resolved =
+                            self.resolver
+                                .resolve(inputs, &config, permitting, &mut record);
+                        let negotiated = NegotiatedConfig {
+                            resolved,
+                            sources,
+                            warnings: record.warnings,
                             trace,
                         };
 

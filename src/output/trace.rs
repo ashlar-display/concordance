@@ -6,6 +6,7 @@ use alloc::vec::Vec;
 use display_types::{MatchKind, ModeSource, OrderKind};
 
 use crate::output::warning::{TaggedViolation, Violation};
+use crate::resolver::Derived;
 
 /// A single step in the reasoning trace for a negotiated configuration.
 #[non_exhaustive]
@@ -32,6 +33,8 @@ pub enum DecisionStep<V = TaggedViolation<Violation>> {
         /// past the 128th of the mode's declarations, which the permitting set does not hold.
         violations: Vec<V>,
     },
+    /// Why a derived value of the configuration is what it is, where it had a choice.
+    Derived(Derived),
     /// A ranking preference was applied.
     PreferenceApplied {
         /// Description of the preference rule applied.

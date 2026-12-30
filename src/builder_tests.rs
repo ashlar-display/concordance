@@ -3,12 +3,15 @@ use crate::engine::checks::RangeLimitScope;
 use crate::engine::{CheckResult, ConstraintEngine};
 use crate::enumerator::SliceEnumerator;
 use crate::output::warning::{Violation, Warning};
+use crate::resolver::RangeReason;
 use crate::types::forum::hf_vsdb_facts;
 use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, CandidateConfig, RuleOptions, SourceCapabilities};
 use crate::types::{Limit, Support};
-use display_types::{ColorBitDepths, ColorCapabilities, LinkMode, VideoMode};
+use display_types::{
+    ColorBitDepths, ColorCapabilities, LinkMode, ResolvedDisplayConfig, SignalRange, VideoMode,
+};
 
 // ── stubs ─────────────────────────────────────────────────────────────────
 
@@ -815,4 +818,122 @@ fn declarations_past_the_128th_are_left_out() {
         })
         .collect();
     assert_eq!(left_out, [(listed[128].source, 0), (listed[129].source, 0)]);
+}
+
+/// A warning type of the caller's own.
+#[derive(Debug)]
+enum OwnWarning {
+    Built(Warning),
+    Resolved(u16),
+}
+
+impl From<Warning> for OwnWarning {
+    fn from(warning: Warning) -> Self {
+        Self::Built(warning)
+    }
+}
+
+impl core::fmt::Display for OwnWarning {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(self, f)
+    }
+}
+
+/// An engine that warns with a type of its own and accepts everything.
+struct OwnEngine;
+
+impl ConstraintEngine for OwnEngine {
+    type Warning = OwnWarning;
+    type Violation = Violation;
+
+    fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> CheckResult<OwnWarning, Violation> {
+        let mut warnings = crate::engine::Warnings::new();
+        warnings.push(OwnWarning::Built(Warning::DscActive));
+        Ok(warnings)
+    }
+}
+
+struct OwnRanker;
+
+impl ConfigRanker for OwnRanker {
+    type Warning = OwnWarning;
+
+    fn rank<V>(
+        &self,
+        configs: Vec<NegotiatedConfig<OwnWarning, V>>,
+        _: &NegotiationPolicy,
+    ) -> Vec<NegotiatedConfig<OwnWarning, V>> {
+        configs
+    }
+}
+
+/// A resolver of the caller's own: it takes the number of the permitting declarations for the
+/// warning, asks for full range, and says so.
+struct OwnResolver;
+
+impl ConfigResolver for OwnResolver {
+    type Warning = OwnWarning;
+
+    fn resolve(
+        &self,
+        _: Inputs<'_>,
+        candidate: &CandidateConfig<'_>,
+        permitting: Declarations<'_>,
+        record: &mut dyn Recorder<OwnWarning>,
+    ) -> ResolvedDisplayConfig {
+        record.warn(OwnWarning::Resolved(permitting.iter().count() as u16));
+        record.derived(Derived::Range {
+            value: SignalRange::Full,
+            reason: RangeReason::FormatDefault,
+        });
+        ResolvedDisplayConfig::new(
+            candidate.mode.clone(),
+            candidate.color_encoding,
+            candidate.bit_depth,
+            candidate.link,
+            SignalRange::Full,
+        )
+    }
+}
+
+#[test]
+fn a_resolver_and_a_warning_type_of_the_callers_own_are_used() {
+    let listed = [
+        display_types::cea861::vic_to_mode(16).unwrap(),
+        display_types::cea861::vic_to_mode(16).unwrap(),
+    ];
+    let mut sink = rgb8_sink();
+    sink.modes = crate::SinkModes::listed(&listed);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let inputs = Inputs::new(&sink, &source, &cable);
+
+    let builder = NegotiatorBuilder::default()
+        .with_engine(OwnEngine)
+        .with_ranker(OwnRanker);
+    let configs = builder.with_resolver(OwnResolver).negotiate(inputs);
+    assert_eq!(configs.len(), 1);
+    assert_eq!(configs[0].resolved.range, SignalRange::Full);
+    assert!(matches!(
+        configs[0].warnings[..],
+        [
+            OwnWarning::Built(Warning::DscActive),
+            OwnWarning::Resolved(2)
+        ]
+    ));
+    assert!(matches!(
+        configs[0].trace.steps.last(),
+        Some(DecisionStep::Derived(Derived::Range {
+            value: SignalRange::Full,
+            ..
+        }))
+    ));
+
+    // The built-in resolver, for the caller's warning type.
+    let configs = NegotiatorBuilder::default()
+        .with_engine(OwnEngine)
+        .with_ranker(OwnRanker)
+        .with_resolver(DefaultResolver::new())
+        .negotiate(inputs);
+    assert_eq!(configs[0].resolved.range, SignalRange::Limited);
 }
