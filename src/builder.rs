@@ -5,9 +5,9 @@ use alloc::vec::Vec;
 
 use display_types::VideoMode;
 
-use crate::checked_mode::Driven;
+use crate::checked_mode::{Driven, for_one_mode};
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
-use crate::engine::{ConstraintEngine, DefaultConstraintEngine, Violations};
+use crate::engine::{CheckResult, ConstraintEngine, DefaultConstraintEngine, Violations};
 use crate::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use crate::output::config::NegotiatedConfig;
 use crate::output::rejection::RejectedConfig;
@@ -178,39 +178,62 @@ fn listed<'s, 'a: 's>(
 impl<E, En, R, Re> NegotiatorBuilder<E, En, R, Re>
 where
     E: ConstraintEngine,
-    E::Warning: From<Warning>,
     En: CandidateEnumerator + Sync,
-    R: ConfigRanker<Warning = E::Warning>,
     Re: ConfigResolver<Warning = E::Warning>,
 {
-    /// Runs the negotiation pipeline and returns a ranked list of viable configurations.
+    /// Judges one candidate by this negotiator's rules and grouping rule, without completing
+    /// it: [`resolve`][Self::resolve] without the configuration.
     ///
-    /// Candidates are enumerated, validated by the constraint engine, deduplicated,
-    /// and ranked according to the policy.
+    /// The candidate is prepared as a negotiation prepares one, against `inputs.sink`'s
+    /// list, whatever `candidate` holds in
+    /// [`declarations`][CandidateConfig::declarations]; the enumerator's own list, where it
+    /// has one, plays no part. Where `inputs.request` asks for no picture aspect, the one
+    /// `candidate.mode` states is asked for.
     ///
-    /// To also capture why each rejected candidate failed, use
-    /// [`negotiate_with_log`][Self::negotiate_with_log] instead.
-    pub fn negotiate(&self, inputs: Inputs<'_>) -> Vec<NegotiatedConfig<E::Warning, E::Violation>> {
-        let (accepted, _) = self.negotiate_inner(inputs, false);
-        accepted
-    }
-
-    /// Runs the negotiation pipeline and returns both the accepted configurations and a
-    /// per-candidate rejection log.
+    /// # Errors
     ///
-    /// The rejection log contains one [`RejectedConfig`] entry for every candidate that
-    /// failed the constraint engine, in enumeration order. Each entry records the same
-    /// fields as [`CandidateConfig`] plus the violations that
-    /// caused the rejection.
-    ///
-    /// Use this in diagnostic tools or test harnesses where you need to explain why a
-    /// specific mode was excluded. The allocation cost is non-trivial on large mode lists;
-    /// prefer [`negotiate`][Self::negotiate] when the rejection detail is not needed.
-    pub fn negotiate_with_log(
+    /// The violations of a rejected candidate.
+    pub fn check(
         &self,
         inputs: Inputs<'_>,
-    ) -> NegotiationLog<E::Warning, E::Violation> {
-        self.negotiate_inner(inputs, true)
+        candidate: &CandidateConfig<'_>,
+    ) -> CheckResult<E::Warning, E::Violation> {
+        let enumerator = &self.enumerator;
+        let one_mode = |a: &VideoMode, b: &VideoMode| enumerator.one_mode(a, b);
+        for_one_mode(inputs, candidate, &one_mode, |inputs, candidate| {
+            self.engine.check(inputs, candidate)
+        })
+    }
+
+    /// Judges one candidate and, where it is viable, completes it as a negotiation does: the
+    /// resolver's values and warnings, the declarations that permit it and the trace. A caller
+    /// with a list and an order of its own gets each configuration from here.
+    ///
+    /// The candidate is prepared as for [`check`][Self::check], and the configuration's mode
+    /// is the one that was checked. Against a negotiation of the same inputs, two things
+    /// differ, both because the request and the mode are this one candidate's: the picture
+    /// aspect `candidate.mode` states is asked for where the request has none, and a requested
+    /// pixel repetition is carried also where the mode's VIC does not allow it, with a
+    /// warning.
+    ///
+    /// No ranker takes part, so the trace has none of a ranker's steps.
+    ///
+    /// # Errors
+    ///
+    /// The violations of a rejected candidate.
+    // The two halves are the types a caller names; an alias would add a name to the API.
+    #[allow(clippy::type_complexity)]
+    pub fn resolve(
+        &self,
+        inputs: Inputs<'_>,
+        candidate: &CandidateConfig<'_>,
+    ) -> Result<NegotiatedConfig<E::Warning, E::Violation>, Violations<E::Violation>> {
+        let enumerator = &self.enumerator;
+        let one_mode = |a: &VideoMode, b: &VideoMode| enumerator.one_mode(a, b);
+        for_one_mode(inputs, candidate, &one_mode, |inputs, candidate| {
+            let warnings = self.engine.check(inputs, candidate)?;
+            Ok(self.complete(inputs, inputs, candidate, warnings.into_vec()))
+        })
     }
 
     /// The declarations of `config`, an accepted candidate, that the engine also accepts on
@@ -248,6 +271,81 @@ where
         config.declarations.restricted(mask)
     }
 
+    /// The configuration of `config`, an accepted candidate with `warnings`. Its declarations
+    /// are judged under `inputs`, as it was; the resolver reads `for_resolver`.
+    fn complete(
+        &self,
+        inputs: Inputs<'_>,
+        for_resolver: Inputs<'_>,
+        config: &CandidateConfig<'_>,
+        warnings: Vec<E::Warning>,
+    ) -> NegotiatedConfig<E::Warning, E::Violation> {
+        let mut trace = ReasoningTrace::new();
+        if let Some((rule, order)) = self.enumerator.grouping() {
+            trace.steps.push(DecisionStep::Grouped {
+                rule,
+                order,
+                declarations: listed(&config.declarations).count(),
+            });
+        }
+        let permitting = self.permitting(inputs, config, &mut trace);
+        let sources = listed(&permitting)
+            .filter_map(|declaration| declaration.source)
+            .collect();
+        let mut record = Record {
+            warnings,
+            steps: &mut trace.steps,
+        };
+        let resolved = self
+            .resolver
+            .resolve(for_resolver, config, permitting, &mut record);
+        NegotiatedConfig {
+            resolved,
+            sources,
+            warnings: record.warnings,
+            trace,
+        }
+    }
+}
+
+impl<E, En, R, Re> NegotiatorBuilder<E, En, R, Re>
+where
+    E: ConstraintEngine,
+    E::Warning: From<Warning>,
+    En: CandidateEnumerator + Sync,
+    R: ConfigRanker<Warning = E::Warning>,
+    Re: ConfigResolver<Warning = E::Warning>,
+{
+    /// Runs the negotiation pipeline and returns a ranked list of viable configurations.
+    ///
+    /// Candidates are enumerated, validated by the constraint engine, deduplicated,
+    /// and ranked according to the policy.
+    ///
+    /// To also capture why each rejected candidate failed, use
+    /// [`negotiate_with_log`][Self::negotiate_with_log] instead.
+    pub fn negotiate(&self, inputs: Inputs<'_>) -> Vec<NegotiatedConfig<E::Warning, E::Violation>> {
+        let (accepted, _) = self.negotiate_inner(inputs, false);
+        accepted
+    }
+
+    /// Runs the negotiation pipeline and returns both the accepted configurations and a
+    /// per-candidate rejection log.
+    ///
+    /// The rejection log contains one [`RejectedConfig`] entry for every candidate that
+    /// failed the constraint engine, in enumeration order. Each entry records the same
+    /// fields as [`CandidateConfig`] plus the violations that
+    /// caused the rejection.
+    ///
+    /// Use this in diagnostic tools or test harnesses where you need to explain why a
+    /// specific mode was excluded. The allocation cost is non-trivial on large mode lists;
+    /// prefer [`negotiate`][Self::negotiate] when the rejection detail is not needed.
+    pub fn negotiate_with_log(
+        &self,
+        inputs: Inputs<'_>,
+    ) -> NegotiationLog<E::Warning, E::Violation> {
+        self.negotiate_inner(inputs, true)
+    }
+
     fn negotiate_inner(
         &self,
         inputs: Inputs<'_>,
@@ -255,7 +353,6 @@ where
     ) -> NegotiationLog<E::Warning, E::Violation> {
         let sink: &SinkCapabilities<'_> = inputs.sink;
         let mut accepted: Vec<NegotiatedConfig<E::Warning, E::Violation>> = Vec::new();
-        let grouping = self.enumerator.grouping();
         let mut rejected: Vec<RejectedConfig<E::Violation>> = Vec::new();
 
         let mut slots = vec![ModeSlot::EMPTY; sink.modes.len()];
@@ -278,22 +375,7 @@ where
                 let config = prepared.apply(&candidate);
                 match self.engine.check(inputs, &config) {
                     Ok(warnings) => {
-                        let mut trace = ReasoningTrace::new();
-                        if let Some((rule, order)) = grouping {
-                            trace.steps.push(DecisionStep::Grouped {
-                                rule,
-                                order,
-                                declarations: listed(&config.declarations).count(),
-                            });
-                        }
-                        let permitting = self.permitting(inputs, &config, &mut trace);
-                        let sources = listed(&permitting)
-                            .filter_map(|declaration| declaration.source)
-                            .collect();
-                        let mut record = Record {
-                            warnings: warnings.into_vec(),
-                            steps: &mut trace.steps,
-                        };
+                        let mut warnings = warnings.into_vec();
                         // One request stands for every mode: a repetition applies to the
                         // modes whose VIC allows it, and the resolver does not see it for
                         // the others.
@@ -304,20 +386,10 @@ where
                             .filter(|&repetition| !allows(config.mode, repetition, vic35));
                         if let Some(repetition) = refused {
                             request.pixel_repetition = None;
-                            record.warn(Warning::RepetitionNotAllowed { repetition }.into());
+                            warnings.push(Warning::RepetitionNotAllowed { repetition }.into());
                         }
-                        let resolved = self.resolver.resolve(
-                            inputs.with_request(&request),
-                            &config,
-                            permitting,
-                            &mut record,
-                        );
-                        let negotiated = NegotiatedConfig {
-                            resolved,
-                            sources,
-                            warnings: record.warnings,
-                            trace,
-                        };
+                        let negotiated =
+                            self.complete(inputs, inputs.with_request(&request), &config, warnings);
 
                         // O(n²) dedup — candidate lists are small enough that this is
                         // acceptable.

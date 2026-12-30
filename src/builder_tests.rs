@@ -1,7 +1,7 @@
 use super::*;
 use crate::engine::checks::RangeLimitScope;
 use crate::engine::{CheckResult, ConstraintEngine};
-use crate::enumerator::SliceEnumerator;
+use crate::enumerator::{DefaultEnumerator, SliceEnumerator};
 use crate::output::warning::{Violation, Warning};
 use crate::resolver::RangeReason;
 use crate::types::forum::hf_vsdb_facts;
@@ -9,9 +9,13 @@ use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, CandidateConfig, RuleOptions, SourceCapabilities};
 use crate::types::{Limit, Support};
+use alloc::format;
+use alloc::string::String;
 use display_types::{
-    ColorBitDepths, ColorCapabilities, LinkMode, ResolvedDisplayConfig, SignalRange, VideoMode,
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, LinkMode, ResolvedDisplayConfig,
+    SignalRange, VideoMode,
 };
+use display_types::{DetailOrder, MatchKind, ModeMatch};
 
 // ── stubs ─────────────────────────────────────────────────────────────────
 
@@ -987,4 +991,300 @@ fn a_requested_repetition_applies_to_the_modes_that_allow_it() {
         seen(Some(1)),
         [(1440, 1, None), (1441, 1, None), (1920, 0, Some(1))]
     );
+}
+
+// ── one configuration ─────────────────────────────────────────────────────
+
+/// A mode of each kind that the pipeline prepares: an SD pair declared in both aspects, 480i
+/// held 720 wide, 1080p declared by two VICs and a descriptor, a mode with no pixel clock
+/// beside its timed entry, and a mode of no VIC that states an aspect.
+fn mixed_modes() -> Vec<VideoMode> {
+    use display_types::{ModeSource, PictureAspect, Vic};
+    let svd = |index: u8, code: u8| {
+        let mut mode = display_types::cea861::vic_to_mode(code).unwrap();
+        mode.source = Some(ModeSource::Svd {
+            block: 1,
+            index,
+            vic: Vic::new(u16::from(code)),
+        });
+        mode
+    };
+    let mut narrow = svd(3, 6);
+    narrow.width = 720;
+    narrow.h_front_porch /= 2;
+    narrow.h_sync_width /= 2;
+    narrow.h_blank = narrow.h_blank.map(|blank| blank / 2);
+    narrow.pixel_clock_khz = narrow.pixel_clock_khz.map(|khz| khz / 2);
+    let mut untimed = VideoMode::new(1920, 1080, 60u32, false);
+    untimed.picture_aspect = Some(PictureAspect::R16_9);
+    let mut own = VideoMode::new(1234, 567, 60u32, false);
+    own.picture_aspect = Some(PictureAspect::R4_3);
+    vec![
+        svd(0, 2),
+        svd(1, 3),
+        svd(2, 76),
+        narrow,
+        svd(4, 16),
+        untimed,
+        own,
+    ]
+}
+
+/// The candidates `builder` enumerates for `inputs`.
+fn enumerated<'a, E, R, Re>(
+    builder: &'a NegotiatorBuilder<E, DefaultEnumerator, R, Re>,
+    inputs: Inputs<'a>,
+    slots: &'a mut Vec<ModeSlot>,
+) -> Vec<CandidateConfig<'a>> {
+    slots.resize(inputs.sink.modes.len(), ModeSlot::EMPTY);
+    builder.enumerator.group(inputs.sink.modes, slots).unwrap();
+    builder.enumerator.enumerate(inputs, slots).collect()
+}
+
+/// Every configuration a negotiation accepts is what `resolve` gives for the same candidate,
+/// in all it says, and `resolve` and `check` accept the same candidates.
+fn assert_resolve_agrees(inputs: Inputs<'_>) -> usize {
+    let builder = NegotiatorBuilder::default();
+    let (negotiated, rejected) = builder.negotiate_with_log(inputs);
+    let mut slots = Vec::new();
+    let mut alone: Vec<NegotiatedConfig> = Vec::new();
+    let mut refused = 0;
+    for candidate in enumerated(&builder, inputs, &mut slots) {
+        // The aspect a caller's mode states is asked for, which a negotiation does not do.
+        let mut mode = candidate.mode.clone();
+        mode.picture_aspect = None;
+        let mut candidate = candidate.clone();
+        candidate.mode = &mode;
+        let checked = builder.check(inputs, &candidate);
+        match builder.resolve(inputs, &candidate) {
+            Ok(config) => {
+                assert!(checked.is_ok());
+                if alone.iter().all(|seen| seen.resolved != config.resolved) {
+                    alone.push(config);
+                }
+            }
+            Err(violations) => {
+                let checked = checked.expect_err("refused by both");
+                assert_eq!(format!("{checked:?}"), format!("{violations:?}"));
+                refused += 1;
+            }
+        }
+    }
+    assert_eq!(refused, rejected.len());
+    assert!(refused > 0);
+    // The ranker's steps are the one thing a single configuration does not have.
+    let described = |configs: &[NegotiatedConfig]| {
+        let mut all: Vec<String> = configs
+            .iter()
+            .map(|config| {
+                let steps: Vec<_> = config
+                    .trace
+                    .steps
+                    .iter()
+                    .filter(|step| !matches!(step, DecisionStep::PreferenceApplied { .. }))
+                    .collect();
+                format!(
+                    "{:?} {:?} {:?} {steps:?}",
+                    config.resolved, config.sources, config.warnings
+                )
+            })
+            .collect();
+        all.sort_unstable();
+        all
+    };
+    assert_eq!(described(&alone), described(&negotiated));
+    negotiated.len()
+}
+
+#[test]
+fn resolve_gives_what_a_negotiation_gives() {
+    use crate::SignalRequest;
+    use display_types::{PictureAspect, SignalRange};
+    let listed = mixed_modes();
+    let mut sink = rgb8_sink();
+    sink.modes = crate::SinkModes::listed(&listed);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    // Too little for 1080p, so some candidates are refused.
+    let mut source = source;
+    source.max_tmds_clock_khz = Limit::Known(100_000);
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let all = assert_resolve_agrees(inputs);
+    assert!(all > 0);
+
+    let request = SignalRequest::new()
+        .with_range(Some(SignalRange::Limited))
+        .with_picture_aspect(Some(PictureAspect::R4_3));
+    assert_resolve_agrees(inputs.with_request(&request));
+}
+
+/// The aspect the caller's mode states is asked for, unless the request has one.
+#[test]
+fn resolve_asks_for_the_aspect_of_the_callers_mode() {
+    use crate::SignalRequest;
+    use display_types::PictureAspect::{R4_3, R16_9};
+    let listed = mixed_modes();
+    let mut sink = rgb8_sink();
+    sink.modes = crate::SinkModes::listed(&listed);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let mut mode = display_types::cea861::vic_to_mode(2).unwrap();
+    let builder = NegotiatorBuilder::default();
+    let aspect = |mode: &VideoMode, request: &SignalRequest| {
+        let candidate = CandidateConfig::new(
+            mode,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth8,
+            LinkMode::Tmds,
+        );
+        let inputs = inputs.with_request(request);
+        let config = builder.resolve(inputs, &candidate).expect("viable");
+        config.resolved.mode().picture_aspect
+    };
+    let none = SignalRequest::new();
+    assert_eq!(aspect(&mode, &none), Some(R4_3));
+    assert_eq!(
+        aspect(&mode, &none.with_picture_aspect(Some(R16_9))),
+        Some(R16_9)
+    );
+    // Both are declared, and the mode states neither.
+    mode.picture_aspect = None;
+    assert_eq!(aspect(&mode, &none), Some(R16_9));
+}
+
+/// An engine that refuses 4:3 where the request asks for it.
+struct No4To3;
+
+impl ConstraintEngine for No4To3 {
+    type Warning = Warning;
+    type Violation = Violation;
+
+    fn check(
+        &self,
+        inputs: Inputs<'_>,
+        _: &CandidateConfig<'_>,
+    ) -> CheckResult<Warning, Violation> {
+        if inputs.request.picture_aspect == Some(display_types::PictureAspect::R4_3) {
+            let mut violations = Violations::new(Violation::ModeNotListed);
+            violations.push(Violation::ModeNotListed);
+            return Err(violations);
+        }
+        Ok(crate::engine::Warnings::new())
+    }
+}
+
+/// `check` and `resolve` judge by the negotiator's engine, with the same request.
+#[test]
+fn check_and_resolve_use_the_negotiators_rules() {
+    let listed = mixed_modes();
+    let mut sink = rgb8_sink();
+    sink.modes = crate::SinkModes::listed(&listed);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let builder = NegotiatorBuilder::default().with_engine(No4To3);
+    for (code, refused) in [(2, true), (3, false)] {
+        let mode = display_types::cea861::vic_to_mode(code).unwrap();
+        let candidate = CandidateConfig::new(
+            &mode,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth8,
+            LinkMode::Tmds,
+        );
+        assert_eq!(builder.check(inputs, &candidate).is_err(), refused);
+        assert_eq!(builder.resolve(inputs, &candidate).is_err(), refused);
+    }
+    // A negotiation asks for none.
+    assert!(!builder.negotiate(inputs).is_empty());
+}
+
+/// Every mode is one.
+struct AllOne;
+
+impl ModeMatch for AllOne {
+    type Difference = ();
+
+    fn differences(&self, _: &VideoMode, _: &VideoMode) -> Option<()> {
+        None
+    }
+
+    fn kind(&self) -> MatchKind {
+        MatchKind::Custom(None)
+    }
+}
+
+/// The declarations of `resolve` are those the negotiator's grouping rule makes one mode, and
+/// its resolver is the negotiator's.
+#[test]
+fn resolve_uses_the_negotiators_grouping_rule_and_resolver() {
+    let listed = mixed_modes();
+    let mut sink = rgb8_sink();
+    sink.modes = crate::SinkModes::listed(&listed);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let mode = display_types::cea861::vic_to_mode(2).unwrap();
+    let candidate = CandidateConfig::new(
+        &mode,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        LinkMode::Tmds,
+    );
+
+    let config = NegotiatorBuilder::default()
+        .resolve(inputs, &candidate)
+        .expect("viable");
+    assert_eq!(config.sources.len(), 2);
+
+    let builder = NegotiatorBuilder::default()
+        .with_enumerator(DefaultEnumerator::new(AllOne, DetailOrder))
+        .with_engine(OwnEngine)
+        .with_resolver(OwnResolver);
+    let config = builder.resolve(inputs, &candidate).expect("viable");
+    // Every entry but the mode without a timing speaks for it, and it too.
+    assert_eq!(config.sources.len(), 5);
+    assert!(matches!(
+        config.warnings[..],
+        [
+            OwnWarning::Built(Warning::DscActive),
+            OwnWarning::Resolved(_)
+        ]
+    ));
+    assert!(matches!(
+        config.trace.steps.first(),
+        Some(DecisionStep::Grouped {
+            rule: MatchKind::Custom(None),
+            declarations: 7,
+            ..
+        })
+    ));
+}
+
+/// The free functions are the default negotiator's.
+#[test]
+fn the_free_functions_are_the_default_negotiators() {
+    let listed = mixed_modes();
+    let mut sink = rgb8_sink();
+    sink.modes = crate::SinkModes::listed(&listed);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let builder = NegotiatorBuilder::default();
+    for mode in &listed {
+        let candidate = CandidateConfig::new(
+            mode,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth8,
+            LinkMode::Tmds,
+        );
+        assert_eq!(
+            format!("{:?}", crate::resolve(inputs, &candidate)),
+            format!("{:?}", builder.resolve(inputs, &candidate))
+        );
+        assert_eq!(
+            format!("{:?}", crate::is_config_viable(inputs, &candidate)),
+            format!("{:?}", builder.check(inputs, &candidate))
+        );
+    }
 }

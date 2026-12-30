@@ -3,7 +3,7 @@
 use display_types::{DetailOrder, ModeOrder, PixelRepetition, VideoMode};
 
 use crate::repetition::link_form;
-use crate::types::{CandidateConfig, Declarations, ModeSlot, SinkModes};
+use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkModes};
 
 /// What a candidate's mode becomes before it is checked: with the timing of a declaration
 /// where it states no pixel clock, and as the link carries it.
@@ -72,6 +72,28 @@ impl<'a> Prepared<'a> {
             ..*candidate
         }
     }
+}
+
+/// `candidate`, prepared as a call for one mode judges it: the mode as [`Driven`] makes it,
+/// with its declarations, and the request with the aspect the caller's mode states, where the
+/// request has none. `judge` takes both.
+///
+/// A negotiation prepares its candidates by [`Driven`] too, and takes no aspect from a
+/// candidate's mode: there the permitting declarations decide.
+pub(crate) fn for_one_mode<T>(
+    inputs: Inputs<'_>,
+    candidate: &CandidateConfig<'_>,
+    one_mode: &(dyn Fn(&VideoMode, &VideoMode) -> bool + Sync),
+    judge: impl FnOnce(Inputs<'_>, &CandidateConfig<'_>) -> T,
+) -> T {
+    let modes = inputs.sink.modes;
+    let driven = Driven::of(modes, None, candidate.mode, one_mode);
+    let prepared = driven
+        .prepare(modes, None, candidate.mode, one_mode)
+        .apply(candidate);
+    let mut request = *inputs.request;
+    request.picture_aspect = request.picture_aspect.or(candidate.mode.picture_aspect);
+    judge(inputs.with_request(&request), &prepared)
 }
 
 /// The extra copies of each pixel that make `to` out of `from`: none where their widths are
