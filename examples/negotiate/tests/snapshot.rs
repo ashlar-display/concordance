@@ -12,10 +12,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
+use concordance::output::trace::DecisionStep;
+use concordance::resolver::{RangeReason, RepetitionReason};
 use concordance::types::source::DscCapabilities;
 use concordance::{
-    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkBuildWarning, SinkCapabilities,
-    SinkConversion, SourceCapabilities, Support, UnknownLimits, Warning,
+    CableCapabilities, Derived, Inputs, Limit, NegotiatorBuilder, SinkBuildWarning,
+    SinkCapabilities, SinkConversion, SourceCapabilities, Support, UnknownLimits, Warning,
     ranker::policy::NegotiationPolicy,
 };
 use display_types::SinkInterface;
@@ -277,7 +279,14 @@ fn snapshot(
         writeln!(lists, "\n{name}: {}", accepted.len()).unwrap();
         let lines: Vec<String> = accepted
             .iter()
-            .map(|config| line(&config.resolved, &config.sources, &config.warnings))
+            .map(|config| {
+                line(
+                    &config.resolved,
+                    &config.sources,
+                    &config.warnings,
+                    &config.trace.steps,
+                )
+            })
             .collect();
         lists.push_str(&list(&lines, cut));
     }
@@ -324,10 +333,16 @@ fn conversion_warning(warning: &SinkBuildWarning) -> String {
     }
 }
 
-/// One configuration: everything it says but the trace. A value `ResolvedDisplayConfig::new`
-/// would give is left out, as is a mode without stereo or aspect. A configuration with a
-/// value beyond those written here fails the test.
-fn line(config: &ResolvedDisplayConfig, sources: &[ModeSource], warnings: &[Warning]) -> String {
+/// One configuration: what it says, and the derived values its trace gives a reason for. A
+/// value `ResolvedDisplayConfig::new` would give is left out, as are a repetition of 0 and a
+/// mode without stereo or aspect. A configuration with a value beyond those written here
+/// fails the test.
+fn line(
+    config: &ResolvedDisplayConfig,
+    sources: &[ModeSource],
+    warnings: &[Warning],
+    trace: &[DecisionStep],
+) -> String {
     let mode = config.mode();
     let mut text = format!(
         "{} {} {} {} {}",
@@ -358,9 +373,7 @@ fn line(config: &ResolvedDisplayConfig, sources: &[ModeSource], warnings: &[Warn
         write!(text, " vrr={}", vrr(config.vrr)).unwrap();
     }
     // Not a `let` chain, which Rust 1.85 does not have.
-    let stated = config
-        .pixel_repetition
-        .filter(|_| config.pixel_repetition != default.pixel_repetition);
+    let stated = config.pixel_repetition.filter(|copies| copies.get() > 0);
     if let Some(copies) = stated {
         write!(text, " repetition={}", copies.get()).unwrap();
     }
@@ -390,7 +403,39 @@ fn line(config: &ResolvedDisplayConfig, sources: &[ModeSource], warnings: &[Warn
     for warning in warnings {
         write!(text, " ! {}", self::warning(warning)).unwrap();
     }
+    for step in trace {
+        if let DecisionStep::Derived(step) = step {
+            write!(text, " derived={}", derived(*step)).unwrap();
+        }
+    }
     text
+}
+
+/// A derived value and why it is that one.
+fn derived(step: Derived) -> String {
+    match step {
+        Derived::Range { value, reason } => {
+            let reason = match reason {
+                RangeReason::Requested => "requested",
+                RangeReason::FormatDefault => "format-default",
+                RangeReason::RgbRange => "rgb-setting",
+                RangeReason::DviCeRange => "dvi-ce-setting",
+                RangeReason::YcbcrRange => "ycbcr-setting",
+                _ => panic!("no text for the reason {reason:?}"),
+            };
+            format!("range:{}:{reason}", range(value))
+        }
+        Derived::PixelRepetition { value, reason } => {
+            let reason = match reason {
+                RepetitionReason::Requested => "requested",
+                RepetitionReason::Lowest => "lowest",
+                RepetitionReason::Widened => "widened",
+                _ => panic!("no text for the reason {reason:?}"),
+            };
+            format!("repetition:{}:{reason}", value.get())
+        }
+        _ => panic!("no text for the derived value {step:?}"),
+    }
 }
 
 /// Size, `p` or `i`, rate in Hz to the millihertz and pixel clock in kHz.
@@ -479,6 +524,9 @@ fn warning(warning: &Warning) -> String {
         }
         Warning::TimingEstimated => "timing-estimated".into(),
         Warning::RangeNotSignallable => "range-not-signallable".into(),
+        Warning::RepetitionNotAllowed { repetition } => {
+            format!("repetition-not-allowed {}", repetition.get())
+        }
         _ => panic!("no text for the warning {warning:?}"),
     }
 }
@@ -801,7 +849,7 @@ fn a_line_holds_what_new_would_give_and_nothing_more() {
         },
     ];
     assert_eq!(
-        line(&config, &sources, &[]),
+        line(&config, &sources, &[], &[]),
         "1920x1080i 59.940 74176 ycc422 10 tmds limited [svd:1:0:v5 dtd:0:1]"
     );
 }
@@ -827,11 +875,57 @@ fn a_line_adds_each_value_that_differs() {
     .with_vrr(Vrr::Enabled(display_types::VrrRange::new(48, 120)))
     .with_pixel_repetition(display_types::PixelRepetition::new(1).expect("in range"));
     assert_eq!(
-        line(&config, &[], &[Warning::DscActive]),
+        line(&config, &[], &[Warning::DscActive], &[]),
         "3840x2160p 120.000 - rgb 8 frl10x4+dsc full colorimetry=bt2020 transfer=pq allm=true \
          vrr=enabled:48-120 repetition=1 stereo=side-by-side aspect=64:27 [] \
          ! dsc-active"
     );
+}
+
+#[test]
+fn a_repetition_of_0_is_left_out_and_derived_steps_follow() {
+    let config = ResolvedDisplayConfig::new(
+        VideoMode::new(1920, 1080, 60u32, false),
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        LinkMode::Tmds,
+        SignalRange::Full,
+    )
+    .with_pixel_repetition(display_types::PixelRepetition::new(0).expect("in range"));
+    assert_eq!(
+        line(&config, &[], &[], &[]),
+        "1920x1080p 60.000 - rgb 8 tmds full []"
+    );
+    let repetition = |reason| Derived::PixelRepetition {
+        value: display_types::PixelRepetition::new(2).expect("in range"),
+        reason,
+    };
+    for (step, text) in [
+        (
+            repetition(RepetitionReason::Requested),
+            "repetition:2:requested",
+        ),
+        (repetition(RepetitionReason::Lowest), "repetition:2:lowest"),
+        (
+            repetition(RepetitionReason::Widened),
+            "repetition:2:widened",
+        ),
+    ] {
+        assert_eq!(derived(step), text);
+    }
+    for (reason, text) in [
+        (RangeReason::Requested, "range:full:requested"),
+        (RangeReason::FormatDefault, "range:full:format-default"),
+        (RangeReason::RgbRange, "range:full:rgb-setting"),
+        (RangeReason::DviCeRange, "range:full:dvi-ce-setting"),
+        (RangeReason::YcbcrRange, "range:full:ycbcr-setting"),
+    ] {
+        let step = Derived::Range {
+            value: SignalRange::Full,
+            reason,
+        };
+        assert_eq!(derived(step), text);
+    }
 }
 
 #[test]
@@ -871,6 +965,12 @@ fn each_warning_has_a_text_with_its_values() {
         (unverified, "frl-unverified 12x4 audio-unknown"),
         (inverted, "refresh-range-inverted 76-56"),
         (Warning::RangeNotSignallable, "range-not-signallable"),
+        (
+            Warning::RepetitionNotAllowed {
+                repetition: display_types::PixelRepetition::new(3).expect("in range"),
+            },
+            "repetition-not-allowed 3",
+        ),
         (
             Warning::SourceUnknown {
                 limits: UnknownLimits::all(),

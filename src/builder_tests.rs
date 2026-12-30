@@ -937,3 +937,54 @@ fn a_resolver_and_a_warning_type_of_the_callers_own_are_used() {
         .negotiate(inputs);
     assert_eq!(configs[0].resolved.range, SignalRange::Limited);
 }
+
+/// One request stands for every mode: it applies to those whose VIC allows it, and is warned
+/// about on the others, which take the rule's.
+#[test]
+fn a_requested_repetition_applies_to_the_modes_that_allow_it() {
+    use display_types::PixelRepetition;
+    let vic = |vic| display_types::cea861::vic_to_mode(vic).unwrap();
+    // 1440x480i, which is always sent twice; 1440x480p, once or twice; 1920x1080p, once.
+    let listed = [vic(6), vic(14), vic(16)];
+    let mut sink = rgb8_sink();
+    sink.modes = crate::SinkModes::listed(&listed);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let inputs = Inputs::new(&sink, &source, &cable);
+
+    let seen = |copies: Option<u8>| {
+        let request = crate::SignalRequest::new()
+            .with_pixel_repetition(copies.and_then(PixelRepetition::new));
+        let mut seen: Vec<(u16, u8, Option<u8>)> = NegotiatorBuilder::default()
+            .negotiate(inputs.with_request(&request))
+            .iter()
+            .map(|config| {
+                let refused = config.warnings.iter().find_map(|warning| match warning {
+                    Warning::RepetitionNotAllowed { repetition } => Some(repetition.get()),
+                    _ => None,
+                });
+                let mode = config.resolved.mode();
+                let stated = config.resolved.pixel_repetition.unwrap().get();
+                (
+                    mode.width + u16::from(mode.is_interlaced()),
+                    stated,
+                    refused,
+                )
+            })
+            .collect();
+        seen.sort_unstable();
+        seen
+    };
+    assert_eq!(
+        seen(None),
+        [(1440, 0, None), (1441, 1, None), (1920, 0, None)]
+    );
+    assert_eq!(
+        seen(Some(0)),
+        [(1440, 0, None), (1441, 1, Some(0)), (1920, 0, None)]
+    );
+    assert_eq!(
+        seen(Some(1)),
+        [(1440, 1, None), (1441, 1, None), (1920, 0, Some(1))]
+    );
+}

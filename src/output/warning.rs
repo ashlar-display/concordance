@@ -232,6 +232,18 @@ pub enum Warning {
     #[error("limited range asked of a DVI sink, which no frame tells of it")]
     RangeNotSignallable,
 
+    /// A pixel repetition was asked for that the mode's VIC does not allow, or one above 0
+    /// for a mode without a VIC.
+    ///
+    /// From [`DefaultResolver`][crate::DefaultResolver] for one mode, the repetition is kept.
+    /// In a negotiation, one request stands for every mode, so it is not applied to a mode
+    /// that does not allow it: the configuration states the rule's.
+    #[error("pixel repetition {} is not allowed for the mode", repetition.get())]
+    RepetitionNotAllowed {
+        /// The extra copies of each pixel asked for.
+        repetition: display_types::PixelRepetition,
+    },
+
     /// The mode states no pixel clock and no declaration of it does, so its rates were
     /// checked at an estimate from its size and refresh rate, which can be too low.
     ///

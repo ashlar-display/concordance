@@ -1359,15 +1359,15 @@ best_quality: 2167
 1920x1080i 50.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 rgb 12 tmds limited aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 rgb 10 tmds limited aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 rgb 8 tmds limited aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc444 12 tmds limited aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc444 10 tmds limited aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc444 8 tmds limited aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc422 12 tmds limited aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc422 10 tmds limited aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc422 8 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 rgb 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 rgb 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 rgb 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc444 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc444 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc444 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc422 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc422 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc422 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 4096x2160p 60.000 594000 ycc420 10 frl6x3 limited aspect=256:135 [svd:2:4:v102] ! frl-marginal 6x3 audio-blanking 224>190 by hbr-rate,audio-load
 4096x2160p 60.000 594000 ycc420 10 frl6x4 limited aspect=256:135 [svd:2:4:v102] ! frl-marginal 6x4 audio-blanking 224>190 by hbr-rate,audio-load
 4096x2160p 60.000 594000 ycc420 10 frl8x4 limited aspect=256:135 [svd:2:4:v102] ! frl-marginal 8x4 audio-blanking 224>190 by hbr-rate,audio-load
@@ -2119,60 +2119,60 @@ best_quality: 2167
 1920x1080i 50.000 74250 ycc422 8 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>720 by hbr-rate,audio-load
 1920x1080i 50.000 74250 ycc422 8 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>720 by hbr-rate,audio-load
 1920x1080i 50.000 74250 ycc422 8 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 12 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 10 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>360 by audio-load
-1440x576i 50.000 27000 rgb 10 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>360 by audio-load
-1440x576i 50.000 27000 rgb 10 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>360 by audio-load
-1440x576i 50.000 27000 rgb 10 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>360 by audio-load
-1440x576i 50.000 27000 rgb 10 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>360 by audio-load
-1440x576i 50.000 27000 rgb 10 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>360 by audio-load
-1440x576i 50.000 27000 rgb 8 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 rgb 8 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 rgb 8 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 rgb 8 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 rgb 8 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 rgb 8 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 10 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>360 by audio-load
-1440x576i 50.000 27000 ycc444 10 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>360 by audio-load
-1440x576i 50.000 27000 ycc444 10 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>360 by audio-load
-1440x576i 50.000 27000 ycc444 10 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>360 by audio-load
-1440x576i 50.000 27000 ycc444 10 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>360 by audio-load
-1440x576i 50.000 27000 ycc444 10 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>360 by audio-load
-1440x576i 50.000 27000 ycc444 8 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc444 8 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc444 8 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc444 8 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc444 8 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc444 8 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 12 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 12 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 12 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 12 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 12 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 12 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 10 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 10 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 10 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 10 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 10 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 10 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 8 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 8 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 8 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 8 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 8 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
-1440x576i 50.000 27000 ycc422 8 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 12 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 10 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 8 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
 
 best_performance: 2167
 3840x2160p 143.988 1332750 ycc422 12 frl10x4 limited aspect=16:9 [did1:3:0]
@@ -3308,7 +3308,7 @@ best_performance: 2167
 4096x2160p 50.000 594000 ycc420 8 frl10x4 limited aspect=256:135 [svd:2:5:v101]
 4096x2160p 50.000 594000 ycc420 8 frl12x4 limited aspect=256:135 [svd:2:5:v101]
 1920x1080i 50.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 rgb 12 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 rgb 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 1920x1080i 50.000 74250 rgb 12 frl3x3 limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 rgb 12 frl6x3 limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 rgb 12 frl6x4 limited aspect=16:9 [svd:2:13:v20]
@@ -3316,7 +3316,7 @@ best_performance: 2167
 1920x1080i 50.000 74250 rgb 12 frl10x4 limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 rgb 12 frl12x4 limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 ycc444 12 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc444 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 1920x1080i 50.000 74250 ycc444 12 frl3x3 limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 ycc444 12 frl6x3 limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 ycc444 12 frl6x4 limited aspect=16:9 [svd:2:13:v20]
@@ -3324,19 +3324,19 @@ best_performance: 2167
 1920x1080i 50.000 74250 ycc444 12 frl10x4 limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 ycc444 12 frl12x4 limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 ycc422 12 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc422 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 1920x1080i 50.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 rgb 10 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 rgb 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 1920x1080i 50.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 ycc444 10 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc444 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 1920x1080i 50.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 ycc422 10 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc422 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 1920x1080i 50.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 rgb 8 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 rgb 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 1920x1080i 50.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 ycc444 8 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc444 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 1920x1080i 50.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 ycc422 8 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc422 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 4096x2160p 30.000 297000 rgb 12 tmds limited aspect=256:135 [svd:2:26:v100]
 1920x1080p 30.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:19:v34]
 4096x2160p 30.000 297000 rgb 12 frl6x3 limited aspect=256:135 [svd:2:26:v100]
@@ -4080,102 +4080,102 @@ best_performance: 2167
 720x576p 50.000 27000 ycc422 8 frl10x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 10x4 audio-blanking 256>144 by audio-load
 1280x720p 50.000 74250 ycc422 8 frl12x4 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 12x4 audio-blanking 704>700 by hbr-rate,audio-load
 720x576p 50.000 27000 ycc422 8 frl12x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 12x4 audio-blanking 256>144 by audio-load
-1440x576i 50.000 27000 rgb 12 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>432 by audio-load
 1920x1080i 50.000 74250 ycc422 12 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 12 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 12 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 12 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 12 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 12 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 12 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 12 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 12 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 12 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 12 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 12 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 rgb 10 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 10 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 rgb 10 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 10 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 rgb 10 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 10 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 rgb 10 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 10 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 rgb 10 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 10 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 rgb 10 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 10 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 ycc444 10 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 10 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 ycc444 10 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 10 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 ycc444 10 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 10 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 ycc444 10 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 10 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 ycc444 10 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 10 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 ycc444 10 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 10 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 ycc422 10 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 10 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 10 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 10 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 10 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 10 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 10 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 10 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 10 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 10 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 10 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 10 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 rgb 8 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 8 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 rgb 8 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 8 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 rgb 8 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 8 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 rgb 8 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 8 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 rgb 8 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 8 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 rgb 8 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 8 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc444 8 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 8 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc444 8 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 8 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc444 8 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 8 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc444 8 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 8 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc444 8 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 8 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc444 8 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 8 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 8 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 8 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 8 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 8 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 8 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 8 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 8 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 8 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 8 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 8 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 8 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 8 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
 1920x1080p 30.000 74250 rgb 12 frl3x3 limited aspect=16:9 [svd:2:19:v34] ! frl-marginal 3x3 audio-blanking 768>420 by hbr-rate,audio-load
 1920x1080p 30.000 74250 rgb 12 frl6x3 limited aspect=16:9 [svd:2:19:v34] ! frl-marginal 6x3 audio-blanking 768>420 by hbr-rate,audio-load
 1920x1080p 30.000 74250 rgb 12 frl6x4 limited aspect=16:9 [svd:2:19:v34] ! frl-marginal 6x4 audio-blanking 768>420 by hbr-rate,audio-load
@@ -4958,7 +4958,7 @@ power_saving: 2167
 4096x2160p 50.000 594000 ycc422 8 frl12x4 limited aspect=256:135 [svd:2:5:v101]
 1920x1080p 50.000 148500 ycc422 8 frl12x4 limited aspect=16:9 [svd:2:9:v31]
 1920x1080i 50.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 ycc422 8 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc422 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 4096x2160p 50.000 594000 ycc444 8 tmds limited aspect=256:135 [svd:2:5:v101]
 1920x1080p 50.000 148500 ycc444 8 tmds limited aspect=16:9 [svd:2:9:v31]
 1280x720p 50.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:11:v19]
@@ -4975,7 +4975,7 @@ power_saving: 2167
 4096x2160p 50.000 594000 ycc444 8 frl12x4 limited aspect=256:135 [svd:2:5:v101]
 1920x1080p 50.000 148500 ycc444 8 frl12x4 limited aspect=16:9 [svd:2:9:v31]
 1920x1080i 50.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 ycc444 8 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc444 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 4096x2160p 50.000 594000 rgb 8 tmds limited aspect=256:135 [svd:2:5:v101]
 1920x1080p 50.000 148500 rgb 8 tmds limited aspect=16:9 [svd:2:9:v31]
 1280x720p 50.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:11:v19]
@@ -4992,7 +4992,7 @@ power_saving: 2167
 4096x2160p 50.000 594000 rgb 8 frl12x4 limited aspect=256:135 [svd:2:5:v101]
 1920x1080p 50.000 148500 rgb 8 frl12x4 limited aspect=16:9 [svd:2:9:v31]
 1920x1080i 50.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 rgb 8 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 rgb 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 4096x2160p 50.000 594000 ycc420 10 tmds limited aspect=256:135 [svd:2:5:v101]
 4096x2160p 50.000 594000 ycc420 10 frl3x3 limited aspect=256:135 [svd:2:5:v101]
 4096x2160p 50.000 594000 ycc420 10 frl6x3 limited aspect=256:135 [svd:2:5:v101]
@@ -5016,7 +5016,7 @@ power_saving: 2167
 4096x2160p 50.000 594000 ycc422 10 frl12x4 limited aspect=256:135 [svd:2:5:v101]
 1920x1080p 50.000 148500 ycc422 10 frl12x4 limited aspect=16:9 [svd:2:9:v31]
 1920x1080i 50.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 ycc422 10 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc422 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 1920x1080p 50.000 148500 ycc444 10 tmds limited aspect=16:9 [svd:2:9:v31]
 1280x720p 50.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:11:v19]
 720x576p 50.000 27000 ycc444 10 tmds limited aspect=16:9 [svd:2:16:v18]
@@ -5037,7 +5037,7 @@ power_saving: 2167
 1920x1080p 50.000 148500 ycc444 10 frl12x4 limited aspect=16:9 [svd:2:9:v31]
 1280x720p 50.000 74250 ycc444 10 frl12x4 limited aspect=16:9 [svd:2:11:v19]
 1920x1080i 50.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 ycc444 10 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc444 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 1920x1080p 50.000 148500 rgb 10 tmds limited aspect=16:9 [svd:2:9:v31]
 1280x720p 50.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:11:v19]
 720x576p 50.000 27000 rgb 10 tmds limited aspect=16:9 [svd:2:16:v18]
@@ -5058,7 +5058,7 @@ power_saving: 2167
 1920x1080p 50.000 148500 rgb 10 frl12x4 limited aspect=16:9 [svd:2:9:v31]
 1280x720p 50.000 74250 rgb 10 frl12x4 limited aspect=16:9 [svd:2:11:v19]
 1920x1080i 50.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 rgb 10 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 rgb 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 4096x2160p 50.000 594000 ycc420 12 tmds limited aspect=256:135 [svd:2:5:v101]
 4096x2160p 50.000 594000 ycc420 12 frl6x3 limited aspect=256:135 [svd:2:5:v101]
 4096x2160p 50.000 594000 ycc420 12 frl6x4 limited aspect=256:135 [svd:2:5:v101]
@@ -5081,7 +5081,7 @@ power_saving: 2167
 4096x2160p 50.000 594000 ycc422 12 frl12x4 limited aspect=256:135 [svd:2:5:v101]
 1920x1080p 50.000 148500 ycc422 12 frl12x4 limited aspect=16:9 [svd:2:9:v31]
 1920x1080i 50.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 ycc422 12 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc422 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 1920x1080p 50.000 148500 ycc444 12 tmds limited aspect=16:9 [svd:2:9:v31]
 1280x720p 50.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:11:v19]
 720x576p 50.000 27000 ycc444 12 tmds limited aspect=16:9 [svd:2:16:v18]
@@ -5102,7 +5102,7 @@ power_saving: 2167
 1920x1080p 50.000 148500 ycc444 12 frl12x4 limited aspect=16:9 [svd:2:9:v31]
 1280x720p 50.000 74250 ycc444 12 frl12x4 limited aspect=16:9 [svd:2:11:v19]
 1920x1080i 50.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 ycc444 12 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 ycc444 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 1920x1080i 50.000 74250 ycc444 12 frl3x3 limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 ycc444 12 frl6x3 limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 ycc444 12 frl6x4 limited aspect=16:9 [svd:2:13:v20]
@@ -5129,7 +5129,7 @@ power_saving: 2167
 1920x1080p 50.000 148500 rgb 12 frl12x4 limited aspect=16:9 [svd:2:9:v31]
 1280x720p 50.000 74250 rgb 12 frl12x4 limited aspect=16:9 [svd:2:11:v19]
 1920x1080i 50.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1440x576i 50.000 27000 rgb 12 tmds limited aspect=4:3 [svd:2:20:v21]
+1440x576i 50.000 27000 rgb 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
 1920x1080i 50.000 74250 rgb 12 frl3x3 limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 rgb 12 frl6x3 limited aspect=16:9 [svd:2:13:v20]
 1920x1080i 50.000 74250 rgb 12 frl6x4 limited aspect=16:9 [svd:2:13:v20]
@@ -5885,17 +5885,17 @@ power_saving: 2167
 1280x720p 50.000 74250 ycc422 8 frl12x4 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 12x4 audio-blanking 704>700 by hbr-rate,audio-load
 720x576p 50.000 27000 ycc422 8 frl12x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 12x4 audio-blanking 256>144 by audio-load
 1920x1080i 50.000 74250 ycc422 8 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 8 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 8 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 8 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 8 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 8 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 8 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 8 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 8 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 8 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 8 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 8 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 8 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
 1280x720p 50.000 74250 ycc444 8 frl3x3 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 3x3 audio-blanking 704>700 by hbr-rate,audio-load
 720x576p 50.000 27000 ycc444 8 frl3x3 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 3x3 audio-blanking 256>144 by audio-load
 1280x720p 50.000 74250 ycc444 8 frl6x3 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 6x3 audio-blanking 704>700 by hbr-rate,audio-load
@@ -5909,17 +5909,17 @@ power_saving: 2167
 1280x720p 50.000 74250 ycc444 8 frl12x4 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 12x4 audio-blanking 704>700 by hbr-rate,audio-load
 720x576p 50.000 27000 ycc444 8 frl12x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 12x4 audio-blanking 256>144 by audio-load
 1920x1080i 50.000 74250 ycc444 8 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 8 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc444 8 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 8 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc444 8 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 8 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc444 8 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 8 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc444 8 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 8 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc444 8 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 8 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc444 8 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
 1280x720p 50.000 74250 rgb 8 frl3x3 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 3x3 audio-blanking 704>700 by hbr-rate,audio-load
 720x576p 50.000 27000 rgb 8 frl3x3 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 3x3 audio-blanking 256>144 by audio-load
 1280x720p 50.000 74250 rgb 8 frl6x3 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 6x3 audio-blanking 704>700 by hbr-rate,audio-load
@@ -5933,17 +5933,17 @@ power_saving: 2167
 1280x720p 50.000 74250 rgb 8 frl12x4 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 12x4 audio-blanking 704>700 by hbr-rate,audio-load
 720x576p 50.000 27000 rgb 8 frl12x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 12x4 audio-blanking 256>144 by audio-load
 1920x1080i 50.000 74250 rgb 8 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 8 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 rgb 8 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 8 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 rgb 8 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 8 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 rgb 8 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 8 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 rgb 8 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 8 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 rgb 8 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 8 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 rgb 8 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
 1280x720p 50.000 74250 ycc422 10 frl3x3 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 3x3 audio-blanking 704>700 by hbr-rate,audio-load
 720x576p 50.000 27000 ycc422 10 frl3x3 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 3x3 audio-blanking 256>144 by audio-load
 1280x720p 50.000 74250 ycc422 10 frl6x3 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 6x3 audio-blanking 704>700 by hbr-rate,audio-load
@@ -5957,17 +5957,17 @@ power_saving: 2167
 1280x720p 50.000 74250 ycc422 10 frl12x4 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 12x4 audio-blanking 704>700 by hbr-rate,audio-load
 720x576p 50.000 27000 ycc422 10 frl12x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 12x4 audio-blanking 256>144 by audio-load
 1920x1080i 50.000 74250 ycc422 10 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 10 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 10 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 10 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 10 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 10 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 10 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 10 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 10 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 10 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 10 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 10 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 10 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
 720x576p 50.000 27000 ycc444 10 frl3x3 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 3x3 audio-blanking 256>180 by audio-load
 720x576p 50.000 27000 ycc444 10 frl6x3 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 6x3 audio-blanking 256>180 by audio-load
 720x576p 50.000 27000 ycc444 10 frl6x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 6x4 audio-blanking 256>180 by audio-load
@@ -5975,17 +5975,17 @@ power_saving: 2167
 720x576p 50.000 27000 ycc444 10 frl10x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 10x4 audio-blanking 256>180 by audio-load
 720x576p 50.000 27000 ycc444 10 frl12x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 12x4 audio-blanking 256>180 by audio-load
 1920x1080i 50.000 74250 ycc444 10 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 10 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 ycc444 10 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 10 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 ycc444 10 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 10 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 ycc444 10 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 10 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 ycc444 10 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 10 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 ycc444 10 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc444 10 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 ycc444 10 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>360 by audio-load
 720x576p 50.000 27000 rgb 10 frl3x3 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 3x3 audio-blanking 256>180 by audio-load
 720x576p 50.000 27000 rgb 10 frl6x3 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 6x3 audio-blanking 256>180 by audio-load
 720x576p 50.000 27000 rgb 10 frl6x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 6x4 audio-blanking 256>180 by audio-load
@@ -5993,17 +5993,17 @@ power_saving: 2167
 720x576p 50.000 27000 rgb 10 frl10x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 10x4 audio-blanking 256>180 by audio-load
 720x576p 50.000 27000 rgb 10 frl12x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 12x4 audio-blanking 256>180 by audio-load
 1920x1080i 50.000 74250 rgb 10 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 10 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 rgb 10 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 10 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 rgb 10 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 10 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 rgb 10 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 10 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 rgb 10 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 10 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>360 by audio-load
 1920x1080i 50.000 74250 rgb 10 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>900 by hbr-rate,audio-load
-1440x576i 50.000 27000 rgb 10 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>360 by audio-load
+1440x576i 50.000 27000 rgb 10 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>360 by audio-load
 1280x720p 50.000 74250 ycc422 12 frl3x3 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 3x3 audio-blanking 704>700 by hbr-rate,audio-load
 720x576p 50.000 27000 ycc422 12 frl3x3 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 3x3 audio-blanking 256>144 by audio-load
 1280x720p 50.000 74250 ycc422 12 frl6x3 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 6x3 audio-blanking 704>700 by hbr-rate,audio-load
@@ -6017,41 +6017,41 @@ power_saving: 2167
 1280x720p 50.000 74250 ycc422 12 frl12x4 limited aspect=16:9 [svd:2:11:v19] ! frl-marginal 12x4 audio-blanking 704>700 by hbr-rate,audio-load
 720x576p 50.000 27000 ycc422 12 frl12x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 12x4 audio-blanking 256>144 by audio-load
 1920x1080i 50.000 74250 ycc422 12 frl3x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 3x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 12 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 12 frl6x3 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x3 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 12 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 12 frl6x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 6x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 12 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 12 frl8x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 8x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 12 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 12 frl10x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 10x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 12 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>288 by audio-load
 1920x1080i 50.000 74250 ycc422 12 frl12x4 limited aspect=16:9 [svd:2:13:v20] ! frl-marginal 12x4 audio-blanking 928>720 by hbr-rate,audio-load
-1440x576i 50.000 27000 ycc422 12 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
+1440x576i 50.000 27000 ycc422 12 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>288 by audio-load
 720x576p 50.000 27000 ycc444 12 frl3x3 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 3x3 audio-blanking 256>216 by audio-load
 720x576p 50.000 27000 ycc444 12 frl6x3 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 6x3 audio-blanking 256>216 by audio-load
 720x576p 50.000 27000 ycc444 12 frl6x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 6x4 audio-blanking 256>216 by audio-load
 720x576p 50.000 27000 ycc444 12 frl8x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 8x4 audio-blanking 256>216 by audio-load
 720x576p 50.000 27000 ycc444 12 frl10x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 10x4 audio-blanking 256>216 by audio-load
 720x576p 50.000 27000 ycc444 12 frl12x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 12x4 audio-blanking 256>216 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 ycc444 12 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 ycc444 12 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>432 by audio-load
 720x576p 50.000 27000 rgb 12 frl3x3 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 3x3 audio-blanking 256>216 by audio-load
 720x576p 50.000 27000 rgb 12 frl6x3 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 6x3 audio-blanking 256>216 by audio-load
 720x576p 50.000 27000 rgb 12 frl6x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 6x4 audio-blanking 256>216 by audio-load
 720x576p 50.000 27000 rgb 12 frl8x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 8x4 audio-blanking 256>216 by audio-load
 720x576p 50.000 27000 rgb 12 frl10x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 10x4 audio-blanking 256>216 by audio-load
 720x576p 50.000 27000 rgb 12 frl12x4 limited aspect=16:9 [svd:2:16:v18] ! frl-marginal 12x4 audio-blanking 256>216 by audio-load
-1440x576i 50.000 27000 rgb 12 frl3x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl6x3 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl6x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl8x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl10x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>432 by audio-load
-1440x576i 50.000 27000 rgb 12 frl12x4 limited aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl3x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 3x3 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl6x3 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x3 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl6x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 6x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl8x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 8x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl10x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 10x4 audio-blanking 448>432 by audio-load
+1440x576i 50.000 27000 rgb 12 frl12x4 limited repetition=1 aspect=4:3 [svd:2:20:v21] ! frl-marginal 12x4 audio-blanking 448>432 by audio-load
 4096x2160p 60.000 594000 ycc420 8 frl3x3 limited aspect=256:135 [svd:2:4:v102] ! frl-marginal 3x3 audio-blanking 224>152 by hbr-rate,audio-load
 4096x2160p 60.000 594000 ycc420 8 frl6x3 limited aspect=256:135 [svd:2:4:v102] ! frl-marginal 6x3 audio-blanking 224>152 by hbr-rate,audio-load
 4096x2160p 60.000 594000 ycc420 8 frl6x4 limited aspect=256:135 [svd:2:4:v102] ! frl-marginal 6x4 audio-blanking 224>152 by hbr-rate,audio-load

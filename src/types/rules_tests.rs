@@ -9,6 +9,7 @@ use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, Inputs};
 #[cfg(feature = "serde")]
 use display_types::ColorBitDepth;
+use display_types::Vic35Repetitions;
 
 #[test]
 fn inputs_carry_the_default_rules_until_given_others() {
@@ -42,6 +43,7 @@ fn the_defaults_are_those_of_the_types() {
         ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::default(),
         ycbcr422_depth: Ycbcr422Depth::default(),
         dvi_frl: DviFrl::default(),
+        repetition_vic35: Vic35Repetitions::default(),
         rgb_range: RgbRange::default(),
         dvi_ce_range: DviCeRange::default(),
         ycbcr_range: YcbcrRange::default(),
@@ -76,6 +78,7 @@ fn every_setting_is_read_back() {
         .with_ycbcr422_sd_interlaced(Ycbcr422SdInterlaced::Refused)
         .with_ycbcr422_depth(Ycbcr422Depth::SourceLimit(ColorBitDepth::Depth10))
         .with_dvi_frl(DviFrl::AsStated)
+        .with_repetition_vic35(Vic35Repetitions::OneTwoOrThree)
         .with_rgb_range(RgbRange::FullWhenSelectable)
         .with_dvi_ce_range(DviCeRange::Limited)
         .with_ycbcr_range(YcbcrRange::FullNonCe);
@@ -91,6 +94,7 @@ fn every_setting_is_read_back() {
         "ycbcr422_sd_interlaced": "Refused",
         "ycbcr422_depth": { "SourceLimit": "Depth10" },
         "dvi_frl": "AsStated",
+        "repetition_vic35": "OneTwoOrThree",
         "rgb_range": "FullWhenSelectable",
         "dvi_ce_range": "Limited",
         "ycbcr_range": "FullNonCe",
@@ -103,8 +107,14 @@ fn every_setting_is_read_back() {
 }
 
 #[test]
-fn each_range_setting_has_its_setter() {
+fn each_derived_value_setting_has_its_setter() {
     let new = RuleOptions::new();
+    let mut expected = new;
+    expected.repetition_vic35 = Vic35Repetitions::OneTwoOrThree;
+    assert_eq!(
+        new.with_repetition_vic35(Vic35Repetitions::OneTwoOrThree),
+        expected
+    );
     let mut expected = new;
     expected.rgb_range = RgbRange::Limited;
     assert_eq!(new.with_rgb_range(RgbRange::Limited), expected);

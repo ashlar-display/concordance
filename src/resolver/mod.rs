@@ -15,16 +15,20 @@
 
 use core::marker::PhantomData;
 
-use display_types::ResolvedDisplayConfig;
+use display_types::{ResolvedDisplayConfig, SignalRange};
 
 use crate::output::warning::Warning;
 use crate::types::{CandidateConfig, Declarations, Inputs};
 
 mod derived;
 mod range;
+mod repetition;
 
 pub use derived::Derived;
 pub use range::{DviCeRange, RangeReason, RgbRange, YcbcrRange};
+pub use repetition::RepetitionReason;
+#[cfg(any(feature = "alloc", feature = "std"))]
+pub(crate) use repetition::allows;
 
 /// Works out the values of a configuration that are not enumerated.
 pub trait ConfigResolver {
@@ -65,6 +69,14 @@ pub trait Recorder<W> {
 ///   [`RuleOptions::rgb_range`][crate::RuleOptions::rgb_range],
 ///   [`dvi_ce_range`][crate::RuleOptions::dvi_ce_range] or
 ///   [`ycbcr_range`][crate::RuleOptions::ycbcr_range] says otherwise.
+/// - **Pixel repetition:** always stated. The one asked for
+///   ([`SignalRequest::pixel_repetition`][crate::SignalRequest::pixel_repetition]), with
+///   [`Warning::RepetitionNotAllowed`] where the mode's VIC does not allow it, or where it is
+///   above 0 without a VIC. Else the fewest the VIC allows
+///   ([`vic_pixel_repetitions`][display_types::vic_pixel_repetitions], with
+///   [`RuleOptions::repetition_vic35`][crate::RuleOptions::repetition_vic35]), 0 without a
+///   VIC, or what widening the mode added
+///   ([`CandidateConfig::widened_repetition`]) where that is more.
 ///
 /// It records warnings of the type `W`, which is the engine's: any type that is
 /// `From<`[`Warning`]`>`.
@@ -111,14 +123,20 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
         _: Declarations<'_>,
         record: &mut dyn Recorder<W>,
     ) -> ResolvedDisplayConfig {
-        let range = range::derive(inputs, candidate.mode, candidate.color_encoding, record);
-        ResolvedDisplayConfig::new(
+        // The mode in the form the link carries, which the values are derived from. Its range
+        // is derived next.
+        let mut config = ResolvedDisplayConfig::new(
             candidate.mode.clone(),
             candidate.color_encoding,
             candidate.bit_depth,
             candidate.link,
-            range,
-        )
+            SignalRange::Full,
+        );
+        config.range = range::derive(inputs, config.mode(), candidate.color_encoding, record);
+        // A mode widened only here states what that added.
+        let widened = candidate.widened_repetition.max(config.pixel_repetition);
+        let repetition = repetition::derive(inputs, config.mode(), widened, record);
+        config.with_pixel_repetition(repetition)
     }
 }
 

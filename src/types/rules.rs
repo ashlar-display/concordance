@@ -5,6 +5,7 @@ use crate::engine::checks::{
     ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::resolver::{DviCeRange, RgbRange, YcbcrRange};
+use display_types::Vic35Repetitions;
 
 /// The settings of the built-in constraint rules and resolver, for behaviour on which implementations
 /// differ.
@@ -93,6 +94,11 @@ pub struct RuleOptions {
     ///
     /// [`FrlCeilingCheck`][crate::engine::checks::FrlCeilingCheck] reads it.
     pub dvi_frl: DviFrl,
+    /// How often VICs 35 to 38, 2880×480p and 2880×576p, may send each pixel.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it, and the negotiator for a
+    /// requested repetition. [`Vic35Repetitions`] cites the sources.
+    pub repetition_vic35: Vic35Repetitions,
     /// The range of RGB when none is asked for.
     ///
     /// [`DefaultResolver`][crate::DefaultResolver] reads it.
@@ -122,6 +128,7 @@ impl RuleOptions {
             ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::Allowed,
             ycbcr422_depth: Ycbcr422Depth::AsDeclared,
             dvi_frl: DviFrl::Refused,
+            repetition_vic35: Vic35Repetitions::OneTwoOrFour,
             rgb_range: RgbRange::FormatDefault,
             dvi_ce_range: DviCeRange::Full,
             ycbcr_range: YcbcrRange::Limited,
@@ -200,6 +207,12 @@ impl RuleOptions {
     /// Sets [`dvi_frl`][Self::dvi_frl].
     pub const fn with_dvi_frl(mut self, dvi_frl: DviFrl) -> Self {
         self.dvi_frl = dvi_frl;
+        self
+    }
+
+    /// Sets [`repetition_vic35`][Self::repetition_vic35].
+    pub const fn with_repetition_vic35(mut self, repetition_vic35: Vic35Repetitions) -> Self {
+        self.repetition_vic35 = repetition_vic35;
         self
     }
 

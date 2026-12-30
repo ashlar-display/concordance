@@ -92,6 +92,11 @@ impl VicPair {
         }
     }
 
+    /// The VIC that carries the timing, 0 where there is none.
+    pub(crate) fn vic(self) -> u8 {
+        self.vic
+    }
+
     /// Whether the two modes are of one VIC. A VIC's pair names it back, so one side's VIC
     /// is enough to ask for.
     pub(crate) fn meets(self, other: Self) -> bool {

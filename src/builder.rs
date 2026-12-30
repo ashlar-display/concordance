@@ -12,13 +12,13 @@ use crate::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use crate::output::config::NegotiatedConfig;
 use crate::output::rejection::RejectedConfig;
 use crate::output::trace::{DecisionStep, ReasoningTrace};
-use crate::output::warning::TaggedViolation;
+use crate::output::warning::{TaggedViolation, Warning};
 
 /// Return type of [`NegotiatorBuilder::negotiate_with_log`].
 pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W, V>>, Vec<RejectedConfig<V>>);
 use crate::ranker::policy::NegotiationPolicy;
 use crate::ranker::{ConfigRanker, DefaultRanker};
-use crate::resolver::{ConfigResolver, DefaultResolver, Derived, Recorder};
+use crate::resolver::{ConfigResolver, DefaultResolver, Derived, Recorder, allows};
 use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkCapabilities};
 
 /// Wires the four pipeline components together and drives the negotiation run.
@@ -178,6 +178,7 @@ fn listed<'s, 'a: 's>(
 impl<E, En, R, Re> NegotiatorBuilder<E, En, R, Re>
 where
     E: ConstraintEngine,
+    E::Warning: From<Warning>,
     En: CandidateEnumerator + Sync,
     R: ConfigRanker<Warning = E::Warning>,
     Re: ConfigResolver<Warning = E::Warning>,
@@ -293,9 +294,24 @@ where
                             warnings: warnings.into_vec(),
                             steps: &mut trace.steps,
                         };
-                        let resolved =
-                            self.resolver
-                                .resolve(inputs, &config, permitting, &mut record);
+                        // One request stands for every mode: a repetition applies to the
+                        // modes whose VIC allows it, and the resolver does not see it for
+                        // the others.
+                        let mut request = *inputs.request;
+                        let vic35 = inputs.rules.repetition_vic35;
+                        let refused = request
+                            .pixel_repetition
+                            .filter(|&repetition| !allows(config.mode, repetition, vic35));
+                        if let Some(repetition) = refused {
+                            request.pixel_repetition = None;
+                            record.warn(Warning::RepetitionNotAllowed { repetition }.into());
+                        }
+                        let resolved = self.resolver.resolve(
+                            inputs.with_request(&request),
+                            &config,
+                            permitting,
+                            &mut record,
+                        );
                         let negotiated = NegotiatedConfig {
                             resolved,
                             sources,

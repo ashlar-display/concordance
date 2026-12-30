@@ -1,8 +1,8 @@
 //! Why a derived value is what it is.
 
-use display_types::SignalRange;
+use display_types::{PixelRepetition, SignalRange};
 
-use super::RangeReason;
+use super::{RangeReason, RepetitionReason};
 
 /// A value a [`ConfigResolver`][super::ConfigResolver] derived, and why.
 #[non_exhaustive]
@@ -15,5 +15,12 @@ pub enum Derived {
         value: SignalRange,
         /// Why it is that one.
         reason: RangeReason,
+    },
+    /// The extra copies of each pixel.
+    PixelRepetition {
+        /// The number.
+        value: PixelRepetition,
+        /// Why it is that one.
+        reason: RepetitionReason,
     },
 }

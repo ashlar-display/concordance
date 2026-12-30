@@ -1,7 +1,10 @@
 use alloc::vec::Vec;
 
 use display_types::cea861::vic_to_mode;
-use display_types::{ColorBitDepth, ColorFormat, LinkMode, SignalRange, SinkInterface, VideoMode};
+use display_types::{
+    ColorBitDepth, ColorFormat, LinkMode, ModeSource, PixelRepetition, SignalRange, SinkInterface,
+    Vic, Vic35Repetitions, VideoMode,
+};
 
 use super::*;
 use crate::types::sink::hdmi_sink;
@@ -86,6 +89,7 @@ fn the_range_is_the_formats_default() {
         assert_eq!(config.link, LinkMode::Tmds);
         assert_eq!(config.mode().width, mode.width);
         assert!(record.warnings.is_empty() && record.derived.is_empty());
+        assert_eq!(config.pixel_repetition, PixelRepetition::new(0));
     }
 }
 
@@ -251,6 +255,174 @@ fn a_requested_range_is_used_as_it_is() {
                     assert_eq!(record.warnings.len(), usize::from(warned));
                 }
             }
+        }
+    }
+}
+
+/// The mode of `vic` held `factor` times narrower, naming the VIC.
+fn narrowed(vic: u8, factor: u16) -> VideoMode {
+    let mut mode = vic_to_mode(vic).unwrap();
+    mode.width /= factor;
+    mode.h_front_porch /= factor;
+    mode.h_sync_width /= factor;
+    mode.h_blank = mode.h_blank.map(|blank| blank / factor);
+    mode.pixel_clock_khz = mode.pixel_clock_khz.map(|khz| khz / u32::from(factor));
+    mode.source = Some(ModeSource::Svd {
+        block: 1,
+        index: 0,
+        vic: Vic::new(u16::from(vic)),
+    });
+    mode
+}
+
+/// The repetition stated for `mode` when `request` is asked for under `vic35`, whether it is
+/// warned about, and what is recorded.
+fn repetition(
+    mode: &VideoMode,
+    request: Option<u8>,
+    vic35: Vic35Repetitions,
+) -> (u8, bool, Option<RepetitionReason>) {
+    let asked_for = request.map(|copies| PixelRepetition::new(copies).unwrap());
+    let request = SignalRequest::new().with_pixel_repetition(asked_for);
+    let rules = RuleOptions::new().with_repetition_vic35(vic35);
+    let mut record = Recorded::default();
+    let sink = hdmi_sink();
+    let config = asked(
+        &sink,
+        mode,
+        ColorFormat::Rgb444,
+        &request,
+        &rules,
+        &mut record,
+    );
+    let stated = config.pixel_repetition.expect("always stated");
+    let warned = match record.warnings[..] {
+        [] => false,
+        [Warning::RepetitionNotAllowed { repetition }] => {
+            assert_eq!(Some(repetition), asked_for);
+            true
+        }
+        _ => panic!("{:?}", record.warnings),
+    };
+    let reason = match record.derived[..] {
+        [] => None,
+        [Derived::PixelRepetition { value, reason }] => {
+            assert_eq!(value, stated);
+            Some(reason)
+        }
+        _ => panic!("{:?}", record.derived),
+    };
+    (stated.get(), warned, reason)
+}
+
+#[test]
+fn a_configuration_states_the_fewest_the_vic_allows() {
+    use RepetitionReason::Lowest;
+    let default = Vic35Repetitions::OneTwoOrFour;
+    // 480i in both forms: always sent twice, so there is no choice.
+    for mode in [vic_to_mode(6).unwrap(), narrowed(6, 2)] {
+        assert_eq!(repetition(&mode, None, default), (1, false, None));
+    }
+    // VICs with a choice: 1440x480p, 2880x480i and 2880x480p.
+    for vic in [14, 10, 35] {
+        let mode = vic_to_mode(vic).unwrap();
+        assert_eq!(
+            repetition(&mode, None, default),
+            (0, false, Some(Lowest)),
+            "VIC {vic}"
+        );
+    }
+    // No VIC, and a VIC with nothing but once.
+    for mode in kinds_of_mode() {
+        assert_eq!(repetition(&mode, None, default), (0, false, None));
+    }
+}
+
+/// A mode widened by more copies than its VIC has unstated states that number.
+#[test]
+fn a_widened_mode_states_what_widening_added() {
+    use RepetitionReason::Widened;
+    let default = Vic35Repetitions::OneTwoOrFour;
+    assert_eq!(
+        repetition(&narrowed(14, 2), None, default),
+        (1, false, Some(Widened))
+    );
+    assert_eq!(
+        repetition(&narrowed(10, 4), None, default),
+        (3, false, Some(Widened))
+    );
+    // A request takes its place.
+    assert_eq!(
+        repetition(&narrowed(10, 4), Some(1), default),
+        (1, false, Some(RepetitionReason::Requested))
+    );
+}
+
+/// The number a candidate hands on counts where the mode no longer shows it.
+#[test]
+fn a_candidates_widened_count_is_stated() {
+    let mode = vic_to_mode(10).unwrap();
+    let sink = hdmi_sink();
+    let source = SourceCapabilities::default();
+    let cable = CableCapabilities::unconstrained();
+    let mut candidate = CandidateConfig::new(
+        &mode,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        LinkMode::Tmds,
+    );
+    candidate.widened_repetition = PixelRepetition::new(3);
+    let mut record = Recorded::default();
+    let config = DefaultResolver::<Warning>::new().resolve(
+        Inputs::new(&sink, &source, &cable),
+        &candidate,
+        candidate.declarations,
+        &mut record,
+    );
+    assert_eq!(config.pixel_repetition, PixelRepetition::new(3));
+}
+
+#[test]
+fn a_requested_repetition_is_carried_and_warned_about_where_not_allowed() {
+    use RepetitionReason::Requested;
+    let four = Vic35Repetitions::OneTwoOrFour;
+    let three = Vic35Repetitions::OneTwoOrThree;
+    let [ce, _, none] = kinds_of_mode();
+    for vic35 in [four, three] {
+        // VIC 16 allows 0, as a mode without a VIC does.
+        for mode in [&ce, &none] {
+            assert_eq!(
+                repetition(mode, Some(0), vic35),
+                (0, false, Some(Requested))
+            );
+            assert_eq!(repetition(mode, Some(1), vic35), (1, true, Some(Requested)));
+        }
+        // VIC 6 is never sent once.
+        let twice = vic_to_mode(6).unwrap();
+        assert_eq!(
+            repetition(&twice, Some(0), vic35),
+            (0, true, Some(Requested))
+        );
+        assert_eq!(
+            repetition(&twice, Some(1), vic35),
+            (1, false, Some(Requested))
+        );
+    }
+    for vic in 35..=38 {
+        let mode = vic_to_mode(vic).unwrap();
+        for (copies, vic35, allowed) in [
+            (1, four, true),
+            (1, three, true),
+            (2, four, false),
+            (2, three, true),
+            (3, four, true),
+            (3, three, false),
+        ] {
+            assert_eq!(
+                repetition(&mode, Some(copies), vic35),
+                (copies, !allowed, Some(Requested)),
+                "VIC {vic} {copies} {vic35:?}"
+            );
         }
     }
 }
