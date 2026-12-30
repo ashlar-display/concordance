@@ -67,6 +67,7 @@ fn the_defaults_are_those_of_the_types() {
         vrr_margin: VrrMargin::default(),
         vrr_no_maximum: VrrNoMaximum::default(),
         vrr_minimum: VrrMinimum::default(),
+        allm_follows_vrr: AllmFollowsVrr::default(),
     };
     assert_eq!(RuleOptions::new(), of_the_types);
     assert_eq!(RuleOptions::default(), of_the_types);
@@ -118,7 +119,8 @@ fn every_setting_is_read_back() {
         .with_vrr_above_maximum(VrrAboveMaximum::Permitted)
         .with_vrr_margin(VrrMargin::Rate110Percent)
         .with_vrr_no_maximum(VrrNoMaximum::RangeLimits)
-        .with_vrr_minimum(VrrMinimum::HalvedAtDouble);
+        .with_vrr_minimum(VrrMinimum::HalvedAtDouble)
+        .with_allm_follows_vrr(AllmFollowsVrr::Enabled);
     let written = serde_json::json!({
         "refresh_rate_comparison": "OnePercent",
         "inverted_range": "AsWritten",
@@ -152,6 +154,7 @@ fn every_setting_is_read_back() {
         "vrr_margin": "Rate110Percent",
         "vrr_no_maximum": "RangeLimits",
         "vrr_minimum": "HalvedAtDouble",
+        "allm_follows_vrr": "Enabled",
     });
     assert_eq!(serde_json::to_value(rules).unwrap(), written);
     assert_eq!(
@@ -241,4 +244,7 @@ fn each_derived_value_setting_has_its_setter() {
     let mut expected = new;
     expected.vrr_minimum = VrrMinimum::HalvedAtDouble;
     assert_eq!(new.with_vrr_minimum(VrrMinimum::HalvedAtDouble), expected);
+    let mut expected = new;
+    expected.allm_follows_vrr = AllmFollowsVrr::Enabled;
+    assert_eq!(new.with_allm_follows_vrr(AllmFollowsVrr::Enabled), expected);
 }

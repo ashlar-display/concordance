@@ -5,9 +5,10 @@ use crate::engine::checks::{
     ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::resolver::{
-    AspectChoice, Bt2020Gate, DviCeRange, HdrAt8Bits, HdrBt2020, HdrColorimetry, HdrEotfGate,
-    HdrMetadataType1, RgbRange, VrrAboveMaximum, VrrAtMinimum, VrrBelow50Hz, VrrBelow720Lines,
-    VrrInterlaced, VrrMargin, VrrMinimum, VrrNoMaximum, VrrOnTmds, VrrRangeValues, YcbcrRange,
+    AllmFollowsVrr, AspectChoice, Bt2020Gate, DviCeRange, HdrAt8Bits, HdrBt2020, HdrColorimetry,
+    HdrEotfGate, HdrMetadataType1, RgbRange, VrrAboveMaximum, VrrAtMinimum, VrrBelow50Hz,
+    VrrBelow720Lines, VrrInterlaced, VrrMargin, VrrMinimum, VrrNoMaximum, VrrOnTmds,
+    VrrRangeValues, YcbcrRange,
 };
 use display_types::Vic35Repetitions;
 
@@ -184,6 +185,10 @@ pub struct RuleOptions {
     ///
     /// [`DefaultResolver`][crate::DefaultResolver] reads it.
     pub vrr_minimum: VrrMinimum,
+    /// Whether ALLM is on where VRR is enabled and ALLM was not asked for.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub allm_follows_vrr: AllmFollowsVrr,
 }
 
 impl RuleOptions {
@@ -222,6 +227,7 @@ impl RuleOptions {
             vrr_margin: VrrMargin::Over10Hz,
             vrr_no_maximum: VrrNoMaximum::ModeRate,
             vrr_minimum: VrrMinimum::Declared,
+            allm_follows_vrr: AllmFollowsVrr::No,
         }
     }
 
@@ -423,6 +429,12 @@ impl RuleOptions {
     /// Sets [`vrr_minimum`][Self::vrr_minimum].
     pub const fn with_vrr_minimum(mut self, vrr_minimum: VrrMinimum) -> Self {
         self.vrr_minimum = vrr_minimum;
+        self
+    }
+
+    /// Sets [`allm_follows_vrr`][Self::allm_follows_vrr].
+    pub const fn with_allm_follows_vrr(mut self, allm_follows_vrr: AllmFollowsVrr) -> Self {
+        self.allm_follows_vrr = allm_follows_vrr;
         self
     }
 }

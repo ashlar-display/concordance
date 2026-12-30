@@ -32,7 +32,7 @@ mod repetition;
 mod transfer;
 pub(crate) mod vrr;
 
-pub use allm::AllmReason;
+pub use allm::{AllmFollowsVrr, AllmReason};
 pub use aspect::{AspectChoice, AspectReason};
 pub use colorimetry::{Bt2020Gate, ColorimetryReason, HdrColorimetry};
 pub use derived::Derived;
@@ -135,7 +135,9 @@ pub trait Recorder<W> {
 /// - **ALLM:** off, unless it is asked for
 ///   ([`SignalRequest::allm`][crate::SignalRequest::allm]) and an HDMI sink declares it
 ///   ([`ForumFacts::allm`][crate::ForumFacts::allm]); asked for and not declared, off with
-///   [`Warning::AllmNotDeclared`].
+///   [`Warning::AllmNotDeclared`]. Where VRR is enabled and
+///   [`RuleOptions::allm_follows_vrr`][crate::RuleOptions::allm_follows_vrr] says ALLM follows
+///   it, it is on too where the sink declares it, with no warning where it does not.
 ///
 /// # Without `alloc`
 ///
@@ -219,7 +221,7 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
         );
         let colorimetry = colorimetry::derive(inputs, candidate.color_encoding, transfer, record);
         let vrr = vrr::derive(inputs, &mode, candidate.link, record);
-        let allm = allm::derive(inputs, record);
+        let allm = allm::derive(inputs, vrr, record);
         ResolvedDisplayConfig::new(
             mode,
             candidate.color_encoding,

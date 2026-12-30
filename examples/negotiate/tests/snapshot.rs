@@ -490,6 +490,7 @@ fn derived(step: Derived) -> String {
             let reason = match reason {
                 AllmReason::Requested => "requested",
                 AllmReason::Refused => "refused",
+                AllmReason::FollowsVrr => "follows-vrr",
                 _ => panic!("no text for the reason {reason:?}"),
             };
             format!("allm:{value}:{reason}")
