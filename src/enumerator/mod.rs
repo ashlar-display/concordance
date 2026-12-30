@@ -1,5 +1,9 @@
 //! Candidate enumerator trait and implementations.
 
+mod same_timing;
+
+pub use same_timing::SameTiming;
+
 #[cfg(any(feature = "alloc", feature = "std"))]
 use alloc::{sync::Arc, vec, vec::Vec};
 
@@ -9,7 +13,7 @@ use display_types::{
 };
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::{
-    DetailOrder, ExactTiming, GroupSlot, MatchKind, ModeMatch, ModeOrder, OrderKind, group_modes,
+    DetailOrder, GroupSlot, MatchKind, ModeMatch, ModeOrder, OrderKind, group_modes,
 };
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -323,15 +327,17 @@ impl<'modes> CandidateEnumerator for SliceEnumerator<'modes> {
 /// A sink's list holds one entry per declaration, so one timing can be in it several times.
 /// Entries the rule `M` calls the same mode are one candidate mode: the entry that comes
 /// first by the order `O` is the one driven, and the candidate carries them all
-/// ([`CandidateConfig::declarations`]). The defaults are [`ExactTiming`] and
+/// ([`CandidateConfig::declarations`]). The defaults are [`SameTiming`] and
 /// [`DetailOrder`], which drives the entry with the most timing detail; a rule that never
 /// matches gives one candidate per declaration.
+/// [`ExactTiming`][display_types::ExactTiming] keeps apart what `SameTiming` joins: a mode
+/// listed in both its forms, and two that differ in nothing but the stated rate.
 ///
 /// Available in `alloc` and `std` tiers only. For bare `no_std` targets use
 /// [`SliceEnumerator`] with an explicit mode slice.
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[derive(Debug, Clone)]
-pub struct DefaultEnumerator<M = ExactTiming, O = DetailOrder> {
+pub struct DefaultEnumerator<M = SameTiming, O = DetailOrder> {
     rule: M,
     order: O,
 }
@@ -339,7 +345,7 @@ pub struct DefaultEnumerator<M = ExactTiming, O = DetailOrder> {
 #[cfg(any(feature = "alloc", feature = "std"))]
 impl Default for DefaultEnumerator {
     fn default() -> Self {
-        Self::new(ExactTiming, DetailOrder)
+        Self::new(SameTiming, DetailOrder)
     }
 }
 

@@ -1,6 +1,7 @@
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
+use crate::repetition::may_repeat;
 use crate::types::source::QuirkFlags;
 use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
 use display_types::{
@@ -153,12 +154,6 @@ fn is_listed(sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> bool 
 
 /// The step, in kHz, of a detailed timing's pixel clock field.
 const PIXEL_CLOCK_STEP_KHZ: u32 = 10;
-
-/// Whether widths `a` and `b` differ as a pixel-repeated mode's two widths do.
-fn may_repeat(a: u16, b: u16) -> bool {
-    let (narrow, wide) = (a.min(b), a.max(b));
-    narrow != wide && narrow != 0 && wide % narrow == 0
-}
 
 /// Whether `mode` is the mode the sink's `entry` lists.
 fn same_mode(entry: &VideoMode, mode: &VideoMode) -> bool {

@@ -193,6 +193,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Violation::TmdsClockExceeded` states its rate and limit in kHz**, as `required_khz` and
   `limit_khz`, which were `required_mhz` and `limit_mhz` with the rest cut off. The message
   still shows MHz, now with decimals where there are any: 340.001 MHz against a limit of 340.
+- **`DefaultEnumerator` groups by `SameTiming`**, not `ExactTiming`: it compares both modes in
+  the form the link carries, and leaves out the stated refresh rate where the two clocks and
+  blankings agree. So 480i listed 720 and 1440 wide is one mode, and so is an SD mode listed
+  by its VIC (60 Hz) and by a detailed timing of the same clock (59.94 Hz): one candidate,
+  driven with the first entry's values, the detailed timing's. A configuration can then lack
+  what only the other entry stated, such as its picture aspect. For the grouping of 0.6.0
+  write `DefaultEnumerator::new(ExactTiming, DetailOrder)`.
 - **A candidate states its link**, as display-types' `LinkMode`. `CandidateConfig::link` and
   `RejectedConfig::link` replace `frl_rate` and `dsc_enabled`, and `CandidateConfig::new`
   takes the link as its last argument. A link compresses on FRL only, so a candidate can no

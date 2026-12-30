@@ -15,10 +15,10 @@ use concordance::{
 use display_types::SinkInterface;
 use display_types::cea861::{Cea861Capabilities, Cea861Flags, HdmiForumFrl, vic_to_mode};
 use display_types::{
-    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DigitalColorEncoding,
-    DisplayCapabilities, DtdArea, DtdBorderReading, DtdInterlaceReading, InterlaceDecoding,
-    InterlaceReading, MatchKind, ModeSource, OrderKind, RefreshRate, SyncDefinition, Vic,
-    VideoMode,
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DetailOrder,
+    DigitalColorEncoding, DisplayCapabilities, DtdArea, DtdBorderReading, DtdInterlaceReading,
+    ExactTiming, InterlaceDecoding, InterlaceReading, MatchKind, ModeSource, OrderKind,
+    RefreshRate, SyncDefinition, Vic, VideoMode,
 };
 
 /// A source that states everything and restricts nothing over TMDS: no TMDS limit, no FRL,
@@ -231,6 +231,70 @@ fn a_dtd_read_under_a_border_policy_joins_its_vic() {
     assert_dtd_joins_its_vic(mode, 16);
 }
 
+// ── one mode by the default rule ──────────────────────────────────────────────
+
+/// VIC 2 with its exact rate, as a detailed timing states it beside the table's 60 Hz.
+fn exact_dtd_2() -> VideoMode {
+    let mut mode = dtd(2);
+    mode.refresh_rate = Some(RefreshRate::fractional(27_000_000, 858 * 525));
+    mode
+}
+
+/// The candidate modes `enumerator` yields for `sink`: the source of the entry each drives,
+/// with its number of declarations.
+fn modes_of<E: CandidateEnumerator>(
+    enumerator: &E,
+    sink: &SinkCapabilities<'_>,
+) -> Vec<(Option<ModeSource>, usize)> {
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let mut modes: Vec<_> = enumerator
+        .enumerate(Inputs::new(sink, &source, &cable))
+        .map(|c| (c.mode.source, c.declarations.iter().count()))
+        .collect();
+    modes.dedup();
+    modes
+}
+
+/// 480p by VIC and by detailed timing differ in the stated rate alone, and are one mode.
+/// Under `ExactTiming`, which a caller can still take, they are two.
+#[test]
+fn an_sd_mode_by_vic_and_by_detailed_timing_is_one() {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(2, false)];
+    let sink = sink(vec![svd(0, 2), exact_dtd_2()], cea);
+
+    let detailed = exact_dtd_2().source;
+    assert_eq!(
+        modes_of(&DefaultEnumerator::default(), &sink),
+        [(detailed, 2)]
+    );
+    assert_eq!(
+        modes_of(&DefaultEnumerator::new(ExactTiming, DetailOrder), &sink),
+        [(svd(0, 2).source, 1), (detailed, 1)]
+    );
+}
+
+/// 480i listed 1440 wide by VIC and 720 wide by detailed timing is one mode.
+#[test]
+fn an_sd_mode_in_both_its_forms_is_one() {
+    let mut narrow = dtd(6);
+    narrow.width = 720;
+    narrow.h_front_porch /= 2;
+    narrow.h_sync_width /= 2;
+    narrow.h_blank = narrow.h_blank.map(|blank| blank / 2);
+    narrow.pixel_clock_khz = narrow.pixel_clock_khz.map(|clock| clock / 2);
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(6, false)];
+    let sink = sink(vec![svd(0, 6), narrow], cea);
+
+    // The detailed timing drives.
+    assert_eq!(
+        modes_of(&DefaultEnumerator::default(), &sink),
+        [(dtd(6).source, 2)]
+    );
+}
+
 // ── a restriction reaches DTDs that are not one mode with their VIC ───────────
 
 /// VIC 16 in the Y420 VDB, and a DTD of it at the 1000/1001 rate: 59.94 Hz is the same
@@ -331,11 +395,11 @@ fn the_trace_records_the_group_and_what_was_left_out() {
     assert!(rgb.trace.steps.iter().any(|step| matches!(
         step,
         DecisionStep::Grouped {
-            rule: MatchKind::ExactTiming,
+            rule: MatchKind::Custom(Some(name)),
             order: OrderKind::Detail,
             declarations: 2,
             ..
-        }
+        } if name.as_str() == "same-timing"
     )));
     let left_out = rgb.trace.steps.iter().find_map(|step| match step {
         DecisionStep::DeclarationLeftOut {

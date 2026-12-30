@@ -39,6 +39,7 @@ pub mod error;
 pub mod frl;
 pub mod output;
 pub mod probe;
+mod repetition;
 pub mod types;
 
 #[cfg(any(feature = "alloc", feature = "std"))]
