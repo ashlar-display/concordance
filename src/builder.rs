@@ -3,11 +3,11 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use display_types::{ModeSource, ResolvedDisplayConfig, VideoMode, format_default_range};
+use display_types::{ResolvedDisplayConfig, VideoMode, format_default_range};
 
 use crate::checked_mode::checked_mode;
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
-use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
+use crate::engine::{ConstraintEngine, DefaultConstraintEngine, Violations};
 use crate::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use crate::output::config::NegotiatedConfig;
 use crate::output::rejection::RejectedConfig;
@@ -168,37 +168,39 @@ where
         self.negotiate_inner(inputs, true)
     }
 
-    /// The sources of the declarations of `config`, an accepted candidate, that the engine
-    /// also accepts on their own; each other declaration is pushed to `trace` with why not.
-    /// A declaration that says nothing about the driven signal is named without a check.
-    fn permitting_sources(
+    /// The declarations of `config`, an accepted candidate, that the engine also accepts on
+    /// their own; each other declaration is pushed to `trace` with why not. A declaration
+    /// that says nothing about the driven signal is taken without a check. For a mode the sink
+    /// does not list, the mode itself.
+    fn permitting<'c>(
         &self,
         inputs: Inputs<'_>,
-        config: &CandidateConfig<'_>,
+        config: &CandidateConfig<'c>,
         trace: &mut ReasoningTrace<E::Violation>,
-    ) -> Vec<ModeSource> {
-        // The sink declares nothing of a mode it does not list.
+    ) -> Declarations<'c> {
         if !config.declarations.is_listed() {
-            return Vec::new();
+            return config.declarations;
         }
         // A candidate with one declaration has been checked already.
         let several = config.declarations.iter().nth(1).is_some();
-        let mut sources = Vec::new();
-        for declaration in config.declarations.iter() {
+        let mut mask = 0u128;
+        for (position, declaration) in config.declarations.iter().enumerate() {
             let checked = (several && config.describes_signal(declaration)).then(|| {
                 let mut alone = config.clone();
                 alone.declarations = Declarations::of(declaration);
                 self.engine.check(inputs, &alone)
             });
-            match checked {
-                Some(Err(violations)) => trace.steps.push(DecisionStep::DeclarationLeftOut {
+            let refused = checked.and_then(Result::err);
+            match (refused, Declarations::mask_bit(position)) {
+                // A bit of its own for each entry, so adding sets it.
+                (None, Some(bit)) => mask += bit,
+                (refused, _) => trace.steps.push(DecisionStep::DeclarationLeftOut {
                     source: declaration.source,
-                    violations: violations.into_vec(),
+                    violations: refused.map_or_else(Vec::new, Violations::into_vec),
                 }),
-                Some(Ok(_)) | None => sources.extend(declaration.source),
             }
         }
-        sources
+        config.declarations.restricted(mask)
     }
 
     fn negotiate_inner(
@@ -244,8 +246,11 @@ where
                                 declarations: listed(&config.declarations).count(),
                             });
                         }
+                        let permitting = self.permitting(inputs, &config, &mut trace);
                         let negotiated = NegotiatedConfig {
-                            sources: self.permitting_sources(inputs, &config, &mut trace),
+                            sources: listed(&permitting)
+                                .filter_map(|declaration| declaration.source)
+                                .collect(),
                             resolved: ResolvedDisplayConfig::new(
                                 config.mode.clone(),
                                 config.color_encoding,

@@ -28,7 +28,8 @@ pub enum DecisionStep<V = TaggedViolation<Violation>> {
     DeclarationLeftOut {
         /// The declaration's source; `None` if it has none.
         source: Option<ModeSource>,
-        /// Why the declaration on its own is rejected.
+        /// Why the declaration on its own is rejected. Empty where it is not rejected but is
+        /// past the 128th of the mode's declarations, which the permitting set does not hold.
         violations: Vec<V>,
     },
     /// A ranking preference was applied.

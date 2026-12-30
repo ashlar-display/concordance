@@ -222,3 +222,55 @@ fn stale_slots_do_not_panic() {
         assert_eq!(found.is_listed(), expected > 0);
     }
 }
+
+/// The permitting form holds the entries whose bit is set, by their order among the matching
+/// ones, with held places and with the scan.
+#[test]
+fn the_permitting_form_holds_the_entries_the_mask_names() {
+    for matching in [3, HELD + 3] {
+        // Every other entry matches.
+        let listed: Vec<VideoMode> = (0..matching * 2)
+            .map(|at| {
+                let mut mode = own(if at % 2 == 1 { 100 } else { 200 });
+                mode.h_front_porch = u16::try_from(at).unwrap();
+                mode
+            })
+            .collect();
+        let driven = own(100);
+        let wide = |entry: &VideoMode, mode: &VideoMode| entry.width == mode.width;
+        let all = Declarations::matching(SinkModes::listed(&listed), None, &driven, &wide);
+        let entries: Vec<&VideoMode> = all.iter().collect();
+        assert_eq!(entries.len(), matching);
+
+        let last = matching - 1;
+        let some = all.restricted((1 << 1) + (1 << last));
+        assert_eq!(some.iter().collect::<Vec<_>>(), [entries[1], entries[last]]);
+        assert!(some.is_listed());
+        let none = all.restricted(0);
+        assert_eq!(none.iter().count(), 0);
+        assert!(none.is_listed());
+        assert_ne!(some, all);
+        assert_eq!(all.restricted(u128::MAX), all);
+    }
+}
+
+#[test]
+fn a_mode_by_itself_has_a_permitting_form() {
+    let mode = own(100);
+    assert_eq!(Declarations::of(&mode).restricted(1).iter().count(), 1);
+    assert_eq!(Declarations::of(&mode).restricted(2).iter().count(), 0);
+}
+
+/// The mask has a bit for each of the first 128 entries, and none past them.
+#[test]
+fn entries_past_the_128th_are_not_permitting() {
+    assert_eq!(Declarations::mask_bit(0), Some(1));
+    assert_eq!(Declarations::mask_bit(127), Some(1 << 127));
+    assert_eq!(Declarations::mask_bit(128), None);
+    assert_eq!(Declarations::mask_bit(usize::MAX), None);
+    let listed: Vec<VideoMode> = (0..130).map(|_| own(100)).collect();
+    let driven = own(100);
+    let all = Declarations::matching(SinkModes::listed(&listed), None, &driven, &never);
+    assert_eq!(all.iter().count(), 130);
+    assert_eq!(all.restricted(u128::MAX).iter().count(), 128);
+}

@@ -778,3 +778,41 @@ fn an_added_rule_reads_the_callers_rules() {
     assert_eq!(rejected.len(), 1);
     assert_eq!(rejected[0].violations[0].rule, "reads_the_rules");
 }
+
+/// A mode declared more than 128 times has its first 128 declarations for sources; the others
+/// are left out in the trace, without a violation unless they have one.
+#[test]
+fn declarations_past_the_128th_are_left_out() {
+    use display_types::{DtdArea, ModeSource};
+    let listed: Vec<VideoMode> = (0..130u8)
+        .map(|index| {
+            let mut mode = display_types::cea861::vic_to_mode(16).unwrap();
+            mode.source = Some(ModeSource::Dtd {
+                block: 0,
+                area: DtdArea::Descriptors,
+                index,
+            });
+            mode
+        })
+        .collect();
+    let mut sink = rgb8_sink();
+    sink.modes = crate::SinkModes::listed(&listed);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
+    assert_eq!(configs.len(), 1);
+    assert_eq!(configs[0].sources.len(), 128);
+    assert_eq!(configs[0].sources.last(), listed[127].source.as_ref());
+    let left_out: Vec<_> = configs[0]
+        .trace
+        .steps
+        .iter()
+        .filter_map(|step| match step {
+            DecisionStep::DeclarationLeftOut {
+                source, violations, ..
+            } => Some((*source, violations.len())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(left_out, [(listed[128].source, 0), (listed[129].source, 0)]);
+}
