@@ -883,7 +883,7 @@ the source reaches for the mode (the exact rate × the frame's lines / `max_v_to
 up), and at most the maximum. `vrr_minimum` changes it.
 
 These settings give a driver's behaviour; "—" is where none is recorded for the driver, and
-the default stands. Where implementations differ, the default is chosen:
+the default stands:
 
 | Setting | Default | amdgpu | NVIDIA | Amlogic |
 |---------|---------|--------|--------|---------|
