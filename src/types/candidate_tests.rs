@@ -40,7 +40,7 @@ fn declarations_serialize_as_a_list_of_modes() {
 use crate::enumerator::SameTiming;
 use crate::types::slot::fill;
 use alloc::vec::Vec;
-use core::cell::Cell;
+use core::sync::atomic::{AtomicUsize, Ordering};
 use display_types::cea861::vic_to_mode;
 use display_types::{ModeMatchExt, PictureAspect, RefreshRate, TypeIxStereoMode};
 
@@ -64,7 +64,7 @@ fn never(_: &VideoMode, _: &VideoMode) -> bool {
 fn assert_matching(
     listed: &[VideoMode],
     mode: &VideoMode,
-    one_mode: &dyn Fn(&VideoMode, &VideoMode) -> bool,
+    one_mode: &(dyn Fn(&VideoMode, &VideoMode) -> bool + Sync),
     expected: &[usize],
 ) {
     let modes = SinkModes::listed(listed);
@@ -156,22 +156,22 @@ fn the_held_places_and_the_scan_give_the_same_entries() {
 
             // Held places are read without asking the rule again; a longer set asks it of
             // every entry that is not equal to the mode.
-            let asked = Cell::new(0);
+            let asked = AtomicUsize::new(0);
             let counting = |_: &VideoMode, _: &VideoMode| {
-                asked.set(asked.get() + 1);
+                asked.fetch_add(1, Ordering::Relaxed);
                 false
             };
             let modes = SinkModes::listed(&listed);
             let driven = own(100);
             let found = Declarations::matching(modes, None, &driven, &counting);
-            asked.set(0);
+            asked.store(0, Ordering::Relaxed);
             assert_eq!(found.iter().count(), matching);
             let again = if matching <= HELD {
                 0
             } else {
                 listed.len() - matching
             };
-            assert_eq!(asked.get(), again, "{matching} {gap}");
+            assert_eq!(asked.load(Ordering::Relaxed), again, "{matching} {gap}");
         }
     }
 }

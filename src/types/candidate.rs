@@ -38,7 +38,7 @@ enum Set<'a> {
 struct Matching<'a> {
     modes: SinkModes<'a>,
     slots: Option<&'a [ModeSlot]>,
-    one_mode: &'a dyn Fn(&VideoMode, &VideoMode) -> bool,
+    one_mode: &'a (dyn Fn(&VideoMode, &VideoMode) -> bool + Sync),
     /// The VICs of the driven mode.
     vics: VicPair,
     /// The places of the matching entries, in the list's order, where there are at most
@@ -93,7 +93,7 @@ impl<'a> Declarations<'a> {
         modes: SinkModes<'a>,
         slots: Option<&'a [ModeSlot]>,
         mode: &'a VideoMode,
-        one_mode: &'a dyn Fn(&VideoMode, &VideoMode) -> bool,
+        one_mode: &'a (dyn Fn(&VideoMode, &VideoMode) -> bool + Sync),
     ) -> Self {
         let mut matching = Matching {
             modes,

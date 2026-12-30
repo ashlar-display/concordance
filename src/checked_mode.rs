@@ -13,7 +13,7 @@ pub(crate) fn checked_mode(
     modes: SinkModes<'_>,
     slots: Option<&[ModeSlot]>,
     mode: &VideoMode,
-    one_mode: &dyn Fn(&VideoMode, &VideoMode) -> bool,
+    one_mode: &(dyn Fn(&VideoMode, &VideoMode) -> bool + Sync),
 ) -> Option<VideoMode> {
     let timed = mode
         .pixel_clock_khz

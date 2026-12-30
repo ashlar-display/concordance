@@ -80,7 +80,7 @@ enum Modes<'a> {
 struct Grouped<'a> {
     modes: SinkModes<'a>,
     slots: &'a [ModeSlot],
-    order: &'a dyn ModeOrder,
+    order: &'a (dyn ModeOrder + Sync),
     /// What `group_modes` recorded.
     rule: MatchKind,
     /// Whether a stereo entry may be driven where its group has one that is not.
@@ -469,7 +469,7 @@ impl<M: ModeMatch, O: ModeOrder> DefaultEnumerator<M, O> {
     }
 }
 
-impl<M: ModeMatch, O: ModeOrder> CandidateEnumerator for DefaultEnumerator<M, O> {
+impl<M: ModeMatch + Sync, O: ModeOrder + Sync> CandidateEnumerator for DefaultEnumerator<M, O> {
     type Iter<'a>
         = EnumeratorIter<'a>
     where

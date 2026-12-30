@@ -82,8 +82,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   candidate.declarations = Declarations::matching(sink.modes, None, candidate.mode, &same);
   ```
 
-  `Declarations` is `Copy` and there without `alloc`. It borrows the rule, so it and
-  `CandidateConfig` are no longer `Send` or `Sync`. A configuration can name more `sources`,
+  `Declarations` is `Copy` and there without `alloc`. It borrows the rule, which must be
+  `Sync`, so that it and `CandidateConfig` stay `Send` and `Sync`. So must an enumerator that
+  `negotiate` drives, and the rule and order of a `DefaultEnumerator`: one that holds a
+  `Cell` holds an atomic instead. A configuration can name more `sources`,
   and `Grouped` in its trace counts the matching entries.
 - **The mode that is checked is the one driven.** `negotiate` and `is_config_viable` take a
   mode listed with its pixels unrepeated (720x480i) in the form the link carries, so a

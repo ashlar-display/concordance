@@ -135,7 +135,7 @@ fn listed<'s, 'a: 's>(
 impl<E, En, R> NegotiatorBuilder<E, En, R>
 where
     E: ConstraintEngine,
-    En: CandidateEnumerator,
+    En: CandidateEnumerator + Sync,
     R: ConfigRanker<Warning = E::Warning>,
 {
     /// Runs the negotiation pipeline and returns a ranked list of viable configurations.
@@ -216,7 +216,9 @@ where
         let grouped = self.enumerator.group(sink.modes, &mut slots);
         debug_assert!(grouped.is_ok(), "{grouped:?} with a slot for each mode");
 
-        let one_mode = |a: &VideoMode, b: &VideoMode| self.enumerator.one_mode(a, b);
+        // Taken by itself, so that only the enumerator need be `Sync`.
+        let enumerator = &self.enumerator;
+        let one_mode = |a: &VideoMode, b: &VideoMode| enumerator.one_mode(a, b);
         let mut candidates = self.enumerator.enumerate(inputs, &slots).peekable();
         // An enumerator yields a mode's candidates together, so the mode that is checked and
         // its declarations are worked out once for each run of them.

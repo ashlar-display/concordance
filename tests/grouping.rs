@@ -1,11 +1,13 @@
 //! Grouping into the caller's slots, through the public API alone. Every test here runs in
 //! every build, with and without `alloc`, against the same expected values.
 
-use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator, SliceEnumerator};
+use concordance::enumerator::{
+    CandidateEnumerator, DefaultEnumerator, EnumeratorIter, SliceEnumerator,
+};
 use concordance::types::source::QuirkFlags;
 use concordance::{
-    CableCapabilities, CandidateConfig, Inputs, Limit, ModeSlot, SinkCapabilities, SinkModes,
-    SlotsTooSmall, SourceCapabilities, Violation, is_config_viable,
+    CableCapabilities, CandidateConfig, Declarations, Inputs, Limit, ModeSlot, SinkCapabilities,
+    SinkModes, SlotsTooSmall, SourceCapabilities, Violation, is_config_viable,
 };
 use display_types::cea861::{HdmiForumFrl, vic_to_mode};
 use display_types::{
@@ -262,6 +264,15 @@ fn a_plain_entry_drives_for_a_source_without_stereo() {
     // Where every entry is stereo, one of them is driven.
     let listed = [stereo.clone()];
     assert_drives(&enumerator, &listed, false, &[&stereo]);
+}
+
+/// An async caller holds these across an await in a future that is `Send`.
+#[test]
+fn candidates_and_their_iterator_are_send_and_sync() {
+    fn send_and_sync<T: Send + Sync>() {}
+    send_and_sync::<CandidateConfig<'_>>();
+    send_and_sync::<Declarations<'_>>();
+    send_and_sync::<EnumeratorIter<'_>>();
 }
 
 #[test]

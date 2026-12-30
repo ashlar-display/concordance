@@ -145,7 +145,7 @@ fn compressed(candidate: &CandidateConfig<'_>) -> bool {
 }
 
 /// The candidates of a `DefaultEnumerator`, from the slots it groups into.
-fn grouped<'a, M: ModeMatch, O: ModeOrder>(
+fn grouped<'a, M: ModeMatch + Sync, O: ModeOrder + Sync>(
     enumerator: &'a DefaultEnumerator<M, O>,
     inputs: Inputs<'a>,
     slots: &'a mut [ModeSlot],
