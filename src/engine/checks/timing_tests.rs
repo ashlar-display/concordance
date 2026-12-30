@@ -794,6 +794,20 @@ fn zero_forum_rate_leaves_the_vsdb_value() {
     ));
 }
 
+/// A caller's own facts can hold a 0, which `ForumFacts::from_blocks` leaves out.
+#[test]
+fn a_forum_rate_of_zero_in_the_callers_facts_states_no_value() {
+    let mut sink = sink_with_both_tmds_limits(165, 600);
+    sink.forum.as_mut().unwrap().max_tmds_mhz = Some(0);
+    assert!(matches!(
+        sink_verdict(&sink, &uhd60()),
+        Some(Violation::TmdsClockExceeded {
+            limit_khz: 165_000,
+            ..
+        })
+    ));
+}
+
 #[test]
 fn forum_rate_counts_without_scdc_by_default() {
     assert!(sink_verdict(&sink_without_scdc(300, 600), &uhd60()).is_none());
