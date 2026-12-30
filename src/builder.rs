@@ -1,5 +1,6 @@
 //! Pipeline builder for wiring together the three negotiation components.
 
+use alloc::vec;
 use alloc::vec::Vec;
 
 use display_types::{ModeSource, ResolvedDisplayConfig, format_default_range};
@@ -16,7 +17,7 @@ use crate::output::warning::TaggedViolation;
 pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W, V>>, Vec<RejectedConfig<V>>);
 use crate::ranker::policy::NegotiationPolicy;
 use crate::ranker::{ConfigRanker, DefaultRanker};
-use crate::types::{CandidateConfig, Declarations, Inputs, SinkCapabilities};
+use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkCapabilities};
 
 /// Wires the three pipeline components together and drives the negotiation run.
 ///
@@ -197,7 +198,12 @@ where
         let grouping = self.enumerator.grouping();
         let mut rejected: Vec<RejectedConfig<E::Violation>> = Vec::new();
 
-        for config in self.enumerator.enumerate(inputs) {
+        let mut slots = vec![ModeSlot::EMPTY; sink.modes.len()];
+        // A slot for each mode, so there is no shortage to report.
+        let grouped = self.enumerator.group(sink.modes, &mut slots);
+        debug_assert!(grouped.is_ok(), "{grouped:?} with a slot for each mode");
+
+        for config in self.enumerator.enumerate(inputs, &slots) {
             match self.engine.check(inputs, &config) {
                 Ok(warnings) => {
                     let mut trace = ReasoningTrace::new();

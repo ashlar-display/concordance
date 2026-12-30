@@ -43,11 +43,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   ```text
   // before
+  type Iter<'a>: Iterator<Item = CandidateConfig<'a>> where Self: 'a;
   fn enumerate<'a>(&'a self, sink: &'a SinkCapabilities, source: &'a SourceCapabilities,
                    cable: &'a CableCapabilities) -> Self::Iter<'a>;
-  // after
-  fn enumerate<'a>(&'a self, inputs: Inputs<'a>) -> Self::Iter<'a>;
+  // after: the iterator is `Clone`, and `slots` are those `group` filled
+  type Iter<'a>: Iterator<Item = CandidateConfig<'a>> + Clone where Self: 'a;
+  fn enumerate<'a>(&'a self, inputs: Inputs<'a>, slots: &'a [ModeSlot]) -> Self::Iter<'a>;
   ```
+- **The sink's declarations are grouped into slots the caller lends**, one `ModeSlot` each, so
+  that every build groups them alike. A caller that enumerates by hand groups first;
+  `negotiate` does both itself:
+
+  ```text
+  // before
+  let candidates = enumerator.enumerate(&sink, &source, &cable);
+  // after
+  let mut slots = [ModeSlot::EMPTY; 64];
+  enumerator.group(sink.modes, &mut slots)?;
+  let candidates = enumerator.enumerate(Inputs::new(&sink, &source, &cable), &slots);
+  ```
+
+  `CandidateEnumerator` has `group`, which by default leaves every entry by itself, and
+  `one_mode`, its grouping rule, by default `SameTiming`. An enumerator of your own that
+  does not group needs neither.
+- **`DefaultEnumerator` drives an entry that is not stereo** for a source whose `stereo` is
+  `false`, where the mode has one.
 - **The settings of the built-in rules are fields of `RuleOptions`**, which `Inputs` borrows:
   `Inputs::new` takes the defaults, and `with_rules` sets others, which `is_config_viable`, an
   engine and a negotiation then read alike. `RefreshRateCheck` and `TmdsClockCheck` are unit
@@ -259,6 +279,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `InterlaceCheck`, `StereoCheck`, `ScramblingCheck` and `SourceFormatCheck`.
+- `ModeSlot` and `SlotsTooSmall`; `enumerator::SameTiming`. `DefaultEnumerator` is there
+  without `alloc` too.
 - `Limit`, `Support`, `UnknownLimits` and `SourceUnknownCheck`; `SourceCapabilities::unknown`
   and its `with_*` methods; `DscCapabilities::new`.
 - `SinkConversion`, the choices of `SinkCapabilities::from_display`:

@@ -11,16 +11,18 @@
 //! # Feature flags
 //!
 //! - **`std`** *(default)* — enables `std`-dependent types; implies `alloc`.
-//! - **`alloc`** — enables the ranked iterator, `ReasoningTrace`, and `DefaultEnumerator`.
+//! - **`alloc`** — enables the ranked iterator and `ReasoningTrace`.
 //! - **`serde`** — the data that owns its values (capabilities, settings, policy and
 //!   results) derives `Serialize` and `Deserialize`. A value that only borrows is not
 //!   deserialized, and the components are not serialized. The `Warnings` and `Violations`
 //!   a check returns are not serialized, while a negotiated configuration's warnings and
 //!   a rejection's violations are.
 //!
-//! Without `alloc`, [`is_config_viable`], [`enumerator::CandidateEnumerator`], and
-//! [`SliceEnumerator`][enumerator::SliceEnumerator] are available. The capability types hold
-//! the same fields and every check gives the same verdict in every build.
+//! Without `alloc`, [`is_config_viable`] and the enumerators
+//! ([`DefaultEnumerator`][enumerator::DefaultEnumerator], which works on the caller's
+//! [`ModeSlot`]s, and [`SliceEnumerator`][enumerator::SliceEnumerator]) are available. The
+//! capability types hold the same fields and every check gives the same verdict in every
+//! build.
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
@@ -55,8 +57,9 @@ pub use error::Error;
 pub use output::warning::{LimitSource, TaggedViolation, UnknownLimits, Violation, Warning};
 pub use probe::is_config_viable;
 pub use types::{
-    CableCapabilities, CandidateConfig, Declarations, ForumFacts, Inputs, Limit, RuleOptions,
-    SinkCapabilities, SinkModes, SinkPreference, SourceCapabilities, Support,
+    CableCapabilities, CandidateConfig, Declarations, ForumFacts, Inputs, Limit, ModeSlot,
+    RuleOptions, SinkCapabilities, SinkModes, SinkPreference, SlotsTooSmall, SourceCapabilities,
+    Support,
 };
 
 #[cfg(any(feature = "alloc", feature = "std"))]

@@ -9,8 +9,8 @@
 use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use concordance::output::trace::DecisionStep;
 use concordance::{
-    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SinkConversion,
-    SourceCapabilities, Support, TaggedViolation, Violation,
+    CableCapabilities, Inputs, Limit, ModeSlot, NegotiatorBuilder, SinkCapabilities,
+    SinkConversion, SourceCapabilities, Support, TaggedViolation, Violation,
 };
 use display_types::SinkInterface;
 use display_types::cea861::{Cea861Capabilities, Cea861Flags, HdmiForumFrl, vic_to_mode};
@@ -204,8 +204,10 @@ fn assert_dtd_joins_its_vic(mode: VideoMode, vic: u8) {
     let cable = CableCapabilities::unconstrained();
 
     let enumerator = DefaultEnumerator::default();
+    let mut slots = [ModeSlot::EMPTY; 2];
+    enumerator.group(sink.modes, &mut slots).expect("two slots");
     let mut candidates = enumerator
-        .enumerate(Inputs::new(&sink, &source, &cable))
+        .enumerate(Inputs::new(&sink, &source, &cable), &slots)
         .peekable();
     assert!(candidates.peek().is_some());
     for candidate in candidates {
@@ -248,8 +250,12 @@ fn modes_of<E: CandidateEnumerator>(
 ) -> Vec<(Option<ModeSource>, usize)> {
     let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
+    let mut slots = vec![ModeSlot::EMPTY; sink.modes.len()];
+    enumerator
+        .group(sink.modes, &mut slots)
+        .expect("a slot each");
     let mut modes: Vec<_> = enumerator
-        .enumerate(Inputs::new(sink, &source, &cable))
+        .enumerate(Inputs::new(sink, &source, &cable), &slots)
         .map(|c| (c.mode.source, c.declarations.iter().count()))
         .collect();
     modes.dedup();
