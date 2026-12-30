@@ -172,6 +172,13 @@ pub struct SourceCapabilities {
     pub dsc: Support<DscCapabilities>,
 
     /// Whether the source can run a variable refresh rate, and how far.
+    ///
+    /// An [`Unknown`][Support::Unknown] one is taken to have it: a configuration's
+    /// `resolved.vrr` can be [`Vrr::Permitted`][display_types::Vrr::Permitted] with no warning.
+    /// Only where VRR is asked for, and the configuration is
+    /// [`Vrr::Enabled`][display_types::Vrr::Enabled], does it carry
+    /// [`Warning::SourceUnknown`][crate::Warning::SourceUnknown]. A caller that offers VRR for
+    /// a configuration that is `Permitted` has to know that its source has it.
     pub vrr: Support<SourceVrr>,
 
     /// Whether the source can scramble a TMDS link. `true` unless stated otherwise.

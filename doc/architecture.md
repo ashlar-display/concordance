@@ -853,6 +853,10 @@ can offer it: `Permitted(range)`, or `Enabled(range)` where `SignalRequest::vrr`
 carries `Warning::VrrNotPossible`. A `Derived::Vrr` step says why, where VRR is asked for or
 the sink's HDMI Forum block states a minimum above 0. The range is read from that block only.
 
+A source whose `vrr` is `Support::Unknown` is taken to have VRR: a configuration can be
+`Permitted` with no warning, and only an `Enabled` one carries `Warning::SourceUnknown`. A
+caller that offers VRR for a `Permitted` configuration has to know that its source has it.
+
 The conditions, in order; the first that fails is the `VrrObstacle`. Rates are the mode's in
 whole hertz, except where "exact" is said. The sink's **maximum** is the block's if 100 Hz or
 more; else, under `VrrNoMaximum::RangeLimits`, that of its range limits, if they state one

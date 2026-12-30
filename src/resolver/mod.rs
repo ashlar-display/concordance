@@ -131,7 +131,10 @@ pub trait Recorder<W> {
 ///   [`Vrr::Permitted`][display_types::Vrr::Permitted], each with the range; where it cannot,
 ///   [`Vrr::No`][display_types::Vrr::No], with [`Warning::VrrNotPossible`] if asked for. The
 ///   conditions are those of [`VrrObstacle`][crate::VrrObstacle]; the range is from the
-///   sink's lowest rate, or what `vrr_minimum` makes of it, to the mode's rate.
+///   sink's lowest rate, or what `vrr_minimum` makes of it, to the mode's rate. A source
+///   whose [`vrr`][crate::SourceCapabilities::vrr] is unknown is taken to have it, so
+///   `Permitted` says nothing of the source and comes with no warning; only `Enabled` carries
+///   [`Warning::SourceUnknown`].
 /// - **ALLM:** off, unless it is asked for
 ///   ([`SignalRequest::allm`][crate::SignalRequest::allm]) and an HDMI sink declares it
 ///   ([`ForumFacts::allm`][crate::ForumFacts::allm]); asked for and not declared, off with
