@@ -19,6 +19,7 @@ fn config(mode: &VideoMode) -> CandidateConfig<'_> {
         color_encoding: ColorFormat::Rgb444,
         bit_depth: ColorBitDepth::Depth8,
         link: display_types::LinkMode::Tmds,
+        widened_repetition: None,
     }
 }
 

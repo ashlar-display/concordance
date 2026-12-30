@@ -2,12 +2,12 @@
 
 use display_types::{ModeMatchExt, VideoMode};
 
-use crate::checked_mode::checked_mode;
+use crate::checked_mode::Driven;
 use crate::engine::ConstraintEngine;
 use crate::engine::DefaultConstraintEngine;
 use crate::enumerator::SameTiming;
 use crate::output::warning::{TaggedViolation, Violation, Warning};
-use crate::types::{CandidateConfig, Declarations, Inputs};
+use crate::types::{CandidateConfig, Inputs};
 
 /// Determines whether a specific configuration is viable for the given inputs.
 ///
@@ -16,7 +16,7 @@ use crate::types::{CandidateConfig, Declarations, Inputs};
 ///
 /// The candidate's [`declarations`][CandidateConfig::declarations] are set from
 /// `inputs.sink`, whatever `config` holds there: the entries that are its mode, by
-/// [`SameTiming`] ([`Declarations::matching`]). The mode that is checked is the one a
+/// [`SameTiming`] ([`Declarations::matching`][crate::Declarations::matching]). The mode that is checked is the one a
 /// negotiation would drive: where `config.mode` states no pixel clock, with the timing of a
 /// matching declaration, and as the link carries it, with its pixels repeated.
 ///
@@ -38,13 +38,11 @@ pub fn is_config_viable(
     config: &CandidateConfig<'_>,
 ) -> crate::engine::CheckResult<Warning, TaggedViolation<Violation>> {
     let one_mode = |a: &VideoMode, b: &VideoMode| SameTiming.same(a, b);
-    let checked = checked_mode(inputs.sink.modes, None, config.mode, &one_mode);
-    let mode = checked.as_ref().unwrap_or(config.mode);
-    let candidate = CandidateConfig {
-        mode,
-        declarations: Declarations::matching(inputs.sink.modes, None, mode, &one_mode),
-        ..*config
-    };
+    let modes = inputs.sink.modes;
+    let driven = Driven::of(modes, None, config.mode, &one_mode);
+    let candidate = driven
+        .prepare(modes, None, config.mode, &one_mode)
+        .apply(config);
     DefaultConstraintEngine::default().check(inputs, &candidate)
 }
 

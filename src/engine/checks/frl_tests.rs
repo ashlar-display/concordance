@@ -158,6 +158,7 @@ fn check_dsc(
             color_encoding: display_types::ColorFormat::Rgb444,
             bit_depth: display_types::ColorBitDepth::Depth8,
             link: link(frl_rate, dsc_enabled),
+            widened_repetition: None,
         },
     )
 }

@@ -16,6 +16,7 @@ fn new_matches_struct_literal() {
         color_encoding: ColorFormat::Rgb444,
         bit_depth: ColorBitDepth::Depth8,
         link: display_types::LinkMode::Tmds,
+        widened_repetition: None,
     };
     assert_eq!(via_new, via_literal);
 }

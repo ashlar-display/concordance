@@ -33,6 +33,7 @@ fn config(mode: &VideoMode) -> CandidateConfig<'_> {
         color_encoding: ColorFormat::Rgb444,
         bit_depth: ColorBitDepth::Depth8,
         link: display_types::LinkMode::Tmds,
+        widened_repetition: None,
     }
 }
 
@@ -60,6 +61,7 @@ fn tmds_check(
             color_encoding: encoding,
             bit_depth: depth,
             link: link(frl_rate),
+            widened_repetition: None,
         },
     )
 }
@@ -534,6 +536,7 @@ fn pixel_clock_check_applies_to_frl_candidate() {
             color_encoding: ColorFormat::Rgb444,
             bit_depth: ColorBitDepth::Depth8,
             link: link(HdmiForumFrl::Rate12Gbps4Lanes),
+            widened_repetition: None,
         },
     );
     assert!(matches!(

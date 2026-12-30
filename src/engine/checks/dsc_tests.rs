@@ -31,6 +31,7 @@ fn config_dsc(mode: &VideoMode, dsc_enabled: bool) -> CandidateConfig<'_> {
         color_encoding: ColorFormat::Rgb444,
         bit_depth: ColorBitDepth::Depth8,
         link: link(FrlRate::Rate12Gbps4Lanes, dsc_enabled),
+        widened_repetition: None,
     }
 }
 

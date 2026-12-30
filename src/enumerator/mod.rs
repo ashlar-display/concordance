@@ -215,6 +215,7 @@ impl<'a> Iterator for EnumeratorIter<'a> {
             color_encoding: self.encodings[self.enc_idx],
             bit_depth: self.depths[self.enc_idx][self.dep_idx],
             link: self.links[self.link_idx],
+            widened_repetition: None,
         };
 
         // Advance odometer, innermost (link) first.

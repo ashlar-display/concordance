@@ -23,6 +23,7 @@ fn config(mode: &'_ VideoMode, encoding: ColorFormat, depth: ColorBitDepth) -> C
         color_encoding: encoding,
         bit_depth: depth,
         link: display_types::LinkMode::Tmds,
+        widened_repetition: None,
     }
 }
 

@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use display_types::{ColorBitDepth, ColorFormat, LinkMode, VideoMode};
+use display_types::{ColorBitDepth, ColorFormat, LinkMode, PixelRepetition, VideoMode};
 
 use crate::types::slot::VicPair;
 use crate::types::{ModeSlot, SinkModes};
@@ -261,6 +261,12 @@ pub struct CandidateConfig<'a> {
 
     /// The link: TMDS, or FRL at a rate, with or without compression.
     pub link: LinkMode,
+
+    /// The extra copies of each pixel that widening [`mode`][Self::mode] to the form the link
+    /// carries added, which the mode does not show afterwards; `None` for a mode that was not
+    /// widened. The negotiator and [`is_config_viable`][crate::is_config_viable] set it where
+    /// they widen; a configuration states at least this many.
+    pub widened_repetition: Option<PixelRepetition>,
 }
 
 impl<'a> CandidateConfig<'a> {
@@ -280,6 +286,7 @@ impl<'a> CandidateConfig<'a> {
             color_encoding,
             bit_depth,
             link,
+            widened_repetition: None,
         }
     }
 
