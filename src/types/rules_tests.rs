@@ -57,6 +57,16 @@ fn the_defaults_are_those_of_the_types() {
         hdr_at_8_bits: HdrAt8Bits::default(),
         bt2020_gate: Bt2020Gate::default(),
         hdr_colorimetry: HdrColorimetry::default(),
+        vrr_range_values: VrrRangeValues::default(),
+        vrr_on_tmds: VrrOnTmds::default(),
+        vrr_interlaced: VrrInterlaced::default(),
+        vrr_below_720_lines: VrrBelow720Lines::default(),
+        vrr_below_50_hz: VrrBelow50Hz::default(),
+        vrr_at_minimum: VrrAtMinimum::default(),
+        vrr_above_maximum: VrrAboveMaximum::default(),
+        vrr_margin: VrrMargin::default(),
+        vrr_no_maximum: VrrNoMaximum::default(),
+        vrr_minimum: VrrMinimum::default(),
     };
     assert_eq!(RuleOptions::new(), of_the_types);
     assert_eq!(RuleOptions::default(), of_the_types);
@@ -98,7 +108,17 @@ fn every_setting_is_read_back() {
         .with_hdr_metadata_type1(HdrMetadataType1::NotRequired)
         .with_hdr_at_8_bits(HdrAt8Bits::Refused)
         .with_bt2020_gate(Bt2020Gate::HdrDeclared)
-        .with_hdr_colorimetry(HdrColorimetry::Bt2020);
+        .with_hdr_colorimetry(HdrColorimetry::Bt2020)
+        .with_vrr_range_values(VrrRangeValues::UsualOnly)
+        .with_vrr_on_tmds(VrrOnTmds::FrlOnly)
+        .with_vrr_interlaced(VrrInterlaced::Permitted)
+        .with_vrr_below_720_lines(VrrBelow720Lines::Permitted)
+        .with_vrr_below_50_hz(VrrBelow50Hz::Refused)
+        .with_vrr_at_minimum(VrrAtMinimum::Permitted)
+        .with_vrr_above_maximum(VrrAboveMaximum::Permitted)
+        .with_vrr_margin(VrrMargin::Rate110Percent)
+        .with_vrr_no_maximum(VrrNoMaximum::RangeLimits)
+        .with_vrr_minimum(VrrMinimum::HalvedAtDouble);
     let written = serde_json::json!({
         "refresh_rate_comparison": "OnePercent",
         "inverted_range": "AsWritten",
@@ -122,6 +142,16 @@ fn every_setting_is_read_back() {
         "hdr_at_8_bits": "Refused",
         "bt2020_gate": "HdrDeclared",
         "hdr_colorimetry": "Bt2020",
+        "vrr_range_values": "UsualOnly",
+        "vrr_on_tmds": "FrlOnly",
+        "vrr_interlaced": "Permitted",
+        "vrr_below_720_lines": "Permitted",
+        "vrr_below_50_hz": "Refused",
+        "vrr_at_minimum": "Permitted",
+        "vrr_above_maximum": "Permitted",
+        "vrr_margin": "Rate110Percent",
+        "vrr_no_maximum": "RangeLimits",
+        "vrr_minimum": "HalvedAtDouble",
     });
     assert_eq!(serde_json::to_value(rules).unwrap(), written);
     assert_eq!(
@@ -172,4 +202,43 @@ fn each_derived_value_setting_has_its_setter() {
     let mut expected = new;
     expected.hdr_colorimetry = HdrColorimetry::Bt2020;
     assert_eq!(new.with_hdr_colorimetry(HdrColorimetry::Bt2020), expected);
+    let mut expected = new;
+    expected.vrr_range_values = VrrRangeValues::UsualOnly;
+    assert_eq!(
+        new.with_vrr_range_values(VrrRangeValues::UsualOnly),
+        expected
+    );
+    let mut expected = new;
+    expected.vrr_on_tmds = VrrOnTmds::FrlOnly;
+    assert_eq!(new.with_vrr_on_tmds(VrrOnTmds::FrlOnly), expected);
+    let mut expected = new;
+    expected.vrr_interlaced = VrrInterlaced::Permitted;
+    assert_eq!(new.with_vrr_interlaced(VrrInterlaced::Permitted), expected);
+    let mut expected = new;
+    expected.vrr_below_720_lines = VrrBelow720Lines::Permitted;
+    assert_eq!(
+        new.with_vrr_below_720_lines(VrrBelow720Lines::Permitted),
+        expected
+    );
+    let mut expected = new;
+    expected.vrr_below_50_hz = VrrBelow50Hz::Refused;
+    assert_eq!(new.with_vrr_below_50_hz(VrrBelow50Hz::Refused), expected);
+    let mut expected = new;
+    expected.vrr_at_minimum = VrrAtMinimum::Permitted;
+    assert_eq!(new.with_vrr_at_minimum(VrrAtMinimum::Permitted), expected);
+    let mut expected = new;
+    expected.vrr_above_maximum = VrrAboveMaximum::Permitted;
+    assert_eq!(
+        new.with_vrr_above_maximum(VrrAboveMaximum::Permitted),
+        expected
+    );
+    let mut expected = new;
+    expected.vrr_margin = VrrMargin::Rate110Percent;
+    assert_eq!(new.with_vrr_margin(VrrMargin::Rate110Percent), expected);
+    let mut expected = new;
+    expected.vrr_no_maximum = VrrNoMaximum::RangeLimits;
+    assert_eq!(new.with_vrr_no_maximum(VrrNoMaximum::RangeLimits), expected);
+    let mut expected = new;
+    expected.vrr_minimum = VrrMinimum::HalvedAtDouble;
+    assert_eq!(new.with_vrr_minimum(VrrMinimum::HalvedAtDouble), expected);
 }

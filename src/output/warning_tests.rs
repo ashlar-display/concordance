@@ -293,3 +293,29 @@ fn what_a_source_cannot_do_is_said_in_words() {
 fn an_assumed_sink_limit_is_said_to_be_one() {
     assert_eq!(format!("{}", LimitSource::SinkAssumed), "assumed sink");
 }
+
+#[test]
+fn each_vrr_obstacle_is_named() {
+    for (obstacle, text) in [
+        (VrrObstacle::Dvi, "a DVI sink"),
+        (VrrObstacle::Source, "the source has no VRR"),
+        (VrrObstacle::NoRange, "the sink states no minimum rate"),
+        (
+            VrrObstacle::RangeValues,
+            "the sink's range has a value out of the usual range",
+        ),
+        (VrrObstacle::TmdsLink, "a TMDS link"),
+        (VrrObstacle::Interlaced, "an interlaced mode"),
+        (VrrObstacle::FewLines, "fewer than 720 lines"),
+        (VrrObstacle::NoRate, "the mode states no refresh rate"),
+        (VrrObstacle::LowRate, "a rate below 50 Hz"),
+        (
+            VrrObstacle::AtMinimum,
+            "a rate not above the sink's minimum",
+        ),
+        (VrrObstacle::AboveMaximum, "a rate above the sink's maximum"),
+        (VrrObstacle::Narrow, "the sink's range is too narrow"),
+    ] {
+        assert_eq!(alloc::format!("{obstacle}"), text);
+    }
+}

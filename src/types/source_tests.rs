@@ -10,6 +10,7 @@ fn new_states_the_link_rates_and_nothing_else() {
     );
     assert_eq!(src.formats, Limit::Unknown);
     assert_eq!(src.dsc, Support::Unknown);
+    assert_eq!(src.vrr, Support::Unknown);
     assert!(src.scrambling);
     assert!(!src.stereo);
     assert!(src.interlace);
@@ -24,6 +25,7 @@ fn unknown_is_the_default_and_states_nothing() {
     assert_eq!(src.max_frl_rate, Limit::Unknown);
     assert_eq!(src.formats, Limit::Unknown);
     assert_eq!(src.dsc, Support::Unknown);
+    assert_eq!(src.vrr, Support::Unknown);
     assert!(src.scrambling);
     assert!(!src.stereo);
     assert!(src.interlace);
@@ -67,6 +69,17 @@ fn each_with_method_sets_its_own_field() {
             ..with_dsc
         },
         base
+    );
+    let stretching = Support::Yes(SourceVrr::new(Some(2250)));
+    assert_eq!(
+        SourceVrr::new(Some(2250)),
+        SourceVrr {
+            max_v_total: Some(2250)
+        }
+    );
+    assert_eq!(
+        base.with_vrr(stretching),
+        expected(|s| s.vrr = Support::Yes(SourceVrr::new(Some(2250))))
     );
     assert_eq!(
         base.with_scrambling(false),
@@ -126,6 +139,7 @@ fn every_field_survives_a_round_trip() {
     let src = SourceCapabilities::new(600_000, HdmiForumFrl::Rate12Gbps4Lanes)
         .with_formats(Limit::Known(formats))
         .with_dsc(Support::Yes(DscCapabilities::new(true, 4, 128)))
+        .with_vrr(Support::Yes(SourceVrr::new(Some(32_767))))
         .with_scrambling(false)
         .with_stereo(true)
         .with_interlace(false)

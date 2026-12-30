@@ -156,6 +156,62 @@ impl core::fmt::Display for HdrMissing {
     }
 }
 
+/// Why a configuration cannot run with a variable refresh rate: the first condition that
+/// fails, in the order of the variants.
+///
+/// The settings named are those of [`RuleOptions`][crate::RuleOptions].
+#[non_exhaustive]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum VrrObstacle {
+    /// The sink is a DVI one.
+    Dvi,
+    /// The source states that it has no VRR
+    /// ([`SourceCapabilities::vrr`][crate::SourceCapabilities::vrr]).
+    Source,
+    /// The sink's HDMI Forum block states no minimum rate, or 0, or the sink has no such
+    /// block.
+    NoRange,
+    /// A value of the block's range is one `vrr_range_values` refuses.
+    RangeValues,
+    /// The link is TMDS, and `vrr_on_tmds` gives VRR to FRL only.
+    TmdsLink,
+    /// The mode is interlaced (`vrr_interlaced`).
+    Interlaced,
+    /// The mode has fewer than 720 active lines (`vrr_below_720_lines`).
+    FewLines,
+    /// The mode states no refresh rate.
+    NoRate,
+    /// The mode's rate is below 50 Hz (`vrr_below_50_hz`).
+    LowRate,
+    /// The mode's rate is not above the sink's minimum (`vrr_at_minimum`).
+    AtMinimum,
+    /// The mode's rate is above the sink's maximum (`vrr_above_maximum`).
+    AboveMaximum,
+    /// The sink's range is too narrow (`vrr_margin`).
+    Narrow,
+}
+
+/// The condition in words.
+impl core::fmt::Display for VrrObstacle {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Dvi => "a DVI sink",
+            Self::Source => "the source has no VRR",
+            Self::NoRange => "the sink states no minimum rate",
+            Self::RangeValues => "the sink's range has a value out of the usual range",
+            Self::TmdsLink => "a TMDS link",
+            Self::Interlaced => "an interlaced mode",
+            Self::FewLines => "fewer than 720 lines",
+            Self::NoRate => "the mode states no refresh rate",
+            Self::LowRate => "a rate below 50 Hz",
+            Self::AtMinimum => "a rate not above the sink's minimum",
+            Self::AboveMaximum => "a rate above the sink's maximum",
+            Self::Narrow => "the sink's range is too narrow",
+        })
+    }
+}
+
 /// The type of [`TaggedViolation::rule`], behind an alias because serde's derive takes a
 /// field written `&'static str` to borrow from its input, and would then deserialize it,
 /// and every type holding it, from `'static` input only.

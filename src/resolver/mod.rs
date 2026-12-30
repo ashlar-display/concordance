@@ -30,6 +30,7 @@ mod derived;
 mod range;
 mod repetition;
 mod transfer;
+mod vrr;
 
 pub use allm::AllmReason;
 pub use aspect::{AspectChoice, AspectReason};
@@ -38,6 +39,10 @@ pub use derived::Derived;
 pub use range::{DviCeRange, RangeReason, RgbRange, YcbcrRange};
 pub use repetition::RepetitionReason;
 pub use transfer::{HdrAt8Bits, HdrBt2020, HdrEotfGate, HdrMetadataType1, TransferReason};
+pub use vrr::{
+    VrrAboveMaximum, VrrAtMinimum, VrrBelow50Hz, VrrBelow720Lines, VrrInterlaced, VrrMargin,
+    VrrMinimum, VrrNoMaximum, VrrOnTmds, VrrRangeValues,
+};
 // The negotiator needs `alloc`, and asks.
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub(crate) use repetition::allows;
@@ -120,6 +125,10 @@ pub trait Recorder<W> {
 ///   A caller that wants both or neither reads [`Warning::HdrNotPermitted`] and asks again
 ///   without the colorimetry, or leaves the colorimetry standard and sets
 ///   [`HdrColorimetry::Bt2020`], which follows a kept transfer function only.
+/// - **VRR:** [`Vrr::Permitted`][display_types::Vrr::Permitted] with the range the
+///   configuration could run in, else [`Vrr::No`][display_types::Vrr::No]. The conditions are
+///   those of [`VrrObstacle`][crate::VrrObstacle]; the range is from the sink's lowest rate,
+///   or what `vrr_minimum` makes of it, to the mode's rate.
 /// - **ALLM:** off, unless it is asked for
 ///   ([`SignalRequest::allm`][crate::SignalRequest::allm]) and an HDMI sink declares it
 ///   ([`ForumFacts::allm`][crate::ForumFacts::allm]); asked for and not declared, off with
@@ -206,6 +215,7 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
             record,
         );
         let colorimetry = colorimetry::derive(inputs, candidate.color_encoding, transfer, record);
+        let vrr = vrr::derive(inputs, &mode, candidate.link);
         let allm = allm::derive(inputs, record);
         ResolvedDisplayConfig::new(
             mode,
@@ -217,6 +227,7 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
         .with_transfer(transfer)
         .with_colorimetry(colorimetry)
         .with_allm(allm)
+        .with_vrr(vrr)
         .with_pixel_repetition(repetition)
     }
 }
