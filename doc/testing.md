@@ -107,7 +107,9 @@ like the code they test, as are the enumerator's and the sink's conversion and o
 tests of the engine, `is_config_viable` and the rules need `alloc` too; in every build run the
 tests of the individual constraint checks, the FRL capacity check among them, `CheckResult`,
 the FRL model, `ForumFacts` and the input types, and the README's probe example, which runs
-`is_config_viable` without an allocator. A test that needs a list builds it with `alloc` in
+`is_config_viable` without an allocator. `tests/grouping.rs` runs in every build against one
+set of expected values: grouping into the caller's slots, the modes driven, and the probe's
+verdicts. A test that needs a list builds it with `alloc` in
 every build: the unit tests link it.
 The bare `no_std` and `alloc`-only builds are compiled for `thumbv7em-none-eabi`, which has no
 `std`.

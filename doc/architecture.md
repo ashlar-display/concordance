@@ -291,13 +291,32 @@ Determines whether a given configuration is valid for the supplied sink, source,
 Returns structured violations, not just a boolean.
 
 The default implementation enforces HDMI rules, in this order
-(`engine::checks::DEFAULT_CHECKS`): the source's interlace and stereo, FRL ceiling, refresh
+(`engine::checks::DEFAULT_CHECKS`): the sink listing the mode, the source's interlace and stereo, FRL ceiling, refresh
 rate range, pixel clock ceiling, TMDS clock ceiling, scrambling, colour encoding, bit depth,
 the source's format, DSC, FRL capacity (the costliest, and a candidate rejected for a more
 basic reason is reported for that reason), and last the unknown limits of the source, a rule
 that refuses nothing: a check list without it loses `Warning::SourceUnknown`. Callers can
 wrap or replace it to add vendor-specific constraint rules (e.g. platform bandwidth caps,
 quirk overrides) without touching the rest of the pipeline.
+
+`ModeListedCheck` refuses a mode the sink does not list
+(`Violation::ModeNotListed`), unless the source sets `QuirkFlags::ACCEPT_UNLISTED_MODES`: for
+a custom mode, a fallback for a sink with no readable EDID, or a caller's own list in
+`SliceEnumerator`. A mode is listed where an entry of `SinkCapabilities::modes` is equal to
+it, is one mode with it under the grouping rule (`SameTiming` by default), or is of the same
+VIC with the same stereo signalling, so 59.94 Hz is listed by its VIC's 60 Hz entry, and a
+mode that states no aspect by a 16:9 one. `Declarations::matching` gives those entries, and
+every rule that asks what the sink declared reads them from
+`CandidateConfig::declarations`. Refusing is chosen: one driver was found to do it
+(Amlogic's), and the Linux DRM drivers accept a mode userspace supplies.
+
+`negotiate` and `is_config_viable` set the declarations, and check the mode that would be
+driven: a mode listed with its pixels unrepeated in the form the link carries, and a mode
+without a pixel clock with the timing of a matching declaration that has one (at its exact
+rate first, then not stereo, then of the VIC it carries, then by `DetailOrder`). Where none
+has, the rate checks take an estimate and an accepted configuration carries
+`Warning::TimingEstimated`. A caller of a constraint engine alone sets
+`CandidateConfig::declarations` itself; `CandidateConfig::new` takes the mode as listed.
 
 What a source states it cannot do is refused, each by a rule of its own:
 
@@ -319,10 +338,8 @@ as they do.
 Where drivers differ, the built-in rules take a setting, a field of `RuleOptions`:
 
 - The refresh rate check bounds only a mode the sink does not list
-  (`refresh_rate_scope`: `RangeLimitScope::Unlisted`; `All` bounds listed modes too). A mode
-  is listed if it matches an entry of `SinkCapabilities::modes` in size, scan, stereo mode and
-  refresh rate to the whole hertz, and, where it gives a pixel clock, in blanking and in
-  clock to within 1000/1001. Under
+  (`refresh_rate_scope`: `RangeLimitScope::Unlisted`; `All` bounds listed modes too), and so
+  only one the source accepts unlisted. Under
   `Unlisted` a negotiation over the sink's list rejects nothing by the range and reports no
   inverted one. It compares a mode's rate with the sink's whole-hertz limits as
   `refresh_rate_comparison` says (`RoundedHz` by default, `OnePercent`, `TruncatedHz`), each
@@ -413,6 +430,9 @@ let mode = vic_to_mode(97).expect("VIC 97 is in the table");
 
 VIC numbers for common modes: 16 = 1080p@60, 31 = 1080p@50, 93 = 4K@24, 97 = 4K@60,
 107 = 4K@120 (via FRL). The full table is in `display-types/src/cea861/vic_table.rs`.
+
+A mode that is not in `SinkCapabilities::modes` is refused unless the source sets
+`QuirkFlags::ACCEPT_UNLISTED_MODES`.
 
 **Non-CTA / custom timings** — use `VideoMode::new` followed by `.with_pixel_clock` if the
 exact clock is known:
@@ -889,8 +909,9 @@ the previous optimistic behavior.
   Derived operations live as free functions in separate modules, not as methods on the struct.
 - **Tiered resource model** — three audiences are explicitly supported, each with its own
   build profile:
-  - `no_std`, no alloc, no copy — `is_config_viable` borrows all inputs and returns
-    structured violations with no heap use. Targets firmware and embedded consumers.
+  - `no_std`, no alloc, no copy — grouping into the caller's slots, enumeration and
+    `is_config_viable` borrow all inputs and return structured violations with no heap use.
+    Targets firmware and embedded consumers.
   - `no_std + alloc` — the ranked iterator and `ReasoningTrace` require allocation but
     avoid unnecessary copies; inputs are still borrowed throughout.
   - `std` — full feature set; additive on top of `alloc`.
