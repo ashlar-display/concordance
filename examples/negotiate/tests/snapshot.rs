@@ -13,16 +13,19 @@ use std::path::{Path, PathBuf};
 
 use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
 use concordance::output::trace::DecisionStep;
-use concordance::resolver::{AspectReason, RangeReason, RepetitionReason};
+use concordance::resolver::{
+    AllmReason, AspectReason, ColorimetryReason, RangeReason, RepetitionReason, TransferReason,
+};
 use concordance::types::source::DscCapabilities;
 use concordance::{
-    CableCapabilities, Derived, Inputs, Limit, NegotiatorBuilder, SinkBuildWarning,
-    SinkCapabilities, SinkConversion, SourceCapabilities, Support, UnknownLimits, Warning,
-    ranker::policy::NegotiationPolicy,
+    CableCapabilities, Derived, HdrMissing, Inputs, Limit, NegotiatorBuilder, SignalRequest,
+    SinkBuildWarning, SinkCapabilities, SinkConversion, SourceCapabilities, Support, UnknownLimits,
+    Warning, ranker::policy::NegotiationPolicy,
 };
 use display_types::SinkInterface;
 use display_types::cea861::{
-    AudioFormat, AudioFormatInfo, AudioSampleRates, ForumBlocks, HdmiForumFrl, ShortAudioDescriptor,
+    AudioFormat, AudioFormatInfo, AudioSampleRates, ForumBlocks, HdmiForumFrl, HdrEotf,
+    ShortAudioDescriptor,
 };
 use display_types::{
     ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DescriptorPlace,
@@ -51,12 +54,18 @@ struct Source {
     capabilities: SourceCapabilities,
     /// How many lines of each preset's list the file holds, `None` for all of them.
     cut: Option<usize>,
+    /// What is asked to be sent.
+    request: SignalRequest,
 }
+
+/// The name of the source that asks for HDR10 and ALLM. It is negotiated for the EDIDs that
+/// declare an HDR transfer function only.
+const HDR10: &str = "hdmi21-hdr10";
 
 /// The sources negotiated for. Three state everything and do not compress: a name, the TMDS
 /// limit in kHz and the FRL rate. `frl24dsc` compresses and `unknown` states nothing; their
-/// lists are long and cut.
-fn sources() -> [Source; 5] {
+/// lists are long and cut. `hdmi21-hdr10` is `hdmi21` asking for PQ, BT.2020 and ALLM.
+fn sources() -> [Source; 6] {
     let stating = |max_tmds_khz, max_frl| {
         SourceCapabilities::new(max_tmds_khz, max_frl)
             .with_formats(Limit::Known(every_format()))
@@ -66,7 +75,12 @@ fn sources() -> [Source; 5] {
         name,
         capabilities: stating(max_tmds_khz, max_frl),
         cut: None,
+        request: SignalRequest::new(),
     };
+    let hdr10 = SignalRequest::new()
+        .with_transfer(Eotf::Pq)
+        .with_colorimetry(SignalColorimetry::Bt2020)
+        .with_allm(true);
     [
         whole("hdmi21", 600_000, HdmiForumFrl::Rate12Gbps4Lanes),
         whole("tmds340", 340_000, HdmiForumFrl::NotSupported),
@@ -76,11 +90,17 @@ fn sources() -> [Source; 5] {
             capabilities: stating(600_000, HdmiForumFrl::Rate6Gbps4Lanes)
                 .with_dsc(Support::Yes(DscCapabilities::new(true, 8, 192))),
             cut: Some(CUT),
+            request: SignalRequest::new(),
         },
         Source {
             name: "unknown",
             capabilities: SourceCapabilities::unknown(),
             cut: Some(CUT),
+            request: SignalRequest::new(),
+        },
+        Source {
+            request: hdr10,
+            ..whole(HDR10, 600_000, HdmiForumFrl::Rate12Gbps4Lanes)
         },
     ]
 }
@@ -122,10 +142,17 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
         // driver would take them as DVI (`doc/testing.md`).
         let (sink, warnings) =
             SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
+        let hdr = HdrEotf::HDR.union(HdrEotf::ST2084).union(HdrEotf::HLG);
+        let declares_hdr = sink
+            .hdr_static
+            .is_some_and(|block| block.eotf.intersects(hdr));
         for source in sources() {
+            if source.name == HDR10 && !declares_hdr {
+                continue;
+            }
             expected.insert(
                 format!("{stem}.{}.txt", source.name),
-                snapshot(&sink, &warnings, &source.capabilities, source.cut),
+                snapshot(&sink, &warnings, &source),
             );
         }
     }
@@ -249,12 +276,7 @@ fn only_in<'a>(lines: &[&'a str], other: &[&str]) -> Vec<(usize, &'a str)> {
 }
 
 /// The file of one EDID and source.
-fn snapshot(
-    sink: &SinkCapabilities,
-    warnings: &[SinkBuildWarning],
-    source: &SourceCapabilities,
-    cut: Option<usize>,
-) -> String {
+fn snapshot(sink: &SinkCapabilities, warnings: &[SinkBuildWarning], source: &Source) -> String {
     let cable = CableCapabilities::unconstrained();
     let mut text = String::from("conversion warnings:\n");
     for warning in warnings {
@@ -266,7 +288,9 @@ fn snapshot(
     for (name, policy) in PRESETS {
         let (accepted, rejected) = NegotiatorBuilder::default()
             .with_policy(policy)
-            .negotiate_with_log(Inputs::new(sink, source, &cable));
+            .negotiate_with_log(
+                Inputs::new(sink, &source.capabilities, &cable).with_request(&source.request),
+            );
         let mut by_rule = BTreeMap::new();
         for candidate in &rejected {
             *by_rule
@@ -288,7 +312,7 @@ fn snapshot(
                 )
             })
             .collect();
-        lists.push_str(&list(&lines, cut));
+        lists.push_str(&list(&lines, source.cut));
     }
 
     text.push_str("\nrejections by first rule:\n");
@@ -444,6 +468,31 @@ fn derived(step: Derived) -> String {
             };
             format!("aspect:{}:{reason}", value.map_or("none", aspect))
         }
+        Derived::Transfer { value, reason } => {
+            let reason = match reason {
+                TransferReason::Requested => "requested",
+                TransferReason::Refused => "refused",
+                _ => panic!("no text for the reason {reason:?}"),
+            };
+            format!("transfer:{}:{reason}", transfer(value))
+        }
+        Derived::Colorimetry { value, reason } => {
+            let reason = match reason {
+                ColorimetryReason::Requested => "requested",
+                ColorimetryReason::Refused => "refused",
+                ColorimetryReason::FollowsTransfer => "follows-transfer",
+                _ => panic!("no text for the reason {reason:?}"),
+            };
+            format!("colorimetry:{}:{reason}", colorimetry(value))
+        }
+        Derived::Allm { value, reason } => {
+            let reason = match reason {
+                AllmReason::Requested => "requested",
+                AllmReason::Refused => "refused",
+                _ => panic!("no text for the reason {reason:?}"),
+            };
+            format!("allm:{value}:{reason}")
+        }
         _ => panic!("no text for the derived value {step:?}"),
     }
 }
@@ -540,8 +589,37 @@ fn warning(warning: &Warning) -> String {
         Warning::RepetitionNotAllowed { repetition } => {
             format!("repetition-not-allowed {}", repetition.get())
         }
+        Warning::HdrNotPermitted { missing } => {
+            format!("hdr-not-permitted {}", hdr_missing(missing))
+        }
+        Warning::ColorimetryRefused => "colorimetry-refused".into(),
+        Warning::ColorimetryUndeclared => "colorimetry-undeclared".into(),
+        Warning::ColorimetryNotOfFormat => "colorimetry-not-of-format".into(),
+        Warning::ColorimetryNotSignallable => "colorimetry-not-signallable".into(),
+        Warning::AllmNotDeclared => "allm-not-declared".into(),
         _ => panic!("no text for the warning {warning:?}"),
     }
+}
+
+/// The names of the conditions set, joined by commas.
+fn hdr_missing(missing: HdrMissing) -> String {
+    const NAMES: [(HdrMissing, &str); 5] = [
+        (HdrMissing::EOTF, "eotf"),
+        (HdrMissing::BT2020, "bt2020"),
+        (HdrMissing::METADATA_TYPE_1, "metadata-type-1"),
+        (HdrMissing::DEPTH, "depth"),
+        (HdrMissing::HDMI, "hdmi"),
+    ];
+    let mut unnamed = missing;
+    let mut names = Vec::new();
+    for (flag, name) in NAMES {
+        if missing.contains(flag) {
+            names.push(name);
+            unnamed.remove(flag);
+        }
+    }
+    assert!(unnamed.is_empty(), "no text for the conditions {unnamed:?}");
+    names.join(",")
 }
 
 /// The names of the limits set, joined by commas.
@@ -959,6 +1037,30 @@ fn a_repetition_of_0_is_left_out_and_derived_steps_follow() {
     ] {
         assert_eq!(derived(Derived::PictureAspect { value, reason }), text);
     }
+    for (reason, text) in [
+        (TransferReason::Requested, "transfer:pq:requested"),
+        (TransferReason::Refused, "transfer:pq:refused"),
+    ] {
+        let value = Eotf::Pq;
+        assert_eq!(derived(Derived::Transfer { value, reason }), text);
+    }
+    for (reason, text) in [
+        (ColorimetryReason::Requested, "colorimetry:bt2020:requested"),
+        (ColorimetryReason::Refused, "colorimetry:bt2020:refused"),
+        (
+            ColorimetryReason::FollowsTransfer,
+            "colorimetry:bt2020:follows-transfer",
+        ),
+    ] {
+        let value = SignalColorimetry::Bt2020;
+        assert_eq!(derived(Derived::Colorimetry { value, reason }), text);
+    }
+    for (value, reason, text) in [
+        (true, AllmReason::Requested, "allm:true:requested"),
+        (false, AllmReason::Refused, "allm:false:refused"),
+    ] {
+        assert_eq!(derived(Derived::Allm { value, reason }), text);
+    }
 }
 
 #[test]
@@ -1016,6 +1118,20 @@ fn each_warning_has_a_text_with_its_values() {
             },
             "source-unknown tmds-rate,frl-rate,dsc,formats",
         ),
+        (
+            Warning::HdrNotPermitted {
+                missing: HdrMissing::all(),
+            },
+            "hdr-not-permitted eotf,bt2020,metadata-type-1,depth,hdmi",
+        ),
+        (Warning::ColorimetryRefused, "colorimetry-refused"),
+        (Warning::ColorimetryUndeclared, "colorimetry-undeclared"),
+        (Warning::ColorimetryNotOfFormat, "colorimetry-not-of-format"),
+        (
+            Warning::ColorimetryNotSignallable,
+            "colorimetry-not-signallable",
+        ),
+        (Warning::AllmNotDeclared, "allm-not-declared"),
     ] {
         assert_eq!(warning(&given), text);
     }

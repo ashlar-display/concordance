@@ -5,18 +5,24 @@
 //! against a hardcoded HDMI 2.1 source profile.
 //!
 //! Run with: `cargo run`
+//!
+//! What is asked to be sent is taken from the command line: `cargo run -- --hdr10 --allm`.
+//! `--hdr10` asks for PQ with BT.2020, `--allm` for the sink's low latency mode. Each is kept
+//! only where the sink permits it, and a configuration says where it is not.
 
 use std::fs;
 use std::path::Path;
+use std::process::ExitCode;
 
 use concordance::output::trace::DecisionStep;
 use concordance::{
-    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SinkConversion,
-    SourceCapabilities, Support,
+    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SignalRequest, SinkCapabilities,
+    SinkConversion, SourceCapabilities, Support,
 };
 use display_types::cea861::{Cea861Capabilities, HdmiForumFrl};
 use display_types::{
-    ColorBitDepth, ColorBitDepths, ColorCapabilities, DisplayCapabilities, LinkMode, SinkInterface,
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, DisplayCapabilities, Eotf, LinkMode,
+    SignalColorimetry, SinkInterface,
 };
 use piaf::{ExtensionLibrary, capabilities_from_edid, parse_edid};
 
@@ -57,13 +63,36 @@ fn source_profile() -> SourceCapabilities {
         .with_dsc(Support::No)
 }
 
-fn main() {
+/// The request the arguments make, or the first one that is not known.
+fn request(arguments: impl Iterator<Item = String>) -> Result<SignalRequest, String> {
+    let mut request = SignalRequest::new();
+    for argument in arguments {
+        request = match argument.as_str() {
+            "--hdr10" => request
+                .with_transfer(Eotf::Pq)
+                .with_colorimetry(SignalColorimetry::Bt2020),
+            "--allm" => request.with_allm(true),
+            _ => return Err(argument),
+        };
+    }
+    Ok(request)
+}
+
+fn main() -> ExitCode {
+    let request = match request(std::env::args().skip(1)) {
+        Ok(request) => request,
+        Err(argument) => {
+            eprintln!("Error: unknown argument {argument}; --hdr10 and --allm are known.");
+            return ExitCode::FAILURE;
+        }
+    };
+
     println!("--- Negotiating HDMI configurations for connected displays ---");
 
     let drm_path = Path::new("/sys/class/drm");
     if !drm_path.exists() {
         eprintln!("Error: /sys/class/drm not found. This example only works on Linux.");
-        return;
+        return ExitCode::SUCCESS;
     }
 
     let library = ExtensionLibrary::with_standard_handlers();
@@ -144,8 +173,8 @@ fn main() {
                 println!("  HDR:          static metadata present");
             }
 
-            let configs =
-                NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
+            let inputs = Inputs::new(&sink, &source, &cable).with_request(&request);
+            let configs = NegotiatorBuilder::default().negotiate(inputs);
 
             if configs.is_empty() {
                 println!("  Negotiated:   no configurations");
@@ -206,4 +235,5 @@ fn main() {
     if found == 0 {
         println!("\nNo connected displays with EDID data found.");
     }
+    ExitCode::SUCCESS
 }
