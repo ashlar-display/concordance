@@ -49,7 +49,7 @@ pub trait ConfigRanker {
         &self,
         configs: Vec<NegotiatedConfig<Self::Warning, V>>,
         policy: &NegotiationPolicy,
-        sink: &SinkCapabilities,
+        sink: &SinkCapabilities<'_>,
     ) -> Vec<NegotiatedConfig<Self::Warning, V>> {
         let _ = sink;
         self.rank(configs, policy)
@@ -82,15 +82,24 @@ fn size(mode: &VideoMode) -> (u16, u16) {
     (mode.width, mode.height)
 }
 
+/// The modes the sink's DisplayID data marks preferred, in the order the sink lists them.
+fn displayid_preferred<'s>(sink: &'s SinkCapabilities<'s>) -> impl Iterator<Item = &'s VideoMode> {
+    sink.modes.iter().filter(|mode| {
+        mode.source
+            .is_some_and(|source| sink.preference.displayid_preferred.contains(&source))
+    })
+}
+
 /// The panel's size the sink states, at the width the link carries: a configuration's mode is
 /// in that form, so a size the sink lists a pixel-repeated mode at is widened as the mode is.
-fn stated_size(sink: &SinkCapabilities) -> Option<(u16, u16)> {
-    let stated = sink.native_pixels?;
+fn stated_size(sink: &SinkCapabilities<'_>) -> Option<(u16, u16)> {
+    let stated = sink.preference.native?;
     let listed = || {
-        sink.preferred_mode
-            .iter()
-            .chain(&sink.displayid_preferred_modes)
-            .chain(sink.supported_modes.as_slice())
+        sink.preference
+            .preferred
+            .into_iter()
+            .chain(displayid_preferred(sink))
+            .chain(sink.modes.iter())
             .filter(|mode| size(mode) == stated)
     };
     // Widened only if every mode listed at the size is: a 720-wide panel that takes a mode
@@ -174,7 +183,7 @@ impl Context {
 fn native_size<V>(
     configs: &[NegotiatedConfig<Warning, V>],
     policy: &NegotiationPolicy,
-    sink: Option<&SinkCapabilities>,
+    sink: Option<&SinkCapabilities<'_>>,
 ) -> ((u16, u16), NativeFrom) {
     let modes = || configs.iter().map(|c| c.resolved.mode());
     let accepted = |wanted: (u16, u16)| modes().any(|mode| size(mode) == wanted);
@@ -185,13 +194,10 @@ fn native_size<V>(
     };
     let Some(sink) = sink else { return largest() };
     // The sink's modes as the link carries them, which is how the accepted ones are held.
-    let preferred = sink.preferred_mode.as_ref().map(repeated_form);
+    let preferred = sink.preference.preferred.map(repeated_form);
     let preferred = preferred.as_ref();
-    let displayid_preferred: Vec<VideoMode> = sink
-        .displayid_preferred_modes
-        .iter()
-        .map(repeated_form)
-        .collect();
+    let displayid_preferred: Vec<VideoMode> =
+        displayid_preferred(sink).map(repeated_form).collect();
     let preferred_accepted = preferred.filter(|mode| accepted(size(mode)));
 
     match policy.native_size {
@@ -239,11 +245,11 @@ fn native_size<V>(
 fn order<V>(
     mut configs: Vec<NegotiatedConfig<Warning, V>>,
     policy: &NegotiationPolicy,
-    sink: Option<&SinkCapabilities>,
+    sink: Option<&SinkCapabilities<'_>>,
 ) -> Vec<NegotiatedConfig<Warning, V>> {
     let (native, from) = native_size(&configs, policy, sink);
     let preferred = sink
-        .and_then(|sink| sink.preferred_mode.as_ref())
+        .and_then(|sink| sink.preference.preferred)
         .and_then(|mode| Some((mode.refresh_rate?.rounded_hz(), mode.is_interlaced())));
     let context = Context {
         native,
@@ -510,7 +516,7 @@ impl ConfigRanker for DefaultRanker {
         &self,
         configs: Vec<NegotiatedConfig<Self::Warning, V>>,
         policy: &NegotiationPolicy,
-        sink: &SinkCapabilities,
+        sink: &SinkCapabilities<'_>,
     ) -> Vec<NegotiatedConfig<Self::Warning, V>> {
         order(configs, policy, Some(sink))
     }

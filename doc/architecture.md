@@ -60,7 +60,7 @@ negotiation of the same value see the same inputs.
 ```text
 #[non_exhaustive]
 pub struct Inputs<'a> {
-    pub sink: &'a SinkCapabilities,
+    pub sink: &'a SinkCapabilities<'a>,
     pub source: &'a SourceCapabilities,
     pub cable: &'a CableCapabilities,
     pub rules: &'a RuleOptions,
@@ -72,16 +72,18 @@ it others.
 
 ## SinkCapabilities
 
-`SinkCapabilities` is a plain struct the caller fills in manually. Populating it from a
-parsed `DisplayCapabilities` (from `display-types`) is the concern of the integration layer,
-not this library.
+`SinkCapabilities` says what the sink takes. It borrows its lists from the caller, so that it
+needs no allocator, and it holds the same fields in every build: every check reads the same
+sink, with `alloc` or without.
 
 ```text
 #[non_exhaustive]
-pub struct SinkCapabilities {
+pub struct SinkCapabilities<'a> {
+    // DVI or HDMI: the caller's to say
+    pub interface: SinkInterface,
+
     // Video modes declared by the display, one entry per declaration
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub supported_modes: SupportedModes,
+    pub modes: SinkModes<'a>,
 
     // Timing range limits (from EDID range limits descriptor)
     pub max_pixel_clock_mhz: Option<u16>,
@@ -89,48 +91,92 @@ pub struct SinkCapabilities {
     pub max_v_rate: Option<u16>,
 
     // VICs that take only YCbCr 4:2:0, and VICs that take it in addition
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub ycbcr420_only_vics: Vec<Vic>,
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub ycbcr420_capable_vics: Vec<Vic>,
+    pub ycbcr420_only: VicSet,
+    pub ycbcr420_capable: VicSet,
 
     // Bit depths per color format
     pub color_capabilities: ColorCapabilities,
 
-    // How deep the sink takes YCbCr 4:2:2, and whether it is DVI (None: not stated)
+    // How deep the sink takes YCbCr 4:2:2
     pub edid_version: Option<EdidVersion>,
     pub base_depth: Option<ColorBitDepth>,
-    pub interface: Option<SinkInterface>,
+    // The encodings the base block itself declares (None: not known)
+    pub base_encoding: Option<DigitalColorEncoding>,
 
-    // HDMI 1.x capabilities (from HDMI VSDB; None if not present)
-    pub hdmi_vsdb: Option<HdmiVsdb>,
+    // The HDMI VSDB: whether there is one, and the maximum TMDS clock it states
+    pub hdmi_vsdb: bool,
+    pub vsdb_max_tmds_mhz: Option<u16>,
 
-    // HDMI 2.1 capabilities (from HF-SCDB; None for pre-HDMI-2.1 sinks)
-    pub hdmi_forum: Option<HdmiForumSinkCap>,
+    // Both HDMI Forum blocks as one (None: the sink has neither)
+    pub forum: Option<ForumFacts>,
 
     // HDR and colorimetry
-    pub hdr_static: Option<HdrStaticMetadata>,
+    pub hdr_static: Option<&'a HdrStaticMetadata>,
     pub colorimetry: Option<ColorimetryBlock>,
 
-    // Audio the sink declares, for the FRL capacity model
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub audio_loads: Option<Vec<AudioLoad>>,
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub unmodelled_audio: Vec<UnmodelledAudio>,
+    // Audio the sink declares, for the FRL capacity model (None: unknown)
+    pub audio: Option<&'a [ShortAudioDescriptor]>,
+    pub basic_audio: bool,
+    pub multi_streams: u8,
+    pub audio_3d_descriptors: u8,
 
-    // What the ranker reads: the base block's preferred timing, and the panel's size
-    // where the sink states one (DisplayID)
-    pub preferred_mode: Option<VideoMode>,
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    pub displayid_preferred_modes: Vec<VideoMode>,
-    pub native_pixels: Option<(u16, u16)>,
+    // What the ranker reads
+    pub preference: SinkPreference<'a>,
+}
+
+#[non_exhaustive]
+pub struct SinkPreference<'a> {
+    pub preferred: Option<&'a VideoMode>,   // the base block's preferred timing
+    pub displayid_preferred: SourceList<DISPLAYID_PREFERRED_CAPACITY>,
+    pub native: Option<(u16, u16)>,         // the panel's size (DisplayID)
 }
 ```
 
-`Vic`, `ColorCapabilities`, `HdmiVsdb`, `HdmiForumSinkCap`, `HdrStaticMetadata`, and
-`ColorimetryBlock` are from `display-types`. The fields that need allocation are absent in
-bare `no_std` builds; `is_config_viable` does not need the mode list since it validates a
-caller-supplied candidate rather than enumerating one.
+`VicSet`, `SourceList`, `ColorCapabilities`, `HdrStaticMetadata` and `ColorimetryBlock` are
+from `display-types`.
+
+**Building one.** `SinkCapabilities::new(interface, modes)` states nothing else, and a
+`with_*` method sets each other field. There is no `Default`: there is no default interface.
+A sink made with `new` takes no format until its colours are stated.
+
+**Modes.** `SinkModes` borrows a `&[VideoMode]`, or a `&[Option<VideoMode>]` whose empty slots
+are skipped, as a parser without an allocator fills them. Entries stay in order, equal ones
+too: grouping them is the enumerator's.
+
+**From a parsed EDID.** With `alloc`, `SinkCapabilities::from_display` fills one from a
+`DisplayCapabilities` (from `display-types`), borrowing its lists, and returns what it found
+amiss as `SinkBuildWarning`s. `SinkConversion` holds the choices it leaves to the caller: the
+CTA revision from which the YCbCr flags count, which block gives the colour depth, and which
+HDMI Forum blocks count.
+
+**The interface** is an argument of both, and is not guessed. Drivers take a sink for HDMI
+where its EDID has an HDMI VSDB, and else for DVI; the documentation of `from_display` cites
+them.
+
+**The HDMI Forum blocks.** A sink can have the Forum's VSDB, its Sink Capability Data Block, or
+both, and they can differ. `ForumFacts::from_blocks` makes one view of them, as
+`ForumBlocks` says (both, by default):
+
+```text
+#[non_exhaustive]
+pub struct ForumFacts {
+    pub max_tmds_mhz: Option<u16>,
+    pub scdb_tmds_mhz: Option<u16>,   // the HF-SCDB's own, whatever counts
+    pub max_frl_rate: HdmiForumFrl,
+    pub scdc_present: bool,
+    pub dsc: Option<HdmiForumDsc>,
+}
+```
+
+Where both count, SCDC is there if either declares it, the rates are the larger ones, and the
+DSC section is the HF-SCDB's where that declares DSC 1.2, else the HF-VSDB's where that
+does, else whichever block has one, the HF-SCDB's first. These are chosen; the documentation of `from_blocks` says what drivers do. 4:2:0 deep colour is that of
+every block that counts, and the conversion puts it in `color_capabilities`.
+
+**The owned form.** `OwnedSinkCapabilities` (`alloc`) has the same fields with `Vec`s and
+values, for dumps and fixtures. It is what `serde` reads and writes; `as_sink` lends it as a
+`SinkCapabilities`, and `From` copies one into it. A field absent from serialized data takes
+its default, except `interface`, which must be there.
 
 ### YCbCr 4:2:0 and declarations
 
@@ -140,7 +186,7 @@ VIC. A declaration's VIC is the one its source names; without one, the lowest VI
 lists (in a declaration or in either 4:2:0 list) that has the declaration's timing (59.94 Hz
 counts as 60, and sync polarities are ignored; a declaration without a timing matches by
 size, scan and rate). A declaration whose `VideoMode::y420` is set takes YCbCr 4:2:0 too. When no
-list or declaration names a mode, `sink_capabilities_from_display` offers no 4:2:0 at all,
+list or declaration names a mode, `SinkCapabilities::from_display` offers no 4:2:0 at all,
 whatever depths the sink declares, and warns; capabilities built by hand that name none apply
 their 4:2:0 depths to every mode. A
 candidate offers a color format if any of its deciding declarations permits it: all of
@@ -274,9 +320,9 @@ Where drivers differ, the built-in rules take a setting, a field of `RuleOptions
 
 - The refresh rate check bounds only a mode the sink does not list
   (`refresh_rate_scope`: `RangeLimitScope::Unlisted`; `All` bounds listed modes too). A mode
-  is listed if it matches an entry of `supported_modes` in size, scan, stereo mode and
+  is listed if it matches an entry of `SinkCapabilities::modes` in size, scan, stereo mode and
   refresh rate to the whole hertz, and, where it gives a pixel clock, in blanking and in
-  clock to within 1000/1001; without an allocator, if it names an EDID source. Under
+  clock to within 1000/1001. Under
   `Unlisted` a negotiation over the sink's list rejects nothing by the range and reports no
   inverted one. It compares a mode's rate with the sink's whole-hertz limits as
   `refresh_rate_comparison` says (`RoundedHz` by default, `OnePercent`, `TruncatedHz`), each
@@ -317,10 +363,13 @@ and `with_rules` sets others, for the probe, an engine and a negotiation alike:
 
 ```rust
 use concordance::engine::checks::{RangeRateComparison, ScdcRequirement};
-use concordance::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
+use concordance::{
+    CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SinkModes, SourceCapabilities,
+};
+use display_types::SinkInterface;
 
 let (sink, source, cable) = (
-    SinkCapabilities::default(),
+    SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default()),
     SourceCapabilities::default(),
     CableCapabilities::default(),
 );
@@ -412,20 +461,19 @@ All arithmetic is exact integer arithmetic, `no_std`, no allocation.
 
 A candidate whose capacity cannot be checked (a mode without `h_blank` or an exact pixel
 clock, a DSC candidate) or not fully (an audio format no implementation models; no audio
-data without alloc) is accepted with `Warning::FrlCapacityUnverified { rate, reason }`,
+data for the sink) is accepted with `Warning::FrlCapacityUnverified { rate, reason }`,
 never silently. The violation and warnings carry what explains the outcome;
 `FrlCapacityCheck::report(inputs, config)` returns the full report on demand, deterministic,
 so a driver can compare it with its own vendor check, or replace the rule.
 
 **Audio.** Audio travels in the blanking. The sink bounds it: a source may send only the
-formats the sink declares, and `sink_capabilities_from_display` maps each Short Audio
-Descriptor (and basic audio) to the heaviest load a source may send for it
-(`AudioLoad::from_descriptor`, at IEC 61937 rates). `frl_capacity` borrows the loads through
-`FrlAudio`: `AtMost` for a bound like the sink's (the source may also send none, so the
-audio load is one of the assumptions), `OneOf` for what the source will send. In bare
-`no_std` builds `SinkCapabilities` carries no audio loads, so the engine reports each FRL
-candidate unverified for audio; firmware that knows its audio calls `frl_capacity` directly
-with a `static` or stack slice.
+formats the sink declares. `SinkCapabilities::audio` borrows its Short Audio Descriptors, and
+the engine counts for each, and for basic audio, the heaviest load a source may send
+(`AudioLoad::from_descriptor`, at IEC 61937 rates). `frl_capacity` borrows its audio through
+`FrlAudio`: `Descriptors` for a sink's, `AtMost` for a bound given as loads (under either the
+source may also send none, so the audio load is one of the assumptions), `OneOf` for what
+the source will send. Where the sink's audio is unknown (`None`), each FRL candidate is
+reported unverified for audio.
 
 Which of the rates that fit to prefer, and what to do with marginal or unverified
 candidates, is the ranker's and `NegotiationPolicy`'s (see criterion 1b below).
@@ -501,7 +549,8 @@ A platform-specific caller writes only their rule and passes it in:
 
 ```rust,no_run
 # #[cfg(feature = "alloc")] {
-# use concordance::{NegotiatorBuilder, CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities, Violation};
+# use concordance::{NegotiatorBuilder, CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SinkModes, SourceCapabilities, Violation};
+# use display_types::SinkInterface;
 # use concordance::engine::rule::ConstraintRule;
 # struct PlatformBandwidthRule { max_khz: u32 }
 # impl PlatformBandwidthRule { fn new(max_khz: u32) -> Self { Self { max_khz } } }
@@ -511,7 +560,7 @@ A platform-specific caller writes only their rule and passes it in:
 #     fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>,
 #                 _: &mut dyn FnMut(concordance::Warning)) {}
 # }
-# let (sink, source, cable) = (SinkCapabilities::default(), SourceCapabilities::default(), CableCapabilities::default());
+# let (sink, source, cable) = (SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default()), SourceCapabilities::default(), CableCapabilities::default());
 # let limits = 594_000u32;
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(PlatformBandwidthRule::new(limits))
@@ -854,7 +903,7 @@ the previous optimistic behavior.
   one may gain a field. `DecisionStep::PreferenceApplied` is not, since a custom ranker records
   it. Nor are the variants of `Warning`, `Violation`, `FrlShortfall` and `UnmodelledAudio`: an
   outside `ConstraintRule` reports the built-in violations and warnings, their payloads
-  included, and a caller builds a sink's audio by hand.
+  included.
 - **No unsafe code** — `#![forbid(unsafe_code)]` is a hard constraint, not a guideline.
 - **Serde on the data types** — behind a `serde` feature flag, the data that owns its
   values (capabilities, settings, policy and results) derives `Serialize` and

@@ -15,11 +15,12 @@ use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio
 use concordance::types::source::DscCapabilities;
 use concordance::{
     CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkBuildWarning, SinkCapabilities,
-    SourceCapabilities, Support, UnknownLimits, Warning, ranker::policy::NegotiationPolicy,
-    sink_capabilities_from_display,
+    SinkConversion, SourceCapabilities, Support, UnknownLimits, Warning,
+    ranker::policy::NegotiationPolicy,
 };
+use display_types::SinkInterface;
 use display_types::cea861::{
-    AudioFormat, AudioFormatInfo, AudioSampleRates, HdmiForumFrl, ShortAudioDescriptor,
+    AudioFormat, AudioFormatInfo, AudioSampleRates, ForumBlocks, HdmiForumFrl, ShortAudioDescriptor,
 };
 use display_types::{
     ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DescriptorPlace,
@@ -114,8 +115,11 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
         let bytes = fs::read(edid).expect("readable EDID");
         let parsed = parse_edid(&bytes, &library)
             .unwrap_or_else(|error| panic!("{}: {error}", edid.display()));
+        let caps = capabilities_from_edid(&parsed, &library);
+        // Every EDID is negotiated as HDMI. Those with no HDMI VSDB state DisplayPort and a
+        // driver would take them as DVI (`doc/testing.md`).
         let (sink, warnings) =
-            sink_capabilities_from_display(&capabilities_from_edid(&parsed, &library));
+            SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
         for source in sources() {
             expected.insert(
                 format!("{stem}.{}.txt", source.name),
@@ -313,8 +317,7 @@ fn conversion_warning(warning: &SinkBuildWarning) -> String {
                 format_info(descriptor.format_info),
             )
         }
-        SinkBuildWarning::DuplicateModes(_)
-        | SinkBuildWarning::ContradictoryYcbcr420(_)
+        SinkBuildWarning::ContradictoryYcbcr420(_)
         | SinkBuildWarning::DisplayIdPreferredDropped(_)
         | SinkBuildWarning::Ycbcr420DepthsWithoutModes(_) => warning.to_string(),
         _ => panic!("no text for the conversion warning {warning:?}"),
@@ -988,4 +991,42 @@ fn a_change_of_order_names_the_first_position() {
 #[should_panic(expected = "no text for the assumptions")]
 fn an_assumption_without_a_name_fails() {
     assumptions(Assumptions::from_bits_retain(1 << 7));
+}
+
+/// `made_two_forum_blocks` under each choice of Forum blocks: the snapshot holds the default,
+/// `Merge`, and this that the other two differ from it and from each other.
+#[test]
+fn each_choice_of_forum_blocks_reads_the_two_block_edid_differently() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("edids/made_two_forum_blocks.bin");
+    let library = ExtensionLibrary::with_standard_handlers();
+    let bytes = fs::read(path).expect("readable EDID");
+    let parsed = parse_edid(&bytes, &library).expect("a valid EDID");
+    let caps = capabilities_from_edid(&parsed, &library);
+    // (TMDS rate in MHz, FRL rate, SCDC, 4:2:0 at 10 bits)
+    let read = |rule| {
+        let mut choices = SinkConversion::new();
+        choices.forum_blocks = rule;
+        let (sink, _) = SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, choices);
+        assert_eq!(sink.vsdb_max_tmds_mhz, Some(300));
+        let deep = sink
+            .color_capabilities
+            .ycbcr420
+            .supports(ColorBitDepth::Depth10);
+        let forum = sink.forum.expect("Forum blocks");
+        assert_eq!(forum.scdb_tmds_mhz, Some(0));
+        (
+            forum.max_tmds_mhz,
+            forum.max_frl_rate,
+            forum.scdc_present,
+            deep,
+        )
+    };
+    let frl = HdmiForumFrl::Rate6Gbps4Lanes;
+    let none = HdmiForumFrl::NotSupported;
+    assert_eq!(read(ForumBlocks::Merge), (Some(600), frl, true, true));
+    assert_eq!(read(ForumBlocks::PreferScdb), (None, frl, false, true));
+    assert_eq!(
+        read(ForumBlocks::PreferVsdb),
+        (Some(600), none, true, false)
+    );
 }

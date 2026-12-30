@@ -19,13 +19,15 @@
 //!   a rejection's violations are.
 //!
 //! Without `alloc`, [`is_config_viable`], [`enumerator::CandidateEnumerator`], and
-//! [`SliceEnumerator`][enumerator::SliceEnumerator] are available.
+//! [`SliceEnumerator`][enumerator::SliceEnumerator] are available. The capability types hold
+//! the same fields and every check gives the same verdict in every build.
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
-#[cfg(feature = "alloc")]
+// Unit tests use it in every build, for their lists.
+#[cfg(any(feature = "alloc", test))]
 extern crate alloc;
 
 #[cfg(feature = "std")]
@@ -52,8 +54,8 @@ pub use error::Error;
 pub use output::warning::{LimitSource, TaggedViolation, UnknownLimits, Violation, Warning};
 pub use probe::is_config_viable;
 pub use types::{
-    CableCapabilities, CandidateConfig, Declarations, Inputs, Limit, RuleOptions, SinkCapabilities,
-    SourceCapabilities, Support,
+    CableCapabilities, CandidateConfig, Declarations, ForumFacts, Inputs, Limit, RuleOptions,
+    SinkCapabilities, SinkModes, SinkPreference, SourceCapabilities, Support,
 };
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -66,8 +68,8 @@ pub use output::rejection::RejectedConfig;
 pub use output::trace::ReasoningTrace;
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use types::{
-    ColorDepthSource, SinkBuildWarning, SinkConversion, SupportedModes, YcbcrFlagsRevision,
-    sink_capabilities_from_display, sink_capabilities_from_display_with,
+    ColorDepthSource, OwnedSinkCapabilities, OwnedSinkPreference, SinkBuildWarning, SinkConversion,
+    YcbcrFlagsRevision,
 };
 
 // Compiles and runs the README's examples as doctests.

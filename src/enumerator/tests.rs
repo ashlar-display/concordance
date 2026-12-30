@@ -1,4 +1,6 @@
 use super::*;
+use crate::types::forum::hf_vsdb_facts;
+use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, SinkCapabilities, SourceCapabilities};
 use crate::types::{Limit, Support};
@@ -84,22 +86,22 @@ fn hf_sink_dsc(max_frl_rate: HdmiForumFrl) -> HdmiForumSinkCap {
     )
 }
 
-fn rgb8_sink() -> SinkCapabilities {
+fn rgb8_sink() -> SinkCapabilities<'static> {
     let mut caps = display_types::ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8;
     SinkCapabilities {
         color_capabilities: caps,
-        ..Default::default()
+        ..hdmi_sink()
     }
 }
 
-fn frl6_sink() -> SinkCapabilities {
+fn frl6_sink() -> SinkCapabilities<'static> {
     let mut caps = display_types::ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8;
     SinkCapabilities {
         color_capabilities: caps,
-        hdmi_forum: Some(hf_sink(HdmiForumFrl::Rate6Gbps4Lanes)),
-        ..Default::default()
+        forum: hf_vsdb_facts(hf_sink(HdmiForumFrl::Rate6Gbps4Lanes)),
+        ..hdmi_sink()
     }
 }
 
@@ -110,13 +112,13 @@ fn frl6_source() -> SourceCapabilities {
     }
 }
 
-fn dsc_sink() -> SinkCapabilities {
+fn dsc_sink() -> SinkCapabilities<'static> {
     let mut caps = display_types::ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8;
     SinkCapabilities {
         color_capabilities: caps,
-        hdmi_forum: Some(hf_sink_dsc(HdmiForumFrl::Rate6Gbps4Lanes)),
-        ..Default::default()
+        forum: hf_vsdb_facts(hf_sink_dsc(HdmiForumFrl::Rate6Gbps4Lanes)),
+        ..hdmi_sink()
     }
 }
 
@@ -162,7 +164,7 @@ fn empty_mode_list_yields_nothing() {
 #[test]
 fn no_usable_encoding_yields_nothing() {
     let modes = [mode(60)];
-    let sink = SinkCapabilities::default();
+    let sink = hdmi_sink();
     let source = tmds_only_source();
     let cable = CableCapabilities::default();
     assert!(collect_from(&modes, &sink, &source, &cable).is_empty());
@@ -247,8 +249,8 @@ fn candidate_count_matches_product() {
     caps.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
     let sink = SinkCapabilities {
         color_capabilities: caps,
-        hdmi_forum: Some(hf_sink(HdmiForumFrl::Rate6Gbps4Lanes)),
-        ..Default::default()
+        forum: hf_vsdb_facts(hf_sink(HdmiForumFrl::Rate6Gbps4Lanes)),
+        ..hdmi_sink()
     };
     let modes = [mode(60), mode(30)];
     let source = frl6_source();
@@ -271,7 +273,7 @@ fn encoding_order_is_rgb_ycbcr444_ycbcr422_ycbcr420() {
     caps.ycbcr420 = ColorBitDepths::BPC_8;
     let sink = SinkCapabilities {
         color_capabilities: caps,
-        ..Default::default()
+        ..hdmi_sink()
     };
     let modes = [mode(60)];
     let source = tmds_only_source();
@@ -301,9 +303,9 @@ fn encoding_order_is_rgb_ycbcr444_ycbcr422_ycbcr420() {
 
 #[test]
 fn no_hf_scdb_yields_only_tmds() {
-    // A sink with no hdmi_forum block has no FRL support; only NotSupported should appear.
+    // A sink with no Forum block has no FRL support; only NotSupported should appear.
     let modes = [mode(60)];
-    let sink = rgb8_sink(); // no hdmi_forum
+    let sink = rgb8_sink(); // no Forum block
     let source = frl6_source();
     let cable = CableCapabilities::unconstrained();
     let candidates = collect_from(&modes, &sink, &source, &cable);
@@ -317,7 +319,7 @@ fn no_hf_scdb_yields_only_tmds() {
 fn source_is_binding_frl_ceiling() {
     let modes = [mode(60)];
     let sink = SinkCapabilities {
-        hdmi_forum: Some(hf_sink_dsc(HdmiForumFrl::Rate12Gbps4Lanes)),
+        forum: hf_vsdb_facts(hf_sink_dsc(HdmiForumFrl::Rate12Gbps4Lanes)),
         ..rgb8_sink()
     };
     let source = dsc_source();
@@ -349,8 +351,8 @@ fn all_seven_frl_tiers_when_ceiling_is_max() {
     caps.rgb444 = ColorBitDepths::BPC_8;
     let sink = SinkCapabilities {
         color_capabilities: caps,
-        hdmi_forum: Some(hf_sink(HdmiForumFrl::Rate12Gbps4Lanes)),
-        ..Default::default()
+        forum: hf_vsdb_facts(hf_sink(HdmiForumFrl::Rate12Gbps4Lanes)),
+        ..hdmi_sink()
     };
     let source = SourceCapabilities {
         max_frl_rate: Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes),
@@ -372,7 +374,7 @@ fn each_rate_is_followed_by_itself_compressed_and_tmds_comes_last() {
     use display_types::{DscConfig, FrlRate};
 
     let sink = SinkCapabilities {
-        hdmi_forum: Some(hf_sink_dsc(HdmiForumFrl::Rate12Gbps4Lanes)),
+        forum: hf_vsdb_facts(hf_sink_dsc(HdmiForumFrl::Rate12Gbps4Lanes)),
         ..rgb8_sink()
     };
     let source = SourceCapabilities {
@@ -418,7 +420,7 @@ fn multiple_encodings_all_emitted() {
     caps.ycbcr420 = ColorBitDepths::BPC_8;
     let sink = SinkCapabilities {
         color_capabilities: caps,
-        ..Default::default()
+        ..hdmi_sink()
     };
     let modes = [mode(60)];
     let source = tmds_only_source();
@@ -443,7 +445,7 @@ fn per_encoding_depths_are_independent() {
     caps.ycbcr420 = ColorBitDepths::BPC_8;
     let sink = SinkCapabilities {
         color_capabilities: caps,
-        ..Default::default()
+        ..hdmi_sink()
     };
     let modes = [mode(60)];
     let source = tmds_only_source();
@@ -482,8 +484,8 @@ fn odometer_sequence_within_mode() {
     caps.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
     let sink = SinkCapabilities {
         color_capabilities: caps,
-        hdmi_forum: Some(hf_sink_dsc(HdmiForumFrl::Rate3Gbps3Lanes)),
-        ..Default::default()
+        forum: hf_vsdb_facts(hf_sink_dsc(HdmiForumFrl::Rate3Gbps3Lanes)),
+        ..hdmi_sink()
     };
     let source = SourceCapabilities {
         max_frl_rate: Limit::Known(HdmiForumFrl::Rate3Gbps3Lanes),
@@ -564,18 +566,17 @@ fn all_candidates_borrow_from_mode_slice() {
 #[test]
 fn slice_enumerator_uses_provided_slice_not_sink_modes() {
     // SliceEnumerator should enumerate the caller-supplied slice regardless of
-    // what sink.supported_modes contains.
-    use crate::types::sink::SupportedModes;
+    // what sink.modes contains.
     let sink_mode = VideoMode::new(3840, 2160, 60u16, false);
     let slice_mode = VideoMode::new(1920, 1080, 60u16, false);
 
     let mut caps = display_types::ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8;
-    let (supported_modes, _) = SupportedModes::from_vec(alloc::vec![sink_mode]);
+    let listed = [sink_mode];
     let sink = SinkCapabilities {
         color_capabilities: caps,
-        supported_modes,
-        ..Default::default()
+        modes: SinkModes::listed(&listed),
+        ..hdmi_sink()
     };
     let source = tmds_only_source();
     let cable = CableCapabilities::default();
@@ -611,9 +612,8 @@ fn slice_enumerator_enumerate_is_repeatable() {
 // --- DefaultEnumerator ---
 
 #[test]
-fn default_enumerator_empty_supported_modes_yields_nothing() {
-    // SinkCapabilities::default() has an empty SupportedModes list.
-    let sink = rgb8_sink(); // supported_modes is default (empty)
+fn default_enumerator_empty_mode_list_yields_nothing() {
+    let sink = rgb8_sink(); // modes is default (empty)
     let source = tmds_only_source();
     let cable = CableCapabilities::default();
     let enumerator = DefaultEnumerator::default();
@@ -625,16 +625,16 @@ fn default_enumerator_empty_supported_modes_yields_nothing() {
 #[test]
 fn default_enumerator_matches_slice_enumerator() {
     // DefaultEnumerator must produce the same sequence as
-    // SliceEnumerator::new(sink.supported_modes.as_slice()) for identical inputs.
-    use crate::types::sink::SupportedModes;
+    // SliceEnumerator::new over the sink's list for identical inputs, whether the sink holds
+    // it as a slice or as slots.
     let mut caps = display_types::ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
-    let (supported_modes, _) = SupportedModes::from_vec(alloc::vec![mode(60), mode(30), mode(24)]);
+    let listed = [mode(60), mode(30), mode(24)];
     let sink = SinkCapabilities {
         color_capabilities: caps,
-        supported_modes,
-        hdmi_forum: Some(hf_sink(HdmiForumFrl::Rate6Gbps4Lanes)),
-        ..Default::default()
+        modes: SinkModes::listed(&listed),
+        forum: hf_vsdb_facts(hf_sink(HdmiForumFrl::Rate6Gbps4Lanes)),
+        ..hdmi_sink()
     };
     let source = frl6_source();
     let cable = CableCapabilities::unconstrained();
@@ -642,12 +642,22 @@ fn default_enumerator_matches_slice_enumerator() {
     let enumerator = DefaultEnumerator::default();
     let from_default: alloc::vec::Vec<_> =
         CandidateEnumerator::enumerate(&enumerator, Inputs::new(&sink, &source, &cable)).collect();
-    let slice_enumerator = SliceEnumerator::new(sink.supported_modes.as_slice());
+    let slice_enumerator = SliceEnumerator::new(&listed);
     let from_slice: alloc::vec::Vec<_> =
         CandidateEnumerator::enumerate(&slice_enumerator, Inputs::new(&sink, &source, &cable))
             .collect();
 
     assert_eq!(from_default, from_slice);
+
+    let slots = [None, Some(mode(60)), Some(mode(30)), None, Some(mode(24))];
+    let slotted = SinkCapabilities {
+        modes: SinkModes::slots(&slots),
+        ..sink.clone()
+    };
+    let from_slots: alloc::vec::Vec<_> =
+        CandidateEnumerator::enumerate(&enumerator, Inputs::new(&slotted, &source, &cable))
+            .collect();
+    assert_eq!(from_default, from_slots);
 }
 
 // --- size_hint / ExactSizeIterator ---
@@ -703,7 +713,6 @@ fn size_hint_decrements_on_each_next() {
 
 #[test]
 fn default_enumerator_groups_by_its_rule() {
-    use crate::types::sink::SupportedModes;
     use display_types::{DtdArea, ModeSource};
     // One timing twice: without a source, then declared by the base block's first DTD.
     let plain = mode(60);
@@ -713,10 +722,9 @@ fn default_enumerator_groups_by_its_rule() {
         area: DtdArea::Descriptors,
         index: 0,
     });
-    let (supported_modes, _) =
-        SupportedModes::from_vec(alloc::vec![plain.clone(), dtd.clone(), mode(30)]);
+    let listed = [plain.clone(), dtd.clone(), mode(30)];
     let sink = SinkCapabilities {
-        supported_modes,
+        modes: SinkModes::listed(&listed),
         ..rgb8_sink()
     };
     let source = tmds_only_source();

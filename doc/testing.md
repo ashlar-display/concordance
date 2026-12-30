@@ -57,6 +57,9 @@ not compress (`hdmi21`: 600 MHz TMDS and FRL at 12 Gbps on four lanes; `tmds340`
 on four lanes, every format and DSC; `unknown` states nothing
 (`SourceCapabilities::unknown()`). The EDIDs are real displays', and `made_*` ones made by
 hand for a case none of them has ([`edids/README.md`](../examples/negotiate/edids/README.md)).
+Every one is negotiated as an HDMI sink. `auo_978f_auo` and the `qemu_*` three have no HDMI
+VSDB and state DisplayPort: a driver would take them as DVI. As HDMI they stay of use, and
+show a sink that states no TMDS rate and has no HDMI block.
 A file holds:
 
 - the warnings of the conversion from the EDID, one per line;
@@ -100,15 +103,17 @@ Important expectations:
 CI runs the tests with the default features, with `serde`, with `alloc` only and with no
 default features, on stable and on the MSRV, and with `serde` and no `alloc` on stable.
 Without `alloc` the builder and the ranker do not exist, so their tests are gated on `alloc`
-like the code they test, as are the enumerator's. The tests of the engine,
-`is_config_viable`, the rules and the FRL capacity model need `alloc` too; in every build run
-the tests of the individual constraint checks, `CheckResult`, the FRL model and the input
-types, and the README's probe example, which runs `is_config_viable` without an allocator.
+like the code they test, as are the enumerator's and the sink's conversion and owned form. The
+tests of the engine, `is_config_viable` and the rules need `alloc` too; in every build run the
+tests of the individual constraint checks, the FRL capacity check among them, `CheckResult`,
+the FRL model, `ForumFacts` and the input types, and the README's probe example, which runs
+`is_config_viable` without an allocator. A test that needs a list builds it with `alloc` in
+every build: the unit tests link it.
 The bare `no_std` and `alloc`-only builds are compiled for `thumbv7em-none-eabi`, which has no
 `std`.
 
 The README's Rust examples run as doctests (`ReadmeDoctests` in `src/lib.rs`), against a
-hidden sink that takes 4K60 RGB at 8 bpc, with hidden asserts on the outcomes; the probe
+sink that takes 4K60 RGB at 8 bpc, with hidden asserts on the outcomes; the probe
 example also runs against a sink that declares nothing, so both of its arms run. The
 examples in the crate documentation (`doc/architecture.md`) run as doctests too; those
 that need `alloc` are wrapped in a hidden `#[cfg(feature = "alloc")]`.

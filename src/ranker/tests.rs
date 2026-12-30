@@ -1,16 +1,18 @@
+use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
 
 use display_types::cea861::{HdmiForumFrl, vic_to_mode};
 use display_types::{
-    ColorBitDepth, ColorFormat, DscConfig, FrlRate, LinkMode, RefreshRate, ResolvedDisplayConfig,
-    SignalRange, VideoMode,
+    ColorBitDepth, ColorFormat, DisplayIdContainer, DisplayIdTiming, DscConfig, FrlRate, LinkMode,
+    ModeSource, RefreshRate, ResolvedDisplayConfig, SignalRange, SourceList, VideoMode,
 };
 
 use crate::output::{config::NegotiatedConfig, trace::ReasoningTrace, warning::Warning};
 use crate::ranker::policy::{FidelityOrder, NativeSize, NegotiationPolicy};
-use crate::types::SinkCapabilities;
+use crate::types::sink::hdmi_sink;
+use crate::types::{SinkCapabilities, SinkModes, SinkPreference};
 
 use crate::output::trace::DecisionStep;
 use crate::ranker::DefaultRanker;
@@ -1110,19 +1112,77 @@ fn accepted(sizes: &[(u16, u16)]) -> Vec<NegotiatedConfig<Warning>> {
         .collect()
 }
 
+/// `value`, kept for the whole test run: what a sink built by a helper borrows.
+fn keep<T>(value: T) -> &'static T {
+    Box::leak(Box::new(value))
+}
+
+/// `sink` listing `modes`, the DisplayID data marking each preferred: each entry gets a
+/// DisplayID source of its own, and the marks name them.
+fn marking(
+    mut sink: SinkCapabilities<'static>,
+    mut modes: Vec<VideoMode>,
+) -> SinkCapabilities<'static> {
+    let mut marks = SourceList::new();
+    for (index, mode) in (0u8..).zip(&mut modes) {
+        let source = displayid_source(index);
+        mode.source = Some(source);
+        assert!(marks.push(source));
+    }
+    sink.modes = SinkModes::listed(modes.leak());
+    sink.preference.displayid_preferred = marks;
+    sink
+}
+
+fn displayid_source(index: u8) -> ModeSource {
+    ModeSource::DisplayId {
+        block: 1,
+        container: DisplayIdContainer::Section,
+        timing: DisplayIdTiming::TypeI,
+        index,
+        code: None,
+    }
+}
+
+/// The marked modes are the listed ones whose source is marked, in the list's order.
+#[test]
+fn the_marked_modes_are_those_with_a_marked_source() {
+    let listed = |index: u8, mut mode: VideoMode| {
+        mode.source = Some(displayid_source(index));
+        mode
+    };
+    let modes = [
+        listed(2, mode(1280, 720)),
+        mode(1920, 1080),
+        listed(1, mode(2560, 1440)),
+        listed(0, mode(3840, 2160)),
+    ];
+    let mut marks = SourceList::new();
+    marks.push(displayid_source(0));
+    marks.push(displayid_source(2));
+    let sink = SinkCapabilities {
+        modes: SinkModes::listed(&modes),
+        preference: SinkPreference::new().with_displayid_preferred(marks),
+        ..hdmi_sink()
+    };
+    let marked: Vec<_> = super::displayid_preferred(&sink).map(size).collect();
+    assert_eq!(marked, [(1280, 720), (3840, 2160)]);
+}
+
 /// A sink that states `preferred` and `stated` of its native size.
-fn stating(preferred: Option<(u16, u16)>, stated: Option<(u16, u16)>) -> SinkCapabilities {
+fn stating(preferred: Option<(u16, u16)>, stated: Option<(u16, u16)>) -> SinkCapabilities<'static> {
     SinkCapabilities {
-        preferred_mode: preferred.map(timed),
-        native_pixels: stated,
-        ..Default::default()
+        preference: SinkPreference::new()
+            .with_preferred(preferred.map(|size| keep(timed(size))))
+            .with_native(stated),
+        ..hdmi_sink()
     }
 }
 
 fn native_of(
     sizes: &[(u16, u16)],
     setting: NativeSize,
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
 ) -> ((u16, u16), NativeFrom) {
     let mut policy = NegotiationPolicy::BEST_QUALITY;
     policy.native_size = setting;
@@ -1244,11 +1304,12 @@ fn rgb8(size: (u16, u16), hz: u16) -> NegotiatedConfig<Warning> {
 }
 
 /// A sink preferring the progressive mode of `size` at `hz`, stating its native size.
-fn preferring(size: (u16, u16), hz: u16) -> SinkCapabilities {
+fn preferring(size: (u16, u16), hz: u16) -> SinkCapabilities<'static> {
     SinkCapabilities {
-        preferred_mode: Some(VideoMode::new(size.0, size.1, hz, false)),
-        native_pixels: Some(size),
-        ..Default::default()
+        preference: SinkPreference::new()
+            .with_preferred(Some(keep(VideoMode::new(size.0, size.1, hz, false))))
+            .with_native(Some(size)),
+        ..hdmi_sink()
     }
 }
 
@@ -1259,7 +1320,7 @@ type Entry = ((u16, u16), u32, bool, ColorFormat, ColorBitDepth);
 fn ranked(
     configs: Vec<NegotiatedConfig<Warning>>,
     policy: &NegotiationPolicy,
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
 ) -> Vec<Entry> {
     DefaultRanker
         .rank_for_sink(configs, policy, sink)
@@ -1280,7 +1341,7 @@ fn ranked(
 /// The sizes and rates only.
 fn timings(
     configs: Vec<NegotiatedConfig<Warning>>,
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
 ) -> Vec<((u16, u16), u32)> {
     ranked(configs, &NegotiationPolicy::BEST_QUALITY, sink)
         .into_iter()
@@ -1402,7 +1463,7 @@ fn high_refresh_takes_progressive_right_after_the_rate() {
         ]
     };
     let interlaced_first =
-        |policy: &NegotiationPolicy| ranked(configs(), policy, &SinkCapabilities::default())[0].2;
+        |policy: &NegotiationPolicy| ranked(configs(), policy, &hdmi_sink())[0].2;
     let mut policy = NegotiationPolicy::BEST_PERFORMANCE;
     assert!(!interlaced_first(&policy));
     policy.fidelity_order = FidelityOrder::DepthFirst;
@@ -1441,7 +1502,7 @@ fn every_size_of_the_largest_pixel_count_is_native() {
     let configs = || vec![rgb8((2560, 1080), 50), rgb8((1920, 1440), 60)];
     for policy in [NegotiationPolicy::BEST_QUALITY, earlier()] {
         assert_eq!(
-            ranked(configs(), &policy, &SinkCapabilities::default())
+            ranked(configs(), &policy, &hdmi_sink())
                 .iter()
                 .map(|c| c.0)
                 .collect::<Vec<_>>(),
@@ -1454,19 +1515,13 @@ fn every_size_of_the_largest_pixel_count_is_native() {
 fn the_trace_says_where_the_native_size_came_from() {
     let sink = preferring(HD, 60);
     let mut stating = sink.clone();
-    stating.native_pixels = Some(HD);
+    stating.preference.native = Some(HD);
     let mut preferred_only = sink.clone();
-    preferred_only.native_pixels = None;
-    let larger_ce = SinkCapabilities {
-        preferred_mode: Some(timed(HD)),
-        ..Default::default()
-    };
-    let displayid = SinkCapabilities {
-        displayid_preferred_modes: vec![timed(UHD)],
-        ..preferring(QHD, 60)
-    };
+    preferred_only.preference.native = None;
+    let larger_ce = self::stating(Some(HD), None);
+    let displayid = marking(preferring(QHD, 60), vec![timed(UHD)]);
     let mut displayid_only = displayid.clone();
-    displayid_only.native_pixels = None;
+    displayid_only.preference.native = None;
 
     for (sink, size, expected) in [
         (
@@ -1490,7 +1545,7 @@ fn the_trace_says_where_the_native_size_came_from() {
             "native size 3840x2160: a mode the sink's DisplayID marks preferred",
         ),
         (
-            &SinkCapabilities::default(),
+            &hdmi_sink(),
             UHD,
             "native size 3840x2160: the largest accepted",
         ),
@@ -1513,10 +1568,7 @@ fn size_of(c: &NegotiatedConfig<Warning>) -> (u16, u16) {
 #[test]
 fn a_stated_native_size_is_one_size_not_its_pixel_count() {
     // 1920x1440 and 2560x1080 are both 2,764,800 pixels.
-    let sink = SinkCapabilities {
-        native_pixels: Some((2560, 1080)),
-        ..Default::default()
-    };
+    let sink = self::stating(None, Some((2560, 1080)));
     assert_eq!(
         timings(vec![rgb8((1920, 1440), 60), rgb8((2560, 1080), 50)], &sink),
         [((2560, 1080), 50), ((1920, 1440), 60)]
@@ -1550,10 +1602,10 @@ fn the_preferred_refresh_is_not_traced_when_not_preferred() {
 #[test]
 fn a_larger_displayid_preferred_mode_sets_the_native_size() {
     // A 4K television whose base block states 1440p, which is no CE format.
-    let mut sink = stating(Some(QHD), None);
-    sink.displayid_preferred_modes = vec![timed(UHD)];
-    let derived =
-        |sizes: &[(u16, u16)], sink: &SinkCapabilities| native_of(sizes, NativeSize::Derived, sink);
+    let mut sink = marking(stating(Some(QHD), None), vec![timed(UHD)]);
+    let derived = |sizes: &[(u16, u16)], sink: &SinkCapabilities<'_>| {
+        native_of(sizes, NativeSize::Derived, sink)
+    };
     assert_eq!(
         derived(&[HD, QHD, UHD], &sink),
         (UHD, NativeFrom::DisplayIdPreferred)
@@ -1561,12 +1613,12 @@ fn a_larger_displayid_preferred_mode_sets_the_native_size() {
     // Not accepted: the base block's.
     assert_eq!(derived(&[HD, QHD], &sink), (QHD, NativeFrom::Preferred));
     // A smaller one does not shrink the size, and one alone is enough.
-    sink.displayid_preferred_modes = vec![timed(HD)];
+    sink = marking(sink, vec![timed(HD)]);
     assert_eq!(
         derived(&[HD, QHD, UHD], &sink),
         (QHD, NativeFrom::Preferred)
     );
-    sink.preferred_mode = None;
+    sink.preference.preferred = None;
     assert_eq!(
         derived(&[HD, QHD, UHD], &sink),
         (HD, NativeFrom::DisplayIdPreferred)
@@ -1593,9 +1645,10 @@ fn the_preferred_refresh_rate_is_compared_in_whole_hertz() {
     // A sink preferring 59.94 Hz: a candidate at 59.94 meets it, one at 59 does not. Each
     // has the better format in turn, so that only the threshold puts it first.
     let near_60 = || VideoMode::new(1920, 1080, RefreshRate::fractional(60_000, 1001), false);
+    let near = near_60();
     let sink = SinkCapabilities {
-        preferred_mode: Some(near_60()),
-        ..Default::default()
+        preference: SinkPreference::new().with_preferred(Some(&near)),
+        ..hdmi_sink()
     };
     let mut fast = entry(HD, 60, false, ColorFormat::YCbCr422, ColorBitDepth::Depth8);
     fast.resolved = fast.resolved.with_mode(near_60());
@@ -1607,9 +1660,10 @@ fn the_preferred_refresh_rate_is_compared_in_whole_hertz() {
 
 #[test]
 fn derived_native_size_is_the_largest_of_the_larger_ce_formats() {
+    let hd720 = vic_to_mode(4).unwrap();
     let sink = SinkCapabilities {
-        preferred_mode: Some(vic_to_mode(4).unwrap()),
-        ..Default::default()
+        preference: SinkPreference::new().with_preferred(Some(&hd720)),
+        ..hdmi_sink()
     };
     let mut configs = accepted(&[HD, UHD]);
     let mut preferred = base();
@@ -1630,7 +1684,7 @@ fn of_two_largest_sizes_the_taller_one_says_what_is_taller() {
         rgb8((1920, 1440), 60),
         rgb8((2560, 1080), 60),
     ];
-    let order = timings(configs, &SinkCapabilities::default());
+    let order = timings(configs, &hdmi_sink());
     assert_eq!(
         order[2..],
         [((1600, 1200), 60), ((800, 600), 60)],
@@ -1640,10 +1694,7 @@ fn of_two_largest_sizes_the_taller_one_says_what_is_taller() {
 
 #[test]
 fn without_a_preferred_rate_sizes_are_not_ordered_before_quality() {
-    let sink = SinkCapabilities {
-        native_pixels: Some(UHD),
-        ..Default::default()
-    };
+    let sink = self::stating(None, Some(UHD));
     let configs = vec![rgb8(UHD, 60), rgb8(HD, 60), rgb8((1280, 720), 120)];
     assert_eq!(
         timings(configs, &sink),
@@ -1654,9 +1705,10 @@ fn without_a_preferred_rate_sizes_are_not_ordered_before_quality() {
 #[test]
 fn the_size_order_does_not_apply_within_the_native_size() {
     // An interlaced preference, which either scan meets.
+    let interlaced = VideoMode::new(1920, 1080, 60u16, true);
     let sink = SinkCapabilities {
-        preferred_mode: Some(VideoMode::new(1920, 1080, 60u16, true)),
-        ..Default::default()
+        preference: SinkPreference::new().with_preferred(Some(&interlaced)),
+        ..hdmi_sink()
     };
     let policy = NegotiationPolicy {
         fidelity_order: FidelityOrder::DepthFirst,
@@ -1672,8 +1724,7 @@ fn the_size_order_does_not_apply_within_the_native_size() {
 #[test]
 fn a_displayid_preferred_mode_no_larger_does_not_replace_the_preferred_one() {
     // 1920x1440 and 2560x1080 share a pixel count.
-    let mut sink = stating(Some((1920, 1440)), None);
-    sink.displayid_preferred_modes = vec![mode(2560, 1080)];
+    let sink = marking(stating(Some((1920, 1440)), None), vec![mode(2560, 1080)]);
     assert_eq!(
         native_of(&[(1920, 1440), (2560, 1080)], NativeSize::Derived, &sink),
         ((1920, 1440), NativeFrom::Preferred)
@@ -1683,8 +1734,7 @@ fn a_displayid_preferred_mode_no_larger_does_not_replace_the_preferred_one() {
 #[test]
 fn a_smaller_displayid_preferred_mode_does_not_replace_a_rejected_preferred_one() {
     // The preferred 4K is not accepted, as on a slow source; a marked 720p is smaller.
-    let mut sink = stating(Some(UHD), None);
-    sink.displayid_preferred_modes = vec![mode(1280, 720)];
+    let sink = marking(stating(Some(UHD), None), vec![mode(1280, 720)]);
     assert_eq!(
         native_of(&[(1280, 720), HD], NativeSize::Derived, &sink),
         (HD, NativeFrom::Largest)
@@ -1693,8 +1743,10 @@ fn a_smaller_displayid_preferred_mode_does_not_replace_a_rejected_preferred_one(
 
 #[test]
 fn the_largest_accepted_displayid_preferred_mode_counts() {
-    let mut sink = stating(Some(HD), None);
-    sink.displayid_preferred_modes = vec![mode(2560, 1440), mode(3440, 1440), mode(3200, 1800)];
+    let sink = marking(
+        stating(Some(HD), None),
+        vec![mode(2560, 1440), mode(3440, 1440), mode(3200, 1800)],
+    );
     assert_eq!(
         native_of(
             &[HD, QHD, (3440, 1440), (3200, 1800)],
@@ -1707,8 +1759,7 @@ fn the_largest_accepted_displayid_preferred_mode_counts() {
 
 #[test]
 fn a_stated_native_size_wins_over_a_displayid_preferred_mode() {
-    let mut sink = stating(Some(HD), Some(QHD));
-    sink.displayid_preferred_modes = vec![timed(UHD)];
+    let sink = marking(stating(Some(HD), Some(QHD)), vec![timed(UHD)]);
     assert_eq!(
         native_of(&[HD, QHD, UHD], NativeSize::Derived, &sink),
         (QHD, NativeFrom::Stated)
@@ -1718,8 +1769,7 @@ fn a_stated_native_size_wins_over_a_displayid_preferred_mode() {
 #[test]
 fn a_displayid_preferred_mode_must_exceed_the_larger_ce_format() {
     // The preferred 1080p already counts 4K, which a marked 1440p does not exceed.
-    let mut sink = stating(Some(HD), None);
-    sink.displayid_preferred_modes = vec![mode(2560, 1440)];
+    let sink = marking(stating(Some(HD), None), vec![mode(2560, 1440)]);
     assert_eq!(
         native_of(&[HD, QHD, UHD], NativeSize::Derived, &sink),
         (UHD, NativeFrom::LargerCeFormat)
@@ -1749,15 +1799,13 @@ fn no_size_is_traced_as_moved_back_when_native_resolution_is_not_preferred() {
 #[test]
 fn a_displayid_preferred_mode_must_have_more_pixels_than_what_it_replaces() {
     // Against a rejected preferred mode of the same pixel count.
-    let mut sink = stating(Some((1920, 1440)), None);
-    sink.displayid_preferred_modes = vec![mode(2560, 1080)];
+    let sink = marking(stating(Some((1920, 1440)), None), vec![mode(2560, 1080)]);
     assert_eq!(
         native_of(&[(2560, 1080), UHD], NativeSize::Derived, &sink),
         (UHD, NativeFrom::Largest)
     );
     // Against the larger CE format, of the same pixel count as 4608x1800.
-    let mut sink = stating(Some(HD), None);
-    sink.displayid_preferred_modes = vec![mode(4608, 1800)];
+    let sink = marking(stating(Some(HD), None), vec![mode(4608, 1800)]);
     assert_eq!(
         native_of(&[HD, UHD, (4608, 1800)], NativeSize::Derived, &sink),
         (UHD, NativeFrom::LargerCeFormat)
@@ -1785,7 +1833,7 @@ fn a_repeated_mode_the_sink_prefers_is_the_native_size() {
         config.resolved = config.resolved.with_mode(mode);
         config
     };
-    let first = |sink: &SinkCapabilities| {
+    let first = |sink: &SinkCapabilities<'_>| {
         let ranked = DefaultRanker.rank_for_sink(
             vec![with_mode(vic_to_mode(4).unwrap()), with_mode(sd(720))],
             &NegotiationPolicy::BEST_QUALITY,
@@ -1795,32 +1843,25 @@ fn a_repeated_mode_the_sink_prefers_is_the_native_size() {
     };
 
     let preferred = SinkCapabilities {
-        preferred_mode: Some(sd(720)),
-        ..SinkCapabilities::default()
+        preference: SinkPreference::new().with_preferred(Some(keep(sd(720)))),
+        ..hdmi_sink()
     };
     assert_eq!(first(&preferred), (1440, 480));
 
-    let marked = SinkCapabilities {
-        displayid_preferred_modes: vec![sd(720)],
-        ..SinkCapabilities::default()
-    };
+    let marked = marking(hdmi_sink(), vec![sd(720)]);
     assert_eq!(first(&marked), (1440, 480));
 
-    let mut stated = SinkCapabilities {
-        native_pixels: Some((720, 480)),
-        ..SinkCapabilities::default()
-    };
-    stated.supported_modes = crate::SupportedModes::from_vec(vec![sd(720)]).0;
+    let listed = [sd(720)];
+    let mut stated = self::stating(None, Some((720, 480)));
+    stated.modes = SinkModes::listed(&listed);
     assert_eq!(first(&stated), (1440, 480));
 
     // The stated size is widened by a preference alone, listed either way.
-    let stated_beside = |preferred_mode, marked: Vec<VideoMode>| {
-        super::stated_size(&SinkCapabilities {
-            native_pixels: Some((720, 480)),
-            preferred_mode,
-            displayid_preferred_modes: marked,
-            ..SinkCapabilities::default()
-        })
+    let stated_beside = |preferred_mode: Option<VideoMode>, marked: Vec<VideoMode>| {
+        let mut sink = marking(hdmi_sink(), marked);
+        sink.preference.preferred = preferred_mode.map(keep);
+        sink.preference.native = Some((720, 480));
+        super::stated_size(&sink)
     };
     assert_eq!(stated_beside(Some(sd(720)), vec![]), Some((1440, 480)));
     assert_eq!(stated_beside(None, vec![sd(720)]), Some((1440, 480)));
@@ -1852,11 +1893,8 @@ fn a_stated_size_does_not_depend_on_the_lists_order() {
         vec![interlaced.clone(), progressive.clone()],
         vec![progressive.clone(), interlaced.clone()],
     ] {
-        let mut sink = SinkCapabilities {
-            native_pixels: Some((720, 480)),
-            ..SinkCapabilities::default()
-        };
-        sink.supported_modes = crate::SupportedModes::from_vec(listed).0;
+        let mut sink = self::stating(None, Some((720, 480)));
+        sink.modes = SinkModes::listed(&listed);
         assert_eq!(super::stated_size(&sink), Some((720, 480)));
     }
 }

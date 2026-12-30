@@ -1,9 +1,9 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
+use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, CandidateConfig, Inputs, RuleOptions};
-#[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::Vic;
 use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, VideoMode};
 
@@ -25,7 +25,7 @@ fn config<'a>(
     }
 }
 
-fn check_encoding(sink: &SinkCapabilities, encoding: ColorFormat) -> Option<Violation> {
+fn check_encoding(sink: &SinkCapabilities<'_>, encoding: ColorFormat) -> Option<Violation> {
     let m = mode();
     ConstraintRule::<Violation>::check(
         &ColorEncodingCheck,
@@ -35,7 +35,7 @@ fn check_encoding(sink: &SinkCapabilities, encoding: ColorFormat) -> Option<Viol
 }
 
 fn check_depth(
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
     encoding: ColorFormat,
     depth: ColorBitDepth,
 ) -> Option<Violation> {
@@ -47,16 +47,16 @@ fn check_depth(
     )
 }
 
-fn rgb_only_sink() -> SinkCapabilities {
+fn rgb_only_sink() -> SinkCapabilities<'static> {
     let mut caps = ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8;
     SinkCapabilities {
         color_capabilities: caps,
-        ..Default::default()
+        ..hdmi_sink()
     }
 }
 
-fn deep_color_sink() -> SinkCapabilities {
+fn deep_color_sink() -> SinkCapabilities<'static> {
     let mut caps = ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8
         .with(ColorBitDepth::Depth10)
@@ -66,35 +66,32 @@ fn deep_color_sink() -> SinkCapabilities {
     caps.ycbcr420 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
     SinkCapabilities {
         color_capabilities: caps,
-        ..Default::default()
+        ..hdmi_sink()
     }
 }
 
 // --- ColorEncodingCheck: per-mode YCbCr 4:2:0 (alloc path) ---
 
 /// A sink that takes VIC 16, the timing of [`mode`], only in YCbCr 4:2:0.
-#[cfg(any(feature = "alloc", feature = "std"))]
-fn only_sink() -> SinkCapabilities {
+fn only_sink() -> SinkCapabilities<'static> {
     SinkCapabilities {
-        ycbcr420_only_vics: alloc::vec![Vic::new(16)],
-        ..Default::default()
+        ycbcr420_only: [16].into_iter().collect(),
+        ..hdmi_sink()
     }
 }
 
 /// A sink that takes RGB, and VIC 16 in YCbCr 4:2:0 too.
-#[cfg(any(feature = "alloc", feature = "std"))]
-fn capable_sink() -> SinkCapabilities {
+fn capable_sink() -> SinkCapabilities<'static> {
     let mut caps = ColorCapabilities::default();
     caps.rgb444 = ColorBitDepths::BPC_8;
     SinkCapabilities {
         color_capabilities: caps,
-        ycbcr420_capable_vics: alloc::vec![Vic::new(16)],
-        ..Default::default()
+        ycbcr420_capable: [16].into_iter().collect(),
+        ..hdmi_sink()
     }
 }
 
 /// A mode of an only-4:2:0 VIC accepts YCbCr 4:2:0.
-#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn only_vic_allows_ycbcr420() {
     let sink = only_sink();
@@ -106,7 +103,6 @@ fn only_vic_allows_ycbcr420() {
 }
 
 /// A mode of an only-4:2:0 VIC rejects any non-YCbCr 4:2:0 encoding.
-#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn only_vic_rejects_rgb() {
     let sink = only_sink();
@@ -120,7 +116,6 @@ fn only_vic_rejects_rgb() {
 }
 
 /// A mode of a 4:2:0-capable VIC accepts YCbCr 4:2:0.
-#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn capable_vic_allows_ycbcr420() {
     let sink = capable_sink();
@@ -132,7 +127,6 @@ fn capable_vic_allows_ycbcr420() {
 }
 
 /// A mode of a 4:2:0-capable VIC still accepts other declared encodings.
-#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn capable_vic_also_allows_rgb() {
     let sink = capable_sink();
@@ -144,7 +138,6 @@ fn capable_vic_also_allows_rgb() {
 
 /// When per-mode lists are populated but the candidate mode is absent,
 /// YCbCr 4:2:0 is rejected even if `color_capabilities.ycbcr420` is set.
-#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn ycbcr420_rejected_when_mode_absent_from_populated_lists() {
     let other_mode = VideoMode::new(1920, 1080, 60u16, false);
@@ -152,8 +145,8 @@ fn ycbcr420_rejected_when_mode_absent_from_populated_lists() {
     caps.ycbcr420 = ColorBitDepths::BPC_8; // display-level claim
     let sink = SinkCapabilities {
         color_capabilities: caps,
-        ycbcr420_only_vics: alloc::vec![Vic::new(97)], // 4K, not this mode
-        ..Default::default()
+        ycbcr420_only: [97].into_iter().collect(), // 4K, not this mode
+        ..hdmi_sink()
     };
     let result = ConstraintRule::<Violation>::check(
         &ColorEncodingCheck,
@@ -167,14 +160,13 @@ fn ycbcr420_rejected_when_mode_absent_from_populated_lists() {
 }
 
 /// When both per-mode lists are empty, falls back to `color_capabilities.ycbcr420`.
-#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn ycbcr420_fallback_to_display_level_caps() {
     let mut caps = ColorCapabilities::default();
     caps.ycbcr420 = ColorBitDepths::BPC_8;
     let sink = SinkCapabilities {
         color_capabilities: caps,
-        ..Default::default()
+        ..hdmi_sink()
     };
     let result = check_encoding(&sink, ColorFormat::YCbCr420);
     assert!(
@@ -245,7 +237,7 @@ fn depth_checked_per_format() {
 }
 
 /// The depths of 8 to 16 at which `sink` takes YCbCr 4:2:2.
-fn ycbcr422_depths(sink: &SinkCapabilities) -> [bool; 4] {
+fn ycbcr422_depths(sink: &SinkCapabilities<'_>) -> [bool; 4] {
     [
         ColorBitDepth::Depth8,
         ColorBitDepth::Depth10,
@@ -256,8 +248,8 @@ fn ycbcr422_depths(sink: &SinkCapabilities) -> [bool; 4] {
 }
 
 /// A sink that takes 4:2:2 and RGB at 8, 10, 12 and 16 bits as `rgb` says.
-fn ycbcr422_sink(rgb: ColorBitDepths) -> SinkCapabilities {
-    let mut sink = SinkCapabilities::default();
+fn ycbcr422_sink(rgb: ColorBitDepths) -> SinkCapabilities<'static> {
+    let mut sink = hdmi_sink();
     sink.color_capabilities.rgb444 = rgb;
     sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
     sink
@@ -323,7 +315,7 @@ fn ycbcr422_the_sink_does_not_take_has_no_depth() {
 }
 
 /// The depths of 8 to 16 at which `sink` takes YCbCr 4:2:2 by `rule`.
-fn ycbcr422_depths_by(sink: &SinkCapabilities, rule: Ycbcr422Depth) -> [bool; 4] {
+fn ycbcr422_depths_by(sink: &SinkCapabilities<'_>, rule: Ycbcr422Depth) -> [bool; 4] {
     let m = mode();
     [
         ColorBitDepth::Depth8,
@@ -343,7 +335,10 @@ fn ycbcr422_depths_by(sink: &SinkCapabilities, rule: Ycbcr422Depth) -> [bool; 4]
 }
 
 /// A sink that takes RGB at 8 bits only, on EDID 1.4 with `base_depth` or on 1.3.
-fn shallow_ycbcr422_sink(revision: u8, base_depth: Option<ColorBitDepth>) -> SinkCapabilities {
+fn shallow_ycbcr422_sink(
+    revision: u8,
+    base_depth: Option<ColorBitDepth>,
+) -> SinkCapabilities<'static> {
     let mut sink = ycbcr422_sink(ColorBitDepths::BPC_8);
     sink.edid_version = Some(display_types::EdidVersion {
         version: 1,
@@ -393,11 +388,7 @@ fn a_dvi_sink_takes_rgb_at_8_bits_only() {
     use display_types::SinkInterface;
 
     let mut sink = deep_color_sink();
-    for (interface, rest) in [
-        (None, true),
-        (Some(SinkInterface::Hdmi), true),
-        (Some(SinkInterface::Dvi), false),
-    ] {
+    for (interface, rest) in [(SinkInterface::Hdmi, true), (SinkInterface::Dvi, false)] {
         sink.interface = interface;
         assert!(check_depth(&sink, ColorFormat::Rgb444, ColorBitDepth::Depth8).is_none());
         assert!(check_encoding(&sink, ColorFormat::Rgb444).is_none());
@@ -415,7 +406,7 @@ fn a_dvi_sink_takes_rgb_at_8_bits_only() {
 fn ycbcr422_on_sd_interlaced_is_a_setting() {
     use crate::engine::checks::Ycbcr422SdInterlaced;
 
-    let mut sink = SinkCapabilities::default();
+    let mut sink = hdmi_sink();
     sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8;
     sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
     let refuses = |rules: RuleOptions, mode: &VideoMode, encoding| {
@@ -452,4 +443,50 @@ fn ycbcr422_on_sd_interlaced_is_a_setting() {
         assert!(!refuses(RuleOptions::new(), &mode, is_422));
         assert!(!refuses(strict, &mode, ColorFormat::Rgb444));
     }
+}
+
+/// NVIDIA sends 4:2:2 to an EDID 1.4 sink only where the base block itself declares it.
+#[test]
+fn source_limit_asks_an_edid_1_4_base_block_for_ycbcr422() {
+    use display_types::DigitalColorEncoding::{
+        Rgb444, Rgb444YCbCr422, Rgb444YCbCr444, Rgb444YCbCr444YCbCr422,
+    };
+
+    let limit = Ycbcr422Depth::SourceLimit(ColorBitDepth::Depth10);
+    let mut sink = ycbcr422_sink(ColorBitDepths::BPC_8);
+    sink.base_depth = Some(ColorBitDepth::Depth10);
+    let by = |sink: &SinkCapabilities<'_>, revision, base_encoding, rule| {
+        let mut sink = sink.clone();
+        sink.edid_version = Some(display_types::EdidVersion {
+            version: 1,
+            revision,
+        });
+        sink.base_encoding = base_encoding;
+        ycbcr422_depths_by(&sink, rule)
+    };
+    let taken = [true, true, false, false];
+    let refused = [false; 4];
+    for (base_encoding, expected) in [
+        (None, taken),
+        (Some(Rgb444), refused),
+        (Some(Rgb444YCbCr444), refused),
+        (Some(Rgb444YCbCr422), taken),
+        (Some(Rgb444YCbCr444YCbCr422), taken),
+    ] {
+        assert_eq!(
+            by(&sink, 4, base_encoding, limit),
+            expected,
+            "{base_encoding:?}"
+        );
+    }
+    // An older version is not asked, nor is any by another rule.
+    assert_eq!(by(&sink, 3, Some(Rgb444), limit), taken);
+    assert_eq!(
+        by(&sink, 4, Some(Rgb444), Ycbcr422Depth::AsDeclared),
+        [true, true, false, false]
+    );
+    assert_eq!(
+        by(&sink, 4, Some(Rgb444), Ycbcr422Depth::Twelve),
+        [true, true, true, false]
+    );
 }

@@ -1,9 +1,7 @@
-#[cfg(any(feature = "alloc", feature = "std"))]
-use display_types::cea861::vic_to_mode;
-#[cfg(any(feature = "alloc", feature = "std"))]
+use display_types::cea861::{VicSet, vic_to_mode};
 use display_types::{Vic, VideoMode};
 
-use display_types::{ColorBitDepth, ColorFormat};
+use display_types::{ColorBitDepth, ColorFormat, DigitalColorEncoding};
 
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
@@ -12,16 +10,18 @@ use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
 
 /// The VIC `declaration` is: the one its source names, or for a declaration that names none
 /// (a detailed timing descriptor, say) the lowest VIC the sink lists with its timing.
-#[cfg(any(feature = "alloc", feature = "std"))]
-fn vic_of(sink: &SinkCapabilities, declaration: &VideoMode) -> Option<Vic> {
+fn vic_of(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> Option<Vic> {
     let named = |mode: &VideoMode| mode.source.and_then(|source| source.vic());
     named(declaration).or_else(|| {
-        sink.supported_modes
-            .as_slice()
+        sink.modes
             .iter()
             .filter_map(named)
-            .chain(sink.ycbcr420_only_vics.iter().copied())
-            .chain(sink.ycbcr420_capable_vics.iter().copied())
+            .chain(
+                sink.ycbcr420_only
+                    .iter()
+                    .chain(sink.ycbcr420_capable.iter())
+                    .map(|vic| Vic::new(vic.into())),
+            )
             .filter(|&vic| has_timing_of(declaration, vic))
             .min()
     })
@@ -31,7 +31,6 @@ fn vic_of(sink: &SinkCapabilities, declaration: &VideoMode) -> Option<Vic> {
 /// blanking, and the refresh rate to the nearest hertz, so that 59.94 Hz is the 60 Hz VIC.
 /// Sync polarities are not compared, and the pixel clock follows from the totals and rate.
 /// A mode without a timing matches by size, scan and rate.
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn has_timing_of(mode: &VideoMode, vic: Vic) -> bool {
     let Some(of_vic) = u8::try_from(vic.get()).ok().and_then(vic_to_mode) else {
         return false;
@@ -54,28 +53,29 @@ fn has_timing_of(mode: &VideoMode, vic: Vic) -> bool {
         && (mode.pixel_clock_khz.is_none() || blanking(mode) == blanking(&of_vic))
 }
 
+/// Whether `set` holds `vic`.
+fn holds(set: VicSet, vic: Vic) -> bool {
+    u8::try_from(vic.get()).is_ok_and(|vic| set.contains(vic))
+}
+
 /// Whether `declaration` takes YCbCr 4:2:0 and nothing else.
-#[cfg(any(feature = "alloc", feature = "std"))]
-fn only_ycbcr420(sink: &SinkCapabilities, declaration: &VideoMode) -> bool {
-    vic_of(sink, declaration).is_some_and(|vic| sink.ycbcr420_only_vics.contains(&vic))
+fn only_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool {
+    vic_of(sink, declaration).is_some_and(|vic| holds(sink.ycbcr420_only, vic))
 }
 
 /// Whether `declaration` takes YCbCr 4:2:0, alone or beside other encodings.
-#[cfg(any(feature = "alloc", feature = "std"))]
-fn takes_ycbcr420(sink: &SinkCapabilities, declaration: &VideoMode) -> bool {
+fn takes_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool {
     declaration.y420
-        || vic_of(sink, declaration).is_some_and(|vic| {
-            sink.ycbcr420_only_vics.contains(&vic) || sink.ycbcr420_capable_vics.contains(&vic)
-        })
+        || vic_of(sink, declaration)
+            .is_some_and(|vic| holds(sink.ycbcr420_only, vic) || holds(sink.ycbcr420_capable, vic))
 }
 
 /// Whether the sink says per mode what takes YCbCr 4:2:0; if not, the display-level colour
 /// capabilities decide.
-#[cfg(any(feature = "alloc", feature = "std"))]
-fn says_which_modes_take_ycbcr420(sink: &SinkCapabilities) -> bool {
-    !sink.ycbcr420_only_vics.is_empty()
-        || !sink.ycbcr420_capable_vics.is_empty()
-        || sink.supported_modes.as_slice().iter().any(|mode| mode.y420)
+fn says_which_modes_take_ycbcr420(sink: &SinkCapabilities<'_>) -> bool {
+    !sink.ycbcr420_only.is_empty()
+        || !sink.ycbcr420_capable.is_empty()
+        || sink.modes.iter().any(|mode| mode.y420)
 }
 
 /// The widths of a standard-definition interlaced mode: as listed, and as the link carries it.
@@ -146,38 +146,33 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
             return Some(Violation::ColorEncodingUnsupported.into());
         }
         // A format is offered for a mode if any of the deciding declarations permits it.
-        #[cfg(any(feature = "alloc", feature = "std"))]
-        {
-            use display_types::ColorFormat;
-            if config.color_encoding != ColorFormat::YCbCr420 {
-                let restricted_vic = config
-                    .deciding()
-                    .all(|declaration| only_ycbcr420(sink, declaration))
-                    .then(|| {
-                        config
-                            .deciding()
-                            .filter_map(|declaration| vic_of(sink, declaration))
-                            .min()
-                    })
-                    .flatten();
-                if let Some(vic) = restricted_vic {
-                    return Some(Violation::EncodingRestrictedToYCbCr420 { vic }.into());
-                }
-            } else if says_which_modes_take_ycbcr420(sink) {
-                return if config
-                    .deciding()
-                    .any(|declaration| takes_ycbcr420(sink, declaration))
-                {
-                    None
-                } else {
-                    Some(Violation::ColorEncodingUnsupported.into())
-                };
+        if config.color_encoding != ColorFormat::YCbCr420 {
+            let restricted_vic = config
+                .deciding()
+                .all(|declaration| only_ycbcr420(sink, declaration))
+                .then(|| {
+                    config
+                        .deciding()
+                        .filter_map(|declaration| vic_of(sink, declaration))
+                        .min()
+                })
+                .flatten();
+            if let Some(vic) = restricted_vic {
+                return Some(Violation::EncodingRestrictedToYCbCr420 { vic }.into());
             }
+        } else if says_which_modes_take_ycbcr420(sink) {
+            return if config
+                .deciding()
+                .any(|declaration| takes_ycbcr420(sink, declaration))
+            {
+                None
+            } else {
+                Some(Violation::ColorEncodingUnsupported.into())
+            };
         }
 
-        // Display-level check: covers non-YCbCr420 formats, the no-alloc path,
-        // and the fallback for manually-constructed SinkCapabilities that say
-        // nothing about 4:2:0 per mode.
+        // Display-level check: covers non-YCbCr420 formats, and the fallback for a sink that
+        // says nothing about 4:2:0 per mode.
         if sink
             .color_capabilities
             .for_format(config.color_encoding)
@@ -216,13 +211,18 @@ pub enum Ycbcr422Depth {
     /// (`kernel-open/nvidia-modeset/nvidia-modeset-linux.c:95`).
     ///
     /// On EDID 1.4 that driver also sends 4:2:2 only where the base block itself declares it
-    /// (`nvkms-dpy.c:3633`–`:3636`). This setting does not ask that: the sink capabilities do
-    /// not say whether the base block or the CTA extension declared it.
+    /// (`nvkms-dpy.c:3633`–`:3636`), so this refuses it at every depth, 8 included, where
+    /// the sink's [`base_encoding`][crate::SinkCapabilities::base_encoding] is known and
+    /// lacks it.
     SourceLimit(ColorBitDepth),
 }
 
 /// Whether a sink that takes YCbCr 4:2:2 takes it at `depth`, by `rule`.
-fn takes_ycbcr422_at(sink: &SinkCapabilities, depth: ColorBitDepth, rule: Ycbcr422Depth) -> bool {
+fn takes_ycbcr422_at(
+    sink: &SinkCapabilities<'_>,
+    depth: ColorBitDepth,
+    rule: Ycbcr422Depth,
+) -> bool {
     use ColorBitDepth::{Depth8, Depth10, Depth12, Depth14, Depth16};
 
     let needed = depth.bits_per_primary();
@@ -240,6 +240,16 @@ fn takes_ycbcr422_at(sink: &SinkCapabilities, depth: ColorBitDepth, rule: Ycbcr4
                 .any(|deep| rgb.supports(deep) && deep.bits_per_primary() >= needed)
         }
     };
+    // NVIDIA's driver asks the base block of an EDID 1.4 sink.
+    let base_lacks_it = sink.base_encoding.is_some_and(|base| {
+        !matches!(
+            base,
+            DigitalColorEncoding::Rgb444YCbCr422 | DigitalColorEncoding::Rgb444YCbCr444YCbCr422
+        )
+    });
+    if matches!(rule, Ycbcr422Depth::SourceLimit(_)) && edid_1_4 && base_lacks_it {
+        return false;
+    }
     match depth {
         Depth8 => true,
         Depth10 | Depth12 => match rule {

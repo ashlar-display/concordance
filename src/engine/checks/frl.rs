@@ -4,7 +4,8 @@ use display_types::cea861::HdmiForumFrl;
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::frl::{
-    FrlAudio, FrlCapacityInput, FrlCapacityReport, FrlUnverified, FrlVerdict, frl_capacity,
+    AudioLoad, AudioMapping, FrlAudio, FrlCapacityInput, FrlCapacityReport, FrlUnverified,
+    FrlVerdict, UnmodelledAudio, frl_capacity,
 };
 use crate::output::warning::{Violation, Warning};
 use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
@@ -84,7 +85,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
         let requested = frl_tier(rate.into());
 
         let sink_rate = sink
-            .hdmi_forum
+            .forum
             .as_ref()
             .filter(|_| !sink.is_dvi() || rules.dvi_frl == DviFrl::AsStated)
             .map_or(HdmiForumFrl::NotSupported, |hf| {
@@ -141,31 +142,51 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
 /// computation ([`Violation::FrlCapacityExceeded`]). A timing that fits under some
 /// readings is accepted with [`Warning::FrlCapacityMarginal`]; whether to keep it is the
 /// caller's policy. When the capacity cannot be checked (no blanking or pixel clock, DSC)
-/// or not fully (an unmodelled audio format, or no audio data without alloc), the
+/// or not fully (an unmodelled audio format, or unknown audio), the
 /// candidate is accepted with [`Warning::FrlCapacityUnverified`]. TMDS candidates are
 /// not its concern.
 ///
-#[cfg_attr(
-    any(feature = "alloc", feature = "std"),
-    doc = " The sink's audio bounds the audio ([`SinkCapabilities::frl_audio`]). In bare `no_std`"
-)]
-#[cfg_attr(
-    not(any(feature = "alloc", feature = "std")),
-    doc = " The sink's audio bounds the audio (`SinkCapabilities::frl_audio`). In bare `no_std`"
-)]
-/// builds the sink carries none, so the video is checked without audio and each FRL
-/// candidate is reported unverified for audio.
+/// The sink's [`audio`][SinkCapabilities::audio] descriptors and basic audio bound the audio.
+/// Where they are `None` the video is checked without audio and each FRL candidate is reported
+/// unverified for audio. Audio with no packet model (some descriptor formats, multi-stream
+/// and 3D audio) is reported once for each kind.
 pub struct FrlCapacityCheck;
 
 impl FrlCapacityCheck {
     /// The sink's audio bound, or `None` when it is unknown.
-    fn sink_audio(sink: &SinkCapabilities) -> Option<FrlAudio<'_>> {
-        #[cfg(any(feature = "alloc", feature = "std"))]
-        return sink.frl_audio();
-        #[cfg(not(any(feature = "alloc", feature = "std")))]
-        {
-            let _ = sink;
-            None
+    fn sink_audio<'a>(sink: &SinkCapabilities<'a>) -> Option<FrlAudio<'a>> {
+        sink.audio.map(|descriptors| FrlAudio::Descriptors {
+            descriptors,
+            basic_audio: sink.basic_audio,
+        })
+    }
+
+    /// Calls `found` with each kind of audio the sink accepts that has no packet model, once:
+    /// the descriptors' formats in their order, then multi-stream, then 3D audio.
+    fn unmodelled_audio(sink: &SinkCapabilities<'_>, mut found: impl FnMut(UnmodelledAudio)) {
+        let unmodelled = |sad| match AudioLoad::from_descriptor(sad) {
+            AudioMapping::Unmodelled(audio) => Some(audio),
+            AudioMapping::Load(_) | AudioMapping::NoSampleRate => None,
+        };
+        let descriptors = sink.audio.unwrap_or_default();
+        for (i, sad) in descriptors.iter().enumerate() {
+            let Some(audio) = unmodelled(sad) else {
+                continue;
+            };
+            let earlier = descriptors[..i].iter().filter_map(unmodelled);
+            if !earlier.into_iter().any(|other| other == audio) {
+                found(audio);
+            }
+        }
+        if sink.multi_streams > 1 {
+            found(UnmodelledAudio::MultiStream {
+                max_streams: sink.multi_streams,
+            });
+        }
+        if sink.audio_3d_descriptors > 0 {
+            found(UnmodelledAudio::Audio3d {
+                descriptors: sink.audio_3d_descriptors,
+            });
         }
     }
 
@@ -185,7 +206,7 @@ impl FrlCapacityCheck {
         if dsc.is_some() {
             return Some(Err(FrlUnverified::Dsc));
         }
-        // Unknown audio (`None`, or no alloc): the video is checked without audio, and
+        // Unknown audio: the video is checked without audio, and
         // `warnings` reports it.
         let audio = Self::sink_audio(inputs.sink).unwrap_or(FrlAudio::None);
         Some(
@@ -242,13 +263,12 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCapacityCheck {
                 reason: FrlUnverified::AudioUnknown,
             });
         }
-        #[cfg(any(feature = "alloc", feature = "std"))]
-        for &audio in &sink.unmodelled_audio {
+        Self::unmodelled_audio(sink, |audio| {
             warn(Warning::FrlCapacityUnverified {
                 rate,
                 reason: FrlUnverified::UnmodelledAudio(audio),
             });
-        }
+        });
         if let (FrlVerdict::Marginal, Err(shortfall)) = (report.verdict(), report.strict.result) {
             warn(Warning::FrlCapacityMarginal {
                 rate,
@@ -263,6 +283,6 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCapacityCheck {
 #[path = "frl_tests.rs"]
 mod tests;
 
-#[cfg(all(test, any(feature = "alloc", feature = "std")))]
+#[cfg(test)]
 #[path = "frl_capacity_tests.rs"]
 mod capacity_tests;

@@ -2,6 +2,8 @@ use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
 use crate::types::Limit;
+use crate::types::forum::hf_vsdb_facts;
+use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{
     CableCapabilities, CandidateConfig, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities,
@@ -44,16 +46,19 @@ fn hf_sink(max_frl_rate: HdmiForumFrl) -> HdmiForumSinkCap {
     )
 }
 
-fn sink_with_frl(max_frl_rate: HdmiForumFrl) -> SinkCapabilities {
+fn sink_with_frl(max_frl_rate: HdmiForumFrl) -> SinkCapabilities<'static> {
     SinkCapabilities {
-        hdmi_forum: Some(hf_sink(max_frl_rate)),
-        ..Default::default()
+        forum: hf_vsdb_facts(hf_sink(max_frl_rate)),
+        ..hdmi_sink()
     }
 }
 
 /// Sink whose non-DSC FRL ceiling is `max_frl_rate` but whose DSC transport
 /// ceiling is the lower `dsc_frl_rate`.
-fn sink_with_dsc_frl(max_frl_rate: HdmiForumFrl, dsc_frl_rate: HdmiForumFrl) -> SinkCapabilities {
+fn sink_with_dsc_frl(
+    max_frl_rate: HdmiForumFrl,
+    dsc_frl_rate: HdmiForumFrl,
+) -> SinkCapabilities<'static> {
     use display_types::cea861::{HdmiDscMaxSlices, HdmiForumDsc};
     let dsc = HdmiForumDsc::new(
         true,
@@ -99,8 +104,8 @@ fn sink_with_dsc_frl(max_frl_rate: HdmiForumFrl, dsc_frl_rate: HdmiForumFrl) -> 
         Some(dsc),
     );
     SinkCapabilities {
-        hdmi_forum: Some(hf),
-        ..Default::default()
+        forum: hf_vsdb_facts(hf),
+        ..hdmi_sink()
     }
 }
 
@@ -128,7 +133,7 @@ fn link(frl_rate: HdmiForumFrl, dsc_enabled: bool) -> LinkMode {
 }
 
 fn check(
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
     source: &SourceCapabilities,
     cable: &CableCapabilities,
     frl_rate: HdmiForumFrl,
@@ -137,7 +142,7 @@ fn check(
 }
 
 fn check_dsc(
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
     source: &SourceCapabilities,
     cable: &CableCapabilities,
     frl_rate: HdmiForumFrl,
@@ -160,7 +165,7 @@ fn check_dsc(
 #[test]
 fn tmds_candidate_skips_check() {
     // NotSupported means TMDS transport; FRL ceiling is irrelevant.
-    let sink = SinkCapabilities::default(); // no HF-SCDB → ceiling would be 0
+    let sink = hdmi_sink(); // no HF-SCDB → ceiling would be 0
     assert!(
         check(
             &sink,
@@ -231,7 +236,7 @@ fn frl_exceeds_cable_ceiling_rejected() {
 #[test]
 fn no_hf_scdb_rejects_any_frl_request() {
     // Sink without HF-SCDB has effective FRL ceiling of 0.
-    let sink = SinkCapabilities::default();
+    let sink = hdmi_sink();
     let source = source_with_frl(HdmiForumFrl::Rate12Gbps4Lanes);
     assert!(matches!(
         check(
@@ -410,7 +415,7 @@ fn dsc_enabled_no_dsc_section_rejected() {
 fn a_dvi_sink_has_no_frl() {
     assert_eq!(RuleOptions::new().dvi_frl, DviFrl::Refused);
     let mut sink = sink_with_frl(HdmiForumFrl::Rate12Gbps4Lanes);
-    sink.interface = Some(display_types::SinkInterface::Dvi);
+    sink.interface = display_types::SinkInterface::Dvi;
     let refused = check(
         &sink,
         &source_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
@@ -449,7 +454,7 @@ fn a_dvi_sink_has_no_frl() {
     };
     assert!(allows(HdmiForumFrl::Rate12Gbps4Lanes));
     sink = sink_with_frl(HdmiForumFrl::Rate3Gbps3Lanes);
-    sink.interface = Some(display_types::SinkInterface::Dvi);
+    sink.interface = display_types::SinkInterface::Dvi;
     let allows_6 = ConstraintRule::<Violation>::check(
         &FrlCeilingCheck,
         Inputs::new(

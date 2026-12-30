@@ -113,14 +113,10 @@ pub enum InvertedRange {
 /// Which modes a sink's range limits bound.
 ///
 /// The mode the candidate drives is listed if it matches an entry of
-/// `SinkCapabilities::supported_modes`: the same size, scan, stereo mode and refresh rate to
+/// `SinkCapabilities::modes`: the same size, scan, stereo mode and refresh rate to
 /// the whole hertz. Where the mode gives a pixel clock, the entry must give one too, with the
 /// same blanking and a clock within 1000/1001 of it, so that 59.94 Hz matches 60 Hz; an entry
 /// without a timing lists no particular one.
-///
-/// Without an allocator there is no list, and a mode that names where in the EDID it came from
-/// ([`VideoMode::source`][display_types::VideoMode::source]) is taken as listed: the check
-/// trusts that the caller has not changed its timing.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -142,7 +138,7 @@ pub enum RangeLimitScope {
 
 impl RangeLimitScope {
     /// Whether the limits bound the mode `config` asks for.
-    fn applies(self, sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> bool {
+    fn applies(self, sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> bool {
         match self {
             Self::Unlisted => !is_listed(sink, config),
             Self::All => true,
@@ -151,32 +147,20 @@ impl RangeLimitScope {
 }
 
 /// Whether the sink lists the mode, as [`RangeLimitScope`] says.
-#[cfg(any(feature = "alloc", feature = "std"))]
-fn is_listed(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> bool {
-    sink.supported_modes
-        .as_slice()
-        .iter()
-        .any(|entry| same_mode(entry, config.mode))
-}
-
-#[cfg(not(any(feature = "alloc", feature = "std")))]
-fn is_listed(_: &SinkCapabilities, config: &CandidateConfig<'_>) -> bool {
-    config.mode.source.is_some()
+fn is_listed(sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> bool {
+    sink.modes.iter().any(|entry| same_mode(entry, config.mode))
 }
 
 /// The step, in kHz, of a detailed timing's pixel clock field.
-#[cfg(any(feature = "alloc", feature = "std"))]
 const PIXEL_CLOCK_STEP_KHZ: u32 = 10;
 
 /// Whether widths `a` and `b` differ as a pixel-repeated mode's two widths do.
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn may_repeat(a: u16, b: u16) -> bool {
     let (narrow, wide) = (a.min(b), a.max(b));
     narrow != wide && narrow != 0 && wide % narrow == 0
 }
 
 /// Whether `mode` is the mode the sink's `entry` lists.
-#[cfg(any(feature = "alloc", feature = "std"))]
 fn same_mode(entry: &VideoMode, mode: &VideoMode) -> bool {
     if entry.height != mode.height {
         return false;
@@ -219,7 +203,7 @@ fn same_mode(entry: &VideoMode, mode: &VideoMode) -> bool {
 const FBDEV_FALLBACK_HZ: u16 = 60;
 
 /// The sink's range where its minimum is above its maximum.
-fn inverted_range_of(sink: &SinkCapabilities) -> Option<(u16, u16)> {
+fn inverted_range_of(sink: &SinkCapabilities<'_>) -> Option<(u16, u16)> {
     let range = (sink.min_v_rate?, sink.max_v_rate?);
     (range.0 > range.1).then_some(range)
 }
@@ -245,9 +229,12 @@ fn inverted_range_of(sink: &SinkCapabilities) -> Option<(u16, u16)> {
 ///
 /// ```
 /// use concordance::engine::checks::RangeRateComparison;
-/// use concordance::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
+/// use concordance::{
+///     CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SinkModes, SourceCapabilities,
+/// };
+/// use display_types::SinkInterface;
 ///
-/// let sink = SinkCapabilities::default();
+/// let sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
 /// let source = SourceCapabilities::default();
 /// let cable = CableCapabilities::default();
 /// let lenient = RuleOptions::new().with_refresh_rate_comparison(RangeRateComparison::OnePercent);
@@ -264,7 +251,7 @@ pub struct RefreshRateCheck;
 impl RefreshRateCheck {
     /// The limits a rate is compared with: the sink's, or what `rule` makes of an inverted
     /// range.
-    fn limits(sink: &SinkCapabilities, rule: InvertedRange) -> (Option<u16>, Option<u16>) {
+    fn limits(sink: &SinkCapabilities<'_>, rule: InvertedRange) -> (Option<u16>, Option<u16>) {
         let declared = (sink.min_v_rate, sink.max_v_rate);
         if inverted_range_of(sink).is_none() {
             return declared;
@@ -458,15 +445,16 @@ pub enum TmdsRateChoice {
     /// `drivers/gpu/drm/drm_edid.c:6352`–`:6360` and `:6478`–`:6479`). Linux lets the later
     /// block win, and [`SinkCapabilities`] does not record their order.
     ForumAbove340Mhz,
-    /// With a Forum block, the larger of the two and at least 340 MHz; without one, 340 MHz
-    /// whatever the VSDB states, so
-    /// [`unstated_hdmi_tmds_mhz`][crate::RuleOptions::unstated_hdmi_tmds_mhz] never applies.
+    /// With an HF-SCDB, its rate alone. Else, with an HDMI VSDB, the larger of its rate and
+    /// the HF-VSDB's. Each is raised to 340 MHz, which is also what a sink gets with an HDMI
+    /// VSDB alone, whatever that states, or with an HF-VSDB alone. So
+    /// [`unstated_hdmi_tmds_mhz`][crate::RuleOptions::unstated_hdmi_tmds_mhz] applies only to
+    /// an HDMI sink with no HDMI VSDB and no Forum block. The HDMI VSDB's rate is read only
+    /// where [`hdmi_vsdb`][SinkCapabilities::hdmi_vsdb] says the sink has one.
     ///
     /// NVIDIA does this (open-gpu-kernel-modules `a4b95f6a2db0`,
-    /// `src/common/modeset/timing/nvt_edidext_861.c:1488`–`:1508` and
-    /// `src/nvidia-modeset/src/nvkms-hdmi.c:2447`–`:2457`), with two differences that
-    /// [`SinkCapabilities`] cannot express: it takes an HF-SCDB's rate alone, and gives an
-    /// HF-VSDB without an HDMI VSDB 340 MHz, where this takes its rate.
+    /// `src/common/modeset/timing/nvt_edidext_861.c:1490`–`:1505` and
+    /// `src/nvidia-modeset/src/nvkms-hdmi.c:2447`–`:2457`).
     Nvidia,
     /// The Forum block's value wherever there is a Forum block, so that a 0 there leaves no
     /// rate stated, else the VSDB's. HiSilicon does this where the Forum block follows the
@@ -508,12 +496,12 @@ pub enum Ycbcr422SinkRate {
 /// sent, since scrambling is a matter of that rate.
 ///
 /// The sink's ceiling is taken from its HDMI VSDB and HDMI Forum block as
-/// [`RuleOptions::tmds_rate_choice`] says. An HDMI sink that states none is held to
-/// [`RuleOptions::unstated_hdmi_tmds_mhz`] (except under [`TmdsRateChoice::Nvidia`]), and with
+/// [`RuleOptions::tmds_rate_choice`] says. An HDMI sink
+/// ([`interface`][SinkCapabilities::interface]) that states none is held to
+/// [`RuleOptions::unstated_hdmi_tmds_mhz`], with or without a block that could state one, and
+/// a DVI sink that states none to 165 MHz, a single link's. With
 /// [`ScdcRequirement::Above340Mhz`] in [`RuleOptions::scdc_requirement`] a sink that cannot be
-/// scrambled is held to 340 MHz. A [DVI sink][SinkCapabilities::interface] that states no
-/// rate is held to 165 MHz, a single link's. Any other sink with neither block has no ceiling
-/// of its own unless SCDC is required.
+/// scrambled is held to 340 MHz.
 ///
 /// [`Violation::TmdsClockExceeded`] names a ceiling the sink's EDID does not state as
 /// [`LimitSource::SinkAssumed`][crate::LimitSource::SinkAssumed], and one it does as
@@ -574,42 +562,38 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         // A sink may state its TMDS ceiling in the HDMI VSDB, the HDMI Forum block, or
         // both (an HDMI 2.0 sink commonly states 300 MHz in the VSDB and 600 MHz in the
         // Forum block), and `tmds_rate_choice` says which is its limit. A 0 in either states no
-        // value, and an HDMI sink that states none is held to `unstated_hdmi_tmds_mhz`. A
-        // sink with neither block gets no limit from them.
+        // value, and an HDMI sink that states none is held to `unstated_hdmi_tmds_mhz`.
         // A VSDB value of 0: i915 `intel_hdmi.c` (4dce97c6c265) 1875-1878 and NVIDIA
         // `nvt_edidext_861.c` (open-gpu-kernel-modules a4b95f6a2db0) 1506-1508 do not take
         // it as a limit of 0.
-        let forum = sink.hdmi_forum.as_ref();
-        let forum_mhz = forum.map(|hf| hf.max_tmds_rate_mhz).filter(|&mhz| mhz > 0);
-        let vsdb_mhz = sink
-            .hdmi_vsdb
-            .as_ref()
-            .and_then(|v| v.max_tmds_clock_mhz)
-            .filter(|&mhz| mhz > 0);
-        let hdmi_sink = sink.hdmi_vsdb.is_some() || forum.is_some();
+        let forum = sink.forum.as_ref();
+        let forum_mhz = forum.and_then(|f| f.max_tmds_mhz).filter(|&mhz| mhz > 0);
+        let scdb_mhz = forum.and_then(|f| f.scdb_tmds_mhz);
+        let vsdb_mhz = sink.vsdb_max_tmds_mhz.filter(|&mhz| mhz > 0);
         let chosen_mhz = match rules.tmds_rate_choice {
             TmdsRateChoice::ForumWhereStated => forum_mhz.or(vsdb_mhz),
             TmdsRateChoice::ForumAbove340Mhz => forum_mhz
                 .filter(|&mhz| mhz > SCRAMBLED_ABOVE_MHZ)
                 .or(vsdb_mhz),
-            // `None` orders below every rate, so `max` keeps whichever rates are stated.
-            TmdsRateChoice::Nvidia if forum.is_some() => {
-                forum_mhz.max(vsdb_mhz).max(Some(SCRAMBLED_ABOVE_MHZ))
-            }
-            TmdsRateChoice::Nvidia => sink.hdmi_vsdb.is_some().then_some(SCRAMBLED_ABOVE_MHZ),
+            TmdsRateChoice::Nvidia => match scdb_mhz {
+                Some(mhz) => Some(mhz.max(SCRAMBLED_ABOVE_MHZ)),
+                // `None` orders below every rate, so `max` keeps whichever rates are stated.
+                None if sink.hdmi_vsdb && forum.is_some() => {
+                    forum_mhz.max(vsdb_mhz).max(Some(SCRAMBLED_ABOVE_MHZ))
+                }
+                None => (sink.hdmi_vsdb || forum.is_some()).then_some(SCRAMBLED_ABOVE_MHZ),
+            },
             TmdsRateChoice::ForumIncludingZero if forum.is_some() => forum_mhz,
             TmdsRateChoice::ForumIncludingZero => vsdb_mhz,
         };
         let stated_mhz = chosen_mhz.or(if sink.is_dvi() {
             Some(DVI_SINGLE_LINK_MHZ)
-        } else if hdmi_sink {
-            rules.unstated_hdmi_tmds_mhz.filter(|&mhz| mhz > 0)
         } else {
-            None
+            rules.unstated_hdmi_tmds_mhz.filter(|&mhz| mhz > 0)
         });
         // A rate chosen from the blocks is stated if one of them holds that number.
         let stated_by_sink =
-            chosen_mhz.is_some_and(|mhz| [forum_mhz, vsdb_mhz].contains(&Some(mhz)));
+            chosen_mhz.is_some_and(|mhz| [forum_mhz, scdb_mhz, vsdb_mhz].contains(&Some(mhz)));
         let can_be_scrambled = forum_mhz.is_some() && forum.is_some_and(|hf| hf.scdc_present);
         // Scrambling is a matter of the rate sent, so this cap is apart from the sink's ceiling.
         let unscrambled_limit = match rules.scdc_requirement {

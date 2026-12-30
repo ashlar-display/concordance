@@ -1,7 +1,8 @@
 use super::*;
 use crate::output::warning::Violation;
+use crate::types::sink::hdmi_sink;
 use crate::types::source::{DscCapabilities, tmds_only_source};
-use crate::types::{CableCapabilities, SinkCapabilities, SourceCapabilities};
+use crate::types::{CableCapabilities, SourceCapabilities};
 use display_types::{DscConfig, FrlRate, VideoMode};
 
 const TMDS: LinkMode = LinkMode::Tmds;
@@ -20,7 +21,7 @@ fn unknown_of(
     depth: ColorBitDepth,
     link: LinkMode,
 ) -> Option<UnknownLimits> {
-    let sink = SinkCapabilities::default();
+    let sink = hdmi_sink();
     let cable = CableCapabilities::unconstrained();
     let inputs = Inputs::new(&sink, source, &cable);
     let mode = VideoMode::new(1920, 1080, 60u16, false);
@@ -121,7 +122,7 @@ fn refusal(
     source: &SourceCapabilities,
     mode: &VideoMode,
 ) -> Option<Violation> {
-    let sink = SinkCapabilities::default();
+    let sink = hdmi_sink();
     let cable = CableCapabilities::unconstrained();
     let config = CandidateConfig::new(mode, ColorFormat::Rgb444, ColorBitDepth::Depth8, TMDS);
     rule.check(Inputs::new(&sink, source, &cable), &config)
@@ -181,6 +182,7 @@ fn a_stereo_timing_needs_a_source_that_signals_3d() {
 
 /// One declaration without stereo permits the timing; one without a timing says nothing
 /// about a driven one.
+// A candidate has more than one declaration only with alloc.
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn a_timing_is_stereo_if_every_declaration_that_describes_it_says_so() {
@@ -193,7 +195,7 @@ fn a_timing_is_stereo_if_every_declaration_that_describes_it_says_so() {
     let untimed = VideoMode::new(1920, 1080, 60u16, false);
 
     let refused = |declarations: &[&VideoMode]| {
-        let sink = SinkCapabilities::default();
+        let sink = hdmi_sink();
         let source = tmds_only_source();
         let cable = CableCapabilities::unconstrained();
         let mut config =
@@ -225,7 +227,7 @@ fn a_source_that_cannot_scramble_is_held_to_340_mhz_on_tmds() {
         mode
     };
     let refusal = |source: &SourceCapabilities, khz, encoding, depth, link| {
-        let sink = SinkCapabilities::default();
+        let sink = hdmi_sink();
         let cable = CableCapabilities::unconstrained();
         let mode = at(khz);
         let config = CandidateConfig::new(&mode, encoding, depth, link);
@@ -267,7 +269,7 @@ fn a_known_source_format_list_refuses_what_it_lacks() {
     formats.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
     formats.ycbcr444 = ColorBitDepths::BPC_8;
     let refused = |source: &SourceCapabilities, encoding, depth| {
-        let sink = SinkCapabilities::default();
+        let sink = hdmi_sink();
         let cable = CableCapabilities::unconstrained();
         let mode = VideoMode::new(1920, 1080, 60u16, false);
         let config = CandidateConfig::new(&mode, encoding, depth, TMDS);

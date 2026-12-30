@@ -39,14 +39,13 @@
 //! Audio packets travel in the blanking, so the audio decides whether a short blanking
 //! fits. [`FrlAudio`] says what audio to count: none, a bound (`AtMost`, such as the
 //! sink's descriptors: the source may send any of them or none), or what the source may
-//! send (`OneOf`). The loads are borrowed slices; nothing is copied or allocated.
+//! send (`OneOf`). Loads and descriptors are borrowed slices; nothing is allocated.
 //! [`AudioLoad::from_descriptor`] maps a Short Audio Descriptor to the heaviest load a
 //! source may send for it.
 //!
-//! **Without allocation** (bare `no_std`), [`SinkCapabilities`][crate::SinkCapabilities]
-//! has no audio loads, so the sink's audio is unknown to the negotiation engine. Firmware
-//! that knows the audio calls [`frl_capacity`] with its own loads, from a `static` or stack
-//! array; see [`FrlAudio`].
+//! The negotiation engine counts the sink's descriptors
+//! ([`SinkCapabilities::audio`][crate::SinkCapabilities::audio]) as
+//! [`FrlAudio::Descriptors`], in every build.
 
 use bitflags::bitflags;
 use display_types::cea861::{AudioFormat, AudioSampleRates, HdmiForumFrl, ShortAudioDescriptor};
@@ -248,19 +247,12 @@ pub enum AudioMapping {
 
 /// The audio an FRL link must carry alongside the video.
 ///
-/// The loads are borrowed: [`FrlCapacityInput`] stays `Copy`, and nothing is allocated.
-/// Each evaluation counts the heaviest load under its own readings (the
+/// The loads and descriptors are borrowed: [`FrlCapacityInput`] stays `Copy`, and nothing is
+/// allocated. Each evaluation counts the heaviest load under its own readings (the
 /// [`HBR_RATE`][Assumptions::HBR_RATE] and
 /// [`AUDIO_LAYOUT_SD_LINES`][Assumptions::AUDIO_LAYOUT_SD_LINES] readings can change which
 /// one is heaviest).
-///
-/// # Without allocation
-///
-/// [`SinkCapabilities`][crate::SinkCapabilities] carries the sink's audio loads only with
-/// `alloc`. In a bare `no_std` build it has none, so the negotiation engine cannot bound a
-/// sink's audio and reports FRL candidates as unverified for audio. Firmware that knows the
-/// audio calls [`frl_capacity`] directly with its own loads, from a `static` or stack array
-/// (for example mapped from the descriptors with [`AudioLoad::from_descriptor`]).
+#[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FrlAudio<'a> {
@@ -274,15 +266,46 @@ pub enum FrlAudio<'a> {
     /// One of these loads, for example what the source is configured to send. The
     /// heaviest is counted, and [`AUDIO_LOAD`][Assumptions::AUDIO_LOAD] does not apply.
     OneOf(&'a [AudioLoad]),
+    /// At most what a sink's Short Audio Descriptors allow: counted as
+    /// [`AtMost`][Self::AtMost] over the load [`AudioLoad::from_descriptor`] gives each, with
+    /// [`AudioLoad::BASIC`] where the sink declares basic audio. A descriptor that gives no
+    /// load counts for none.
+    Descriptors {
+        /// The sink's descriptors.
+        descriptors: &'a [ShortAudioDescriptor],
+        /// The sink declares basic audio.
+        basic_audio: bool,
+    },
 }
 
 impl<'a> FrlAudio<'a> {
-    /// The loads, whichever kind; empty for [`FrlAudio::None`].
-    pub const fn loads(&self) -> &'a [AudioLoad] {
-        match self {
-            FrlAudio::None => &[],
-            FrlAudio::AtMost(l) | FrlAudio::OneOf(l) => l,
-        }
+    /// The loads, whichever kind; none for [`FrlAudio::None`]. A load can be named twice.
+    pub fn loads(&self) -> impl Iterator<Item = AudioLoad> + Clone + use<'a> {
+        let (loads, descriptors, basic): (&[AudioLoad], &[ShortAudioDescriptor], bool) = match *self
+        {
+            FrlAudio::None => (&[], &[], false),
+            FrlAudio::AtMost(loads) | FrlAudio::OneOf(loads) => (loads, &[], false),
+            FrlAudio::Descriptors {
+                descriptors,
+                basic_audio,
+            } => (&[], descriptors, basic_audio),
+        };
+        let mapped = descriptors
+            .iter()
+            .filter_map(|sad| match AudioLoad::from_descriptor(sad) {
+                AudioMapping::Load(load) => Some(load),
+                AudioMapping::Unmodelled(_) | AudioMapping::NoSampleRate => None,
+            });
+        basic
+            .then_some(AudioLoad::BASIC)
+            .into_iter()
+            .chain(mapped)
+            .chain(loads.iter().copied())
+    }
+
+    /// Whether the source may also send none of the loads.
+    const fn is_bound(&self) -> bool {
+        matches!(self, FrlAudio::AtMost(_) | FrlAudio::Descriptors { .. })
     }
 }
 
@@ -309,8 +332,7 @@ pub enum FrlUnverified {
     /// audio is bounded without it (see [`UnmodelledAudio`]).
     UnmodelledAudio(UnmodelledAudio),
     /// The sink's audio is unknown, so the video was checked without audio:
-    /// [`SinkCapabilities::audio_loads`][crate::SinkCapabilities] was not filled in
-    /// (`None`), or the build has no alloc (see [`FrlAudio`]).
+    /// [`SinkCapabilities::audio`][crate::SinkCapabilities::audio] is `None`.
     AudioUnknown,
 }
 
@@ -480,10 +502,10 @@ impl<'a> FrlCapacityInput<'a> {
     /// The assumptions that apply to this input.
     pub fn applicable_assumptions(&self) -> Assumptions {
         let mut a = Assumptions::CHARS_PER_LINE_ROUNDING
-            | Assumptions::MARGIN_TOLERANCE
-            | Assumptions::OVERHEAD_TRUNCATION;
-        let loads = self.audio.loads();
-        if matches!(self.audio, FrlAudio::AtMost(_)) && !loads.is_empty() {
+            .union(Assumptions::MARGIN_TOLERANCE)
+            .union(Assumptions::OVERHEAD_TRUNCATION);
+        let mut loads = self.audio.loads().peekable();
+        if self.audio.is_bound() && loads.peek().is_some() {
             a |= Assumptions::AUDIO_LOAD;
         }
         for load in loads {
@@ -889,12 +911,13 @@ fn evaluate(input: &FrlCapacityInput<'_>, alt: Assumptions) -> FrlEvaluation {
     // Audio: packets per second (ap per sample, plus two ACR packets' worth of 1500/s) at
     // +1000 ppm, over the line, for the heaviest load under these readings. `load4` is
     // four times the audio packets per second.
-    let counted: &[AudioLoad] = match input.audio {
-        FrlAudio::AtMost(_) if alt.contains(Assumptions::AUDIO_LOAD) => &[],
-        audio => audio.loads(),
+    let counted = if input.audio.is_bound() && alt.contains(Assumptions::AUDIO_LOAD) {
+        FrlAudio::None
+    } else {
+        input.audio
     };
     let load4 = counted
-        .iter()
+        .loads()
         .map(|a| {
             let rate = u128::from(a.sample_rate_hz);
             match a.packet_type {

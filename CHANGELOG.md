@@ -76,21 +76,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`DecisionStep::Grouped` and `DecisionStep::DeclarationLeftOut` are `#[non_exhaustive]`**, so
   that they can gain fields. A pattern that takes one apart needs `..`, and code outside the
   crate can no longer build one: use `matches!` where a test compared with one.
-- **`sink_capabilities_from_display` takes the colour depth from the EDID base block.** A
+- **`SinkCapabilities::from_display` takes the colour depth from the EDID base block.** A
   depth a DisplayID block states replaced it before, higher or lower;
-  `ColorDepthSource::DisplayId` reads the one of a DisplayID 2.x Display Parameters block. A `DisplayCapabilities` built by hand, or stored before the field existed, states
-  the depth in `base_color_bit_depth`, or gets 8.
+  `ColorDepthSource::DisplayId` reads the one of a DisplayID 2.x Display Parameters block. A
+  `DisplayCapabilities` built by hand, or stored before the field existed, states the depth
+  in `base_color_bit_depth`, or gets 8.
 - **The next display-types is required**, for now pinned to a commit of its develop. Its
   `ResolvedDisplayConfig` is what `NegotiatedConfig::resolved` holds: `frl_rate` and
-  `dsc_required` are now `link`, `mode` is read with `mode()`, and `vrr_applicable` is `vrr`.
-  `range` is new: the default of the mode and encoding, on HDMI where the sink has an HDMI
-  block, else on DVI. A 720-pixel-wide mode sent with its pixels repeated is reported at the
-  width and clock the link carries, and the TMDS clock, pixel clock and FRL capacity checks
-  count it so: they counted the unrepeated clock.
-- **`sink_capabilities_from_display` reads YCbCr 4:4:4 and 4:2:2 from the CTA extension's
+  `dsc_required` are now `link`, `mode` is read with `mode()`, and `vrr_applicable` is
+  `vrr`. `range` is new: the default of the mode and encoding on the sink's interface. A
+  720-pixel-wide mode sent with its pixels repeated is reported at the width and clock the
+  link carries, and the TMDS clock, pixel clock and FRL capacity checks count it so: they
+  counted the unrepeated clock.
+- **`SinkCapabilities::from_display` reads YCbCr 4:4:4 and 4:2:2 from the CTA extension's
   flags**, from extension revision 2, as well as the base block, so an ordinary HDMI
-  television now yields them, and the list holds those configurations. `POWER_SAVING`, which prefers the simpler format, can now
-  put one first.
+  television now yields them, and the list holds those configurations. `POWER_SAVING`, which
+  prefers the simpler format, can now put one first.
 - **YCbCr 4:2:2 is offered above 8 bits**, up to 12: on EDID 1.4 up to the base block's depth,
   otherwise as deep as RGB. `BitDepthCheck` reads this from the new
   `SinkCapabilities::edid_version` and `base_depth`; `color_capabilities.ycbcr422` now says
@@ -101,23 +102,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **YCbCr 4:2:2 is offered on 480i and 576i**, as on any mode;
   `RuleOptions::ycbcr422_sd_interlaced` set to `Ycbcr422SdInterlaced::Refused` refuses it
   there, as some drivers do.
-- **A DVI sink is offered RGB at 8 bits, on TMDS only.** `RuleOptions::dvi_frl` set to
-  `DviFrl::AsStated` gives it the FRL rates its Forum block states.
-  `SinkCapabilities::interface` says which a sink is: `sink_capabilities_from_display`
-  states DVI for an EDID with no HDMI VSDB, unless its base block states DisplayPort, when
-  it states nothing. A sink that states nothing is restricted by nothing. A DVI sink that
-  states no TMDS rate is held to 165 MHz, which can leave nothing of a mode list that starts
-  above it.
+- **`SinkCapabilities` borrows its lists and is the same in every build.** It is
+  `SinkCapabilities<'a>`, has no `Default` and no `serde`; `OwnedSinkCapabilities` holds the
+  lists and serializes. What was written in 0.6.0, and what is now:
+
+  | 0.6.0                                              | Now |
+  |----------------------------------------------------|-----|
+  | `SinkCapabilities::default()`                      | `SinkCapabilities::new(interface, modes)` |
+  | `supported_modes: SupportedModes`                  | `modes: SinkModes<'a>` |
+  | `SupportedModes`, `from_vec`                       | gone: `SinkModes::listed` or `slots`, without deduplication |
+  | `ycbcr420_only_vics: Vec<Vic>`                     | `ycbcr420_only: VicSet` |
+  | `ycbcr420_capable_vics: Vec<Vic>`                  | `ycbcr420_capable: VicSet` |
+  | `hdmi_vsdb: Option<HdmiVsdb>`                      | `hdmi_vsdb: bool`, `vsdb_max_tmds_mhz`; its deep colour is in `color_capabilities` |
+  | `hdmi_forum: Option<HdmiForumSinkCap>`             | `forum: Option<ForumFacts>` |
+  | `hdr_static: Option<HdrStaticMetadata>`            | `Option<&'a HdrStaticMetadata>` |
+  | `audio_loads`, `unmodelled_audio`                  | `audio`, `basic_audio`, `multi_streams`, `audio_3d_descriptors` |
+  | `frl_audio()`                                      | `FrlAudio::Descriptors` over `audio` |
+  | `sink_capabilities_from_display(&caps)`            | `SinkCapabilities::from_display(&caps, interface, SinkConversion::new())` |
+  | serializing `SinkCapabilities`                     | `OwnedSinkCapabilities::from(sink)`; read with `as_sink` |
+  | `SinkBuildWarning::DuplicateModes`                 | gone: grouping merges equal entries, and the trace shows them |
+  | `FrlAudio::loads` returning a slice                | returns an iterator |
+
+- **The sink's interface is the caller's and is required.** `SinkCapabilities::new` and
+  `SinkCapabilities::from_display` take it, there is no `Default`, and it is not guessed from
+  the EDID: the documentation of `from_display` says how drivers tell it (HDMI where there is
+  an HDMI VSDB, else DVI). A DVI sink is offered RGB at 8 bits, on TMDS only;
+  `RuleOptions::dvi_frl` set to `DviFrl::AsStated` gives it the FRL rates its Forum block
+  states. A DVI sink that states no TMDS rate is held to 165 MHz, which can leave nothing of
+  a mode list that starts above it.
+- **An HDMI sink that states no TMDS rate is held to `unstated_hdmi_tmds_mhz`** (340 MHz by
+  default), also where it has neither HDMI block: such a sink had no TMDS ceiling.
+- **Both HDMI Forum blocks count.** A sink with an HF-SCDB and an HF-VSDB was read by the
+  HF-SCDB alone. It now has SCDC if either declares it, the larger TMDS and FRL rates, the
+  4:2:0 deep colour of both, and the HF-SCDB's DSC section where that declares DSC 1.2, else
+  the HF-VSDB's where that does, else whichever block has one, the HF-SCDB's first.
+  `SinkConversion::forum_blocks` set to `ForumBlocks::PreferScdb` reads the HF-SCDB alone,
+  as before.
+- **`TmdsRateChoice::Nvidia` is NVIDIA's rule throughout**: with an HF-SCDB, its rate alone;
+  and an HF-VSDB without an HDMI VSDB gives 340 MHz, not its own rate. Both at least
+  340 MHz.
+- **`Ycbcr422Depth::SourceLimit` asks the base block of an EDID 1.4 sink for 4:2:2**, as
+  NVIDIA's driver does: where `SinkCapabilities::base_encoding` is known and lacks it, 4:2:2
+  is refused at every depth, 8 included.
+- **The sink's audio is its Short Audio Descriptors**, borrowed, in every build: `audio`,
+  `basic_audio`, `multi_streams` and `audio_3d_descriptors` replace `audio_loads` and
+  `unmodelled_audio`, and `SinkCapabilities::frl_audio` is gone. A build without alloc checks
+  a sink's audio as any other. `FrlAudio` gains `Descriptors` and is `#[non_exhaustive]`, and
+  `FrlAudio::loads` returns an iterator in place of a slice.
+- **Every check reads the sink the same in every build.** Without alloc a mode was taken as
+  listed where it named a source, and 4:2:0 was read from the display-level depths alone. It is
+  now listed where `SinkCapabilities::modes` has it, and 4:2:0 follows the VIC lists and the
+  modes' marks. A build without alloc gives the sink its modes.
 - **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
   longer gets it into the list.
 - **The default order changed**, so the first entry differs for many sinks. The native size
   is now what the sink states, not the largest accepted; sizes taller than it follow the
   others; `BEST_QUALITY` puts modes at least as fast as the sink's preferred one first; and
   color format and refresh rate come before bit depth. In the high-refresh mode progressive
-  now comes right after the refresh rate. `BEST_PERFORMANCE` and `POWER_SAVING` picks
-  change too, through the native size and the taller sizes. For the previous order set `native_size` to
-  `NativeSize::LargestAccepted`, `fidelity_order` to `FidelityOrder::DepthFirst` and
-  `prefer_preferred_refresh` to `false`.
+  now comes right after the refresh rate. `BEST_PERFORMANCE` and `POWER_SAVING` picks change
+  too, through the native size and the taller sizes. For the previous order set
+  `native_size` to `NativeSize::LargestAccepted`, `fidelity_order` to
+  `FidelityOrder::DepthFirst` and `prefer_preferred_refresh` to `false`.
 - **A `NegotiationPolicy` serialized by an earlier release keeps that release's order**:
   without the new fields it takes `NativeSize::LargestAccepted`, `FidelityOrder::DepthFirst`
   and `prefer_preferred_refresh` off. Save it again from a preset to get the new order.
@@ -209,12 +254,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `InterlaceCheck`, `StereoCheck`, `ScramblingCheck` and `SourceFormatCheck`.
 - `Limit`, `Support`, `UnknownLimits` and `SourceUnknownCheck`; `SourceCapabilities::unknown`
   and its `with_*` methods; `DscCapabilities::new`.
-- `sink_capabilities_from_display_with` and `SinkConversion`, the conversion's choices:
+- `SinkConversion`, the choices of `SinkCapabilities::from_display`:
   `ycbcr_flags` (`YcbcrFlagsRevision`), from which CTA extension revision the YCbCr flags are
   read, from 2 by default; and `color_depth` (`ColorDepthSource`), the base block's by
-  default, or a DisplayID 2.x block's.
-- `SinkCapabilities::preferred_mode`, `displayid_preferred_modes` and `native_pixels`, which
-  `sink_capabilities_from_display` fills.
+  default, or a DisplayID 2.x block's; and `forum_blocks` (`ForumBlocks`).
+- `SinkModes`, `ForumFacts` and `OwnedSinkCapabilities` with `OwnedSinkPreference`.
+- `SinkCapabilities::preference` (`SinkPreference`: the preferred mode, the DisplayID marks and
+  the native size), which `SinkCapabilities::from_display` fills.
 - `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the
   DisplayID timings marked preferred.
 - `ConfigRanker::rank_for_sink`, which the builder calls, so that a ranker reads what the sink
@@ -231,14 +277,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SinkConversion`, `YcbcrFlagsRevision` and `ColorDepthSource`; a field absent from the data
   of `RuleOptions`, `SinkConversion` or `SourceCapabilities` takes its default, which for a
   source's limit is unknown.
-- `SinkCapabilities::edid_version`, `base_depth` and `interface`.
+- `SinkCapabilities::edid_version`, `base_depth`, `base_encoding` and `interface`.
+- `SinkCapabilities::new` and a `with_*` method for each other field.
 - `Violation::NoTmdsRate`.
 
 ### Fixed
 
 - **YCbCr 4:2:0 is no longer offered on every mode** of a sink that declares 4:2:0 deep color
   and lists no mode that takes it, where it could rank first. That includes a capability map
-  naming no mode. `sink_capabilities_from_display` leaves `color_capabilities.ycbcr420` empty
+  naming no mode. `SinkCapabilities::from_display` leaves `color_capabilities.ycbcr420` empty
   and reports `SinkBuildWarning::Ycbcr420DepthsWithoutModes`. Capabilities built by hand keep
   the display-level depths for every mode when they list none.
 

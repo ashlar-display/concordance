@@ -2,6 +2,7 @@
 
 pub mod cable;
 pub mod candidate;
+pub mod forum;
 pub mod inputs;
 pub mod rules;
 pub mod sink;
@@ -9,12 +10,13 @@ pub mod source;
 
 pub use cable::CableCapabilities;
 pub use candidate::{CandidateConfig, Declarations};
+pub use forum::ForumFacts;
 pub use inputs::Inputs;
 pub use rules::RuleOptions;
-pub use sink::SinkCapabilities;
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use sink::{
-    ColorDepthSource, SinkBuildWarning, SinkConversion, SupportedModes, YcbcrFlagsRevision,
-    sink_capabilities_from_display, sink_capabilities_from_display_with,
+    ColorDepthSource, OwnedSinkCapabilities, OwnedSinkPreference, SinkBuildWarning, SinkConversion,
+    YcbcrFlagsRevision,
 };
+pub use sink::{SinkCapabilities, SinkModes, SinkPreference};
 pub use source::{Limit, SourceCapabilities, Support};

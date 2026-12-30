@@ -1,15 +1,17 @@
 use super::*;
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
-use crate::frl::{Assumptions, AudioLoad, AudioPacketType, FrlShortfall, UnmodelledAudio};
+use crate::frl::{Assumptions, FrlShortfall, UnmodelledAudio};
 use crate::output::warning::TaggedViolation;
+use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, Inputs};
 use alloc::vec::Vec;
 use display_types::cea861::vic_to_mode;
+use display_types::cea861::{AudioFormat, AudioFormatInfo, AudioSampleRates, ShortAudioDescriptor};
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
 use display_types::{DscConfig, FrlRate, LinkMode};
 
-fn rule_check(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> Option<Violation> {
+fn rule_check(sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> Option<Violation> {
     <FrlCapacityCheck as ConstraintRule<Violation>>::check(
         &FrlCapacityCheck,
         Inputs::new(
@@ -21,7 +23,7 @@ fn rule_check(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> Option<V
     )
 }
 
-fn rule_warnings(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> Vec<Warning> {
+fn rule_warnings(sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> Vec<Warning> {
     let mut out = Vec::new();
     <FrlCapacityCheck as ConstraintRule<Violation>>::warnings(
         &FrlCapacityCheck,
@@ -36,11 +38,15 @@ fn rule_warnings(sink: &SinkCapabilities, config: &CandidateConfig<'_>) -> Vec<W
     out
 }
 
-/// A sink known to declare no audio (`audio_loads: Some(empty)`).
-fn no_audio_sink() -> SinkCapabilities {
+fn sad(format: AudioFormat, channels: u8, rates: AudioSampleRates) -> ShortAudioDescriptor {
+    ShortAudioDescriptor::new(format, channels, rates, AudioFormatInfo::Raw(0))
+}
+
+/// A sink known to declare no audio (`audio: Some(empty)`).
+fn no_audio_sink() -> SinkCapabilities<'static> {
     SinkCapabilities {
-        audio_loads: Some(Vec::new()),
-        ..Default::default()
+        audio: Some(&[]),
+        ..hdmi_sink()
     }
 }
 
@@ -107,14 +113,11 @@ fn sink_audio_bounds_the_audio() {
     let mode = VideoMode::new(3840, 2160, 120u32, false)
         .with_pixel_clock(533_250)
         .with_h_blank(95);
+    let eight_at_192k = [sad(AudioFormat::Lpcm, 8, AudioSampleRates::HZ_192000)];
     let mut sink = no_audio_sink();
     let config = rgb(&mode, ColorBitDepth::Depth8, HdmiForumFrl::Rate12Gbps4Lanes);
     assert!(rule_warnings(&sink, &config).is_empty());
-    sink.audio_loads = Some(Vec::from([AudioLoad::new(
-        AudioPacketType::Sample,
-        192_000,
-        8,
-    )]));
+    sink.audio = Some(&eight_at_192k);
     let w = rule_warnings(&sink, &config);
     assert!(matches!(
         w[..],
@@ -127,7 +130,7 @@ fn sink_audio_bounds_the_audio() {
 
 #[test]
 fn unverifiable_candidates_are_accepted_with_a_warning() {
-    let sink = SinkCapabilities::default();
+    let sink = hdmi_sink();
     let rate = HdmiForumFrl::Rate12Gbps4Lanes;
     let unverified = |w: &[Warning]| match w {
         [Warning::FrlCapacityUnverified { reason, .. }] => Some(*reason),
@@ -163,38 +166,58 @@ fn unverifiable_candidates_are_accepted_with_a_warning() {
 #[test]
 fn unmodelled_audio_is_reported() {
     let mode = vic_to_mode(97).unwrap();
+    let dst = sad(AudioFormat::Dst, 6, AudioSampleRates::HZ_44100);
+    let one_bit = sad(AudioFormat::OneBitAudio, 2, AudioSampleRates::HZ_44100);
+    // Each kind once, though DST is declared twice; L-PCM has a model.
+    let descriptors = [
+        dst.clone(),
+        sad(AudioFormat::Lpcm, 2, AudioSampleRates::HZ_48000),
+        one_bit,
+        dst,
+    ];
     let sink = SinkCapabilities {
-        unmodelled_audio: Vec::from([
-            UnmodelledAudio::Format(display_types::cea861::AudioFormat::Dst),
-            UnmodelledAudio::MultiStream { max_streams: 2 },
-        ]),
+        audio: Some(&descriptors),
+        multi_streams: 2,
+        audio_3d_descriptors: 1,
         ..no_audio_sink()
     };
     let config = rgb(&mode, ColorBitDepth::Depth8, HdmiForumFrl::Rate12Gbps4Lanes);
-    assert!(matches!(
-        rule_warnings(&sink, &config)[..],
+    let kinds = |sink: &SinkCapabilities<'_>| {
+        rule_warnings(sink, &config)
+            .into_iter()
+            .map(|warning| match warning {
+                Warning::FrlCapacityUnverified {
+                    reason: FrlUnverified::UnmodelledAudio(audio),
+                    ..
+                } => audio,
+                other => panic!("{other:?}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        kinds(&sink),
         [
-            Warning::FrlCapacityUnverified {
-                reason: FrlUnverified::UnmodelledAudio(UnmodelledAudio::Format(
-                    display_types::cea861::AudioFormat::Dst
-                )),
-                ..
-            },
-            Warning::FrlCapacityUnverified {
-                reason: FrlUnverified::UnmodelledAudio(UnmodelledAudio::MultiStream {
-                    max_streams: 2
-                }),
-                ..
-            }
+            UnmodelledAudio::Format(AudioFormat::Dst),
+            UnmodelledAudio::Format(AudioFormat::OneBitAudio),
+            UnmodelledAudio::MultiStream { max_streams: 2 },
+            UnmodelledAudio::Audio3d { descriptors: 1 },
         ]
-    ));
+    );
+    // One stream is no multi-stream audio.
+    let single = SinkCapabilities {
+        audio: Some(&[]),
+        multi_streams: 1,
+        audio_3d_descriptors: 0,
+        ..sink
+    };
+    assert!(kinds(&single).is_empty());
 }
 
 #[test]
 fn unknown_sink_audio_is_reported_and_the_video_still_checked() {
-    // A hand-built sink (audio_loads None): no silent "no audio".
+    // A hand-built sink (audio None): no silent "no audio".
     let mode = vic_to_mode(97).unwrap();
-    let sink = SinkCapabilities::default();
+    let sink = hdmi_sink();
     let ok = rgb(&mode, ColorBitDepth::Depth8, HdmiForumFrl::Rate12Gbps4Lanes);
     assert!(matches!(
         rule_warnings(&sink, &ok)[..],
@@ -226,10 +249,10 @@ fn default_engine_collects_warnings_of_accepted_candidates() {
     // A rule list with only the capacity check accepts it, with the warning.
     static ONLY_CAPACITY: crate::engine::CheckList<Violation> = &[&FrlCapacityCheck];
     let engine = DefaultConstraintEngine::with_checks(ONLY_CAPACITY);
-    let warnings = engine
+    let accepted = engine
         .check(Inputs::new(&sink, &source, &cable), &config)
-        .unwrap()
-        .into_vec();
+        .unwrap();
+    let warnings = accepted.iter().collect::<Vec<_>>();
     assert!(matches!(
         warnings[..],
         [Warning::FrlCapacityMarginal { .. }]

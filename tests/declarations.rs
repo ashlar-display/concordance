@@ -9,8 +9,8 @@
 use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use concordance::output::trace::DecisionStep;
 use concordance::{
-    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SourceCapabilities,
-    Support, TaggedViolation, Violation, sink_capabilities_from_display,
+    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SinkConversion,
+    SourceCapabilities, Support, TaggedViolation, Violation,
 };
 use display_types::SinkInterface;
 use display_types::cea861::{Cea861Capabilities, Cea861Flags, HdmiForumFrl, vic_to_mode};
@@ -80,23 +80,25 @@ fn y420_vdb(index: u8, vic: u8) -> VideoMode {
 
 /// An HDMI sink taking RGB and YCbCr 4:4:4 at 8 bpc, with the declarations `modes` and the
 /// CTA data `cea`.
-fn sink(modes: Vec<VideoMode>, mut cea: Cea861Capabilities) -> SinkCapabilities {
+fn sink(modes: Vec<VideoMode>, mut cea: Cea861Capabilities) -> SinkCapabilities<'static> {
     cea.flags = Cea861Flags::YCBCR_444;
     let mut caps = DisplayCapabilities::default();
     caps.digital_color_encoding = Some(DigitalColorEncoding::Rgb444YCbCr444);
     caps.base_color_bit_depth = Some(ColorBitDepth::Depth8);
     caps.set_modes(modes);
     caps.set_extension_data(0x02, cea);
-    let (mut sink, warnings) = sink_capabilities_from_display(&caps);
-    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    // Kept for the whole test run, as the sink borrows it.
+    let caps = Box::leak(Box::new(caps));
     // A television, though no HDMI VSDB is built here.
-    sink.interface = Some(SinkInterface::Hdmi);
+    let (sink, warnings) =
+        SinkCapabilities::from_display(caps, SinkInterface::Hdmi, SinkConversion::new());
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
     sink
 }
 
 /// Asserts that negotiation accepts the sink's one timing in exactly the color encodings
 /// `expected`.
-fn assert_encodings(sink: &SinkCapabilities, expected: &[ColorFormat]) {
+fn assert_encodings(sink: &SinkCapabilities<'_>, expected: &[ColorFormat]) {
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
         sink,
         &tmds_only_source(),
@@ -529,11 +531,11 @@ fn a_capability_map_without_a_bitmap_covers_every_svd() {
         sink(vec![svd(0, 4), svd(1, 16)], cea)
     };
     let every = listed(Some(Vec::new()));
-    assert_eq!(every.ycbcr420_capable_vics, [Vic::new(4), Vic::new(16)]);
+    assert!(every.ycbcr420_capable.iter().eq([4, 16]));
     assert_encodings(&every, &ALL_ENCODINGS);
 
     let none = listed(None);
-    assert!(none.ycbcr420_capable_vics.is_empty());
+    assert!(none.ycbcr420_capable.is_empty());
     assert_encodings(&none, &[ColorFormat::Rgb444, ColorFormat::YCbCr444]);
 }
 

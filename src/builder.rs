@@ -26,8 +26,9 @@ use crate::types::{CandidateConfig, Declarations, Inputs, SinkCapabilities};
 /// # Example
 ///
 /// ```
-/// # use concordance::{CableCapabilities, Inputs, NegotiatorBuilder, SinkCapabilities, SourceCapabilities};
-/// # let sink = SinkCapabilities::default();
+/// # use concordance::{CableCapabilities, Inputs, NegotiatorBuilder, SinkCapabilities, SinkModes, SourceCapabilities};
+/// # use display_types::SinkInterface;
+/// # let sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
 /// # let source = SourceCapabilities::default();
 /// # let cable = CableCapabilities::default();
 /// let configs = NegotiatorBuilder::default()
@@ -191,15 +192,10 @@ where
         inputs: Inputs<'_>,
         collect_rejections: bool,
     ) -> NegotiationLog<E::Warning, E::Violation> {
-        let sink: &SinkCapabilities = inputs.sink;
+        let sink: &SinkCapabilities<'_> = inputs.sink;
         let mut accepted: Vec<NegotiatedConfig<E::Warning, E::Violation>> = Vec::new();
         let grouping = self.enumerator.grouping();
         let mut rejected: Vec<RejectedConfig<E::Violation>> = Vec::new();
-
-        // For the quantization range, a sink that states no interface is told by its HDMI VSDB.
-        let interface = sink
-            .interface
-            .unwrap_or_else(|| SinkCapabilities::interface_by_blocks(sink.hdmi_vsdb.is_some()));
 
         for config in self.enumerator.enumerate(inputs) {
             match self.engine.check(inputs, &config) {
@@ -219,7 +215,11 @@ where
                             config.color_encoding,
                             config.bit_depth,
                             config.link,
-                            format_default_range(config.mode, config.color_encoding, interface),
+                            format_default_range(
+                                config.mode,
+                                config.color_encoding,
+                                sink.interface,
+                            ),
                         ),
                         warnings: warnings.into_vec(),
                         trace,

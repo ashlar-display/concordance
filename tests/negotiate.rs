@@ -9,12 +9,13 @@
 
 use concordance::ranker::policy::NegotiationPolicy;
 use concordance::{
-    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SourceCapabilities,
-    Support, SupportedModes, Warning,
+    CableCapabilities, ForumFacts, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SinkModes,
+    SourceCapabilities, Support, Warning,
 };
-use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
+use display_types::cea861::{ForumBlocks, HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{
-    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, LinkMode, RefreshRate, VideoMode,
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, LinkMode, RefreshRate,
+    SinkInterface, VideoMode,
 };
 
 /// A source that states everything and restricts nothing over TMDS: no TMDS limit, no FRL,
@@ -37,6 +38,11 @@ fn tmds_only_source() -> SourceCapabilities {
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────────
+
+/// The facts of a sink whose one Forum block is this HF-SCDB.
+fn forum(block: HdmiForumSinkCap) -> Option<ForumFacts> {
+    ForumFacts::from_blocks(Some(&block), None, ForumBlocks::Merge)
+}
 
 /// Builds a minimal `HdmiForumSinkCap` with only the FRL ceiling and TMDS rate set.
 fn hf_sink(max_frl_rate: HdmiForumFrl, max_tmds_rate_mhz: u16) -> HdmiForumSinkCap {
@@ -70,10 +76,10 @@ fn hf_sink(max_frl_rate: HdmiForumFrl, max_tmds_rate_mhz: u16) -> HdmiForumSinkC
 }
 
 /// Builds a `SinkCapabilities` with a specific mode list and color map.
-fn sink_with_modes(modes: Vec<VideoMode>, color: ColorCapabilities) -> SinkCapabilities {
-    let (supported_modes, _) = SupportedModes::from_vec(modes);
-    let mut sink = SinkCapabilities::default();
-    sink.supported_modes = supported_modes;
+fn sink_with_modes(modes: Vec<VideoMode>, color: ColorCapabilities) -> SinkCapabilities<'static> {
+    let mut sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
+    // Kept for the whole test run, as the sink borrows it.
+    sink.modes = SinkModes::listed(modes.leak());
     sink.color_capabilities = color;
     sink
 }
@@ -101,7 +107,7 @@ fn rgb_deep_and_ycbcr444() -> ColorCapabilities {
 /// A sink with no declared video modes produces no negotiated configurations.
 #[test]
 fn empty_sink_yields_no_configs() {
-    let sink = SinkCapabilities::default();
+    let sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
     let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
@@ -171,7 +177,7 @@ fn full_hdmi21_native_resolution_ranks_first() {
         rgb8(),
     );
     // HDMI 2.1 HF-SCDB: FRL up to 12G4L; TMDS ceiling 600 MHz.
-    sink.hdmi_forum = Some(hf_sink(HdmiForumFrl::Rate12Gbps4Lanes, 600));
+    sink.forum = forum(hf_sink(HdmiForumFrl::Rate12Gbps4Lanes, 600));
     let mut source = tmds_only_source();
     source.max_tmds_clock_khz = Limit::Known(600_000);
     source.max_frl_rate = Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes);
@@ -202,7 +208,7 @@ fn full_hdmi21_native_resolution_ranks_first() {
 #[test]
 fn cable_frl_ceiling_is_binding_constraint() {
     let mut sink = sink_with_modes(vec![VideoMode::new(1920, 1080, 60u16, false)], rgb8());
-    sink.hdmi_forum = Some(hf_sink(HdmiForumFrl::Rate12Gbps4Lanes, 600));
+    sink.forum = forum(hf_sink(HdmiForumFrl::Rate12Gbps4Lanes, 600));
     let mut source = tmds_only_source();
     source.max_tmds_clock_khz = Limit::Known(600_000);
     source.max_frl_rate = Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes);
@@ -318,7 +324,7 @@ fn an_unknown_source_ranks_as_a_capable_one_does() {
     );
     sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
     sink.color_capabilities.ycbcr444 = ColorBitDepths::BPC_8;
-    sink.hdmi_forum = Some(hf_sink(HdmiForumFrl::Rate6Gbps4Lanes, 600));
+    sink.forum = forum(hf_sink(HdmiForumFrl::Rate6Gbps4Lanes, 600));
     let cable = CableCapabilities::unconstrained();
     let mut capable = tmds_only_source();
     capable.max_frl_rate = Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes);

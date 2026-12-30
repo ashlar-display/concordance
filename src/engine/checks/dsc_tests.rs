@@ -2,6 +2,8 @@ use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
 use crate::types::Support;
+use crate::types::forum::hf_vsdb_facts;
+use crate::types::sink::hdmi_sink;
 use crate::types::source::DscCapabilities;
 use crate::types::source::tmds_only_source;
 use crate::types::{
@@ -43,7 +45,7 @@ fn dsc_source() -> SourceCapabilities {
     }
 }
 
-fn dsc_sink() -> SinkCapabilities {
+fn dsc_sink() -> SinkCapabilities<'static> {
     let dsc = HdmiForumDsc::new(
         true,  // dsc_1p2
         false, // native_420
@@ -85,13 +87,13 @@ fn dsc_sink() -> SinkCapabilities {
         Some(dsc),
     );
     SinkCapabilities {
-        hdmi_forum: Some(hdmi_forum),
-        ..Default::default()
+        forum: hf_vsdb_facts(hdmi_forum),
+        ..hdmi_sink()
     }
 }
 
 fn check(
-    sink: &SinkCapabilities,
+    sink: &SinkCapabilities<'_>,
     source: &SourceCapabilities,
     dsc_enabled: bool,
 ) -> Option<Violation> {
@@ -106,7 +108,7 @@ fn check(
 #[test]
 fn dsc_disabled_always_passes() {
     // DSC disabled: passes even with no DSC support anywhere.
-    assert!(check(&SinkCapabilities::default(), &tmds_only_source(), false).is_none());
+    assert!(check(&hdmi_sink(), &tmds_only_source(), false).is_none());
 }
 
 #[test]
@@ -124,7 +126,7 @@ fn a_tmds_candidate_passes_without_any_dsc_support() {
     };
     let violation: Option<Violation> = DscCheck.check(
         Inputs::new(
-            &SinkCapabilities::default(),
+            &hdmi_sink(),
             &tmds_only_source(),
             &CableCapabilities::default(),
         ),
@@ -167,7 +169,7 @@ fn dsc_enabled_source_missing_rejected() {
 #[test]
 fn dsc_enabled_sink_missing_rejected() {
     assert!(matches!(
-        check(&SinkCapabilities::default(), &dsc_source(), true),
+        check(&hdmi_sink(), &dsc_source(), true),
         Some(Violation::DscUnsupported)
     ));
 }
@@ -175,7 +177,7 @@ fn dsc_enabled_sink_missing_rejected() {
 #[test]
 fn dsc_enabled_both_missing_rejected() {
     assert!(matches!(
-        check(&SinkCapabilities::default(), &tmds_only_source(), true),
+        check(&hdmi_sink(), &tmds_only_source(), true),
         Some(Violation::DscUnsupported)
     ));
 }
@@ -196,11 +198,7 @@ fn only_a_known_lack_of_dsc_rejects() {
     }
     // The sink's own declaration is still needed.
     assert!(matches!(
-        check(
-            &SinkCapabilities::default(),
-            &source(Support::Unknown),
-            true
-        ),
+        check(&hdmi_sink(), &source(Support::Unknown), true),
         Some(Violation::DscUnsupported)
     ));
 }
