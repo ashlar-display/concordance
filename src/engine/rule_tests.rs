@@ -2,7 +2,9 @@ use super::*;
 use crate::diagnostic::Diagnostic;
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine, Violations};
 use crate::output::warning::Violation;
-use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+use crate::types::{
+    CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities,
+};
 use alloc::vec::Vec;
 use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
@@ -43,20 +45,12 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for AlwaysPass {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
-    fn check(
-        &self,
-        _: &SinkCapabilities,
-        _: &SourceCapabilities,
-        _: &CableCapabilities,
-        _: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> Option<V> {
         None
     }
 }
@@ -68,20 +62,12 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FailEncoding {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
-    fn check(
-        &self,
-        _: &SinkCapabilities,
-        _: &SourceCapabilities,
-        _: &CableCapabilities,
-        _: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> Option<V> {
         Some(Violation::ColorEncodingUnsupported.into())
     }
 }
@@ -93,20 +79,12 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FailDepth {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
-    fn check(
-        &self,
-        _: &SinkCapabilities,
-        _: &SourceCapabilities,
-        _: &CableCapabilities,
-        _: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> Option<V> {
         Some(Violation::BitDepthUnsupported.into())
     }
 }
@@ -139,8 +117,11 @@ fn layered_rule_display_name_is_layered() {
 fn layered_rule_both_pass() {
     let m = mode();
     let rule = Layered::new(AlwaysPass, AlwaysPass);
-    let result =
-        ConstraintRule::<Violation>::check(&rule, &sink(), &source(), &cable(), &config(&m));
+    let result = ConstraintRule::<Violation>::check(
+        &rule,
+        Inputs::new(&sink(), &source(), &cable()),
+        &config(&m),
+    );
     assert!(result.is_none());
 }
 
@@ -150,8 +131,11 @@ fn layered_rule_base_fails_short_circuits() {
     // Base returns ColorEncodingUnsupported; extra would return BitDepthUnsupported.
     // Only the base violation should be present since or_else short-circuits.
     let rule = Layered::new(FailEncoding, FailDepth);
-    let result =
-        ConstraintRule::<Violation>::check(&rule, &sink(), &source(), &cable(), &config(&m));
+    let result = ConstraintRule::<Violation>::check(
+        &rule,
+        Inputs::new(&sink(), &source(), &cable()),
+        &config(&m),
+    );
     assert!(matches!(result, Some(Violation::ColorEncodingUnsupported)));
 }
 
@@ -159,8 +143,11 @@ fn layered_rule_base_fails_short_circuits() {
 fn layered_rule_base_passes_extra_fails() {
     let m = mode();
     let rule = Layered::new(AlwaysPass, FailDepth);
-    let result =
-        ConstraintRule::<Violation>::check(&rule, &sink(), &source(), &cable(), &config(&m));
+    let result = ConstraintRule::<Violation>::check(
+        &rule,
+        Inputs::new(&sink(), &source(), &cable()),
+        &config(&m),
+    );
     assert!(matches!(result, Some(Violation::BitDepthUnsupported)));
 }
 
@@ -176,7 +163,7 @@ fn layered_engine_both_pass() {
     let engine = Layered::new(empty_engine(), TaggingAdapter(AlwaysPass));
     assert!(
         engine
-            .check(&sink(), &source(), &cable(), &config(&m))
+            .check(Inputs::new(&sink(), &source(), &cable()), &config(&m))
             .is_ok()
     );
 }
@@ -186,7 +173,7 @@ fn layered_engine_base_passes_extra_fails() {
     let m = mode();
     let engine = Layered::new(empty_engine(), TaggingAdapter(FailDepth));
     let violations = engine
-        .check(&sink(), &source(), &cable(), &config(&m))
+        .check(Inputs::new(&sink(), &source(), &cable()), &config(&m))
         .unwrap_err();
     assert!(
         violations
@@ -198,15 +185,15 @@ fn layered_engine_base_passes_extra_fails() {
 #[test]
 fn layered_engine_base_fails_extra_violation_also_collected() {
     let m = mode();
-    // Base engine with ColorEncodingCheck::new(); default sink → no color caps → fires.
+    // Base engine with ColorEncodingCheck; default sink → no color caps → fires.
     static BASE_RULES: &[&(dyn ConstraintRule<Violation> + Sync)] =
-        &[&crate::engine::checks::ColorEncodingCheck::new()];
+        &[&crate::engine::checks::ColorEncodingCheck];
     let engine = Layered::new(
         DefaultConstraintEngine::with_checks(BASE_RULES),
         TaggingAdapter(FailDepth),
     );
     let violations = engine
-        .check(&sink(), &source(), &cable(), &config(&m))
+        .check(Inputs::new(&sink(), &source(), &cable()), &config(&m))
         .unwrap_err();
     assert!(
         violations
@@ -224,13 +211,13 @@ fn layered_engine_base_fails_extra_violation_also_collected() {
 fn layered_engine_base_fails_extra_passes_only_base_violations() {
     let m = mode();
     static BASE_RULES: &[&(dyn ConstraintRule<Violation> + Sync)] =
-        &[&crate::engine::checks::ColorEncodingCheck::new()];
+        &[&crate::engine::checks::ColorEncodingCheck];
     let engine = Layered::new(
         DefaultConstraintEngine::with_checks(BASE_RULES),
         TaggingAdapter(AlwaysPass),
     );
     let violations = engine
-        .check(&sink(), &source(), &cable(), &config(&m))
+        .check(Inputs::new(&sink(), &source(), &cable()), &config(&m))
         .unwrap_err();
     assert_eq!(violations.len(), 1);
     assert!(matches!(
@@ -249,9 +236,7 @@ fn layered_engine_base_stopped_early_skips_the_extra_rule() {
         type Violation = TaggedViolation<Violation>;
         fn check(
             &self,
-            _: &SinkCapabilities,
-            _: &SourceCapabilities,
-            _: &CableCapabilities,
+            _: Inputs<'_>,
             _: &CandidateConfig<'_>,
         ) -> CheckResult<Self::Warning, Self::Violation> {
             Err(Violations::new(TaggedViolation {
@@ -264,7 +249,7 @@ fn layered_engine_base_stopped_early_skips_the_extra_rule() {
     let m = mode();
     let engine = Layered::new(StopsEarly, TaggingAdapter(FailDepth));
     let violations = engine
-        .check(&sink(), &source(), &cable(), &config(&m))
+        .check(Inputs::new(&sink(), &source(), &cable()), &config(&m))
         .unwrap_err();
     assert_eq!(violations.len(), 1);
     assert_eq!(violations.first().rule, "stops_early");
@@ -280,23 +265,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for WarnOnce {
     fn display_name(&self) -> &'static str {
         "warn_once"
     }
-    fn check(
-        &self,
-        _: &SinkCapabilities,
-        _: &SourceCapabilities,
-        _: &CableCapabilities,
-        _: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> Option<V> {
         None
     }
-    fn warnings(
-        &self,
-        _: &SinkCapabilities,
-        _: &SourceCapabilities,
-        _: &CableCapabilities,
-        _: &CandidateConfig<'_>,
-        warn: &mut dyn FnMut(Warning),
-    ) {
+    fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, warn: &mut dyn FnMut(Warning)) {
         warn(Warning::CableBandwidthMarginal);
     }
 }
@@ -304,9 +276,11 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for WarnOnce {
 fn collect<R: ConstraintRule<V, W>, V: Diagnostic, W: Diagnostic>(rule: &R) -> Vec<W> {
     let m = mode();
     let mut out = Vec::new();
-    rule.warnings(&sink(), &source(), &cable(), &config(&m), &mut |w| {
-        out.push(w)
-    });
+    rule.warnings(
+        Inputs::new(&sink(), &source(), &cable()),
+        &config(&m),
+        &mut |w| out.push(w),
+    );
     out
 }
 
@@ -338,7 +312,7 @@ fn layered_engine_adds_the_extra_rules_warnings() {
     );
     let m = mode();
     let w = engine
-        .check(&sink(), &source(), &cable(), &config(&m))
+        .check(Inputs::new(&sink(), &source(), &cable()), &config(&m))
         .unwrap()
         .into_vec();
     assert!(matches!(w[..], [Warning::CableBandwidthMarginal]));
@@ -360,23 +334,10 @@ impl ConstraintRule<Violation, MyWarning> for MyRule {
     fn display_name(&self) -> &'static str {
         "my_rule"
     }
-    fn check(
-        &self,
-        _: &SinkCapabilities,
-        _: &SourceCapabilities,
-        _: &CableCapabilities,
-        _: &CandidateConfig<'_>,
-    ) -> Option<Violation> {
+    fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> Option<Violation> {
         None
     }
-    fn warnings(
-        &self,
-        _: &SinkCapabilities,
-        _: &SourceCapabilities,
-        _: &CableCapabilities,
-        _: &CandidateConfig<'_>,
-        warn: &mut dyn FnMut(MyWarning),
-    ) {
+    fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, warn: &mut dyn FnMut(MyWarning)) {
         warn(MyWarning);
     }
 }

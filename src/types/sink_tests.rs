@@ -699,3 +699,38 @@ fn a_displayport_edid_states_no_interface() {
         Some(SinkInterface::Dvi)
     );
 }
+
+#[cfg(feature = "serde")]
+#[test]
+fn the_conversions_choices_serialize_and_an_absent_one_is_its_default() {
+    let choices = SinkConversion {
+        ycbcr_flags: YcbcrFlagsRevision::AnyRevision,
+        color_depth: ColorDepthSource::DisplayId,
+    };
+    let written = serde_json::json!({
+        "ycbcr_flags": "AnyRevision",
+        "color_depth": "DisplayId",
+    });
+    assert_eq!(serde_json::to_value(choices).unwrap(), written);
+    assert_eq!(
+        serde_json::from_value::<SinkConversion>(written).unwrap(),
+        choices
+    );
+
+    let read = |json| serde_json::from_str::<SinkConversion>(json).unwrap();
+    assert_eq!(read("{}"), SinkConversion::new());
+    assert_eq!(
+        read(r#"{"ycbcr_flags":"AnyRevision"}"#),
+        SinkConversion {
+            color_depth: ColorDepthSource::BaseBlock,
+            ..choices
+        }
+    );
+    assert_eq!(
+        read(r#"{"color_depth":"DisplayId"}"#),
+        SinkConversion {
+            ycbcr_flags: YcbcrFlagsRevision::FromRevision2,
+            ..choices
+        }
+    );
+}

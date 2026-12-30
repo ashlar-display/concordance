@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 
 use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
 use concordance::{
-    CableCapabilities, NegotiatorBuilder, SinkBuildWarning, SinkCapabilities, SourceCapabilities,
-    Warning, ranker::policy::NegotiationPolicy, sink_capabilities_from_display,
+    CableCapabilities, Inputs, NegotiatorBuilder, SinkBuildWarning, SinkCapabilities,
+    SourceCapabilities, Warning, ranker::policy::NegotiationPolicy, sink_capabilities_from_display,
 };
 use display_types::cea861::{
     AudioFormat, AudioFormatInfo, AudioSampleRates, HdmiForumFrl, ShortAudioDescriptor,
@@ -206,7 +206,7 @@ fn snapshot(
     for (name, policy) in PRESETS {
         let (accepted, rejected) = NegotiatorBuilder::default()
             .with_policy(policy)
-            .negotiate_with_log(sink, source, &cable);
+            .negotiate_with_log(Inputs::new(sink, source, &cable));
         let mut by_rule = BTreeMap::new();
         for candidate in &rejected {
             *by_rule

@@ -1,0 +1,197 @@
+//! The settings of the built-in rules.
+
+use crate::engine::checks::{
+    DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, SCRAMBLED_ABOVE_MHZ,
+    ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
+};
+
+/// The settings of the built-in constraint rules, for behaviour on which implementations
+/// differ.
+///
+/// [`Inputs`][crate::Inputs] borrows one, so every check, probe and negotiation of the same
+/// inputs reads the same settings. [`Inputs::new`][crate::Inputs::new] takes the defaults;
+/// [`Inputs::with_rules`][crate::Inputs::with_rules] sets others. A rule reads
+/// `inputs.rules`.
+///
+/// Serialized data without a field takes that field's default.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
+pub struct RuleOptions {
+    /// How a mode's refresh rate is compared with the sink's vertical refresh range.
+    ///
+    /// [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck] reads it.
+    pub refresh_rate_comparison: RangeRateComparison,
+    /// What is done with a sink's vertical refresh range whose minimum is above its
+    /// maximum.
+    ///
+    /// [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck] reads it. It acts only on
+    /// the modes [`refresh_rate_scope`][Self::refresh_rate_scope] says the range bounds.
+    pub inverted_range: InvertedRange,
+    /// Which modes the sink's vertical refresh range bounds.
+    ///
+    /// [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck] reads it.
+    pub refresh_rate_scope: RangeLimitScope,
+    /// Which modes the sink's maximum pixel clock bounds.
+    ///
+    /// [`PixelClockCheck`][crate::engine::checks::PixelClockCheck] reads it. It is apart from
+    /// [`refresh_rate_scope`][Self::refresh_rate_scope]: the two can differ.
+    pub pixel_clock_scope: RangeLimitScope,
+    /// Whether a TMDS character rate above 340 MHz needs the sink's SCDC.
+    ///
+    /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it.
+    pub scdc_requirement: ScdcRequirement,
+    /// The ceiling of the TMDS character rate for an HDMI sink that states no maximum: its
+    /// HDMI VSDB has no value or a 0, and its HDMI Forum block
+    /// ([`HdmiForumSinkCap::max_tmds_rate_mhz`][display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz])
+    /// is absent or says 0. `None` sets no ceiling, and so does `Some(0)`: 0 states no value,
+    /// as in the EDID.
+    ///
+    /// [`TmdsRateChoice::Nvidia`] leaves no such sink, so this has no effect under it. Under
+    /// [`ScdcRequirement::Above340Mhz`] such a sink cannot be scrambled and is sent at most
+    /// 340 MHz, whatever is set here. Under [`Ycbcr422SinkRate::ByDepth`] the value set here
+    /// is still held against the multiplied rate.
+    ///
+    /// Implementations do not agree, and `Some(340)` is chosen: nouveau (Linux
+    /// `4dce97c6c265`, `drivers/gpu/drm/nouveau/nouveau_connector.c:1126`–`:1132`, without
+    /// scrambling support), NVIDIA (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/nvidia-modeset/src/nvkms-hdmi.c:2444`–`:2458`) and Rockchip (rockchip-linux
+    /// `1ba51b059f25`, `drivers/gpu/drm/rockchip/dw_hdmi-rockchip.c:1968`–`:1976`) hold such
+    /// a sink to 340 MHz, HiSilicon (`1ee91262fff0`, `drv_hdmi_intf.c:653`–`:658`) to 300,
+    /// and i915, amdgpu, meson, Linux's DRM helper and Qualcomm set no limit.
+    ///
+    /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it.
+    pub unstated_hdmi_tmds_mhz: Option<u16>,
+    /// Which of the HDMI VSDB's and the HDMI Forum block's maximum rates is the sink's limit
+    /// on the TMDS character rate.
+    ///
+    /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it. Under
+    /// [`TmdsRateChoice::Nvidia`],
+    /// [`unstated_hdmi_tmds_mhz`][Self::unstated_hdmi_tmds_mhz] has no effect.
+    pub tmds_rate_choice: TmdsRateChoice,
+    /// The TMDS character rate held against the sink's limit for YCbCr 4:2:2.
+    ///
+    /// [`TmdsClockCheck`][crate::engine::checks::TmdsClockCheck] reads it.
+    pub ycbcr422_sink_rate: Ycbcr422SinkRate,
+    /// Whether YCbCr 4:2:2 is offered on standard-definition interlaced modes.
+    ///
+    /// [`ColorEncodingCheck`][crate::engine::checks::ColorEncodingCheck] reads it.
+    pub ycbcr422_sd_interlaced: Ycbcr422SdInterlaced,
+    /// The bit depths at which a sink that takes YCbCr 4:2:2 is taken to take it.
+    ///
+    /// [`BitDepthCheck`][crate::engine::checks::BitDepthCheck] reads it.
+    pub ycbcr422_depth: Ycbcr422Depth,
+    /// Whether a [DVI sink][crate::SinkCapabilities::interface] that has an HDMI Forum block
+    /// may use the FRL rates it states.
+    ///
+    /// [`FrlCeilingCheck`][crate::engine::checks::FrlCeilingCheck] reads it.
+    pub dvi_frl: DviFrl,
+}
+
+impl RuleOptions {
+    /// The defaults of every setting.
+    pub const fn new() -> Self {
+        Self {
+            refresh_rate_comparison: RangeRateComparison::RoundedHz,
+            inverted_range: InvertedRange::NotApplied,
+            refresh_rate_scope: RangeLimitScope::Unlisted,
+            pixel_clock_scope: RangeLimitScope::Unlisted,
+            scdc_requirement: ScdcRequirement::NotRequired,
+            unstated_hdmi_tmds_mhz: Some(SCRAMBLED_ABOVE_MHZ),
+            tmds_rate_choice: TmdsRateChoice::ForumWhereStated,
+            ycbcr422_sink_rate: Ycbcr422SinkRate::AsSent,
+            ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::Allowed,
+            ycbcr422_depth: Ycbcr422Depth::AsDeclared,
+            dvi_frl: DviFrl::Refused,
+        }
+    }
+
+    /// Sets [`refresh_rate_comparison`][Self::refresh_rate_comparison].
+    pub const fn with_refresh_rate_comparison(
+        mut self,
+        refresh_rate_comparison: RangeRateComparison,
+    ) -> Self {
+        self.refresh_rate_comparison = refresh_rate_comparison;
+        self
+    }
+
+    /// Sets [`inverted_range`][Self::inverted_range].
+    pub const fn with_inverted_range(mut self, inverted_range: InvertedRange) -> Self {
+        self.inverted_range = inverted_range;
+        self
+    }
+
+    /// Sets [`refresh_rate_scope`][Self::refresh_rate_scope].
+    pub const fn with_refresh_rate_scope(mut self, refresh_rate_scope: RangeLimitScope) -> Self {
+        self.refresh_rate_scope = refresh_rate_scope;
+        self
+    }
+
+    /// Sets [`pixel_clock_scope`][Self::pixel_clock_scope].
+    pub const fn with_pixel_clock_scope(mut self, pixel_clock_scope: RangeLimitScope) -> Self {
+        self.pixel_clock_scope = pixel_clock_scope;
+        self
+    }
+
+    /// Sets [`scdc_requirement`][Self::scdc_requirement].
+    pub const fn with_scdc_requirement(mut self, scdc_requirement: ScdcRequirement) -> Self {
+        self.scdc_requirement = scdc_requirement;
+        self
+    }
+
+    /// Sets [`unstated_hdmi_tmds_mhz`][Self::unstated_hdmi_tmds_mhz].
+    pub const fn with_unstated_hdmi_tmds_mhz(
+        mut self,
+        unstated_hdmi_tmds_mhz: Option<u16>,
+    ) -> Self {
+        self.unstated_hdmi_tmds_mhz = unstated_hdmi_tmds_mhz;
+        self
+    }
+
+    /// Sets [`tmds_rate_choice`][Self::tmds_rate_choice].
+    pub const fn with_tmds_rate_choice(mut self, tmds_rate_choice: TmdsRateChoice) -> Self {
+        self.tmds_rate_choice = tmds_rate_choice;
+        self
+    }
+
+    /// Sets [`ycbcr422_sink_rate`][Self::ycbcr422_sink_rate].
+    pub const fn with_ycbcr422_sink_rate(mut self, ycbcr422_sink_rate: Ycbcr422SinkRate) -> Self {
+        self.ycbcr422_sink_rate = ycbcr422_sink_rate;
+        self
+    }
+
+    /// Sets [`ycbcr422_sd_interlaced`][Self::ycbcr422_sd_interlaced].
+    pub const fn with_ycbcr422_sd_interlaced(
+        mut self,
+        ycbcr422_sd_interlaced: Ycbcr422SdInterlaced,
+    ) -> Self {
+        self.ycbcr422_sd_interlaced = ycbcr422_sd_interlaced;
+        self
+    }
+
+    /// Sets [`ycbcr422_depth`][Self::ycbcr422_depth].
+    pub const fn with_ycbcr422_depth(mut self, ycbcr422_depth: Ycbcr422Depth) -> Self {
+        self.ycbcr422_depth = ycbcr422_depth;
+        self
+    }
+
+    /// Sets [`dvi_frl`][Self::dvi_frl].
+    pub const fn with_dvi_frl(mut self, dvi_frl: DviFrl) -> Self {
+        self.dvi_frl = dvi_frl;
+        self
+    }
+}
+
+impl Default for RuleOptions {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+#[path = "rules_tests.rs"]
+mod tests;

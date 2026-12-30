@@ -1,7 +1,7 @@
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
-use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+use crate::types::{CandidateConfig, Inputs};
 use display_types::cea861::HdmiForumFrl;
 
 /// Checks DSC consistency: if DSC is enabled, the candidate must be on an FRL link, and
@@ -15,21 +15,14 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for DscCheck {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        _cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let Inputs { sink, source, .. } = inputs;
         if !config.dsc_enabled {
             return None;
         }

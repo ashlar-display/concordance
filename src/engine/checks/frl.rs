@@ -6,7 +6,7 @@ use crate::frl::{
     FrlAudio, FrlCapacityInput, FrlCapacityReport, FrlUnverified, FrlVerdict, frl_capacity,
 };
 use crate::output::warning::{Violation, Warning};
-use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
 
 /// Maps an `HdmiForumFrl` rate to a comparable tier index.
 ///
@@ -30,6 +30,7 @@ pub(in crate::engine) fn frl_tier(rate: HdmiForumFrl) -> u8 {
 /// HDMI Forum block use FRL. Such a sink has no HDMI VSDB, which an HDMI sink has.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum DviFrl {
     /// No FRL: NVIDIA's driver takes a sink that is not HDMI as without FRL
     /// (open-gpu-kernel-modules `a4b95f6a2db0`,
@@ -50,28 +51,10 @@ pub enum DviFrl {
 ///
 /// TMDS candidates (`frl_rate == NotSupported`) are not subject to this check.
 /// A sink without an HF-SCDB declares no FRL support and imposes a ceiling of 0, as does a
-/// [DVI sink][SinkCapabilities::interface] unless [`dvi_frl`][Self::dvi_frl] says otherwise.
-#[non_exhaustive]
+/// [DVI sink][SinkCapabilities::interface] unless
+/// [`RuleOptions::dvi_frl`][crate::RuleOptions::dvi_frl] says otherwise.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct FrlCeilingCheck {
-    /// Whether a DVI sink may use the FRL rates its Forum block states.
-    pub dvi_frl: DviFrl,
-}
-
-impl FrlCeilingCheck {
-    /// The check with its default settings.
-    pub const fn new() -> Self {
-        Self {
-            dvi_frl: DviFrl::Refused,
-        }
-    }
-
-    /// Sets whether a DVI sink may use FRL.
-    pub const fn with_dvi_frl(mut self, rule: DviFrl) -> Self {
-        self.dvi_frl = rule;
-        self
-    }
-}
+pub struct FrlCeilingCheck;
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
     fn display_name(&self) -> &'static str {
@@ -80,21 +63,19 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let Inputs {
+            sink,
+            source,
+            cable,
+            rules,
+        } = inputs;
         if config.frl_rate == HdmiForumFrl::NotSupported {
             return None;
         }
@@ -104,7 +85,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
         let sink_rate = sink
             .hdmi_forum
             .as_ref()
-            .filter(|_| !sink.is_dvi() || self.dvi_frl == DviFrl::AsStated)
+            .filter(|_| !sink.is_dvi() || rules.dvi_frl == DviFrl::AsStated)
             .map_or(HdmiForumFrl::NotSupported, |hf| {
                 if config.dsc_enabled {
                     // DSC transport has its own FRL ceiling declared separately from the
@@ -191,7 +172,7 @@ impl FrlCapacityCheck {
     /// shortfall, the deciding assumptions), to keep them small; this gives the rest, and
     /// is deterministic, so it reproduces exactly what the rule saw.
     pub fn report(
-        sink: &SinkCapabilities,
+        inputs: Inputs<'_>,
         config: &CandidateConfig<'_>,
     ) -> Option<Result<FrlCapacityReport, FrlUnverified>> {
         if config.frl_rate == HdmiForumFrl::NotSupported {
@@ -202,7 +183,7 @@ impl FrlCapacityCheck {
         }
         // Unknown audio (`None`, or no alloc): the video is checked without audio, and
         // `warnings` reports it.
-        let audio = Self::sink_audio(sink).unwrap_or(FrlAudio::None);
+        let audio = Self::sink_audio(inputs.sink).unwrap_or(FrlAudio::None);
         Some(
             FrlCapacityInput::from_mode(
                 config.mode,
@@ -221,14 +202,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCapacityCheck {
         "frl_capacity"
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        _source: &SourceCapabilities,
-        _cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
-        let report = Self::report(sink, config)?.ok()?;
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let report = Self::report(inputs, config)?.ok()?;
         if report.verdict() != FrlVerdict::Exceeded {
             return None;
         }
@@ -244,14 +219,13 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCapacityCheck {
 
     fn warnings(
         &self,
-        sink: &SinkCapabilities,
-        _source: &SourceCapabilities,
-        _cable: &CableCapabilities,
+        inputs: Inputs<'_>,
         config: &CandidateConfig<'_>,
         warn: &mut dyn FnMut(Warning),
     ) {
+        let Inputs { sink, .. } = inputs;
         let rate = config.frl_rate;
-        let report = match Self::report(sink, config) {
+        let report = match Self::report(inputs, config) {
             None => return,
             Some(Err(reason)) => {
                 warn(Warning::FrlCapacityUnverified { rate, reason });

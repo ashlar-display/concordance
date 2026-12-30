@@ -18,9 +18,7 @@ use crate::output::warning::TaggedViolation;
 pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W, V>>, Vec<RejectedConfig<V>>);
 use crate::ranker::policy::NegotiationPolicy;
 use crate::ranker::{ConfigRanker, DefaultRanker};
-use crate::types::{
-    CableCapabilities, CandidateConfig, Declarations, SinkCapabilities, SourceCapabilities,
-};
+use crate::types::{CandidateConfig, Declarations, Inputs, SinkCapabilities};
 
 /// Wires the three pipeline components together and drives the negotiation run.
 ///
@@ -30,12 +28,12 @@ use crate::types::{
 /// # Example
 ///
 /// ```
-/// # use concordance::{NegotiatorBuilder, SinkCapabilities, SourceCapabilities, CableCapabilities};
+/// # use concordance::{CableCapabilities, Inputs, NegotiatorBuilder, SinkCapabilities, SourceCapabilities};
 /// # let sink = SinkCapabilities::default();
 /// # let source = SourceCapabilities::default();
 /// # let cable = CableCapabilities::default();
 /// let configs = NegotiatorBuilder::default()
-///     .negotiate(&sink, &source, &cable);
+///     .negotiate(Inputs::new(&sink, &source, &cable));
 /// ```
 pub struct NegotiatorBuilder<E = DefaultConstraintEngine, En = DefaultEnumerator, R = DefaultRanker>
 {
@@ -138,13 +136,8 @@ where
     ///
     /// To also capture why each rejected candidate failed, use
     /// [`negotiate_with_log`][Self::negotiate_with_log] instead.
-    pub fn negotiate(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
-    ) -> Vec<NegotiatedConfig<E::Warning, E::Violation>> {
-        let (accepted, _) = self.negotiate_inner(sink, source, cable, false);
+    pub fn negotiate(&self, inputs: Inputs<'_>) -> Vec<NegotiatedConfig<E::Warning, E::Violation>> {
+        let (accepted, _) = self.negotiate_inner(inputs, false);
         accepted
     }
 
@@ -161,11 +154,9 @@ where
     /// prefer [`negotiate`][Self::negotiate] when the rejection detail is not needed.
     pub fn negotiate_with_log(
         &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
+        inputs: Inputs<'_>,
     ) -> NegotiationLog<E::Warning, E::Violation> {
-        self.negotiate_inner(sink, source, cable, true)
+        self.negotiate_inner(inputs, true)
     }
 
     /// The sources of the declarations of `config`, an accepted candidate, that the engine
@@ -173,9 +164,7 @@ where
     /// A declaration that says nothing about the driven signal is named without a check.
     fn permitting_sources(
         &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
+        inputs: Inputs<'_>,
         config: &CandidateConfig<'_>,
         trace: &mut ReasoningTrace<E::Violation>,
     ) -> Vec<ModeSource> {
@@ -186,7 +175,7 @@ where
             let checked = (several && config.describes_signal(declaration)).then(|| {
                 let mut alone = config.clone();
                 alone.declarations = Declarations::of(declaration);
-                self.engine.check(sink, source, cable, &alone)
+                self.engine.check(inputs, &alone)
             });
             match checked {
                 Some(Err(violations)) => trace.steps.push(DecisionStep::DeclarationLeftOut {
@@ -201,11 +190,10 @@ where
 
     fn negotiate_inner(
         &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
+        inputs: Inputs<'_>,
         collect_rejections: bool,
     ) -> NegotiationLog<E::Warning, E::Violation> {
+        let sink: &SinkCapabilities = inputs.sink;
         let mut accepted: Vec<NegotiatedConfig<E::Warning, E::Violation>> = Vec::new();
         let grouping = self.enumerator.grouping();
         let mut rejected: Vec<RejectedConfig<E::Violation>> = Vec::new();
@@ -215,8 +203,8 @@ where
             .interface
             .unwrap_or_else(|| SinkCapabilities::interface_by_blocks(sink.hdmi_vsdb.is_some()));
 
-        for config in self.enumerator.enumerate(sink, source, cable) {
-            match self.engine.check(sink, source, cable, &config) {
+        for config in self.enumerator.enumerate(inputs) {
+            match self.engine.check(inputs, &config) {
                 Ok(warnings) => {
                     // The built-in DSC check refuses compression on TMDS first; only a custom
                     // engine gets it this far, and it is dropped.
@@ -232,7 +220,7 @@ where
                         });
                     }
                     let negotiated = NegotiatedConfig {
-                        sources: self.permitting_sources(sink, source, cable, &config, &mut trace),
+                        sources: self.permitting_sources(inputs, &config, &mut trace),
                         resolved: ResolvedDisplayConfig::new(
                             config.mode.clone(),
                             config.color_encoding,

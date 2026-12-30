@@ -8,7 +8,7 @@ use display_types::{ColorBitDepth, ColorFormat};
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
-use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
 
 /// The VIC `declaration` is: the one its source names, or for a declaration that names none
 /// (a detailed timing descriptor, say) the lowest VIC the sink lists with its timing.
@@ -104,6 +104,7 @@ const SD_INTERLACED: [(u16, u32); 2] = [(480, 60), (576, 50)];
 /// or 1440 wide. The 2880-wide forms are not covered.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Ycbcr422SdInterlaced {
     /// As on any other mode. Linux (`4dce97c6c265`,
     /// `drivers/gpu/drm/display/drm_hdmi_state_helper.c:511`–`:529`), NVIDIA
@@ -130,27 +131,11 @@ fn is_sd_interlaced(mode: &display_types::VideoMode) -> bool {
 
 /// Checks that the requested color encoding is supported by the sink at any bit depth. A
 /// [DVI sink][SinkCapabilities::interface] takes RGB only.
-#[non_exhaustive]
+///
+/// [`RuleOptions::ycbcr422_sd_interlaced`][crate::RuleOptions::ycbcr422_sd_interlaced] says
+/// whether YCbCr 4:2:2 is offered on standard-definition interlaced modes.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct ColorEncodingCheck {
-    /// Whether YCbCr 4:2:2 is offered on standard-definition interlaced modes.
-    pub ycbcr422_sd_interlaced: Ycbcr422SdInterlaced,
-}
-
-impl ColorEncodingCheck {
-    /// The check with its default settings.
-    pub const fn new() -> Self {
-        Self {
-            ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::Allowed,
-        }
-    }
-
-    /// Sets whether YCbCr 4:2:2 is offered on standard-definition interlaced modes.
-    pub const fn with_ycbcr422_sd_interlaced(mut self, rule: Ycbcr422SdInterlaced) -> Self {
-        self.ycbcr422_sd_interlaced = rule;
-        self
-    }
-}
+pub struct ColorEncodingCheck;
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
     fn display_name(&self) -> &'static str {
@@ -159,26 +144,19 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        _source: &SourceCapabilities,
-        _cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let Inputs { sink, rules, .. } = inputs;
         if sink.is_dvi() && config.color_encoding != ColorFormat::Rgb444 {
             return Some(Violation::ColorEncodingUnsupported.into());
         }
         if config.color_encoding == ColorFormat::YCbCr422
-            && self.ycbcr422_sd_interlaced == Ycbcr422SdInterlaced::Refused
+            && rules.ycbcr422_sd_interlaced == Ycbcr422SdInterlaced::Refused
             && is_sd_interlaced(config.mode)
         {
             return Some(Violation::ColorEncodingUnsupported.into());
@@ -227,6 +205,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
 /// and never above 12.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Ycbcr422Depth {
     /// As the sink declares: on EDID 1.4 no deeper than the base block's depth, 8 where it
     /// states none; on an older or unknown version no deeper than it takes RGB. The sources
@@ -288,39 +267,17 @@ fn takes_ycbcr422_at(sink: &SinkCapabilities, depth: ColorBitDepth, rule: Ycbcr4
 /// Checks that the requested bit depth is supported by the sink for the requested color encoding.
 ///
 /// For YCbCr 4:2:2, [`ColorCapabilities::ycbcr422`](display_types::ColorCapabilities) says only
-/// whether the sink takes it, and [`ycbcr422_depth`][Self::ycbcr422_depth] how deep. By default
+/// whether the sink takes it, and
+/// [`RuleOptions::ycbcr422_depth`][crate::RuleOptions::ycbcr422_depth] how deep. By default
 /// that is read from the sink's [`edid_version`][SinkCapabilities::edid_version],
 /// [`base_depth`][SinkCapabilities::base_depth] and RGB depths.
-///
-/// [`DEFAULT_CHECKS`][super::DEFAULT_CHECKS] uses [`new`][Self::new]. To set it otherwise,
-/// replace the check in a copy of the list, as
-/// [`RefreshRateCheck`][super::RefreshRateCheck] shows.
 ///
 /// A [DVI sink][SinkCapabilities::interface] takes 8 bits only.
 ///
 /// Note: `BitDepthCheck` does not gate on encoding support. Run [`ColorEncodingCheck`] first
 /// so that an unsupported format is rejected before the depth check runs.
-#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct BitDepthCheck {
-    /// How deep a sink takes YCbCr 4:2:2.
-    pub ycbcr422_depth: Ycbcr422Depth,
-}
-
-impl BitDepthCheck {
-    /// The check with the defaults: [`Ycbcr422Depth::AsDeclared`].
-    pub const fn new() -> Self {
-        Self {
-            ycbcr422_depth: Ycbcr422Depth::AsDeclared,
-        }
-    }
-
-    /// Sets how deep a sink takes YCbCr 4:2:2, returning the updated check.
-    pub const fn with_ycbcr422_depth(mut self, ycbcr422_depth: Ycbcr422Depth) -> Self {
-        self.ycbcr422_depth = ycbcr422_depth;
-        self
-    }
-}
+pub struct BitDepthCheck;
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for BitDepthCheck {
     fn display_name(&self) -> &'static str {
@@ -329,24 +286,17 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for BitDepthCheck {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        _source: &SourceCapabilities,
-        _cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let Inputs { sink, rules, .. } = inputs;
         let depths = sink.color_capabilities.for_format(config.color_encoding);
         let supported = if config.color_encoding == ColorFormat::YCbCr422 {
-            !depths.is_empty() && takes_ycbcr422_at(sink, config.bit_depth, self.ycbcr422_depth)
+            !depths.is_empty() && takes_ycbcr422_at(sink, config.bit_depth, rules.ycbcr422_depth)
         } else {
             depths.supports(config.bit_depth)
         };

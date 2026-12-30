@@ -1,7 +1,9 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
-use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+use crate::types::{
+    CableCapabilities, CandidateConfig, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities,
+};
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
 
@@ -131,10 +133,8 @@ fn check_dsc(
 ) -> Option<Violation> {
     let m = mode();
     ConstraintRule::<Violation>::check(
-        &FrlCeilingCheck::new(),
-        sink,
-        source,
-        cable,
+        &FrlCeilingCheck,
+        Inputs::new(sink, source, cable),
         &CandidateConfig {
             mode: &m,
             declarations: crate::Declarations::of(&m),
@@ -397,7 +397,7 @@ fn dsc_enabled_no_dsc_section_rejected() {
 
 #[test]
 fn a_dvi_sink_has_no_frl() {
-    assert_eq!(FrlCeilingCheck::default().dvi_frl, DviFrl::Refused);
+    assert_eq!(RuleOptions::new().dvi_frl, DviFrl::Refused);
     let mut sink = sink_with_frl(HdmiForumFrl::Rate12Gbps4Lanes);
     sink.interface = Some(display_types::SinkInterface::Dvi);
     let refused = check(
@@ -415,7 +415,7 @@ fn a_dvi_sink_has_no_frl() {
     ));
 
     // The setting gives it the rates its Forum block states, and no more.
-    let allowing = FrlCeilingCheck::new().with_dvi_frl(DviFrl::AsStated);
+    let allowing = RuleOptions::new().with_dvi_frl(DviFrl::AsStated);
     let allows = |rate| {
         let mode = VideoMode::new(3840, 2160, 60u16, false);
         let config = CandidateConfig::new(
@@ -426,10 +426,13 @@ fn a_dvi_sink_has_no_frl() {
             false,
         );
         ConstraintRule::<Violation>::check(
-            &allowing,
-            &sink,
-            &source_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
-            &cable_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+            &FrlCeilingCheck,
+            Inputs::new(
+                &sink,
+                &source_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+                &cable_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+            )
+            .with_rules(&allowing),
             &config,
         )
         .is_none()
@@ -438,10 +441,13 @@ fn a_dvi_sink_has_no_frl() {
     sink = sink_with_frl(HdmiForumFrl::Rate3Gbps3Lanes);
     sink.interface = Some(display_types::SinkInterface::Dvi);
     let allows_6 = ConstraintRule::<Violation>::check(
-        &allowing,
-        &sink,
-        &source_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
-        &cable_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+        &FrlCeilingCheck,
+        Inputs::new(
+            &sink,
+            &source_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+            &cable_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+        )
+        .with_rules(&allowing),
         &CandidateConfig::new(
             &VideoMode::new(3840, 2160, 60u16, false),
             ColorFormat::Rgb444,

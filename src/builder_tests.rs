@@ -1,8 +1,9 @@
 use super::*;
+use crate::engine::checks::RangeLimitScope;
 use crate::engine::{CheckResult, ConstraintEngine};
 use crate::enumerator::SliceEnumerator;
 use crate::output::warning::{Violation, Warning};
-use crate::types::CandidateConfig;
+use crate::types::{CableCapabilities, CandidateConfig, RuleOptions, SourceCapabilities};
 use display_types::{ColorBitDepths, ColorCapabilities, LinkMode, VideoMode};
 
 // ── stubs ─────────────────────────────────────────────────────────────────
@@ -14,13 +15,7 @@ impl ConstraintEngine for AcceptAllEngine {
     type Warning = Warning;
     type Violation = Violation;
 
-    fn check(
-        &self,
-        _: &SinkCapabilities,
-        _: &SourceCapabilities,
-        _: &CableCapabilities,
-        _: &CandidateConfig<'_>,
-    ) -> CheckResult<Warning, Violation> {
+    fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> CheckResult<Warning, Violation> {
         Ok(crate::engine::Warnings::new())
     }
 }
@@ -32,13 +27,7 @@ impl ConstraintEngine for RejectAllEngine {
     type Warning = Warning;
     type Violation = Violation;
 
-    fn check(
-        &self,
-        _: &SinkCapabilities,
-        _: &SourceCapabilities,
-        _: &CableCapabilities,
-        _: &CandidateConfig<'_>,
-    ) -> CheckResult<Warning, Violation> {
+    fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> CheckResult<Warning, Violation> {
         Err(crate::engine::Violations::new(
             Violation::ColorEncodingUnsupported,
         ))
@@ -72,21 +61,13 @@ impl crate::engine::rule::ConstraintRule<Violation> for AlwaysRejectRule {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
 
-    fn check(
-        &self,
-        _: &SinkCapabilities,
-        _: &SourceCapabilities,
-        _: &CableCapabilities,
-        _: &CandidateConfig<'_>,
-    ) -> Option<Violation> {
+    fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> Option<Violation> {
         Some(Violation::ColorEncodingUnsupported)
     }
 }
@@ -116,7 +97,7 @@ fn with_enumerator_overrides_sink_modes() {
 
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
-        .negotiate(&sink, &source, &cable);
+        .negotiate(Inputs::new(&sink, &source, &cable));
 
     assert_eq!(configs.len(), 1);
     assert_eq!(configs[0].resolved.mode().width, 1920);
@@ -139,7 +120,7 @@ fn with_engine_accept_all_overrides_default_rejection() {
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_engine(AcceptAllEngine)
-        .negotiate(&sink, &source, &cable);
+        .negotiate(Inputs::new(&sink, &source, &cable));
 
     assert_eq!(
         configs.len(),
@@ -160,7 +141,7 @@ fn with_engine_replaces_constraint_check() {
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_engine(RejectAllEngine)
-        .negotiate(&sink, &source, &cable);
+        .negotiate(Inputs::new(&sink, &source, &cable));
 
     assert!(
         configs.is_empty(),
@@ -186,7 +167,7 @@ fn with_ranker_replaces_ordering() {
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&modes))
         .with_ranker(ReverseRanker)
-        .negotiate(&sink, &source, &cable);
+        .negotiate(Inputs::new(&sink, &source, &cable));
 
     assert_eq!(configs.len(), 2);
     assert_eq!(
@@ -211,11 +192,11 @@ fn the_ranker_reads_the_sink_it_negotiates_for() {
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&modes))
         .with_engine(AcceptAllEngine)
-        .negotiate(
+        .negotiate(Inputs::new(
             &sink,
             &SourceCapabilities::default(),
             &CableCapabilities::unconstrained(),
-        );
+        ));
 
     assert_eq!(configs[0].resolved.mode().width, 2560);
 }
@@ -232,7 +213,7 @@ fn with_extra_rule_applies_additional_constraint() {
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_extra_rule(AlwaysRejectRule)
-        .negotiate(&sink, &source, &cable);
+        .negotiate(Inputs::new(&sink, &source, &cable));
 
     assert!(
         configs.is_empty(),
@@ -256,7 +237,7 @@ fn default_engine_rejections_carry_rule_name() {
 
     let (_, rejected) = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
-        .negotiate_with_log(&sink, &source, &cable);
+        .negotiate_with_log(Inputs::new(&sink, &source, &cable));
 
     assert!(!rejected.is_empty());
     // Every rejected entry must have at least one tagged violation with a non-empty rule name.
@@ -281,7 +262,7 @@ fn negotiate_with_log_captures_rejections() {
     let (accepted, rejected) = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_engine(RejectAllEngine)
-        .negotiate_with_log(&sink, &source, &cable);
+        .negotiate_with_log(Inputs::new(&sink, &source, &cable));
 
     assert!(accepted.is_empty(), "RejectAllEngine must accept nothing");
     assert!(!rejected.is_empty(), "rejected log must be non-empty");
@@ -344,7 +325,7 @@ fn negotiation_rejects_frl_rates_too_slow_for_the_timing() {
     let cable = CableCapabilities::unconstrained();
     let (accepted, rejected) = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
-        .negotiate_with_log(&sink, &source, &cable);
+        .negotiate_with_log(Inputs::new(&sink, &source, &cable));
 
     let rgb12_rates: Vec<HdmiForumFrl> = accepted
         .iter()
@@ -387,11 +368,11 @@ fn negotiate_and_negotiate_with_log_agree_on_accepted() {
 
     let accepted_plain = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
-        .negotiate(&sink, &source, &cable);
+        .negotiate(Inputs::new(&sink, &source, &cable));
 
     let (accepted_log, _) = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
-        .negotiate_with_log(&sink, &source, &cable);
+        .negotiate_with_log(Inputs::new(&sink, &source, &cable));
 
     assert_eq!(
         accepted_plain.len(),
@@ -411,7 +392,7 @@ fn negotiate_without_log_does_not_panic() {
     let _ = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_engine(RejectAllEngine)
-        .negotiate(&sink, &source, &cable);
+        .negotiate(Inputs::new(&sink, &source, &cable));
 }
 
 /// The pipeline deduplicates candidates that are identical across all five
@@ -436,9 +417,7 @@ fn with_extra_rule_accepts_a_rule_for_a_custom_warning_type() {
         type Violation = TaggedViolation<Violation>;
         fn check(
             &self,
-            _: &SinkCapabilities,
-            _: &SourceCapabilities,
-            _: &CableCapabilities,
+            _: Inputs<'_>,
             _: &CandidateConfig<'_>,
         ) -> CheckResult<MyWarning, TaggedViolation<Violation>> {
             Ok(Warnings::new())
@@ -449,20 +428,12 @@ fn with_extra_rule_accepts_a_rule_for_a_custom_warning_type() {
         fn display_name(&self) -> &'static str {
             "my_rule"
         }
-        fn check(
-            &self,
-            _: &SinkCapabilities,
-            _: &SourceCapabilities,
-            _: &CableCapabilities,
-            _: &CandidateConfig<'_>,
-        ) -> Option<Violation> {
+        fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> Option<Violation> {
             None
         }
         fn warnings(
             &self,
-            _: &SinkCapabilities,
-            _: &SourceCapabilities,
-            _: &CableCapabilities,
+            _: Inputs<'_>,
             _: &CandidateConfig<'_>,
             warn: &mut dyn FnMut(MyWarning),
         ) {
@@ -484,9 +455,11 @@ fn with_extra_rule_accepts_a_rule_for_a_custom_warning_type() {
     let warnings = builder
         .engine
         .check(
-            &rgb8_sink(),
-            &SourceCapabilities::default(),
-            &CableCapabilities::unconstrained(),
+            Inputs::new(
+                &rgb8_sink(),
+                &SourceCapabilities::default(),
+                &CableCapabilities::unconstrained(),
+            ),
             &config,
         )
         .unwrap();
@@ -502,7 +475,7 @@ fn negotiate_dedup_removes_identical_candidates() {
 
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode.clone(), mode]))
-        .negotiate(&sink, &source, &cable);
+        .negotiate(Inputs::new(&sink, &source, &cable));
 
     assert_eq!(
         configs.len(),
@@ -574,7 +547,11 @@ fn compressed_configurations_are_on_frl_only() {
 
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
-        .negotiate(&sink, &source, &CableCapabilities::unconstrained());
+        .negotiate(Inputs::new(
+            &sink,
+            &source,
+            &CableCapabilities::unconstrained(),
+        ));
 
     let compressed: Vec<HdmiForumFrl> = configs
         .iter()
@@ -599,7 +576,11 @@ fn compression_on_tmds_is_dropped() {
                 mode: mode.clone(),
                 dsc_enabled,
             })
-            .negotiate(&sink, &source, &CableCapabilities::unconstrained())
+            .negotiate(Inputs::new(
+                &sink,
+                &source,
+                &CableCapabilities::unconstrained(),
+            ))
     };
     assert_eq!(negotiate(false).len(), 1);
     assert!(negotiate(true).is_empty());
@@ -616,13 +597,13 @@ fn the_range_follows_the_sinks_interface() {
     let range = |sink: &SinkCapabilities| {
         NegotiatorBuilder::default()
             .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
-            .negotiate(
+            .negotiate(Inputs::new(
                 sink,
                 &SourceCapabilities::default(),
                 &CableCapabilities::unconstrained(),
-            )[0]
-        .resolved
-        .range
+            ))[0]
+            .resolved
+            .range
     };
     let mut sink = rgb8_sink();
     assert_eq!(range(&sink), SignalRange::Full);
@@ -655,11 +636,11 @@ fn the_range_follows_the_encoding() {
     sink.color_capabilities.ycbcr444 = ColorBitDepths::BPC_8;
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
-        .negotiate(
+        .negotiate(Inputs::new(
             &sink,
             &SourceCapabilities::default(),
             &CableCapabilities::unconstrained(),
-        );
+        ));
     let of = |encoding| {
         configs
             .iter()
@@ -679,12 +660,7 @@ struct OneCandidate {
 impl CandidateEnumerator for OneCandidate {
     type Iter<'a> = core::option::IntoIter<CandidateConfig<'a>>;
 
-    fn enumerate<'a>(
-        &'a self,
-        _: &'a SinkCapabilities,
-        _: &'a SourceCapabilities,
-        _: &'a CableCapabilities,
-    ) -> Self::Iter<'a> {
+    fn enumerate<'a>(&'a self, _: Inputs<'a>) -> Self::Iter<'a> {
         Some(CandidateConfig {
             mode: &self.mode,
             declarations: crate::Declarations::of(&self.mode),
@@ -709,11 +685,11 @@ fn deep_ycbcr422_is_listed() {
     sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
     let mut depths: Vec<ColorBitDepth> = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
-        .negotiate(
+        .negotiate(Inputs::new(
             &sink,
             &SourceCapabilities::default(),
             &CableCapabilities::unconstrained(),
-        )
+        ))
         .iter()
         .filter(|c| c.resolved.color_encoding == ColorFormat::YCbCr422)
         .map(|c| c.resolved.bit_depth)
@@ -753,15 +729,100 @@ fn a_dvi_sink_is_offered_rgb_8_bit_on_tmds() {
     sink.interface = Some(SinkInterface::Dvi);
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
-        .negotiate(
+        .negotiate(Inputs::new(
             &sink,
             &SourceCapabilities::default(),
             &CableCapabilities::unconstrained(),
-        );
+        ));
     assert_eq!(configs.len(), 1);
     let resolved = &configs[0].resolved;
     assert_eq!(resolved.color_encoding, ColorFormat::Rgb444);
     assert_eq!(resolved.bit_depth, ColorBitDepth::Depth8);
     assert_eq!(resolved.link, LinkMode::Tmds);
     assert_eq!(resolved.range, SignalRange::Full);
+}
+
+/// Under rules that hold the pixel clock maximum to every mode, warns, and refuses a
+/// candidate declared by `refused` alone.
+struct ReadsTheRules {
+    refused: display_types::ModeSource,
+}
+
+impl crate::engine::rule::ConstraintRule<Violation> for ReadsTheRules {
+    fn display_name(&self) -> &'static str {
+        "reads_the_rules"
+    }
+
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<Violation> {
+        let sources = config.declarations.iter().map(|mode| mode.source);
+        (inputs.rules.pixel_clock_scope == RangeLimitScope::All && sources.eq([Some(self.refused)]))
+            .then_some(Violation::ColorEncodingUnsupported)
+    }
+
+    fn warnings(&self, inputs: Inputs<'_>, _: &CandidateConfig<'_>, warn: &mut dyn FnMut(Warning)) {
+        if inputs.rules.pixel_clock_scope == RangeLimitScope::All {
+            warn(Warning::CableBandwidthMarginal);
+        }
+    }
+}
+
+/// The caller's rules reach an added rule: on the candidate, in its warnings, and on each
+/// declaration checked alone.
+#[test]
+fn an_added_rule_reads_the_callers_rules() {
+    use display_types::{EstablishedTiming, ModeSource};
+    let declared = |timing| {
+        let mut mode = VideoMode::new(640, 480, 60u16, false);
+        mode.source = Some(ModeSource::Established { timing });
+        mode
+    };
+    let first = ModeSource::Established {
+        timing: EstablishedTiming::M640x480At60,
+    };
+    let second = ModeSource::Established {
+        timing: EstablishedTiming::M640x480At67,
+    };
+    let mut sink = rgb8_sink();
+    sink.supported_modes = crate::types::SupportedModes::from_vec(alloc::vec![
+        declared(EstablishedTiming::M640x480At60),
+        declared(EstablishedTiming::M640x480At67),
+    ])
+    .0;
+    let source = SourceCapabilities::default();
+    let cable = CableCapabilities::unconstrained();
+    let builder = NegotiatorBuilder::default().with_extra_rule(ReadsTheRules { refused: second });
+    let inputs = Inputs::new(&sink, &source, &cable);
+
+    let (configs, rejected) = builder.negotiate_with_log(inputs);
+    assert!(rejected.is_empty());
+    assert_eq!(configs.len(), 1);
+    assert_eq!(configs[0].sources, [first, second]);
+    assert!(configs[0].warnings.is_empty());
+
+    let rules = RuleOptions::new().with_pixel_clock_scope(RangeLimitScope::All);
+    let (configs, rejected) = builder.negotiate_with_log(inputs.with_rules(&rules));
+    assert!(rejected.is_empty());
+    assert_eq!(configs.len(), 1);
+    assert_eq!(configs[0].sources, [first]);
+    assert!(matches!(
+        configs[0].warnings[..],
+        [Warning::CableBandwidthMarginal]
+    ));
+    assert!(configs[0].trace.steps.iter().any(|step| matches!(
+        step,
+        DecisionStep::DeclarationLeftOut { source, violations, .. }
+            if *source == Some(second) && violations[0].rule == "reads_the_rules"
+    )));
+
+    // Alone, the declaration's candidate is refused outright.
+    let mut alone = sink.clone();
+    alone.supported_modes = crate::types::SupportedModes::from_vec(alloc::vec![declared(
+        EstablishedTiming::M640x480At67
+    )])
+    .0;
+    let (configs, rejected) =
+        builder.negotiate_with_log(Inputs::new(&alone, &source, &cable).with_rules(&rules));
+    assert!(configs.is_empty());
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0].violations[0].rule, "reads_the_rules");
 }

@@ -45,7 +45,9 @@ impl core::fmt::Display for Mhz {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LimitSource {
     /// The sink is the binding constraint: a limit it declares, or one assumed where it
-    /// declares none, as `TmdsClockCheck` does for the TMDS rate.
+    /// declares none, as
+    /// [`RuleOptions::unstated_hdmi_tmds_mhz`][crate::RuleOptions::unstated_hdmi_tmds_mhz]
+    /// sets for the TMDS rate.
     Sink,
     /// The source's declared capability is the binding constraint.
     Source,

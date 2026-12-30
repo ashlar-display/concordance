@@ -37,7 +37,7 @@ The following are out of scope:
 
 ## Inputs and Output
 
-**Inputs:**
+**Inputs**, given as one [`Inputs`](#inputs) value:
 - `SinkCapabilities` — a struct defined in this library, filled in by the caller
 - `SourceCapabilities` — a struct defined in this library, filled in by the caller
 - `CableCapabilities` — a struct defined in this library, filled in by the caller
@@ -49,6 +49,26 @@ The following are out of scope:
 - `sources` — the sources of the mode's declarations that permit this configuration
 - `warnings` — non-fatal warnings about the accepted configuration
 - `trace` — a `ReasoningTrace`
+
+## Inputs
+
+`Inputs` borrows the three capability structs and the settings of the built-in rules,
+`RuleOptions`. One value is what `is_config_viable`, the constraint engine and its rules,
+the candidate enumerator and the negotiation pipeline take, so a check, a probe and a
+negotiation of the same value see the same inputs.
+
+```text
+#[non_exhaustive]
+pub struct Inputs<'a> {
+    pub sink: &'a SinkCapabilities,
+    pub source: &'a SourceCapabilities,
+    pub cable: &'a CableCapabilities,
+    pub rules: &'a RuleOptions,
+}
+```
+
+`Inputs::new(sink, source, cable)` builds one with the default rules, and `with_rules` gives
+it others.
 
 ## SinkCapabilities
 
@@ -203,75 +223,71 @@ and a candidate rejected for a more basic reason is reported for that reason). C
 replace it to add vendor-specific constraint rules (e.g. platform bandwidth caps, quirk
 overrides) without touching the rest of the pipeline.
 
-Three checks have a setting for behaviour on which drivers differ:
+Where drivers differ, the built-in rules take a setting, a field of `RuleOptions`:
 
 - The refresh rate check bounds only a mode the sink does not list
-  (`RangeLimitScope::Unlisted`; `All` bounds listed modes too). A mode is listed if it matches
-  an entry of `supported_modes` in size, scan, stereo mode and refresh rate to the whole hertz,
-  and, where it gives a pixel clock, in blanking and in clock to within 1000/1001; without an
-  allocator, if it names an EDID source. Under `Unlisted` a negotiation over the sink's list
-  rejects nothing by the range and reports no inverted one. It compares a mode's rate with the sink's whole-hertz limits as its
-  `comparison` says (`RangeRateComparison`: `RoundedHz` by default, `OnePercent`,
-  `TruncatedHz`), each end by itself: a sink with only one is held to that one. A range whose
-  minimum is above its maximum is not applied, and accepted configurations carry
-  `Warning::RefreshRateRangeInverted`; `InvertedRange` can instead compare it as written or
+  (`refresh_rate_scope`: `RangeLimitScope::Unlisted`; `All` bounds listed modes too). A mode
+  is listed if it matches an entry of `supported_modes` in size, scan, stereo mode and
+  refresh rate to the whole hertz, and, where it gives a pixel clock, in blanking and in
+  clock to within 1000/1001; without an allocator, if it names an EDID source. Under
+  `Unlisted` a negotiation over the sink's list rejects nothing by the range and reports no
+  inverted one. It compares a mode's rate with the sink's whole-hertz limits as
+  `refresh_rate_comparison` says (`RoundedHz` by default, `OnePercent`, `TruncatedHz`), each
+  end by itself: a sink with only one is held to that one. A range whose minimum is above its
+  maximum is not applied, and accepted configurations carry
+  `Warning::RefreshRateRangeInverted`; `inverted_range` can instead compare it as written or
   replace it with 60 Hz.
-- The pixel clock check holds the same modes as the refresh rate check to the sink's maximum
-  pixel clock: unlisted ones by default.
-- A DVI sink is refused FRL by default; `FrlCeilingCheck::with_dvi_frl(DviFrl::AsStated)` gives
-  it the rates its HDMI Forum block states, still RGB at 8 bits.
+- The pixel clock check holds a mode to the sink's maximum pixel clock as
+  `pixel_clock_scope` says: unlisted ones by default, as the refresh rate check, but set on
+  its own.
+- A DVI sink is refused FRL by default; `dvi_frl` set to `DviFrl::AsStated` gives it the
+  rates its HDMI Forum block states, still RGB at 8 bits.
 - The TMDS clock check takes the sink's stated rate with or without SCDC by default. A DVI
-  sink that states none is held to 165 MHz. With
+  sink that states none is held to 165 MHz. With `scdc_requirement` set to
   `ScdcRequirement::Above340Mhz`, a sink whose HDMI Forum block does not declare SCDC and a
-  rate is held to 340 MHz, above which a link is scrambled. Its `unstated_hdmi_tmds_mhz` is
-  the ceiling of an HDMI sink that states no rate: 340 MHz by default, or `None` for none.
-  Its `rate_choice` says which of the HDMI VSDB's and the HDMI Forum block's rates is the
-  limit (`TmdsRateChoice`: by default the Forum's where it states one, else the VSDB's).
+  rate is held to 340 MHz, above which a link is scrambled. `unstated_hdmi_tmds_mhz` is the
+  ceiling of an HDMI sink that states no rate: 340 MHz by default, or `None` for none.
+  `tmds_rate_choice` says which of the HDMI VSDB's and the HDMI Forum block's rates is the
+  limit (by default the Forum's where it states one, else the VSDB's).
   The rate is display-types' `tmds_character_rate_khz`, rounded up to the next kHz; a
   candidate it gives none, such as 6 bits or 4:2:2 at 16, is refused whatever the limits
   (`Violation::NoTmdsRate`).
   YCbCr 4:2:2 up to 12 bits is sent at the 8-bit rate and held to the limits at it;
-  `Ycbcr422SinkRate::ByDepth` holds the sink's stated or unstated ceiling against the rate
-  multiplied by the depth instead, but not the 340 MHz of a sink that cannot be scrambled.
-  `is_config_viable` uses the default checks; a caller with other settings uses an engine
-  built as below.
+  `ycbcr422_sink_rate` set to `Ycbcr422SinkRate::ByDepth` holds the sink's stated or
+  unstated ceiling against the rate multiplied by the depth instead, but not the 340 MHz of a
+  sink that cannot be scrambled.
+- YCbCr 4:2:2 is offered on 480i and 576i as on any mode;
+  `ycbcr422_sd_interlaced` set to `Ycbcr422SdInterlaced::Refused` refuses it there.
+- How deep a sink takes YCbCr 4:2:2 is read from its EDID by default; `ycbcr422_depth` can
+  say 12 bits whatever it declares, or go by the source's own limit.
 
-`DEFAULT_CHECKS` uses the defaults; to choose others, build the check list with checks of
-your own and give it to `DefaultConstraintEngine::with_checks`:
+The settings are in `RuleOptions`, which `Inputs` borrows: `Inputs::new` takes the defaults,
+and `with_rules` sets others, for the probe, an engine and a negotiation alike:
 
 ```rust
-use concordance::engine::checks::{
-    BitDepthCheck, ColorEncodingCheck, DscCheck, FrlCapacityCheck, FrlCeilingCheck,
-    PixelClockCheck, RangeRateComparison, RefreshRateCheck, ScdcRequirement, TmdsClockCheck,
-};
-use concordance::engine::rule::CheckList;
-use concordance::engine::DefaultConstraintEngine;
-use concordance::output::warning::Violation;
+use concordance::engine::checks::{RangeRateComparison, ScdcRequirement};
+use concordance::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
 
-static MY_CHECKS: CheckList<Violation> = &[
-    &FrlCeilingCheck::new(),
-    &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
-    &PixelClockCheck::new(),
-    &TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz),
-    &ColorEncodingCheck::new(),
-    &BitDepthCheck::new(),
-    &DscCheck,
-    &FrlCapacityCheck,
-];
-
-let engine = DefaultConstraintEngine::with_checks(MY_CHECKS);
+let (sink, source, cable) = (
+    SinkCapabilities::default(),
+    SourceCapabilities::default(),
+    CableCapabilities::default(),
+);
+let rules = RuleOptions::new()
+    .with_refresh_rate_comparison(RangeRateComparison::OnePercent)
+    .with_scdc_requirement(ScdcRequirement::Above340Mhz);
+let inputs = Inputs::new(&sink, &source, &cable).with_rules(&rules);
 ```
 
-The list is the default one with two checks replaced; it does not follow checks added to
-`DEFAULT_CHECKS` later, so copy it again when upgrading.
+A check list of one's own, given to `DefaultConstraintEngine::with_checks`, is for adding or
+leaving out a rule. A list copied from `DEFAULT_CHECKS` does not follow checks added to it
+later, so copy it again when upgrading.
 
-This is also exposed directly as the `no_std`-compatible binary probe:
+The default engine is also exposed directly as the `no_std`-compatible binary probe:
 
 ```text
 pub fn is_config_viable(
-    sink: &SinkCapabilities,
-    source: &SourceCapabilities,
-    cable: &CableCapabilities,
+    inputs: Inputs<'_>,
     config: &CandidateConfig,
 ) -> CheckResult<Warning, TaggedViolation<Violation>>  // Warnings or Violations, same type in every build
 ```
@@ -347,7 +363,7 @@ A candidate whose capacity cannot be checked (a mode without `h_blank` or an exa
 clock, a DSC candidate) or not fully (an audio format no implementation models; no audio
 data without alloc) is accepted with `Warning::FrlCapacityUnverified { rate, reason }`,
 never silently. The violation and warnings carry what explains the outcome;
-`FrlCapacityCheck::report(sink, config)` returns the full report on demand, deterministic,
+`FrlCapacityCheck::report(inputs, config)` returns the full report on demand, deterministic,
 so a driver can compare it with its own vendor check, or replace the rule.
 
 **Audio.** Audio travels in the blanking. The sink bounds it: a source may send only the
@@ -434,22 +450,21 @@ A platform-specific caller writes only their rule and passes it in:
 
 ```rust,no_run
 # #[cfg(feature = "alloc")] {
-# use concordance::{NegotiatorBuilder, CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities, Violation};
+# use concordance::{NegotiatorBuilder, CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities, Violation};
 # use concordance::engine::rule::ConstraintRule;
 # struct PlatformBandwidthRule { max_khz: u32 }
 # impl PlatformBandwidthRule { fn new(max_khz: u32) -> Self { Self { max_khz } } }
 # impl ConstraintRule<Violation> for PlatformBandwidthRule {
 #     fn display_name(&self) -> &'static str { "platform_bandwidth" }
-#     fn check(&self, _: &SinkCapabilities, _: &SourceCapabilities,
-#              _: &CableCapabilities, _: &CandidateConfig<'_>) -> Option<Violation> { None }
-#     fn warnings(&self, _: &SinkCapabilities, _: &SourceCapabilities, _: &CableCapabilities,
-#                 _: &CandidateConfig<'_>, _: &mut dyn FnMut(concordance::Warning)) {}
+#     fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> Option<Violation> { None }
+#     fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>,
+#                 _: &mut dyn FnMut(concordance::Warning)) {}
 # }
 # let (sink, source, cable) = (SinkCapabilities::default(), SourceCapabilities::default(), CableCapabilities::default());
 # let limits = 594_000u32;
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(PlatformBandwidthRule::new(limits))
-    .negotiate(&sink, &source, &cable);
+    .negotiate(Inputs::new(&sink, &source, &cable));
 # }
 ```
 
@@ -474,11 +489,11 @@ struct MinResolutionRule { min_pixels: u32 }
 
 impl ConstraintRule<MyViolation> for MinResolutionRule {
     fn display_name(&self) -> &'static str { "min_resolution" }
-    fn check(&self, ..., config: &CandidateConfig<'_>) -> Option<MyViolation> {
+    fn check(&self, _: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<MyViolation> {
         let pixels = config.mode.width as u32 * config.mode.height as u32;
         if pixels < self.min_pixels { Some(MyViolation::ResolutionBelowMinimum) } else { None }
     }
-    fn warnings(&self, ..., _: &mut dyn FnMut(Warning)) {} // nothing to warn about
+    fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, _: &mut dyn FnMut(Warning)) {} // nothing to warn about
 }
 
 // Exclude interlaced modes entirely.
@@ -486,16 +501,16 @@ struct NoInterlacedRule;
 
 impl ConstraintRule<MyViolation> for NoInterlacedRule {
     fn display_name(&self) -> &'static str { "no_interlaced" }
-    fn check(&self, ..., config: &CandidateConfig<'_>) -> Option<MyViolation> {
+    fn check(&self, _: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<MyViolation> {
         if config.mode.is_interlaced() { Some(MyViolation::InterlacedNotPermitted) } else { None }
     }
-    fn warnings(&self, ..., _: &mut dyn FnMut(Warning)) {}
+    fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>, _: &mut dyn FnMut(Warning)) {}
 }
 
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(MinResolutionRule { min_pixels: 1920 * 1080 })
     .with_extra_rule(NoInterlacedRule)
-    .negotiate(&sink, &source, &cable);
+    .negotiate(Inputs::new(&sink, &source, &cable));
 ```
 
 Soft preferences — preferring a specific refresh rate, or ranking RGB above YCbCr within the
@@ -789,8 +804,11 @@ the previous optimistic behavior.
   outside `ConstraintRule` reports the built-in violations and warnings, their payloads
   included, and a caller builds a sink's audio by hand.
 - **No unsafe code** — `#![forbid(unsafe_code)]` is a hard constraint, not a guideline.
-- **Serde on all public types** — every public type derives `Serialize`/`Deserialize` behind
-  a `serde` feature flag, covering inputs, outputs, and policy types. Enables diagnostic
+- **Serde on the data types** — behind a `serde` feature flag, the data that owns its
+  values (capabilities, settings, policy and results) derives `Serialize` and
+  `Deserialize`. A value that only borrows is not deserialized, and the components are not
+  serialized. The `Warnings` and `Violations` a check returns are not serialized, while a
+  negotiated configuration's warnings and a rejection's violations are. Enables diagnostic
   tooling, config persistence, and test fixtures without making serde a required dependency.
 - **Attested releases.** From 0.2.0, every release is published through a GitHub Actions
   workflow, with crates.io trusted publishing, that signs the `.crate` package with

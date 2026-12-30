@@ -8,7 +8,7 @@ use core::fmt;
 
 use crate::diagnostic::Diagnostic;
 use crate::output::warning::{TaggedViolation, Violation};
-use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+use crate::types::{CandidateConfig, Inputs};
 
 pub use rule::{CheckList, ConstraintRule};
 
@@ -41,16 +41,14 @@ pub trait ConstraintEngine {
     /// Fatal constraint violation type emitted for rejected configurations.
     type Violation: Diagnostic;
 
-    /// Evaluates a candidate configuration against the supplied capabilities.
+    /// Evaluates a candidate configuration against the supplied inputs.
     ///
     /// On alloc targets, returns all accumulated warnings on success and all
     /// violations on failure. On no-alloc targets, returns up to
     /// [`MAX_WARNINGS`] warnings on success and the first violation on failure.
     fn check(
         &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
+        inputs: Inputs<'_>,
         config: &CandidateConfig<'_>,
     ) -> CheckResult<Self::Warning, Self::Violation>;
 }
@@ -64,7 +62,7 @@ pub trait ConstraintEngine {
 /// ```
 /// # use concordance::engine::{DefaultConstraintEngine, rule::{CheckList, ConstraintRule}};
 /// # use concordance::output::warning::Violation;
-/// # use concordance::types::{CandidateConfig, SinkCapabilities, SourceCapabilities, CableCapabilities};
+/// # use concordance::types::{CandidateConfig, Inputs};
 /// # use core::fmt;
 /// #[derive(Debug)]
 /// enum MyViolation {
@@ -80,10 +78,9 @@ pub trait ConstraintEngine {
 /// # struct MyHdrCheck;
 /// # impl ConstraintRule<MyViolation> for MyHdrCheck {
 /// #     fn display_name(&self) -> &'static str { "my_hdr_check" }
-/// #     fn check(&self, _: &SinkCapabilities, _: &SourceCapabilities,
-/// #              _: &CableCapabilities, _: &CandidateConfig<'_>) -> Option<MyViolation> { None }
-/// #     fn warnings(&self, _: &SinkCapabilities, _: &SourceCapabilities, _: &CableCapabilities,
-/// #                 _: &CandidateConfig<'_>, _: &mut dyn FnMut(concordance::Warning)) {}
+/// #     fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> Option<MyViolation> { None }
+/// #     fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>,
+/// #                 _: &mut dyn FnMut(concordance::Warning)) {}
 /// # }
 /// static MY_CHECKS: CheckList<MyViolation> = &[&MyHdrCheck];
 ///
@@ -126,7 +123,7 @@ impl<V: Diagnostic> DefaultConstraintEngine<V> {
     /// use concordance::engine::DefaultConstraintEngine;
     /// use concordance::output::warning::Violation;
     ///
-    /// static MY_CHECKS: CheckList<Violation> = &[&FrlCeilingCheck::new(), &TmdsClockCheck::new()];
+    /// static MY_CHECKS: CheckList<Violation> = &[&FrlCeilingCheck, &TmdsClockCheck];
     ///
     /// let engine = DefaultConstraintEngine::with_checks(MY_CHECKS);
     /// ```
@@ -155,16 +152,14 @@ impl<V: Diagnostic> ConstraintEngine for DefaultConstraintEngine<V> {
 
     fn check(
         &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
+        inputs: Inputs<'_>,
         config: &CandidateConfig<'_>,
     ) -> CheckResult<Self::Warning, Self::Violation> {
         // With alloc every rule runs and every violation is kept; without it the pass
         // stops at the first violation and says so.
         let mut violations: Option<Violations<Self::Violation>> = None;
         for rule in self.checks {
-            if let Some(violation) = rule.check(sink, source, cable, config) {
+            if let Some(violation) = rule.check(inputs, config) {
                 let tagged = TaggedViolation {
                     rule: rule.display_name(),
                     violation,
@@ -182,7 +177,7 @@ impl<V: Diagnostic> ConstraintEngine for DefaultConstraintEngine<V> {
         }
         let mut warnings = Warnings::new();
         for rule in self.checks {
-            rule.warnings(sink, source, cable, config, &mut |w| warnings.push(w));
+            rule.warnings(inputs, config, &mut |w| warnings.push(w));
         }
         Ok(warnings)
     }

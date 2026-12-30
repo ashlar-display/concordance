@@ -45,7 +45,7 @@ For embedded and firmware targets, the constraint engine is also exposed as a st
 # assert!(probe(&capable, &source, &cable));
 # assert!(!probe(&SinkCapabilities::default(), &source, &cable));
 # fn probe(sink: &SinkCapabilities, source: &SourceCapabilities, cable: &CableCapabilities) -> bool {
-use concordance::{is_config_viable, SinkCapabilities, SourceCapabilities, CableCapabilities, CandidateConfig};
+use concordance::{is_config_viable, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities, CableCapabilities};
 use display_types::{ColorBitDepth, ColorFormat};
 use display_types::cea861::{HdmiForumFrl, vic_to_mode};
 
@@ -61,14 +61,15 @@ let config = CandidateConfig::new(
     false,
 );
 
-match is_config_viable(&sink, &source, &cable, &config) {
+let inputs = Inputs::new(sink, source, cable);
+match is_config_viable(inputs, &config) {
     Ok(_warnings) => println!("viable"),
     Err(violations) => {
         // Each violation is a TaggedViolation<Violation>: Display shows "[rule] message".
         for v in violations.iter() { eprintln!("rejected: {v}"); }
     }
 }
-# is_config_viable(sink, source, cable, &config).is_ok()
+# is_config_viable(inputs, &config).is_ok()
 # }
 ```
 
@@ -76,7 +77,7 @@ For the full ranked pipeline (`alloc`/`std`):
 
 ```rust
 # #[cfg(feature = "alloc")] {
-use concordance::NegotiatorBuilder;
+use concordance::{Inputs, NegotiatorBuilder};
 # use concordance::{CableCapabilities, SinkCapabilities, SourceCapabilities};
 # use display_types::cea861::{HdmiForumFrl, vic_to_mode};
 # // A sink that declares 4K60 and takes it as RGB at 8 bpc over TMDS.
@@ -90,7 +91,7 @@ use concordance::NegotiatorBuilder;
 # let (source, cable) = (SourceCapabilities::default(), CableCapabilities::unconstrained());
 
 let configs = NegotiatorBuilder::default()
-    .negotiate(&sink, &source, &cable);
+    .negotiate(Inputs::new(&sink, &source, &cable));
 
 for cfg in &configs {
     let mode = cfg.resolved.mode();
@@ -109,24 +110,23 @@ Custom constraint rules can be injected without replacing the default engine:
 
 ```rust
 # #[cfg(feature = "alloc")] {
-use concordance::NegotiatorBuilder;
+use concordance::{Inputs, NegotiatorBuilder};
 # use concordance::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities, Violation};
 # use concordance::engine::rule::ConstraintRule;
 # struct PlatformBandwidthRule { max_khz: u32 }
 # impl PlatformBandwidthRule { fn new(max_khz: u32) -> Self { Self { max_khz } } }
 # impl ConstraintRule<Violation> for PlatformBandwidthRule {
 #     fn display_name(&self) -> &'static str { "platform_bandwidth" }
-#     fn check(&self, _: &SinkCapabilities, _: &SourceCapabilities,
-#              _: &CableCapabilities, _: &CandidateConfig<'_>) -> Option<Violation> { None }
-#     fn warnings(&self, _: &SinkCapabilities, _: &SourceCapabilities, _: &CableCapabilities,
-#                 _: &CandidateConfig<'_>, _: &mut dyn FnMut(concordance::Warning)) {}
+#     fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> Option<Violation> { None }
+#     fn warnings(&self, _: Inputs<'_>, _: &CandidateConfig<'_>,
+#                 _: &mut dyn FnMut(concordance::Warning)) {}
 # }
 # let (sink, source, cable) = (SinkCapabilities::default(), SourceCapabilities::default(), CableCapabilities::default());
 # let limits = 594_000u32;
 
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(PlatformBandwidthRule::new(limits))
-    .negotiate(&sink, &source, &cable);
+    .negotiate(Inputs::new(&sink, &source, &cable));
 # }
 ```
 
@@ -141,6 +141,11 @@ its violations.
 recording the decisions made about it, with typed violations for the declarations it leaves
 out. With the rejection log, a driver or diagnostic tool can explain why a given mode was
 selected or excluded.
+
+**Settings where drivers differ.** Each behaviour of the built-in rules on which drivers
+differ is a field of `RuleOptions`, with the drivers behind each value documented on it.
+`Inputs` borrows one, so `Inputs::new(&sink, &source, &cable).with_rules(&rules)` sets the
+same settings for `is_config_viable` and for the negotiation pipeline.
 
 **Extensible without forking.** The three pipeline components — `ConstraintEngine`,
 `CandidateEnumerator`, `ConfigRanker` — are traits with default implementations. Any
@@ -171,8 +176,11 @@ provided for callers without cable information.
 - `no_std + alloc`: the ranked pipeline and `ReasoningTrace` are available.
 - `std`: full feature set, additive on top of `alloc`.
 
-**Serde on all public types.** Every public type derives `Serialize`/`Deserialize` behind
-the `serde` feature flag, covering inputs, outputs, and policy types.
+**Serde on the data types.** Behind the `serde` feature flag, the data that owns its
+values (capabilities, settings, policy and results) derives `Serialize` and `Deserialize`.
+A value that only borrows is not deserialized, and the components are not serialized. The
+`Warnings` and `Violations` a check returns are not serialized, while a negotiated
+configuration's warnings and a rejection's violations are.
 
 ## Feature flags
 
@@ -180,7 +188,7 @@ the `serde` feature flag, covering inputs, outputs, and policy types.
 |---------|---------|----------------------------------------------------------|
 | `std`   | yes     | Enables the ranked pipeline and `ReasoningTrace`; implies `alloc` |
 | `alloc` | no      | Enables the ranked pipeline without `std`                |
-| `serde` | no      | Derives `Serialize`/`Deserialize` on all public types    |
+| `serde` | no      | `Serialize`/`Deserialize` on the data types (see above)  |
 
 Without `alloc` or `std`, `is_config_viable` and the enumerators (`CandidateEnumerator`,
 `SliceEnumerator`) are available. The three input structs and

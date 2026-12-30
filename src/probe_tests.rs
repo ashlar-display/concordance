@@ -1,5 +1,11 @@
 use super::*;
-use display_types::cea861::HdmiForumFrl;
+use crate::engine::checks::{
+    DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
+    Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
+};
+use crate::types::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
+use alloc::string::ToString;
+use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags};
 use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, VideoMode};
 
 fn mode(refresh_rate: u16) -> VideoMode {
@@ -39,9 +45,11 @@ fn probe(
     depth: ColorBitDepth,
 ) -> Result<(), alloc::vec::Vec<TaggedViolation<Violation>>> {
     is_config_viable(
-        sink,
-        &SourceCapabilities::default(),
-        &CableCapabilities::default(),
+        Inputs::new(
+            sink,
+            &SourceCapabilities::default(),
+            &CableCapabilities::default(),
+        ),
         &config(mode, encoding, depth),
     )
     .map(|_| ())
@@ -173,4 +181,279 @@ fn no_refresh_bounds_skips_refresh_check() {
     };
     let m = mode(240);
     assert!(probe(&sink, &m, ColorFormat::Rgb444, ColorBitDepth::Depth8).is_ok());
+}
+
+// ── each setting of `RuleOptions` reaches its check ──────────────────────
+
+/// What the probe says of `config` under the default rules and under `rules`: the
+/// violations of each, none for a viable configuration.
+fn under_both(
+    sink: &SinkCapabilities,
+    config: &CandidateConfig<'_>,
+    rules: RuleOptions,
+) -> [alloc::vec::Vec<alloc::string::String>; 2] {
+    let source = SourceCapabilities {
+        max_frl_rate: HdmiForumFrl::Rate12Gbps4Lanes,
+        ..SourceCapabilities::default()
+    };
+    let cable = CableCapabilities::unconstrained();
+    let inputs = Inputs::new(sink, &source, &cable);
+    [inputs, inputs.with_rules(&rules)].map(|inputs| match is_config_viable(inputs, config) {
+        Ok(_) => alloc::vec::Vec::new(),
+        Err(violations) => violations
+            .into_vec()
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+    })
+}
+
+fn rgb8(mode: &VideoMode) -> CandidateConfig<'_> {
+    config(mode, ColorFormat::Rgb444, ColorBitDepth::Depth8)
+}
+
+#[test]
+fn the_probe_reads_the_refresh_rate_comparison() {
+    // 144.6 Hz against a maximum of 144: 145 rounded, within 1 %.
+    let mut fast = mode(144);
+    fast.refresh_rate = Some(display_types::RefreshRate::fractional(723, 5));
+    let [default, lenient] = under_both(
+        &typical_sink(),
+        &rgb8(&fast),
+        RuleOptions::new().with_refresh_rate_comparison(RangeRateComparison::OnePercent),
+    );
+    assert_eq!(
+        default,
+        ["[refresh_rate_range] refresh rate 144.600 Hz outside sink range [24, 144] Hz"]
+    );
+    assert!(lenient.is_empty(), "{lenient:?}");
+}
+
+#[test]
+fn the_probe_reads_the_inverted_range_rule() {
+    let sink = SinkCapabilities {
+        min_v_rate: Some(75),
+        max_v_rate: Some(50),
+        ..typical_sink()
+    };
+    let [default, sixty] = under_both(
+        &sink,
+        &rgb8(&mode(50)),
+        RuleOptions::new().with_inverted_range(InvertedRange::SixtyHz),
+    );
+    assert!(default.is_empty(), "{default:?}");
+    assert_eq!(
+        sixty,
+        ["[refresh_rate_range] refresh rate 50.000 Hz outside sink range [60, 60] Hz"]
+    );
+}
+
+#[test]
+fn the_probe_reads_the_refresh_rate_scope() {
+    // A listed mode above the range.
+    let listed = mode(240);
+    let mut sink = typical_sink();
+    sink.supported_modes = crate::types::SupportedModes::from_vec(alloc::vec![listed.clone()]).0;
+    let [default, all] = under_both(
+        &sink,
+        &rgb8(&listed),
+        RuleOptions::new().with_refresh_rate_scope(RangeLimitScope::All),
+    );
+    assert!(default.is_empty(), "{default:?}");
+    assert_eq!(
+        all,
+        ["[refresh_rate_range] refresh rate 240.000 Hz outside sink range [24, 144] Hz"]
+    );
+}
+
+#[test]
+fn the_probe_reads_the_pixel_clock_scope() {
+    // A listed mode above the maximum pixel clock.
+    let listed = mode(60).with_pixel_clock(148_500);
+    let mut sink = typical_sink();
+    sink.max_pixel_clock_mhz = Some(100);
+    sink.supported_modes = crate::types::SupportedModes::from_vec(alloc::vec![listed.clone()]).0;
+    let [default, all] = under_both(
+        &sink,
+        &rgb8(&listed),
+        RuleOptions::new().with_pixel_clock_scope(RangeLimitScope::All),
+    );
+    assert!(default.is_empty(), "{default:?}");
+    assert_eq!(
+        all,
+        ["[pixel_clock_ceiling] pixel clock 148 MHz exceeds sink limit of 100 MHz"]
+    );
+}
+
+/// A sink whose HDMI VSDB states `vsdb_mhz` and whose HDMI Forum block states `forum_mhz`,
+/// without SCDC.
+fn hdmi_sink(vsdb_mhz: Option<u16>, forum_mhz: Option<u16>) -> SinkCapabilities {
+    SinkCapabilities {
+        hdmi_vsdb: Some(HdmiVsdb::new(
+            0,
+            HdmiVsdbFlags::empty(),
+            vsdb_mhz,
+            None,
+            None,
+            None,
+            None,
+        )),
+        hdmi_forum: forum_mhz.map(|mhz| forum(mhz, HdmiForumFrl::NotSupported)),
+        ..typical_sink()
+    }
+}
+
+/// An HDMI Forum block with these rates and nothing else.
+fn forum(max_tmds_rate_mhz: u16, max_frl_rate: HdmiForumFrl) -> HdmiForumSinkCap {
+    HdmiForumSinkCap::new(
+        1,
+        max_tmds_rate_mhz,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        max_frl_rate,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        None,
+        None,
+        None,
+    )
+}
+
+/// 3840×2160 at 60 Hz, a 594 MHz pixel clock.
+fn uhd60() -> VideoMode {
+    mode(60).with_pixel_clock(594_000)
+}
+
+#[test]
+fn the_probe_reads_the_scdc_requirement() {
+    let [default, required] = under_both(
+        &hdmi_sink(Some(600), None),
+        &rgb8(&uhd60()),
+        RuleOptions::new().with_scdc_requirement(ScdcRequirement::Above340Mhz),
+    );
+    assert!(default.is_empty(), "{default:?}");
+    assert_eq!(
+        required,
+        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds sink limit of 340 MHz"]
+    );
+}
+
+#[test]
+fn the_probe_reads_the_ceiling_of_a_sink_that_states_no_rate() {
+    let [default, unbounded] = under_both(
+        &hdmi_sink(None, None),
+        &rgb8(&uhd60()),
+        RuleOptions::new().with_unstated_hdmi_tmds_mhz(None),
+    );
+    assert_eq!(
+        default,
+        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds sink limit of 340 MHz"]
+    );
+    assert!(unbounded.is_empty(), "{unbounded:?}");
+}
+
+#[test]
+fn the_probe_reads_the_tmds_rate_choice() {
+    let [default, nvidia] = under_both(
+        &hdmi_sink(Some(600), Some(350)),
+        &rgb8(&uhd60()),
+        RuleOptions::new().with_tmds_rate_choice(TmdsRateChoice::Nvidia),
+    );
+    assert_eq!(
+        default,
+        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds sink limit of 350 MHz"]
+    );
+    assert!(nvidia.is_empty(), "{nvidia:?}");
+}
+
+#[test]
+fn the_probe_reads_the_sink_rate_of_ycbcr422() {
+    let mut sink = hdmi_sink(Some(165), None);
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    sink.edid_version = Some(display_types::EdidVersion {
+        version: 1,
+        revision: 4,
+    });
+    sink.base_depth = Some(ColorBitDepth::Depth12);
+    let driven = mode(60).with_pixel_clock(148_500);
+    let [default, by_depth] = under_both(
+        &sink,
+        &config(&driven, ColorFormat::YCbCr422, ColorBitDepth::Depth12),
+        RuleOptions::new().with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth),
+    );
+    assert!(default.is_empty(), "{default:?}");
+    assert_eq!(
+        by_depth,
+        ["[tmds_clock_ceiling] TMDS rate 222.75 MHz exceeds sink limit of 165 MHz"]
+    );
+}
+
+#[test]
+fn the_probe_reads_the_sd_interlaced_rule_for_ycbcr422() {
+    let mut sink = typical_sink();
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    let sd = VideoMode::new(720, 480, 60u16, true);
+    let [default, refused] = under_both(
+        &sink,
+        &config(&sd, ColorFormat::YCbCr422, ColorBitDepth::Depth8),
+        RuleOptions::new().with_ycbcr422_sd_interlaced(Ycbcr422SdInterlaced::Refused),
+    );
+    assert!(default.is_empty(), "{default:?}");
+    assert_eq!(
+        refused,
+        ["[color_encoding] color encoding not supported by sink"]
+    );
+}
+
+#[test]
+fn the_probe_reads_the_depth_of_ycbcr422() {
+    // A sink of an unknown EDID version that takes RGB at 8 bits only.
+    let mut sink = typical_sink();
+    sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8;
+    sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
+    let [default, twelve] = under_both(
+        &sink,
+        &config(&mode(60), ColorFormat::YCbCr422, ColorBitDepth::Depth12),
+        RuleOptions::new().with_ycbcr422_depth(Ycbcr422Depth::Twelve),
+    );
+    assert_eq!(default, ["[bit_depth] bit depth not supported by sink"]);
+    assert!(twelve.is_empty(), "{twelve:?}");
+}
+
+#[test]
+fn the_probe_reads_the_frl_rule_for_a_dvi_sink() {
+    let sink = SinkCapabilities {
+        interface: Some(display_types::SinkInterface::Dvi),
+        hdmi_forum: Some(forum(0, HdmiForumFrl::Rate12Gbps4Lanes)),
+        ..typical_sink()
+    };
+    // 1080p60 with its blanking, on the slowest FRL rate.
+    let timed = display_types::cea861::vic_to_mode(16).unwrap();
+    let mut on_frl = rgb8(&timed);
+    on_frl.frl_rate = HdmiForumFrl::Rate3Gbps3Lanes;
+    let [default, as_stated] = under_both(
+        &sink,
+        &on_frl,
+        RuleOptions::new().with_dvi_frl(DviFrl::AsStated),
+    );
+    assert_eq!(
+        default,
+        ["[frl_ceiling] FRL rate Rate3Gbps3Lanes exceeds sink limit of NotSupported"]
+    );
+    assert!(as_stated.is_empty(), "{as_stated:?}");
 }

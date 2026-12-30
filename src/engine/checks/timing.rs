@@ -2,7 +2,7 @@ use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
 use crate::types::source::QuirkFlags;
-use crate::types::{CableCapabilities, CandidateConfig, SinkCapabilities, SourceCapabilities};
+use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::VideoMode;
 use display_types::{ColorFormat, pixel_clock_khz, repeated_form, tmds_character_rate_khz};
@@ -11,9 +11,11 @@ use display_types::{ColorFormat, pixel_clock_khz, repeated_form, tmds_character_
 ///
 /// Decoders that report exact rates (a DTD's 144.028 Hz) meet limits written in whole hertz
 /// (144), and the implementations that read EDID compare them differently, so the
-/// comparison is a setting of [`RefreshRateCheck`].
+/// comparison is a setting,
+/// [`RuleOptions::refresh_rate_comparison`][crate::RuleOptions::refresh_rate_comparison].
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum RangeRateComparison {
     /// The rate rounded to the nearest hertz, compared inclusively: `min ≤ round(rate) ≤ max`.
     /// Linux rounds the rate to the nearest hertz (`4dce97c6c265`,
@@ -68,14 +70,18 @@ impl RangeRateComparison {
 
 /// What [`RefreshRateCheck`] does with a range whose minimum is above its maximum.
 ///
-/// Implementations differ, so it is a setting of the check, and the default is a choice.
+/// Implementations differ, so it is a setting,
+/// [`RuleOptions::inverted_range`][crate::RuleOptions::inverted_range], and the default is a
+/// choice.
 ///
 /// It acts only on the modes the range bounds. Under the default
 /// [`RangeLimitScope::Unlisted`] that leaves out every mode the sink lists, so to hold those to
-/// an inverted range as one of these says, set [`RefreshRateCheck::scope`] to
+/// an inverted range as one of these says, set
+/// [`RuleOptions::refresh_rate_scope`][crate::RuleOptions::refresh_rate_scope] to
 /// [`RangeLimitScope::All`] too.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum InvertedRange {
     /// The range is not applied, and an accepted configuration carries
     /// [`Warning::RefreshRateRangeInverted`][crate::output::warning::Warning::RefreshRateRangeInverted].
@@ -116,6 +122,7 @@ pub enum InvertedRange {
 /// trusts that the caller has not changed its timing.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum RangeLimitScope {
     /// Only modes the sink does not list: a limit never removes a mode the sink declares.
     /// The enumerator offers only listed modes, so in a negotiation over a sink's own list the
@@ -218,95 +225,50 @@ fn inverted_range_of(sink: &SinkCapabilities) -> Option<(u16, u16)> {
 
 /// Checks that the requested refresh rate falls within the sink's supported range.
 ///
-/// By default the range bounds only a mode the sink does not list; [`scope`][Self::scope]
-/// says which modes it bounds.
+/// By default the range bounds only a mode the sink does not list;
+/// [`RuleOptions::refresh_rate_scope`] says which modes it bounds.
 ///
 /// Each end of the range is checked by itself: a sink that declares a maximum and no
 /// minimum is held to the maximum, and the other way round.
 ///
 /// A range whose minimum is above its maximum is by default not applied, and an accepted
 /// configuration carries [`Warning::RefreshRateRangeInverted`]. [`InvertedRange`] says what
-/// implementations do with one, and sets it.
+/// implementations do with one, and [`RuleOptions::inverted_range`] sets it.
 ///
 /// [`Warning::RefreshRateRangeInverted`]: crate::output::warning::Warning::RefreshRateRangeInverted
 ///
-/// The rate is compared with the limits as [`comparison`][Self::comparison] says; the default
-/// rounds it to the nearest hertz.
+/// The rate is compared with the limits as [`RuleOptions::refresh_rate_comparison`] says; the
+/// default rounds it to the nearest hertz.
 ///
-/// [`DEFAULT_CHECKS`][super::DEFAULT_CHECKS] uses the default comparison. To choose another,
-/// replace the check in a copy of the list:
+/// The settings are read from [`Inputs::rules`]:
 ///
 /// ```
-/// use concordance::engine::checks::{
-///     BitDepthCheck, ColorEncodingCheck, DscCheck, FrlCapacityCheck, FrlCeilingCheck,
-///     PixelClockCheck, RangeRateComparison, RefreshRateCheck, TmdsClockCheck,
-/// };
-/// use concordance::engine::rule::CheckList;
-/// use concordance::engine::DefaultConstraintEngine;
-/// use concordance::output::warning::Violation;
+/// use concordance::engine::checks::RangeRateComparison;
+/// use concordance::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
 ///
-/// static LENIENT_CHECKS: CheckList<Violation> = &[
-///     &FrlCeilingCheck::new(),
-///     &RefreshRateCheck::new().with_comparison(RangeRateComparison::OnePercent),
-///     &PixelClockCheck::new(),
-///     &TmdsClockCheck::new(),
-///     &ColorEncodingCheck::new(),
-///     &BitDepthCheck::new(),
-///     &DscCheck,
-///     &FrlCapacityCheck,
-/// ];
-///
-/// let engine = DefaultConstraintEngine::with_checks(LENIENT_CHECKS);
+/// let sink = SinkCapabilities::default();
+/// let source = SourceCapabilities::default();
+/// let cable = CableCapabilities::default();
+/// let lenient = RuleOptions::new().with_refresh_rate_comparison(RangeRateComparison::OnePercent);
+/// let inputs = Inputs::new(&sink, &source, &cable).with_rules(&lenient);
 /// ```
-#[non_exhaustive]
+///
+/// [`RuleOptions::refresh_rate_scope`]: crate::RuleOptions::refresh_rate_scope
+/// [`RuleOptions::inverted_range`]: crate::RuleOptions::inverted_range
+/// [`RuleOptions::refresh_rate_comparison`]: crate::RuleOptions::refresh_rate_comparison
+/// [`Inputs::rules`]: crate::Inputs::rules
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct RefreshRateCheck {
-    /// How the rate is compared with the limits.
-    pub comparison: RangeRateComparison,
-    /// What is done with a range whose minimum is above its maximum.
-    pub inverted_range: InvertedRange,
-    /// Which modes the range bounds.
-    pub scope: RangeLimitScope,
-}
+pub struct RefreshRateCheck;
 
 impl RefreshRateCheck {
-    /// The check with the default comparison, [`RangeRateComparison::RoundedHz`], the
-    /// default for an inverted range, [`InvertedRange::NotApplied`], and the default scope,
-    /// [`RangeLimitScope::Unlisted`].
-    pub const fn new() -> Self {
-        Self {
-            comparison: RangeRateComparison::RoundedHz,
-            inverted_range: InvertedRange::NotApplied,
-            scope: RangeLimitScope::Unlisted,
-        }
-    }
-
-    /// Sets the comparison, returning the updated check.
-    pub const fn with_comparison(mut self, comparison: RangeRateComparison) -> Self {
-        self.comparison = comparison;
-        self
-    }
-
-    /// Sets what is done with an inverted range, returning the updated check.
-    pub const fn with_inverted_range(mut self, inverted_range: InvertedRange) -> Self {
-        self.inverted_range = inverted_range;
-        self
-    }
-
-    /// Sets which modes the range bounds, returning the updated check.
-    pub const fn with_scope(mut self, scope: RangeLimitScope) -> Self {
-        self.scope = scope;
-        self
-    }
-
-    /// The limits a rate is compared with: the sink's, or what
-    /// [`inverted_range`][Self::inverted_range] makes of an inverted range.
-    fn limits(&self, sink: &SinkCapabilities) -> (Option<u16>, Option<u16>) {
+    /// The limits a rate is compared with: the sink's, or what `rule` makes of an inverted
+    /// range.
+    fn limits(sink: &SinkCapabilities, rule: InvertedRange) -> (Option<u16>, Option<u16>) {
         let declared = (sink.min_v_rate, sink.max_v_rate);
         if inverted_range_of(sink).is_none() {
             return declared;
         }
-        match self.inverted_range {
+        match rule {
             InvertedRange::NotApplied => (None, None),
             InvertedRange::AsWritten => declared,
             InvertedRange::SixtyHz => (Some(FBDEV_FALLBACK_HZ), Some(FBDEV_FALLBACK_HZ)),
@@ -321,20 +283,24 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
 
     fn warnings(
         &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        _: &CableCapabilities,
+        inputs: Inputs<'_>,
         config: &CandidateConfig<'_>,
         warn: &mut dyn FnMut(Warning),
     ) {
+        let Inputs {
+            sink,
+            source,
+            rules,
+            ..
+        } = inputs;
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
-            || !self.scope.applies(sink, config)
+            || !rules.refresh_rate_scope.applies(sink, config)
         {
             return;
         }
-        if self.inverted_range == InvertedRange::AsWritten {
+        if rules.inverted_range == InvertedRange::AsWritten {
             return;
         }
         if let Some((min_hz, max_hz)) = inverted_range_of(sink) {
@@ -342,23 +308,26 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         }
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        _cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let Inputs {
+            sink,
+            source,
+            rules,
+            ..
+        } = inputs;
         if source
             .quirks
             .contains(QuirkFlags::IGNORE_REFRESH_RATE_RANGE)
-            || !self.scope.applies(sink, config)
+            || !rules.refresh_rate_scope.applies(sink, config)
         {
             return None;
         }
-        let (min_hz, max_hz) = self.limits(sink);
+        let (min_hz, max_hz) = Self::limits(sink, rules.inverted_range);
         let rate_hz = config.mode.refresh_rate?;
-        if !self.comparison.contains(rate_hz, min_hz, max_hz) {
+        if !rules
+            .refresh_rate_comparison
+            .contains(rate_hz, min_hz, max_hz)
+        {
             Some(
                 Violation::RefreshRateOutOfRange {
                     rate_hz,
@@ -380,29 +349,11 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
 /// clock ceiling is independent of encoding, bit depth, and whether the link is TMDS
 /// or FRL.
 ///
-/// By default the maximum bounds only a mode the sink does not list; [`scope`][Self::scope]
-/// says which modes it bounds.
-#[non_exhaustive]
+/// By default the maximum bounds only a mode the sink does not list;
+/// [`RuleOptions::pixel_clock_scope`][crate::RuleOptions::pixel_clock_scope] says which modes
+/// it bounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct PixelClockCheck {
-    /// Which modes the maximum bounds.
-    pub scope: RangeLimitScope,
-}
-
-impl PixelClockCheck {
-    /// The check with the default scope, [`RangeLimitScope::Unlisted`].
-    pub const fn new() -> Self {
-        Self {
-            scope: RangeLimitScope::Unlisted,
-        }
-    }
-
-    /// Sets which modes the maximum bounds, returning the updated check.
-    pub const fn with_scope(mut self, scope: RangeLimitScope) -> Self {
-        self.scope = scope;
-        self
-    }
-}
+pub struct PixelClockCheck;
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
     fn display_name(&self) -> &'static str {
@@ -411,23 +362,16 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        _source: &SourceCapabilities,
-        _cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let Inputs { sink, rules, .. } = inputs;
         let limit_mhz = sink.max_pixel_clock_mhz? as u32;
-        if !self.scope.applies(sink, config) {
+        if !rules.pixel_clock_scope.applies(sink, config) {
             return None;
         }
         // A mode sent with its pixels repeated counts the copies.
@@ -451,7 +395,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
 
 /// The TMDS rate above which a link is scrambled, which a sink is told over SCDC.
 // Linux `intel_hdmi.c` (4dce97c6c265) 2437 and `nouveau_connector.c` 1126-1132.
-const SCRAMBLED_ABOVE_MHZ: u16 = 340;
+pub(crate) const SCRAMBLED_ABOVE_MHZ: u16 = 340;
 
 /// The ceiling of a DVI sink that states none: the single link's. A source that drives a dual
 /// link is not modelled.
@@ -462,9 +406,11 @@ const DVI_SINGLE_LINK_MHZ: u16 = 165;
 /// What [`TmdsClockCheck`] asks of a sink before allowing it a rate above 340 MHz, where the
 /// link is scrambled and the sink is told so over SCDC.
 ///
-/// Drivers differ on whether the sink's limit depends on it, so it is a setting of the check.
+/// Drivers differ on whether the sink's limit depends on it, so it is a setting,
+/// [`RuleOptions::scdc_requirement`][crate::RuleOptions::scdc_requirement].
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ScdcRequirement {
     /// The rate the sink states is its limit, with or without SCDC, as Linux's EDID parser
     /// (`4dce97c6c265`, `drivers/gpu/drm/drm_edid.c:6352`–`:6360`) and Qualcomm (msm8998
@@ -483,9 +429,11 @@ pub enum ScdcRequirement {
 /// maximum TMDS clock or the HDMI Forum block's maximum TMDS character rate. A value of 0
 /// states no rate.
 ///
-/// Drivers differ where the two disagree, so it is a setting of the check.
+/// Drivers differ where the two disagree, so it is a setting,
+/// [`RuleOptions::tmds_rate_choice`][crate::RuleOptions::tmds_rate_choice].
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TmdsRateChoice {
     /// The Forum block's rate where it states one, else the VSDB's, as Qualcomm does
     /// (msm8998 `d152ec623891`, `drivers/video/fbdev/msm/mdss_hdmi_edid.c:1453`–`:1473`).
@@ -499,7 +447,7 @@ pub enum TmdsRateChoice {
     ForumAbove340Mhz,
     /// With a Forum block, the larger of the two and at least 340 MHz; without one, 340 MHz
     /// whatever the VSDB states, so
-    /// [`unstated_hdmi_tmds_mhz`][TmdsClockCheck::unstated_hdmi_tmds_mhz] never applies.
+    /// [`unstated_hdmi_tmds_mhz`][crate::RuleOptions::unstated_hdmi_tmds_mhz] never applies.
     ///
     /// NVIDIA does this (open-gpu-kernel-modules `a4b95f6a2db0`,
     /// `src/common/modeset/timing/nvt_edidext_861.c:1488`–`:1508` and
@@ -519,10 +467,12 @@ pub enum TmdsRateChoice {
 /// `4dce97c6c265`, `drivers/gpu/drm/display/drm_hdmi_helper.c:235`–`:259`; amdgpu
 /// `drivers/gpu/drm/amd/display/dc/core/dc_resource.c:4064`–`:4094`), and the source's and
 /// cable's limits are compared with that rate. Drivers differ on the sink's limit, so that is
-/// a setting of the check. At 16 bits 4:2:2 has no rate, and is refused under either setting
-/// ([`Violation::NoTmdsRate`]).
+/// a setting,
+/// [`RuleOptions::ycbcr422_sink_rate`][crate::RuleOptions::ycbcr422_sink_rate]. At 16 bits
+/// 4:2:2 has no rate, and is refused under either setting ([`Violation::NoTmdsRate`]).
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Ycbcr422SinkRate {
     /// The rate sent: the 8-bit one.
     #[default]
@@ -540,100 +490,25 @@ pub enum Ycbcr422SinkRate {
 /// above a limit is refused. A candidate it gives no rate is refused with
 /// [`Violation::NoTmdsRate`], whatever the limits.
 ///
-/// [`ycbcr422_sink_rate`][Self::ycbcr422_sink_rate] says which rate the sink's ceiling is
-/// held against for YCbCr 4:2:2. The 340 MHz of a sink that cannot be scrambled is always
-/// held against the rate sent, since scrambling is a matter of that rate.
+/// [`RuleOptions::ycbcr422_sink_rate`] says which rate the sink's ceiling is held against for
+/// YCbCr 4:2:2. The 340 MHz of a sink that cannot be scrambled is always held against the rate
+/// sent, since scrambling is a matter of that rate.
 ///
 /// The sink's ceiling is taken from its HDMI VSDB and HDMI Forum block as
-/// [`rate_choice`][Self::rate_choice] says. An HDMI sink that states none is held to
-/// [`unstated_hdmi_tmds_mhz`][Self::unstated_hdmi_tmds_mhz] (except under
-/// [`TmdsRateChoice::Nvidia`]), and with
-/// [`ScdcRequirement::Above340Mhz`] a sink that cannot be scrambled is held to 340 MHz. Both
-/// are reported by [`Violation::TmdsClockExceeded`] as the sink's limit. A
-/// [DVI sink][SinkCapabilities::interface] that states no rate is held to 165 MHz, a single
-/// link's. Any other sink with neither block has no ceiling of its own unless SCDC is
-/// required.
+/// [`RuleOptions::tmds_rate_choice`] says. An HDMI sink that states none is held to
+/// [`RuleOptions::unstated_hdmi_tmds_mhz`] (except under [`TmdsRateChoice::Nvidia`]), and with
+/// [`ScdcRequirement::Above340Mhz`] in [`RuleOptions::scdc_requirement`] a sink that cannot be
+/// scrambled is held to 340 MHz. Both are reported by [`Violation::TmdsClockExceeded`] as the
+/// sink's limit. A [DVI sink][SinkCapabilities::interface] that states no rate is held to
+/// 165 MHz, a single link's. Any other sink with neither block has no ceiling of its own
+/// unless SCDC is required.
 ///
-/// [`DEFAULT_CHECKS`][super::DEFAULT_CHECKS] uses [`new`][Self::new]. To set it otherwise,
-/// replace the check in a copy of the list, as [`RefreshRateCheck`] shows, with one such as
-/// `TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz)`.
-/// [`is_config_viable`][crate::is_config_viable] always uses the default checks: for other
-/// settings, call [`check`][crate::engine::ConstraintEngine::check] on an engine built from
-/// that list.
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TmdsClockCheck {
-    /// Whether a rate above 340 MHz needs the sink's SCDC.
-    pub scdc: ScdcRequirement,
-    /// The ceiling of an HDMI sink that states no maximum TMDS rate: its HDMI VSDB has no
-    /// value or a 0, and its HDMI Forum block
-    /// ([`HdmiForumSinkCap::max_tmds_rate_mhz`][display_types::cea861::HdmiForumSinkCap::max_tmds_rate_mhz])
-    /// is absent or says 0. `None` sets no ceiling, and so does `Some(0)`: 0 states no value,
-    /// as in the EDID.
-    ///
-    /// [`TmdsRateChoice::Nvidia`] leaves no such sink, so this has no effect under it. Under
-    /// [`ScdcRequirement::Above340Mhz`] such a sink cannot be scrambled and is sent at most
-    /// 340 MHz, whatever is set here. Under [`Ycbcr422SinkRate::ByDepth`] the value set here
-    /// is still held against the multiplied rate.
-    ///
-    /// Implementations do not agree, and `Some(340)` is chosen: nouveau (Linux
-    /// `4dce97c6c265`, `drivers/gpu/drm/nouveau/nouveau_connector.c:1126`–`:1132`, without
-    /// scrambling support), NVIDIA (open-gpu-kernel-modules `a4b95f6a2db0`,
-    /// `src/nvidia-modeset/src/nvkms-hdmi.c:2444`–`:2458`) and Rockchip (rockchip-linux
-    /// `1ba51b059f25`, `drivers/gpu/drm/rockchip/dw_hdmi-rockchip.c:1968`–`:1976`) hold such
-    /// a sink to 340 MHz, HiSilicon (`1ee91262fff0`, `drv_hdmi_intf.c:653`–`:658`) to 300,
-    /// and i915, amdgpu, meson, Linux's DRM helper and Qualcomm set no limit.
-    pub unstated_hdmi_tmds_mhz: Option<u16>,
-    /// Which of the HDMI VSDB's and the HDMI Forum block's rates is the sink's limit.
-    pub rate_choice: TmdsRateChoice,
-    /// The rate held against the sink's limit for YCbCr 4:2:2.
-    pub ycbcr422_sink_rate: Ycbcr422SinkRate,
-}
-
-impl Default for TmdsClockCheck {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl TmdsClockCheck {
-    /// The check with the defaults: [`ScdcRequirement::NotRequired`],
-    /// [`TmdsRateChoice::ForumWhereStated`], [`Ycbcr422SinkRate::AsSent`], and 340 MHz for an
-    /// HDMI sink that states no rate.
-    pub const fn new() -> Self {
-        Self {
-            scdc: ScdcRequirement::NotRequired,
-            unstated_hdmi_tmds_mhz: Some(SCRAMBLED_ABOVE_MHZ),
-            rate_choice: TmdsRateChoice::ForumWhereStated,
-            ycbcr422_sink_rate: Ycbcr422SinkRate::AsSent,
-        }
-    }
-
-    /// Sets the rate held against the sink's limit for YCbCr 4:2:2, returning the updated
-    /// check.
-    pub const fn with_ycbcr422_sink_rate(mut self, rate: Ycbcr422SinkRate) -> Self {
-        self.ycbcr422_sink_rate = rate;
-        self
-    }
-
-    /// Sets which of the sink's two rates is its limit, returning the updated check.
-    pub const fn with_rate_choice(mut self, rate_choice: TmdsRateChoice) -> Self {
-        self.rate_choice = rate_choice;
-        self
-    }
-
-    /// Sets the SCDC requirement, returning the updated check.
-    pub const fn with_scdc(mut self, scdc: ScdcRequirement) -> Self {
-        self.scdc = scdc;
-        self
-    }
-
-    /// Sets the ceiling of an HDMI sink that states none, returning the updated check.
-    pub const fn with_unstated_hdmi_tmds_mhz(mut self, mhz: Option<u16>) -> Self {
-        self.unstated_hdmi_tmds_mhz = mhz;
-        self
-    }
-}
+/// [`RuleOptions::ycbcr422_sink_rate`]: crate::RuleOptions::ycbcr422_sink_rate
+/// [`RuleOptions::tmds_rate_choice`]: crate::RuleOptions::tmds_rate_choice
+/// [`RuleOptions::unstated_hdmi_tmds_mhz`]: crate::RuleOptions::unstated_hdmi_tmds_mhz
+/// [`RuleOptions::scdc_requirement`]: crate::RuleOptions::scdc_requirement
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TmdsClockCheck;
 
 impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
     fn display_name(&self) -> &'static str {
@@ -642,21 +517,19 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
 
     fn warnings(
         &self,
-        _: &crate::types::SinkCapabilities,
-        _: &crate::types::SourceCapabilities,
-        _: &crate::types::CableCapabilities,
+        _: Inputs<'_>,
         _: &crate::types::CandidateConfig<'_>,
         _: &mut dyn FnMut(crate::output::warning::Warning),
     ) {
     }
 
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V> {
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
+        let Inputs {
+            sink,
+            source,
+            cable,
+            rules,
+        } = inputs;
         // Skip FRL candidates — TMDS clock is not relevant for FRL links.
         use display_types::cea861::HdmiForumFrl;
         if config.frl_rate != HdmiForumFrl::NotSupported {
@@ -677,7 +550,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
                 .into(),
             );
         };
-        let sink_tmds_khz = match (self.ycbcr422_sink_rate, config.color_encoding) {
+        let sink_tmds_khz = match (rules.ycbcr422_sink_rate, config.color_encoding) {
             // The depth multiplies the rate of RGB as it would that of 4:2:2. A product too
             // large for a rate is above every limit.
             (Ycbcr422SinkRate::ByDepth, ColorFormat::YCbCr422) => {
@@ -689,7 +562,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         // Find the binding ceiling across sink, source, and cable.
         // A sink may state its TMDS ceiling in the HDMI VSDB, the HDMI Forum block, or
         // both (an HDMI 2.0 sink commonly states 300 MHz in the VSDB and 600 MHz in the
-        // Forum block), and `rate_choice` says which is its limit. A 0 in either states no
+        // Forum block), and `tmds_rate_choice` says which is its limit. A 0 in either states no
         // value, and an HDMI sink that states none is held to `unstated_hdmi_tmds_mhz`. A
         // sink with neither block gets no limit from them.
         // A VSDB value of 0: i915 `intel_hdmi.c` (4dce97c6c265) 1875-1878 and NVIDIA
@@ -703,7 +576,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             .and_then(|v| v.max_tmds_clock_mhz)
             .filter(|&mhz| mhz > 0);
         let hdmi_sink = sink.hdmi_vsdb.is_some() || forum.is_some();
-        let chosen_mhz = match self.rate_choice {
+        let chosen_mhz = match rules.tmds_rate_choice {
             TmdsRateChoice::ForumWhereStated => forum_mhz.or(vsdb_mhz),
             TmdsRateChoice::ForumAbove340Mhz => forum_mhz
                 .filter(|&mhz| mhz > SCRAMBLED_ABOVE_MHZ)
@@ -719,13 +592,13 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         let stated_mhz = chosen_mhz.or(if sink.is_dvi() {
             Some(DVI_SINGLE_LINK_MHZ)
         } else if hdmi_sink {
-            self.unstated_hdmi_tmds_mhz.filter(|&mhz| mhz > 0)
+            rules.unstated_hdmi_tmds_mhz.filter(|&mhz| mhz > 0)
         } else {
             None
         });
         let can_be_scrambled = forum_mhz.is_some() && forum.is_some_and(|hf| hf.scdc_present);
         // Scrambling is a matter of the rate sent, so this cap is apart from the sink's ceiling.
-        let unscrambled_limit = match self.scdc {
+        let unscrambled_limit = match rules.scdc_requirement {
             ScdcRequirement::Above340Mhz if !can_be_scrambled => {
                 u32::from(SCRAMBLED_ABOVE_MHZ) * 1000
             }

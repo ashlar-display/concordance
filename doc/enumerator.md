@@ -30,12 +30,7 @@ pub trait CandidateEnumerator {
     where
         Self: 'a;
 
-    fn enumerate<'a>(
-        &'a self,
-        sink:   &'a SinkCapabilities,
-        source: &'a SourceCapabilities,
-        cable:  &'a CableCapabilities,
-    ) -> Self::Iter<'a>;
+    fn enumerate<'a>(&'a self, inputs: Inputs<'a>) -> Self::Iter<'a>;
 
     /// `alloc` only: the rule and order the enumerator groups declarations by, for the
     /// trace. `None`, the default, for one that does not group.
@@ -114,7 +109,7 @@ around 640 candidates — well within the constraint engine's per-candidate cost
 ## Pre-filtering at construction time
 
 The enumerator computes its dimension arrays once when `enumerate()` is called, not
-per-candidate. Three axes are pre-filtered against the capability triple:
+per-candidate. Three axes are pre-filtered against the inputs:
 
 **Color encodings** — include only those where the sink declares at least one depth in
 the candidate set `[Depth8, Depth10, Depth12, Depth16]`:

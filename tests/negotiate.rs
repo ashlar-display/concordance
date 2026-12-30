@@ -9,7 +9,8 @@
 
 use concordance::ranker::policy::NegotiationPolicy;
 use concordance::{
-    CableCapabilities, NegotiatorBuilder, SinkCapabilities, SourceCapabilities, SupportedModes,
+    CableCapabilities, Inputs, NegotiatorBuilder, SinkCapabilities, SourceCapabilities,
+    SupportedModes,
 };
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{
@@ -85,7 +86,7 @@ fn empty_sink_yields_no_configs() {
     let source = SourceCapabilities::default();
     let cable = CableCapabilities::unconstrained();
 
-    let configs = NegotiatorBuilder::default().negotiate(&sink, &source, &cable);
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
 
     assert!(
         configs.is_empty(),
@@ -105,7 +106,7 @@ fn single_tmds_mode_accepted() {
     let source = SourceCapabilities::default();
     let cable = CableCapabilities::unconstrained();
 
-    let configs = NegotiatorBuilder::default().negotiate(&sink, &source, &cable);
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
 
     assert_eq!(configs.len(), 1, "exactly one config expected");
     let cfg = &configs[0];
@@ -129,7 +130,7 @@ fn source_tmds_ceiling_rejects_all_modes() {
     source.max_tmds_clock = 50_000; // 50 MHz — below 1080p@60 8 bpc TMDS clock
     let cable = CableCapabilities::unconstrained();
 
-    let configs = NegotiatorBuilder::default().negotiate(&sink, &source, &cable);
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
 
     assert!(
         configs.is_empty(),
@@ -157,7 +158,7 @@ fn full_hdmi21_native_resolution_ranks_first() {
     source.max_frl_rate = HdmiForumFrl::Rate12Gbps4Lanes;
     let cable = CableCapabilities::unconstrained();
 
-    let configs = NegotiatorBuilder::default().negotiate(&sink, &source, &cable);
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
 
     assert!(!configs.is_empty(), "expected at least one accepted config");
     assert_eq!(
@@ -190,7 +191,7 @@ fn cable_frl_ceiling_is_binding_constraint() {
     let mut cable = CableCapabilities::unconstrained();
     cable.max_frl_rate = HdmiForumFrl::Rate6Gbps4Lanes;
 
-    let configs = NegotiatorBuilder::default().negotiate(&sink, &source, &cable);
+    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
 
     assert!(!configs.is_empty());
     for cfg in &configs {
@@ -220,7 +221,7 @@ fn performance_policy_ranks_high_refresh_first() {
 
     let configs = NegotiatorBuilder::default()
         .with_policy(NegotiationPolicy::BEST_PERFORMANCE)
-        .negotiate(&sink, &source, &cable);
+        .negotiate(Inputs::new(&sink, &source, &cable));
 
     assert!(!configs.is_empty());
     assert_eq!(
@@ -248,7 +249,7 @@ fn best_quality_prefers_higher_bit_depth() {
 
     let configs = NegotiatorBuilder::default()
         .with_policy(NegotiationPolicy::BEST_QUALITY)
-        .negotiate(&sink, &source, &cable);
+        .negotiate(Inputs::new(&sink, &source, &cable));
 
     assert!(!configs.is_empty());
     assert_eq!(
@@ -274,7 +275,7 @@ fn best_quality_prefers_rgb_over_ycbcr444_at_same_depth() {
 
     let configs = NegotiatorBuilder::default()
         .with_policy(NegotiationPolicy::BEST_QUALITY)
-        .negotiate(&sink, &source, &cable);
+        .negotiate(Inputs::new(&sink, &source, &cable));
 
     assert!(!configs.is_empty());
     assert_eq!(

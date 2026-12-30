@@ -5,11 +5,18 @@
 //! list of viable configurations. Answers: "what modes can I drive on this display, in
 //! what priority order, using what color format and bit depth?"
 //!
+//! The capabilities are given as one [`Inputs`] value, which also borrows the
+//! [`RuleOptions`]: the settings of the built-in rules where implementations differ.
+//!
 //! # Feature flags
 //!
 //! - **`std`** *(default)* — enables `std`-dependent types; implies `alloc`.
 //! - **`alloc`** — enables the ranked iterator, `ReasoningTrace`, and `DefaultEnumerator`.
-//! - **`serde`** — derives `Serialize`/`Deserialize` for all public types.
+//! - **`serde`** — the data that owns its values (capabilities, settings, policy and
+//!   results) derives `Serialize` and `Deserialize`. A value that only borrows is not
+//!   deserialized, and the components are not serialized. The `Warnings` and `Violations`
+//!   a check returns are not serialized, while a negotiated configuration's warnings and
+//!   a rejection's violations are.
 //!
 //! Without `alloc`, [`is_config_viable`], [`enumerator::CandidateEnumerator`], and
 //! [`SliceEnumerator`][enumerator::SliceEnumerator] are available.
@@ -45,7 +52,8 @@ pub use error::Error;
 pub use output::warning::{LimitSource, TaggedViolation, Violation, Warning};
 pub use probe::is_config_viable;
 pub use types::{
-    CableCapabilities, CandidateConfig, Declarations, SinkCapabilities, SourceCapabilities,
+    CableCapabilities, CandidateConfig, Declarations, Inputs, RuleOptions, SinkCapabilities,
+    SourceCapabilities,
 };
 
 #[cfg(any(feature = "alloc", feature = "std"))]

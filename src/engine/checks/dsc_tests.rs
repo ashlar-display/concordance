@@ -2,7 +2,9 @@ use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
 use crate::types::source::DscCapabilities;
-use crate::types::{CableCapabilities, CandidateConfig, SourceCapabilities};
+use crate::types::{
+    CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities,
+};
 use display_types::cea861::{HdmiDscMaxSlices, HdmiForumDsc, HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
 
@@ -87,9 +89,7 @@ fn check(
     let m = mode();
     ConstraintRule::<Violation>::check(
         &DscCheck,
-        sink,
-        source,
-        &CableCapabilities::default(),
+        Inputs::new(sink, source, &CableCapabilities::default()),
         &config_dsc(&m, dsc_enabled),
     )
 }
@@ -121,9 +121,7 @@ fn dsc_without_an_frl_rate_rejected() {
         ..config_dsc(&m, true)
     };
     let violation: Option<Violation> = DscCheck.check(
-        &dsc_sink(),
-        &dsc_source(),
-        &CableCapabilities::default(),
+        Inputs::new(&dsc_sink(), &dsc_source(), &CableCapabilities::default()),
         &config,
     );
     assert!(matches!(violation, Some(Violation::DscUnsupported)));
@@ -145,9 +143,7 @@ fn dsc_accepted_on_every_frl_rate() {
             ..config_dsc(&m, true)
         };
         let violation: Option<Violation> = DscCheck.check(
-            &dsc_sink(),
-            &dsc_source(),
-            &CableCapabilities::default(),
+            Inputs::new(&dsc_sink(), &dsc_source(), &CableCapabilities::default()),
             &config,
         );
         assert!(violation.is_none(), "{frl_rate:?}");
