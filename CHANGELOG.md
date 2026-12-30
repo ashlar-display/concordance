@@ -140,7 +140,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The next display-types is required**, for now pinned to a commit of its develop. Its
   `ResolvedDisplayConfig` is what `NegotiatedConfig::resolved` holds: `frl_rate` and
   `dsc_required` are now `link`, `mode` is read with `mode()`, and `vrr_applicable` is
-  `vrr`. `range` is new: the default of the mode and encoding on the sink's interface. A
+  `vrr`. `range` is new: the default of the mode and encoding on the sink's interface, unless
+  asked for or set otherwise (below). A
   720-pixel-wide mode sent with its pixels repeated is reported at the width and clock the
   link carries, and the TMDS clock, pixel clock and FRL capacity checks count it so: they
   counted the unrepeated clock.
@@ -253,8 +254,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the form the link carries, and leaves out the stated refresh rate where the two clocks and
   blankings agree. So 480i listed 720 and 1440 wide is one mode, and so is an SD mode listed
   by its VIC (60 Hz) and by a detailed timing of the same clock (59.94 Hz): one candidate,
-  driven with the first entry's values, the detailed timing's. A configuration can then lack
-  what only the other entry stated, such as its picture aspect. A stereo entry and a plain
+  driven with the first entry's values, the detailed timing's. The configuration's picture
+  aspect is worked out from both entries (below). A stereo entry and a plain
   one of the same timing are two modes, where 0.6.0 made a `type_ix_stereo` entry and a
   plain one one mode: a source without stereo is offered the plain one and has the stereo
   one refused, and a source with stereo is offered both. For the grouping of 0.6.0 write
@@ -314,9 +315,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TmdsRateChoice::Nvidia` where neither block states that number, and that of
   `ScdcRequirement::Above340Mhz`. The message says "assumed sink limit". `LimitSource` is
   `#[non_exhaustive]`, so a `match` on it needs a wildcard arm.
+- **A configuration's signalling is worked out by a `ConfigResolver`**, the builder's new
+  fourth component, `DefaultResolver` unless `with_resolver` replaces it. The negotiator and
+  the resolver add warnings of their own, so `negotiate` needs an engine whose warning type is
+  `From<Warning>`, and a resolver for that type. An engine with a warning type of its own
+  gives it that conversion and names the resolver:
+
+  ```text
+  // before
+  NegotiatorBuilder::default().with_engine(MyEngine).with_ranker(MyRanker)
+  // after, with `impl From<Warning> for MyWarning`
+  NegotiatorBuilder::default()
+      .with_engine(MyEngine)
+      .with_ranker(MyRanker)
+      .with_resolver(DefaultResolver::new())
+  ```
+
+  A function generic over the builder's components adds
+  `E::Warning: From<Warning>` and `Re: ConfigResolver<Warning = E::Warning>` to its bounds.
+- **A configuration states its pixel repetition and its picture aspect.**
+  `resolved.pixel_repetition` is always `Some`, 0 where each pixel is sent once. The aspect in
+  `resolved.mode()` is the one asked for, else what the declarations that permit the
+  configuration state, so it can differ from that of the sink's entry, and the mode can differ
+  from every entry: find the declarations by `sources`, not by comparing modes.
+- **Of a mode's declarations only the first 128 can permit a configuration.** Each later one
+  has a `DecisionStep::DeclarationLeftOut` with no violations.
 
 ### Added
 
+- `SignalRequest`, what the caller wants sent: `range`, `picture_aspect` and
+  `pixel_repetition`. `Inputs` borrows one, and `Inputs::with_request` sets it.
+- `ConfigResolver`, `DefaultResolver`, `Recorder` and `Derived`, with the reasons in
+  `resolver`: `DecisionStep::Derived` says why a derived value is what it is.
+- `NegotiatorBuilder::check` and `resolve`, which judge and complete one configuration by the
+  negotiator's rules, and the free `resolve`, the default negotiator's. Both need `alloc`.
+- The settings `RuleOptions::rgb_range`, `dvi_ce_range`, `ycbcr_range`, `repetition_vic35`
+  and `aspect_choice`.
+- `SinkCapabilities::rgb_range_selectable` and `ycc_range_selectable`, which `from_display`
+  fills from the Video Capability Data Block.
+- `CandidateConfig::widened_repetition`, the copies that widening a mode added.
+- `Warning::RangeNotSignallable`, `RepetitionNotAllowed` and `AspectNotListed`.
 - `Warning::TimingEstimated`, on a configuration whose mode states no pixel clock: its
   rates were checked at an estimate.
 - `InterlaceCheck`, `StereoCheck`, `ScramblingCheck` and `SourceFormatCheck`.
