@@ -889,14 +889,20 @@ the default stands. Where implementations differ, the default is chosen:
 | `vrr_range_values` | `AsStated` | `UsualOnly` | `AsStated` | `UsualAndStated` |
 | `vrr_on_tmds` | `Permitted` | `FrlOnly` | `Permitted` | `Permitted` |
 | `vrr_interlaced` | `Refused` | — | — | — |
-| `vrr_below_720_lines` | `Refused` | `Permitted` | `Refused` | — |
-| `vrr_below_50_hz` | `Permitted` | `Permitted` | `Refused` | — |
-| `vrr_at_minimum` | `Refused` | `Permitted` | `Refused` | — |
-| `vrr_above_maximum` | `Refused` | `Refused` | `Permitted` | — |
+| `vrr_below_720_lines` | `Refused` | `Permitted` | `Refused` | `Permitted` |
+| `vrr_below_50_hz` | `Permitted` | `Permitted` | `Refused` | `Permitted` |
+| `vrr_at_minimum` | `Refused` | `Permitted` | `Refused` | `Permitted` |
+| `vrr_above_maximum` | `Refused` | `Refused` | `Permitted` | `Permitted` |
 | `vrr_margin` | `Over10Hz` | `Over10Hz` | `Rate110Percent` | `None` |
 | `vrr_no_maximum` | `ModeRate` | `RangeLimits` | `ModeRate` | `ModeRate` |
 | `vrr_minimum` | `Declared` | `HalvedAtDouble` | `Declared` | `DividedByRatio` |
 | `allm_follows_vrr` | `No` | `Enabled` | `Enabled`, as a mode its caller sets | — |
+
+Amlogic's column is its encoder path (`CoreELEC/common_drivers` `44c281f03228`,
+`drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1647`–`:1675`), which decides by the range's two
+values alone, and whose frames are never shorter than the mode's, so that its range goes up to
+the mode's rate. `vrr_no_maximum` is from where it lists a mode's rates (`:1274`–`:1279`),
+since the encoder path refuses a range without a maximum.
 
 amdgpu's `max_v_total` comes from its hardware. NVIDIA also refuses HDMI VRR for HDMI 3D
 modes, since its hardware has one packet for both: a caller with such hardware asks for no VRR

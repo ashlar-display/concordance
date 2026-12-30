@@ -109,7 +109,10 @@ pub enum VrrBelow720Lines {
     #[default]
     Refused,
     /// It does: amdgpu, which has no test of the size (torvalds/linux `4dce97c6c265`,
-    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:130`–`:132`).
+    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:130`–`:132`), and
+    /// Amlogic's encoder path, which decides by the range's two values alone
+    /// (`CoreELEC/common_drivers` `44c281f03228`,
+    /// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1647`–`:1675`).
     Permitted,
 }
 
@@ -123,7 +126,10 @@ pub enum VrrBelow720Lines {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum VrrBelow50Hz {
     /// It does: amdgpu, which has no such test (torvalds/linux `4dce97c6c265`,
-    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:130`–`:132`).
+    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:130`–`:132`), and
+    /// Amlogic's encoder path, which decides by the range's two values alone
+    /// (`CoreELEC/common_drivers` `44c281f03228`,
+    /// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1647`–`:1675`).
     #[default]
     Permitted,
     /// It does not: NVIDIA (open-gpu-kernel-modules `a4b95f6a2db0`,
@@ -146,7 +152,10 @@ pub enum VrrAtMinimum {
     #[default]
     Refused,
     /// It does: amdgpu (torvalds/linux `4dce97c6c265`,
-    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:130`–`:132`).
+    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c:130`–`:132`), and
+    /// Amlogic's encoder path, which decides by the range's two values alone
+    /// (`CoreELEC/common_drivers` `44c281f03228`,
+    /// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1647`–`:1675`).
     Permitted,
 }
 
@@ -165,7 +174,10 @@ pub enum VrrAboveMaximum {
     Refused,
     /// It does, with a range up to the mode's rate: NVIDIA, which reads no maximum
     /// (open-gpu-kernel-modules `a4b95f6a2db0`,
-    /// `src/common/modeset/timing/nvt_util.c:565`–`:570`).
+    /// `src/common/modeset/timing/nvt_util.c:565`–`:570`), and Amlogic's encoder path, which
+    /// does not compare the mode's rate with the maximum and makes no frame shorter than the
+    /// mode's (`CoreELEC/common_drivers` `44c281f03228`,
+    /// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1647`–`:1675`).
     Permitted,
 }
 
