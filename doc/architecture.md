@@ -889,7 +889,7 @@ the default stands:
 |---------|---------|--------|--------|---------|
 | `vrr_range_values` | `AsStated` | `UsualOnly` | `AsStated` | `UsualAndStated` |
 | `vrr_on_tmds` | `Permitted` | `FrlOnly` | `Permitted` | `Permitted` |
-| `vrr_interlaced` | `Refused` | — | — | — |
+| `vrr_interlaced` | `Refused` | `Refused` | `Refused` | `Permitted` |
 | `vrr_below_720_lines` | `Permitted` | `Permitted` | `Refused` | `Permitted` |
 | `vrr_below_50_hz` | `Permitted` | `Permitted` | `Refused` | `Permitted` |
 | `vrr_at_minimum` | `Permitted` | `Permitted` | `Refused` | `Permitted` |

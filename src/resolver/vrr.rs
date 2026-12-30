@@ -43,7 +43,10 @@ pub enum VrrReason {
 /// What a range with a value out of the usual range does: a minimum above 48 Hz, or a
 /// maximum of 1 to 99 Hz. [`RuleOptions::vrr_range_values`][crate::RuleOptions::vrr_range_values].
 ///
-/// Implementations do not agree, and [`AsStated`][Self::AsStated] is chosen.
+/// Implementations do not agree, and [`AsStated`][Self::AsStated] is chosen: Linux refuses,
+/// NVIDIA accepts, and Amlogic's two paths disagree with each other, its packet path testing
+/// neither value (`CoreELEC/common_drivers` `44c281f03228`,
+/// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1523`–`:1630`), so there is no majority.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -84,15 +87,22 @@ pub enum VrrOnTmds {
 /// Whether an interlaced mode gets VRR.
 /// [`RuleOptions::vrr_interlaced`][crate::RuleOptions::vrr_interlaced].
 ///
-/// No implementation says which it is, and [`Refused`][Self::Refused] is chosen.
+/// Implementations do not agree. The majority, amdgpu and NVIDIA, is
+/// [`Refused`][Self::Refused].
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum VrrInterlaced {
-    /// It does not.
+    /// It does not: amdgpu, which takes no interlaced mode on any connector (torvalds/linux
+    /// `4dce97c6c265`, `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c:2514`,
+    /// `:3245`), and NVIDIA, which refuses every interlaced mode where it validates a mode,
+    /// with VRR or without (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/nvidia-modeset/src/nvkms-modepool.c:1185`–`:1187`).
     #[default]
     Refused,
-    /// It does.
+    /// It does: Amlogic, which sends interlaced modes and tests for none on its packet path
+    /// or its encoder path (`CoreELEC/common_drivers` `44c281f03228`,
+    /// `drivers/media/vout/hdmitx21/hdmi_tx_vrr.c:1523`–`:1630`, `:1647`–`:1675`).
     Permitted,
 }
 
