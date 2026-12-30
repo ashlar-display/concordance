@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use display_types::{ColorBitDepth, ColorFormat, LinkMode, VideoMode};
+use display_types::{ColorBitDepth, ColorFormat, LinkMode, PixelRepetition, VideoMode};
 
 use crate::types::slot::VicPair;
 use crate::types::{ModeSlot, SinkModes};
@@ -10,8 +10,12 @@ use crate::types::{ModeSlot, SinkModes};
 /// How many matching entries [`Declarations`] holds the places of.
 const HELD: usize = 8;
 
+/// How many of the matching entries can be counted as permitting a configuration: the bits of
+/// the mask that says which do.
+const PERMITTING_CAPACITY: u32 = u128::BITS;
+
 /// The declarations that speak for a candidate: the entries of the sink's mode list that are
-/// the mode it drives. Never empty.
+/// the mode it drives. Never empty, except as the permitting set below.
 ///
 /// A sink can declare one mode several times (a detailed timing descriptor, a Short Video
 /// Descriptor, the YCbCr 4:2:0 Video Data Block), each entry with its own
@@ -19,11 +23,19 @@ const HELD: usize = 8;
 /// entries they are. Where no entry is, the value holds the driven mode itself and
 /// [`is_listed`][Self::is_listed] is `false`.
 ///
+/// What permits a configuration is derived from the *permitting* set, which this type also
+/// holds: those of the matching entries that each permit the configuration on their own. It is
+/// empty where the candidate passes only with several of them together. Of the matching
+/// entries, only the first 128 can be in it.
+///
 /// It borrows the list, and allocates nothing.
 #[derive(Clone, Copy)]
 pub struct Declarations<'a> {
     mode: &'a VideoMode,
     set: Set<'a>,
+    /// Which of the set's entries are in this value, by their order: all, or those whose bit
+    /// is set.
+    only: Option<u128>,
 }
 
 #[derive(Clone, Copy)]
@@ -65,6 +77,7 @@ impl<'a> Declarations<'a> {
         Self {
             mode,
             set: Set::Own { listed: true },
+            only: None,
         }
     }
 
@@ -116,13 +129,34 @@ impl<'a> Declarations<'a> {
         } else {
             Set::Matching(matching)
         };
-        Self { mode, set }
+        Self {
+            mode,
+            set,
+            only: None,
+        }
+    }
+
+    // The negotiator needs `alloc`, and builds the set.
+    #[cfg(any(feature = "alloc", feature = "std", test))]
+    /// The permitting form of this set: the entries whose bit in `mask` is set, the lowest
+    /// bit being the first entry. Listed or not as this one is.
+    pub(crate) fn restricted(mut self, mask: u128) -> Self {
+        self.only = Some(mask);
+        self
+    }
+
+    /// The bit of the permitting mask that stands for the entry at `position` in the set, if
+    /// there is one.
+    pub(crate) fn mask_bit(position: usize) -> Option<u128> {
+        let position = u32::try_from(position).ok()?;
+        (position < PERMITTING_CAPACITY).then(|| 1 << position)
     }
 
     /// The declarations, in the sink's list order; the mode itself where the sink does not
     /// list it.
     pub fn iter(&self) -> impl Iterator<Item = &'a VideoMode> + Clone + '_ {
         let mode: &'a VideoMode = self.mode;
+        let only = self.only;
         let (own, matching) = match &self.set {
             Set::Own { .. } => (Some(mode), None),
             Set::Matching(matching) => (None, Some(matching)),
@@ -145,6 +179,11 @@ impl<'a> Declarations<'a> {
                     })
                     .map(|(_, entry)| entry)
             }))
+            .enumerate()
+            .filter(move |&(at, _)| {
+                only.is_none_or(|mask| Self::mask_bit(at).is_some_and(|bit| mask & bit != 0))
+            })
+            .map(|(_, entry)| entry)
     }
 
     /// Whether the sink lists the mode.
@@ -222,6 +261,20 @@ pub struct CandidateConfig<'a> {
 
     /// The link: TMDS, or FRL at a rate, with or without compression.
     pub link: LinkMode,
+
+    /// The extra copies of each pixel that widening [`mode`][Self::mode] to the form the link
+    /// carries added, which the mode does not show afterwards; `None` for a mode that was not
+    /// widened.
+    ///
+    /// Where the negotiator, its `check` and `resolve`, or
+    /// [`is_config_viable`][crate::is_config_viable] widen a mode, they set it on their own
+    /// copy of the candidate, for the engine and the resolver to read; a candidate the caller
+    /// holds is not changed. A caller fills it in where it widened the mode itself before the
+    /// call: nothing else then knows the number. Where no repetition is asked for, the
+    /// configuration of [`DefaultResolver`][crate::DefaultResolver] states this many where
+    /// that is more than the fewest the mode's VIC allows; a requested repetition takes its
+    /// place.
+    pub widened_repetition: Option<PixelRepetition>,
 }
 
 impl<'a> CandidateConfig<'a> {
@@ -241,6 +294,7 @@ impl<'a> CandidateConfig<'a> {
             color_encoding,
             bit_depth,
             link,
+            widened_repetition: None,
         }
     }
 

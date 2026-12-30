@@ -489,6 +489,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             source,
             cable,
             rules,
+            ..
         } = inputs;
         // Skip FRL candidates — TMDS clock is not relevant for FRL links.
         if config.link != LinkMode::Tmds {

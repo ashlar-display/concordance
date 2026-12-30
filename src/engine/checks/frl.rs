@@ -77,6 +77,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
             source,
             cable,
             rules,
+            ..
         } = inputs;
         let LinkMode::Frl { rate, dsc } = config.link else {
             return None;

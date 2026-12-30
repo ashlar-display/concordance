@@ -3,11 +3,13 @@ use crate::engine::checks::{
     DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
     Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
+use crate::resolver::{AspectChoice, DviCeRange, RgbRange, YcbcrRange};
 use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, Inputs};
 #[cfg(feature = "serde")]
 use display_types::ColorBitDepth;
+use display_types::Vic35Repetitions;
 
 #[test]
 fn inputs_carry_the_default_rules_until_given_others() {
@@ -41,6 +43,11 @@ fn the_defaults_are_those_of_the_types() {
         ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::default(),
         ycbcr422_depth: Ycbcr422Depth::default(),
         dvi_frl: DviFrl::default(),
+        aspect_choice: AspectChoice::default(),
+        repetition_vic35: Vic35Repetitions::default(),
+        rgb_range: RgbRange::default(),
+        dvi_ce_range: DviCeRange::default(),
+        ycbcr_range: YcbcrRange::default(),
     };
     assert_eq!(RuleOptions::new(), of_the_types);
     assert_eq!(RuleOptions::default(), of_the_types);
@@ -71,7 +78,12 @@ fn every_setting_is_read_back() {
         .with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth)
         .with_ycbcr422_sd_interlaced(Ycbcr422SdInterlaced::Refused)
         .with_ycbcr422_depth(Ycbcr422Depth::SourceLimit(ColorBitDepth::Depth10))
-        .with_dvi_frl(DviFrl::AsStated);
+        .with_dvi_frl(DviFrl::AsStated)
+        .with_aspect_choice(AspectChoice::LowerVic)
+        .with_repetition_vic35(Vic35Repetitions::OneTwoOrThree)
+        .with_rgb_range(RgbRange::FullWhenSelectable)
+        .with_dvi_ce_range(DviCeRange::Limited)
+        .with_ycbcr_range(YcbcrRange::FullNonCe);
     let written = serde_json::json!({
         "refresh_rate_comparison": "OnePercent",
         "inverted_range": "AsWritten",
@@ -84,10 +96,38 @@ fn every_setting_is_read_back() {
         "ycbcr422_sd_interlaced": "Refused",
         "ycbcr422_depth": { "SourceLimit": "Depth10" },
         "dvi_frl": "AsStated",
+        "aspect_choice": "LowerVic",
+        "repetition_vic35": "OneTwoOrThree",
+        "rgb_range": "FullWhenSelectable",
+        "dvi_ce_range": "Limited",
+        "ycbcr_range": "FullNonCe",
     });
     assert_eq!(serde_json::to_value(rules).unwrap(), written);
     assert_eq!(
         serde_json::from_value::<RuleOptions>(written).unwrap(),
         rules
     );
+}
+
+#[test]
+fn each_derived_value_setting_has_its_setter() {
+    let new = RuleOptions::new();
+    let mut expected = new;
+    expected.aspect_choice = AspectChoice::LowerVic;
+    assert_eq!(new.with_aspect_choice(AspectChoice::LowerVic), expected);
+    let mut expected = new;
+    expected.repetition_vic35 = Vic35Repetitions::OneTwoOrThree;
+    assert_eq!(
+        new.with_repetition_vic35(Vic35Repetitions::OneTwoOrThree),
+        expected
+    );
+    let mut expected = new;
+    expected.rgb_range = RgbRange::Limited;
+    assert_eq!(new.with_rgb_range(RgbRange::Limited), expected);
+    let mut expected = new;
+    expected.dvi_ce_range = DviCeRange::Limited;
+    assert_eq!(new.with_dvi_ce_range(DviCeRange::Limited), expected);
+    let mut expected = new;
+    expected.ycbcr_range = YcbcrRange::FullNonCe;
+    assert_eq!(new.with_ycbcr_range(YcbcrRange::FullNonCe), expected);
 }

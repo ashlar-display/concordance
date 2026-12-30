@@ -6,7 +6,8 @@
 //! what priority order, using what color format and bit depth?"
 //!
 //! The capabilities are given as one [`Inputs`] value, which also borrows the
-//! [`RuleOptions`]: the settings of the built-in rules where implementations differ.
+//! [`SignalRequest`], what the caller wants sent, and the [`RuleOptions`]: the settings of the
+//! built-in rules where implementations differ.
 //!
 //! # Feature flags
 //!
@@ -18,7 +19,11 @@
 //!   a check returns are not serialized, while a negotiated configuration's warnings and
 //!   a rejection's violations are.
 //!
-//! Without `alloc`, [`is_config_viable`] and the enumerators
+//! For one configuration, rather than the ranked list: [`is_config_viable`] says whether it can
+//! be driven, and `resolve` (with `alloc`) also completes it.
+//!
+//! Without `alloc`, [`is_config_viable`], the resolver
+//! ([`ConfigResolver`]) and the enumerators
 //! ([`DefaultEnumerator`][enumerator::DefaultEnumerator], which works on the caller's
 //! [`ModeSlot`]s, and [`SliceEnumerator`][enumerator::SliceEnumerator]) are available. The
 //! capability types hold the same fields and every check gives the same verdict in every
@@ -42,6 +47,7 @@ pub mod frl;
 pub mod output;
 pub mod probe;
 mod repetition;
+pub mod resolver;
 pub mod types;
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -57,10 +63,13 @@ pub use engine::{CheckList, CheckResult, MAX_WARNINGS, Violations, Warnings};
 pub use error::Error;
 pub use output::warning::{LimitSource, TaggedViolation, UnknownLimits, Violation, Warning};
 pub use probe::is_config_viable;
+#[cfg(any(feature = "alloc", feature = "std"))]
+pub use probe::resolve;
+pub use resolver::{ConfigResolver, DefaultResolver, Derived, Recorder};
 pub use types::{
     CableCapabilities, CandidateConfig, Declarations, ForumFacts, Inputs, Limit, ModeSlot,
-    RuleOptions, SinkCapabilities, SinkModes, SinkPreference, SlotsTooSmall, SourceCapabilities,
-    Support,
+    RuleOptions, SignalRequest, SinkCapabilities, SinkModes, SinkPreference, SlotsTooSmall,
+    SourceCapabilities, Support,
 };
 
 #[cfg(any(feature = "alloc", feature = "std"))]

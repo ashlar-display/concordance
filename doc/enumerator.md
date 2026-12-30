@@ -63,9 +63,10 @@ the iterator to exhaustion. A caller without an allocator does the same with slo
 own: fewer slots than modes is `SlotsTooSmall`, and nothing is written. Slots of another list,
 or never filled, give wrong or no groups and never a panic.
 
-An enumerator need not set `CandidateConfig::declarations`: `negotiate` and
-`is_config_viable` set them from the sink's list and `one_mode`, so an enumerator of one's
-own need not group at all. Its modes must be listed, or the source must accept unlisted ones.
+An enumerator need not set `CandidateConfig::declarations`: `negotiate`, `check`, `resolve`
+and `is_config_viable` set them from the sink's list and `one_mode`, so an enumerator of
+one's own need not group at all. Its modes must be listed, or the source must accept
+unlisted ones.
 
 ## The two concrete types
 

@@ -43,19 +43,21 @@ The following are out of scope:
 - `CableCapabilities` — a struct defined in this library, filled in by the caller
 
 **Output:** A ranked list of `NegotiatedConfig`, each entry containing:
-- `resolved: ResolvedDisplayConfig` — the hardware-ready output: `VideoMode`, color format
-  and bit depth, link (TMDS, or an FRL rate with or without DSC), quantization range, and the
-  signalling fields, among them VRR, at their defaults
+- `resolved: ResolvedDisplayConfig` — the hardware-ready output: `VideoMode` with its picture
+  aspect, color format and bit depth, link (TMDS, or an FRL rate with or without DSC),
+  quantization range, pixel repetition, and the other signalling fields, among them VRR, at
+  their defaults
 - `sources` — the sources of the mode's declarations that permit this configuration
 - `warnings` — non-fatal warnings about the accepted configuration
 - `trace` — a `ReasoningTrace`
 
 ## Inputs
 
-`Inputs` borrows the three capability structs and the settings of the built-in rules,
-`RuleOptions`. One value is what `is_config_viable`, the constraint engine and its rules,
-the candidate enumerator and the negotiation pipeline take, so a check, a probe and a
-negotiation of the same value see the same inputs.
+`Inputs` borrows the three capability structs, the settings of the built-in rules
+(`RuleOptions`) and what the caller wants sent (`SignalRequest`). One value is what
+`is_config_viable`, the constraint engine and its rules, the candidate enumerator and the
+negotiation pipeline take, so a check, a probe and a negotiation of the same value see the
+same inputs.
 
 ```text
 #[non_exhaustive]
@@ -64,11 +66,12 @@ pub struct Inputs<'a> {
     pub source: &'a SourceCapabilities,
     pub cable: &'a CableCapabilities,
     pub rules: &'a RuleOptions,
+    pub request: &'a SignalRequest,
 }
 ```
 
-`Inputs::new(sink, source, cable)` builds one with the default rules, and `with_rules` gives
-it others.
+`Inputs::new(sink, source, cable)` builds one with the default rules and a request for
+nothing; `with_rules` and `with_request` give it others.
 
 ## SinkCapabilities
 
@@ -271,7 +274,7 @@ limits only).
 
 ## Internal Architecture
 
-The negotiation layer is structured into three components, each defined as a trait with a
+The negotiation layer is structured into four components, each defined as a trait with a
 default implementation. Callers can substitute any component without forking the crate.
 The constraint engine additionally supports rule injection — adding checks on top of the
 default implementation — via a `ConstraintRule` trait and a `Layered` combinator.
@@ -280,6 +283,7 @@ default implementation — via a `ConstraintRule` trait and a `Layered` combinat
 pub trait ConstraintEngine { ... }
 pub trait CandidateEnumerator { ... }
 pub trait ConfigRanker { ... }
+pub trait ConfigResolver { ... }
 ```
 
 The components are wired together via `NegotiatorBuilder`, which accepts concrete
@@ -311,13 +315,14 @@ every rule that asks what the sink declared reads them from
 `CandidateConfig::declarations`. Refusing is chosen: one driver was found to do it
 (Amlogic's), and the Linux DRM drivers accept a mode userspace supplies.
 
-`negotiate` and `is_config_viable` set the declarations, and check the mode that would be
-driven: a mode listed with its pixels unrepeated in the form the link carries, and a mode
-without a pixel clock with the timing of a matching declaration that has one (at its exact
-rate first, then, for a 2D mode, a 2D one, then of the VIC it carries, then by
-`DetailOrder`). Where none has, the rate checks take an estimate and an accepted
-configuration carries `Warning::TimingEstimated`. A caller of a constraint engine alone sets
-`CandidateConfig::declarations` itself; `CandidateConfig::new` takes the mode as listed.
+`negotiate`, `check`, `resolve` and `is_config_viable` prepare a candidate by one function:
+they set the declarations, and check the mode that would be driven: a mode listed with its
+pixels unrepeated in the form the link carries, and a mode without a pixel clock with the
+timing of a matching declaration that has one (at its exact rate first, then, for a 2D mode,
+a 2D one, then of the VIC it carries, then by `DetailOrder`). Where none has, the rate
+checks take an estimate and an accepted configuration carries `Warning::TimingEstimated`. A
+caller of a constraint engine alone sets `CandidateConfig::declarations` itself;
+`CandidateConfig::new` takes the mode as listed.
 
 What a source states it cannot do is refused, each by a rule of its own:
 
@@ -413,6 +418,30 @@ pub fn is_config_viable(
 
 The ranked iterator is built on top of this primitive. Firmware and embedded consumers that
 cannot afford allocation or iteration use this function directly.
+
+#### One configuration
+
+A caller with a list and an order of its own asks for each configuration by itself:
+
+```text
+impl NegotiatorBuilder {
+    pub fn check(&self, inputs: Inputs<'_>, candidate: &CandidateConfig<'_>)
+        -> CheckResult<Warning, Violation>;
+    pub fn resolve(&self, inputs: Inputs<'_>, candidate: &CandidateConfig<'_>)
+        -> Result<NegotiatedConfig, Violations<Violation>>;
+}
+pub fn resolve(inputs: Inputs<'_>, candidate: &CandidateConfig<'_>) -> ...; // all defaults
+```
+
+`check` judges by the negotiator's rules and grouping rule; `resolve` also completes the
+configuration as a negotiation does, without a ranker. Two things differ from a negotiation
+of the same inputs, since the request and the mode are this one candidate's: the picture
+aspect the candidate's mode states is asked for where the request has none, and a requested
+pixel repetition is carried, with a warning, also where the mode's VIC does not allow it.
+Both calls take a mode as the sink or the caller lists it, not the mode of a resolved
+configuration. Both need `alloc`; without it, `is_config_viable` judges and a
+`ConfigResolver` completes, from what the caller prepares (`DefaultResolver`'s documentation
+lists it).
 
 #### Constructing a `VideoMode` on firmware targets
 
@@ -771,6 +800,24 @@ are per-config facts, not relative comparisons — they give a diagnostic tool e
 to explain why a config has the characteristics it does without requiring knowledge of the
 full ranked list.
 
+## Resolver
+
+A `ConfigResolver` works out what is not enumerated, for each accepted candidate, from the
+inputs and the declarations that permit it. It records warnings and, for a value that had a
+choice, a `Derived` step saying why it is that one. `DefaultResolver`:
+
+| Value | Rule | Settings in `RuleOptions` |
+|-------|------|---------------------------|
+| Range | the one asked for; else the format's default (`format_default_range`) | `rgb_range`, `dvi_ce_range`, `ycbcr_range` |
+| Pixel repetition | the one asked for; else the fewest the mode's VIC allows, or what widening the mode added where that is more | `repetition_vic35` |
+| Picture aspect | the one asked for; else what the permitting declarations state, one of them by the setting where they state several | `aspect_choice` |
+
+The drivers behind each value of a setting are documented on it. A requested value the sink
+or the mode does not provide for is kept and warned about (`RangeNotSignallable`,
+`AspectNotListed`, `RepetitionNotAllowed`), with one exception: one request stands for every
+mode of a negotiation, so a repetition the mode's VIC does not allow is not applied there,
+and the configuration is warned about.
+
 ## NegotiatedConfig and ReasoningTrace
 
 `NegotiatedConfig` is a pure data struct — it holds resolved values. Helpers that compute
@@ -808,6 +855,7 @@ impl Diagnostic for Warning {}
 pub enum DecisionStep<V = TaggedViolation<Violation>> {
     Grouped { rule: MatchKind, order: OrderKind, declarations: usize },
     DeclarationLeftOut { source: Option<ModeSource>, violations: Vec<V> },
+    Derived(Derived),
     PreferenceApplied { rule: String },
 }
 
@@ -816,8 +864,8 @@ pub struct ReasoningTrace<V = TaggedViolation<Violation>> {
 }
 ```
 
-The default pipeline records `Grouped` and `DeclarationLeftOut`, and `DefaultRanker` adds
-`PreferenceApplied`.
+The default pipeline records `Grouped`, `DeclarationLeftOut` and `Derived`, and
+`DefaultRanker` adds `PreferenceApplied`.
 `sources` names the declarations the engine accepts on their own, and each of the others
 has a `DeclarationLeftOut` with the violations it met. Rejected candidates are not in a
 trace: `negotiate_with_log` returns them, with their violations and the sources of the
@@ -826,8 +874,8 @@ mode's declarations.
 `ConstraintEngine` and `ConfigRanker` each declare an associated `Warning` type bounded by
 `Diagnostic`, and `ConstraintRule` takes one as a parameter, so a custom component can emit
 its own warning variants without wrapping or losing type information. The default
-implementations use the built-in `Warning`; the default engine's warnings come from its
-rules (today the FRL capacity check).
+implementations use the built-in `Warning`. The negotiator adds warnings of its own, so an
+engine's warning type is `From<Warning>`, and `DefaultResolver` works for any such.
 
 Warnings are attached to accepted configurations — they do not prevent a mode from being
 offered, but give the caller enough information to surface concerns to the user or log them.
@@ -901,12 +949,13 @@ the previous optimistic behavior.
 - **Configurable behavior** — ranking priorities are governed by a `NegotiationPolicy` the
   caller supplies; named presets are provided for common cases. Constraint checking can be
   tuned via `QuirkFlags`. No behavioral choices are buried in the implementation.
-- **Extensible without forking** — the three pipeline components (`ConstraintEngine`,
-  `CandidateEnumerator`, `ConfigRanker`) are traits with default implementations. Any
-  component can be replaced or wrapped via `NegotiatorBuilder` to accommodate
-  platform-specific rules, restricted enumeration, or custom ranking, without touching the
-  crate source. Warning and violation types are associated types on these traits, so custom
-  components can emit their own diagnostic variants with full type fidelity.
+- **Extensible without forking** — the four pipeline components (`ConstraintEngine`,
+  `CandidateEnumerator`, `ConfigResolver`, `ConfigRanker`) are traits with default
+  implementations. Any component can be replaced or wrapped via `NegotiatorBuilder` to
+  accommodate platform-specific rules, restricted enumeration, or custom ranking, without
+  touching the crate source. Warning and violation types are associated types on these
+  traits, so custom components can emit their own diagnostic variants with full type
+  fidelity.
 - **`NegotiatedConfig` is a data struct, not a decision layer** — it holds resolved values.
   Derived operations live as free functions in separate modules, not as methods on the struct.
 - **Tiered resource model** — three audiences are explicitly supported, each with its own
@@ -922,11 +971,11 @@ the previous optimistic behavior.
 - **Stable output types** — `NegotiatedConfig` and the three input structs are
   `#[non_exhaustive]` and versioned. Consumers are insulated from internal changes.
 - **Variants that can grow, and closed ones.** `DecisionStep::Grouped` and
-  `DecisionStep::DeclarationLeftOut` are `#[non_exhaustive]`: only the builder makes them, and
-  one may gain a field. `DecisionStep::PreferenceApplied` is not, since a custom ranker records
-  it. Nor are the variants of `Warning`, `Violation`, `FrlShortfall` and `UnmodelledAudio`: an
-  outside `ConstraintRule` reports the built-in violations and warnings, their payloads
-  included.
+  `DecisionStep::DeclarationLeftOut` are `#[non_exhaustive]`: only the builder makes them,
+  and one may gain a field. `DecisionStep::PreferenceApplied` is not, since a custom ranker
+  records it. Nor are the variants of `Derived`, which a custom resolver records, or of
+  `Warning`, `Violation`, `FrlShortfall` and `UnmodelledAudio`: an outside `ConstraintRule`
+  reports the built-in violations and warnings, their payloads included.
 - **No unsafe code** — `#![forbid(unsafe_code)]` is a hard constraint, not a guideline.
 - **Serde on the data types** — behind a `serde` feature flag, the data that owns its
   values (capabilities, settings, policy and results) derives `Serialize` and

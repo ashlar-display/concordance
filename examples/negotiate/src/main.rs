@@ -9,6 +9,7 @@
 use std::fs;
 use std::path::Path;
 
+use concordance::output::trace::DecisionStep;
 use concordance::{
     CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkCapabilities, SinkConversion,
     SourceCapabilities, Support,
@@ -179,6 +180,18 @@ fn main() {
                             "no"
                         },
                     );
+                    let repetition = cfg
+                        .resolved
+                        .pixel_repetition
+                        .map_or(0, |copies| copies.get());
+                    if repetition > 0 {
+                        println!("       each pixel sent {} times", u16::from(repetition) + 1);
+                    }
+                    for step in &cfg.trace.steps {
+                        if let DecisionStep::Derived(derived) = step {
+                            println!("       derived: {derived:?}");
+                        }
+                    }
                     for w in &cfg.warnings {
                         println!("       warning: {w}");
                     }

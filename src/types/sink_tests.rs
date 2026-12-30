@@ -969,3 +969,40 @@ fn the_base_blocks_encodings_are_kept() {
     caps.digital_color_encoding = None;
     assert_eq!(read(&caps), (None, false));
 }
+
+/// The two selectable flags of the Video Capability Data Block, each by itself.
+#[test]
+fn the_selectable_ranges_come_from_the_video_capability_block() {
+    use display_types::cea861::{VideoCapability, VideoCapabilityFlags};
+    let both = VideoCapabilityFlags::QS.union(VideoCapabilityFlags::QY);
+    for (flags, rgb, ycc) in [
+        (None, false, false),
+        (Some(VideoCapabilityFlags::empty()), false, false),
+        (Some(VideoCapabilityFlags::QS), true, false),
+        (Some(VideoCapabilityFlags::QY), false, true),
+        (Some(both), true, true),
+    ] {
+        let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+        cea.video_capability = flags.map(|flags| VideoCapability::new(flags, 0, 0, 0));
+        let mut caps = DisplayCapabilities::default();
+        with_cea(&mut caps, cea);
+        let (sink, _) =
+            SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
+        assert_eq!(sink.rgb_range_selectable, rgb, "{flags:?}");
+        assert_eq!(sink.ycc_range_selectable, ycc, "{flags:?}");
+        let owned = OwnedSinkCapabilities::from(sink);
+        assert_eq!(owned.rgb_range_selectable, rgb);
+        assert_eq!(owned.ycc_range_selectable, ycc);
+        assert_eq!(owned.as_sink(), sink);
+    }
+}
+
+#[test]
+fn each_selectable_range_has_its_setter() {
+    let new = hdmi_sink();
+    assert!(!new.rgb_range_selectable && !new.ycc_range_selectable);
+    let rgb = new.with_rgb_range_selectable(true);
+    assert!(rgb.rgb_range_selectable && !rgb.ycc_range_selectable);
+    let ycc = new.with_ycc_range_selectable(true);
+    assert!(!ycc.rgb_range_selectable && ycc.ycc_range_selectable);
+}

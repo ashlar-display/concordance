@@ -2,7 +2,8 @@ use super::*;
 use crate::enumerator::SameTiming;
 use display_types::cea861::vic_to_mode;
 use display_types::{
-    DtdArea, ModeMatchExt, ModeSource, PictureAspect, RefreshRate, TypeIxStereoMode, Vic,
+    ColorBitDepth, ColorFormat, DtdArea, LinkMode, ModeMatchExt, ModeSource, PictureAspect,
+    RefreshRate, TypeIxStereoMode, Vic,
 };
 
 /// The mode of `vic`.
@@ -146,7 +147,7 @@ fn never(_: &VideoMode, _: &VideoMode) -> bool {
 }
 
 fn checked(listed: &[VideoMode], mode: &VideoMode) -> Option<VideoMode> {
-    checked_mode(SinkModes::listed(listed), None, mode, &never)
+    Driven::of(SinkModes::listed(listed), None, mode, &never).changed
 }
 
 #[test]
@@ -181,7 +182,9 @@ fn a_timing_taken_from_a_declaration_is_repeated_too() {
     let bare = VideoMode::new(720, 480, rate, true);
     assert_eq!(checked(&listed, &bare), None);
     let one = |_: &VideoMode, _: &VideoMode| true;
-    let form = checked_mode(SinkModes::listed(&listed), None, &bare, &one).expect("a timing");
+    let form = Driven::of(SinkModes::listed(&listed), None, &bare, &one)
+        .changed
+        .expect("a timing");
     assert_eq!((form.width, form.pixel_clock_khz), (1440, Some(27_000)));
 }
 
@@ -190,10 +193,75 @@ fn a_timing_taken_from_a_declaration_is_repeated_too() {
 fn a_mode_without_a_timing_takes_a_matching_declarations() {
     let same = |a: &VideoMode, b: &VideoMode| SameTiming.same(a, b);
     let taken = |listed: &[VideoMode]| {
-        checked_mode(SinkModes::listed(listed), None, &untimed(60), &same)
+        Driven::of(SinkModes::listed(listed), None, &untimed(60), &same)
+            .changed
             .and_then(|mode| mode.pixel_clock_khz)
     };
     assert_eq!(taken(&[vic(16)]), Some(148_500));
     assert_eq!(taken(&[vic(4)]), None);
     assert_eq!(taken(&[]), None);
+}
+
+/// Widening hands on the copies it added.
+#[test]
+fn widening_says_how_many_copies_it_added() {
+    let widened = |mode: &VideoMode| {
+        Driven::of(SinkModes::listed(&[]), None, mode, &never)
+            .widened
+            .map(PixelRepetition::get)
+    };
+    // 480i held 720 wide is sent twice.
+    assert_eq!(widened(&narrow_480i()), Some(1));
+    // 720 wide, naming VIC 10, which is 2880 wide.
+    let mut four = vic_to_mode(10).unwrap();
+    four.width /= 4;
+    four.h_front_porch /= 4;
+    four.h_sync_width /= 4;
+    four.h_blank = four.h_blank.map(|blank| blank / 4);
+    four.pixel_clock_khz = four.pixel_clock_khz.map(|khz| khz / 4);
+    four.source = Some(ModeSource::Svd {
+        block: 1,
+        index: 0,
+        vic: Vic::new(10),
+    });
+    assert_eq!(widened(&four), Some(3));
+    // A mode held as the link carries it, and one that needs nothing.
+    assert_eq!(widened(&vic(6)), None);
+    assert_eq!(widened(&vic(16)), None);
+    // A mode that only takes a declaration's timing: it is changed, and no wider.
+    let listed = [vic(16)];
+    let bare = untimed(60);
+    let same = |a: &VideoMode, b: &VideoMode| a.width == b.width;
+    let driven = Driven::of(SinkModes::listed(&listed), None, &bare, &same);
+    assert!(driven.changed.is_some());
+    assert_eq!(driven.widened, None);
+}
+
+#[test]
+fn a_prepared_candidate_keeps_a_count_it_came_with() {
+    let mode = vic(16);
+    let driven = Driven::of(SinkModes::listed(&[]), None, &mode, &never);
+    let prepared = driven.prepare(SinkModes::listed(&[]), None, &mode, &never);
+    let mut candidate = CandidateConfig::new(
+        &mode,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        LinkMode::Tmds,
+    );
+    assert_eq!(prepared.apply(&candidate).widened_repetition, None);
+    candidate.widened_repetition = PixelRepetition::new(2);
+    assert_eq!(
+        prepared.apply(&candidate).widened_repetition,
+        PixelRepetition::new(2)
+    );
+
+    // The count of this widening comes first.
+    let narrow = narrow_480i();
+    let driven = Driven::of(SinkModes::listed(&[]), None, &narrow, &never);
+    let prepared = driven.prepare(SinkModes::listed(&[]), None, &narrow, &never);
+    candidate.mode = &narrow;
+    let applied = prepared.apply(&candidate);
+    assert_eq!(applied.widened_repetition, PixelRepetition::new(1));
+    assert_eq!(applied.mode.width, 1440);
+    assert!(!applied.declarations.is_listed());
 }

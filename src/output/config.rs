@@ -26,8 +26,8 @@ pub struct NegotiatedConfig<W = Warning, V = TaggedViolation<Violation>> {
     /// The resolved hardware configuration.
     ///
     /// Contains the video mode, color encoding, bit depth, link (with compression) and
-    /// quantization range, and the signalling fields. The range is the default of the mode and
-    /// encoding on the sink's interface (HDMI where the sink has an HDMI VSDB, else DVI). The
+    /// quantization range, and the signalling fields. The resolver works out the values that
+    /// are not enumerated ([`DefaultResolver`][crate::DefaultResolver]). The
     /// signalling fields stay at their defaults: VRR (`resolved.vrr`) is always `Vrr::No` in the
     /// current release; see the roadmap.
     pub resolved: ResolvedDisplayConfig,
@@ -40,6 +40,7 @@ pub struct NegotiatedConfig<W = Warning, V = TaggedViolation<Violation>> {
     /// not listed. A declaration without a timing, beside a driven mode that has one, decides
     /// nothing about the color format and is listed. A declaration without a source names
     /// nothing and is not listed, so the list is empty for modes filled in without sources.
+    /// Of a mode's declarations only the first 128 are counted as permitting.
     pub sources: Vec<ModeSource>,
 
     /// Non-fatal warnings about this accepted configuration.

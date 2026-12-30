@@ -1,29 +1,107 @@
 //! The mode a candidate is checked at, where it is not the mode that was enumerated.
 
-use display_types::{DetailOrder, ModeOrder, VideoMode};
+use display_types::{DetailOrder, ModeOrder, PixelRepetition, VideoMode};
 
 use crate::repetition::link_form;
-use crate::types::{Declarations, ModeSlot, SinkModes};
+use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkModes};
 
-/// The mode a candidate of `mode` is checked and driven at, where it is not `mode` itself:
-/// with the timing of a declaration where `mode` states no pixel clock, and as the link
-/// carries it. `modes`, `slots` and `one_mode` say which declarations speak for `mode`
-/// ([`Declarations::matching`]).
-pub(crate) fn checked_mode(
-    modes: SinkModes<'_>,
-    slots: Option<&[ModeSlot]>,
-    mode: &VideoMode,
+/// What a candidate's mode becomes before it is checked: with the timing of a declaration
+/// where it states no pixel clock, and as the link carries it.
+pub(crate) struct Driven {
+    /// The mode to drive, where it is not the mode itself.
+    changed: Option<VideoMode>,
+    /// The extra copies of each pixel that widening the mode added.
+    widened: Option<PixelRepetition>,
+}
+
+impl Driven {
+    /// What `mode` becomes. `modes`, `slots` and `one_mode` say which declarations speak for
+    /// it ([`Declarations::matching`]).
+    pub(crate) fn of(
+        modes: SinkModes<'_>,
+        slots: Option<&[ModeSlot]>,
+        mode: &VideoMode,
+        one_mode: &(dyn Fn(&VideoMode, &VideoMode) -> bool + Sync),
+    ) -> Self {
+        let timed = mode
+            .pixel_clock_khz
+            .is_none()
+            .then(|| {
+                let declarations = Declarations::matching(modes, slots, mode, one_mode);
+                declared_timing(mode, declarations.iter())
+            })
+            .flatten();
+        let changed = link_form(timed.as_ref().unwrap_or(mode)).or(timed);
+        let widened = changed.as_ref().and_then(|to| added_copies(mode, to));
+        Self { changed, widened }
+    }
+
+    /// `mode`, which this was made of, prepared: the mode that is driven, and the
+    /// declarations that speak for it.
+    pub(crate) fn prepare<'a>(
+        &'a self,
+        modes: SinkModes<'a>,
+        slots: Option<&'a [ModeSlot]>,
+        mode: &'a VideoMode,
+        one_mode: &'a (dyn Fn(&VideoMode, &VideoMode) -> bool + Sync),
+    ) -> Prepared<'a> {
+        let driven = self.changed.as_ref().unwrap_or(mode);
+        Prepared {
+            mode: driven,
+            declarations: Declarations::matching(modes, slots, driven, one_mode),
+            widened: self.widened,
+        }
+    }
+}
+
+/// What every candidate of one mode is given before it is checked.
+pub(crate) struct Prepared<'a> {
+    mode: &'a VideoMode,
+    declarations: Declarations<'a>,
+    widened: Option<PixelRepetition>,
+}
+
+impl<'a> Prepared<'a> {
+    /// `candidate`, of the prepared mode, as it is checked.
+    pub(crate) fn apply(&self, candidate: &CandidateConfig<'a>) -> CandidateConfig<'a> {
+        CandidateConfig {
+            mode: self.mode,
+            declarations: self.declarations,
+            // A candidate that came widened keeps what it says.
+            widened_repetition: self.widened.or(candidate.widened_repetition),
+            ..*candidate
+        }
+    }
+}
+
+/// `candidate`, prepared as a call for one mode judges it: the mode as [`Driven`] makes it,
+/// with its declarations, and the request with the aspect the caller's mode states, where the
+/// request has none. `judge` takes both.
+///
+/// A negotiation prepares its candidates by [`Driven`] too, and takes no aspect from a
+/// candidate's mode: there the permitting declarations decide.
+pub(crate) fn for_one_mode<T>(
+    inputs: Inputs<'_>,
+    candidate: &CandidateConfig<'_>,
     one_mode: &(dyn Fn(&VideoMode, &VideoMode) -> bool + Sync),
-) -> Option<VideoMode> {
-    let timed = mode
-        .pixel_clock_khz
-        .is_none()
-        .then(|| {
-            let declarations = Declarations::matching(modes, slots, mode, one_mode);
-            declared_timing(mode, declarations.iter())
-        })
-        .flatten();
-    link_form(timed.as_ref().unwrap_or(mode)).or(timed)
+    judge: impl FnOnce(Inputs<'_>, &CandidateConfig<'_>) -> T,
+) -> T {
+    let modes = inputs.sink.modes;
+    let driven = Driven::of(modes, None, candidate.mode, one_mode);
+    let prepared = driven
+        .prepare(modes, None, candidate.mode, one_mode)
+        .apply(candidate);
+    let mut request = *inputs.request;
+    request.picture_aspect = request.picture_aspect.or(candidate.mode.picture_aspect);
+    judge(inputs.with_request(&request), &prepared)
+}
+
+/// The extra copies of each pixel that make `to` out of `from`: none where their widths are
+/// the same.
+pub(crate) fn added_copies(from: &VideoMode, to: &VideoMode) -> Option<PixelRepetition> {
+    let copies = to.width.checked_div(from.width)?.checked_sub(1)?;
+    let copies = u8::try_from(copies).ok().filter(|&copies| copies > 0)?;
+    PixelRepetition::new(copies)
 }
 
 /// `mode` with the timing of the declaration among `declarations` to take it from: one at the

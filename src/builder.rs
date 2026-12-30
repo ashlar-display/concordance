@@ -1,26 +1,28 @@
-//! Pipeline builder for wiring together the three negotiation components.
+//! Pipeline builder for wiring together the four negotiation components.
 
 use alloc::vec;
 use alloc::vec::Vec;
 
-use display_types::{ModeSource, ResolvedDisplayConfig, VideoMode, format_default_range};
+use display_types::VideoMode;
 
-use crate::checked_mode::checked_mode;
+use crate::checked_mode::{Driven, for_one_mode};
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
-use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
+use crate::engine::{CheckResult, ConstraintEngine, DefaultConstraintEngine, Violations};
 use crate::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use crate::output::config::NegotiatedConfig;
 use crate::output::rejection::RejectedConfig;
 use crate::output::trace::{DecisionStep, ReasoningTrace};
-use crate::output::warning::TaggedViolation;
+use crate::output::warning::{TaggedViolation, Warning};
+use crate::types::slot::VicPair;
 
 /// Return type of [`NegotiatorBuilder::negotiate_with_log`].
 pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W, V>>, Vec<RejectedConfig<V>>);
 use crate::ranker::policy::NegotiationPolicy;
 use crate::ranker::{ConfigRanker, DefaultRanker};
+use crate::resolver::{ConfigResolver, DefaultResolver, Derived, Recorder, allows};
 use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkCapabilities};
 
-/// Wires the three pipeline components together and drives the negotiation run.
+/// Wires the four pipeline components together and drives the negotiation run.
 ///
 /// Default implementations are used for any slot not explicitly configured.
 /// Callers can substitute any component without forking the crate.
@@ -36,11 +38,16 @@ use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkCapabili
 /// let configs = NegotiatorBuilder::default()
 ///     .negotiate(Inputs::new(&sink, &source, &cable));
 /// ```
-pub struct NegotiatorBuilder<E = DefaultConstraintEngine, En = DefaultEnumerator, R = DefaultRanker>
-{
+pub struct NegotiatorBuilder<
+    E = DefaultConstraintEngine,
+    En = DefaultEnumerator,
+    R = DefaultRanker,
+    Re = DefaultResolver,
+> {
     engine: E,
     enumerator: En,
     ranker: R,
+    resolver: Re,
     policy: NegotiationPolicy,
 }
 
@@ -50,18 +57,20 @@ impl Default for NegotiatorBuilder {
             engine: DefaultConstraintEngine::default(),
             enumerator: DefaultEnumerator::default(),
             ranker: DefaultRanker,
+            resolver: DefaultResolver::new(),
             policy: NegotiationPolicy::default(),
         }
     }
 }
 
-impl<E, En, R> NegotiatorBuilder<E, En, R> {
+impl<E, En, R, Re> NegotiatorBuilder<E, En, R, Re> {
     /// Overrides the constraint engine.
-    pub fn with_engine<E2: ConstraintEngine>(self, engine: E2) -> NegotiatorBuilder<E2, En, R> {
+    pub fn with_engine<E2: ConstraintEngine>(self, engine: E2) -> NegotiatorBuilder<E2, En, R, Re> {
         NegotiatorBuilder {
             engine,
             enumerator: self.enumerator,
             ranker: self.ranker,
+            resolver: self.resolver,
             policy: self.policy,
         }
     }
@@ -70,21 +79,39 @@ impl<E, En, R> NegotiatorBuilder<E, En, R> {
     pub fn with_enumerator<En2: CandidateEnumerator>(
         self,
         enumerator: En2,
-    ) -> NegotiatorBuilder<E, En2, R> {
+    ) -> NegotiatorBuilder<E, En2, R, Re> {
         NegotiatorBuilder {
             engine: self.engine,
             enumerator,
             ranker: self.ranker,
+            resolver: self.resolver,
             policy: self.policy,
         }
     }
 
     /// Overrides the configuration ranker.
-    pub fn with_ranker<R2: ConfigRanker>(self, ranker: R2) -> NegotiatorBuilder<E, En, R2> {
+    pub fn with_ranker<R2: ConfigRanker>(self, ranker: R2) -> NegotiatorBuilder<E, En, R2, Re> {
         NegotiatorBuilder {
             engine: self.engine,
             enumerator: self.enumerator,
             ranker,
+            resolver: self.resolver,
+            policy: self.policy,
+        }
+    }
+
+    /// Overrides the resolver, which works out what is not enumerated. Its warnings are the
+    /// engine's: with an engine whose warnings are its own,
+    /// [`DefaultResolver::new`] gives the built-in resolver for that type.
+    pub fn with_resolver<Re2: ConfigResolver>(
+        self,
+        resolver: Re2,
+    ) -> NegotiatorBuilder<E, En, R, Re2> {
+        NegotiatorBuilder {
+            engine: self.engine,
+            enumerator: self.enumerator,
+            ranker: self.ranker,
+            resolver,
             policy: self.policy,
         }
     }
@@ -103,7 +130,7 @@ impl<E, En, R> NegotiatorBuilder<E, En, R> {
     pub fn with_extra_rule<X, InnerV>(
         self,
         rule: X,
-    ) -> NegotiatorBuilder<Layered<E, TaggingAdapter<X>>, En, R>
+    ) -> NegotiatorBuilder<Layered<E, TaggingAdapter<X>>, En, R, Re>
     where
         E: ConstraintEngine<Violation = TaggedViolation<InnerV>>,
         X: ConstraintRule<InnerV, E::Warning>,
@@ -113,6 +140,7 @@ impl<E, En, R> NegotiatorBuilder<E, En, R> {
             engine: Layered::new(self.engine, TaggingAdapter(rule)),
             enumerator: self.enumerator,
             ranker: self.ranker,
+            resolver: self.resolver,
             policy: self.policy,
         }
     }
@@ -124,6 +152,22 @@ impl<E, En, R> NegotiatorBuilder<E, En, R> {
     }
 }
 
+/// The warnings and the trace of a configuration, for the resolver to add to.
+struct Record<'a, W, V> {
+    warnings: Vec<W>,
+    steps: &'a mut Vec<DecisionStep<V>>,
+}
+
+impl<W, V> Recorder<W> for Record<'_, W, V> {
+    fn warn(&mut self, warning: W) {
+        self.warnings.push(warning);
+    }
+
+    fn derived(&mut self, step: Derived) {
+        self.steps.push(DecisionStep::Derived(step));
+    }
+}
+
 /// The sink's entries among `declarations`: none for a mode it does not list.
 fn listed<'s, 'a: 's>(
     declarations: &'s Declarations<'a>,
@@ -132,11 +176,153 @@ fn listed<'s, 'a: 's>(
     declarations.iter().filter(move |_| is_listed)
 }
 
-impl<E, En, R> NegotiatorBuilder<E, En, R>
+impl<E, En, R, Re> NegotiatorBuilder<E, En, R, Re>
 where
     E: ConstraintEngine,
     En: CandidateEnumerator + Sync,
+    Re: ConfigResolver<Warning = E::Warning>,
+{
+    /// Judges one candidate by this negotiator's rules and grouping rule, without completing
+    /// it: [`resolve`][Self::resolve] without the configuration.
+    ///
+    /// The candidate is prepared as a negotiation prepares one, against `inputs.sink`'s
+    /// list, whatever `candidate` holds in
+    /// [`declarations`][CandidateConfig::declarations]; the enumerator's own list, where it
+    /// has one, plays no part. Where `inputs.request` asks for no picture aspect, the one
+    /// `candidate.mode` states is asked for.
+    ///
+    /// # Errors
+    ///
+    /// The violations of a rejected candidate.
+    pub fn check(
+        &self,
+        inputs: Inputs<'_>,
+        candidate: &CandidateConfig<'_>,
+    ) -> CheckResult<E::Warning, E::Violation> {
+        let enumerator = &self.enumerator;
+        let one_mode = |a: &VideoMode, b: &VideoMode| enumerator.one_mode(a, b);
+        for_one_mode(inputs, candidate, &one_mode, |inputs, candidate| {
+            self.engine.check(inputs, candidate)
+        })
+    }
+
+    /// Judges one candidate and, where it is viable, completes it as a negotiation does: the
+    /// resolver's values and warnings, the declarations that permit it and the trace. A caller
+    /// with a list and an order of its own gets each configuration from here.
+    ///
+    /// The candidate is prepared as for [`check`][Self::check], and the configuration's mode
+    /// is the one that was checked. Against a negotiation of the same inputs, two things
+    /// differ, both because the request and the mode are this one candidate's: the picture
+    /// aspect `candidate.mode` states is asked for where the request has none, and a requested
+    /// pixel repetition is carried also where the mode's VIC does not allow it, with a
+    /// warning.
+    ///
+    /// No ranker takes part, so the trace has none of a ranker's steps.
+    ///
+    /// `candidate.mode` is a mode as the sink or the caller lists it. The mode of a
+    /// configuration that was already resolved no longer shows how it was widened, and the
+    /// aspect it holds counts as asked for. To get the same values from it, state them in the
+    /// request
+    /// ([`SignalRequest::pixel_repetition`][crate::SignalRequest::pixel_repetition],
+    /// [`picture_aspect`][crate::SignalRequest::picture_aspect]).
+    ///
+    /// # Errors
+    ///
+    /// The violations of a rejected candidate.
+    // The two halves are the types a caller names; an alias would add a name to the API.
+    #[allow(clippy::type_complexity)]
+    pub fn resolve(
+        &self,
+        inputs: Inputs<'_>,
+        candidate: &CandidateConfig<'_>,
+    ) -> Result<NegotiatedConfig<E::Warning, E::Violation>, Violations<E::Violation>> {
+        let enumerator = &self.enumerator;
+        let one_mode = |a: &VideoMode, b: &VideoMode| enumerator.one_mode(a, b);
+        for_one_mode(inputs, candidate, &one_mode, |inputs, candidate| {
+            let warnings = self.engine.check(inputs, candidate)?;
+            Ok(self.complete(inputs, inputs, candidate, warnings.into_vec()))
+        })
+    }
+
+    /// The declarations of `config`, an accepted candidate, that the engine also accepts on
+    /// their own; each other declaration is pushed to `trace` with why not. A declaration
+    /// that says nothing about the driven signal is taken without a check. For a mode the sink
+    /// does not list, the mode itself.
+    fn permitting<'c>(
+        &self,
+        inputs: Inputs<'_>,
+        config: &CandidateConfig<'c>,
+        trace: &mut ReasoningTrace<E::Violation>,
+    ) -> Declarations<'c> {
+        if !config.declarations.is_listed() {
+            return config.declarations;
+        }
+        // A candidate with one declaration has been checked already.
+        let several = config.declarations.iter().nth(1).is_some();
+        let mut mask = 0u128;
+        for (position, declaration) in config.declarations.iter().enumerate() {
+            let checked = (several && config.describes_signal(declaration)).then(|| {
+                let mut alone = config.clone();
+                alone.declarations = Declarations::of(declaration);
+                self.engine.check(inputs, &alone)
+            });
+            let refused = checked.and_then(Result::err);
+            match (refused, Declarations::mask_bit(position)) {
+                // A bit of its own for each entry, so adding sets it.
+                (None, Some(bit)) => mask += bit,
+                (refused, _) => trace.steps.push(DecisionStep::DeclarationLeftOut {
+                    source: declaration.source,
+                    violations: refused.map_or_else(Vec::new, Violations::into_vec),
+                }),
+            }
+        }
+        config.declarations.restricted(mask)
+    }
+
+    /// The configuration of `config`, an accepted candidate with `warnings`. Its declarations
+    /// are judged under `inputs`, as it was; the resolver reads `for_resolver`.
+    fn complete(
+        &self,
+        inputs: Inputs<'_>,
+        for_resolver: Inputs<'_>,
+        config: &CandidateConfig<'_>,
+        warnings: Vec<E::Warning>,
+    ) -> NegotiatedConfig<E::Warning, E::Violation> {
+        let mut trace = ReasoningTrace::new();
+        if let Some((rule, order)) = self.enumerator.grouping() {
+            trace.steps.push(DecisionStep::Grouped {
+                rule,
+                order,
+                declarations: listed(&config.declarations).count(),
+            });
+        }
+        let permitting = self.permitting(inputs, config, &mut trace);
+        let sources = listed(&permitting)
+            .filter_map(|declaration| declaration.source)
+            .collect();
+        let mut record = Record {
+            warnings,
+            steps: &mut trace.steps,
+        };
+        let resolved = self
+            .resolver
+            .resolve(for_resolver, config, permitting, &mut record);
+        NegotiatedConfig {
+            resolved,
+            sources,
+            warnings: record.warnings,
+            trace,
+        }
+    }
+}
+
+impl<E, En, R, Re> NegotiatorBuilder<E, En, R, Re>
+where
+    E: ConstraintEngine,
+    E::Warning: From<Warning>,
+    En: CandidateEnumerator + Sync,
     R: ConfigRanker<Warning = E::Warning>,
+    Re: ConfigResolver<Warning = E::Warning>,
 {
     /// Runs the negotiation pipeline and returns a ranked list of viable configurations.
     ///
@@ -168,39 +354,6 @@ where
         self.negotiate_inner(inputs, true)
     }
 
-    /// The sources of the declarations of `config`, an accepted candidate, that the engine
-    /// also accepts on their own; each other declaration is pushed to `trace` with why not.
-    /// A declaration that says nothing about the driven signal is named without a check.
-    fn permitting_sources(
-        &self,
-        inputs: Inputs<'_>,
-        config: &CandidateConfig<'_>,
-        trace: &mut ReasoningTrace<E::Violation>,
-    ) -> Vec<ModeSource> {
-        // The sink declares nothing of a mode it does not list.
-        if !config.declarations.is_listed() {
-            return Vec::new();
-        }
-        // A candidate with one declaration has been checked already.
-        let several = config.declarations.iter().nth(1).is_some();
-        let mut sources = Vec::new();
-        for declaration in config.declarations.iter() {
-            let checked = (several && config.describes_signal(declaration)).then(|| {
-                let mut alone = config.clone();
-                alone.declarations = Declarations::of(declaration);
-                self.engine.check(inputs, &alone)
-            });
-            match checked {
-                Some(Err(violations)) => trace.steps.push(DecisionStep::DeclarationLeftOut {
-                    source: declaration.source,
-                    violations: violations.into_vec(),
-                }),
-                Some(Ok(_)) | None => sources.extend(declaration.source),
-            }
-        }
-        sources
-    }
-
     fn negotiate_inner(
         &self,
         inputs: Inputs<'_>,
@@ -208,7 +361,6 @@ where
     ) -> NegotiationLog<E::Warning, E::Violation> {
         let sink: &SinkCapabilities<'_> = inputs.sink;
         let mut accepted: Vec<NegotiatedConfig<E::Warning, E::Violation>> = Vec::new();
-        let grouping = self.enumerator.grouping();
         let mut rejected: Vec<RejectedConfig<E::Violation>> = Vec::new();
 
         let mut slots = vec![ModeSlot::EMPTY; sink.modes.len()];
@@ -224,42 +376,28 @@ where
         // its declarations are worked out once for each run of them.
         while let Some(first) = candidates.next() {
             let mode = first.mode;
-            let checked = checked_mode(sink.modes, Some(&slots), mode, &one_mode);
-            let driven = checked.as_ref().unwrap_or(mode);
-            let declarations = Declarations::matching(sink.modes, Some(&slots), driven, &one_mode);
+            let driven = Driven::of(sink.modes, Some(&slots), mode, &one_mode);
+            let prepared = driven.prepare(sink.modes, Some(&slots), mode, &one_mode);
             let mut next = Some(first);
             while let Some(candidate) = next {
-                let config = CandidateConfig {
-                    mode: driven,
-                    declarations,
-                    ..candidate
-                };
+                let config = prepared.apply(&candidate);
                 match self.engine.check(inputs, &config) {
                     Ok(warnings) => {
-                        let mut trace = ReasoningTrace::new();
-                        if let Some((rule, order)) = grouping {
-                            trace.steps.push(DecisionStep::Grouped {
-                                rule,
-                                order,
-                                declarations: listed(&config.declarations).count(),
-                            });
+                        let mut warnings = warnings.into_vec();
+                        // One request stands for every mode: a repetition applies to the
+                        // modes whose VIC allows it, and the resolver does not see it for
+                        // the others.
+                        let mut request = *inputs.request;
+                        let vic35 = inputs.rules.repetition_vic35;
+                        let refused = request.pixel_repetition.filter(|&repetition| {
+                            !allows(VicPair::of(config.mode).vic(), repetition, vic35)
+                        });
+                        if let Some(repetition) = refused {
+                            request.pixel_repetition = None;
+                            warnings.push(Warning::RepetitionNotAllowed { repetition }.into());
                         }
-                        let negotiated = NegotiatedConfig {
-                            sources: self.permitting_sources(inputs, &config, &mut trace),
-                            resolved: ResolvedDisplayConfig::new(
-                                config.mode.clone(),
-                                config.color_encoding,
-                                config.bit_depth,
-                                config.link,
-                                format_default_range(
-                                    config.mode,
-                                    config.color_encoding,
-                                    sink.interface,
-                                ),
-                            ),
-                            warnings: warnings.into_vec(),
-                            trace,
-                        };
+                        let negotiated =
+                            self.complete(inputs, inputs.with_request(&request), &config, warnings);
 
                         // O(n²) dedup — candidate lists are small enough that this is
                         // acceptable.

@@ -1,0 +1,8 @@
+# Mutants that no test can catch, excluded from mutation testing (cargo-mutants). Each entry
+# names its functions and operator, with the reason no test can tell the mutant apart.
+# What the entries exclude is listed in mutants-excluded.txt.
+exclude_re = [
+    # A `DefaultResolver` holds nothing, so the clone and the default are the same value. The
+    # impl is written out because a derived one would ask the warning type to be `Clone`.
+    'replace <impl Clone for DefaultResolver<W>>::clone -> Self with Default::default\(\)$',
+]

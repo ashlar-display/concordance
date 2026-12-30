@@ -1,0 +1,69 @@
+//! What the caller wants sent.
+
+use display_types::{PictureAspect, PixelRepetition, SignalRange};
+
+/// What the caller wants sent, beside the mode and the format that are negotiated or checked.
+///
+/// [`Inputs`][crate::Inputs] borrows one. [`Inputs::new`][crate::Inputs::new] takes the
+/// default, which asks for nothing; [`Inputs::with_request`][crate::Inputs::with_request]
+/// sets another. Each field that is `None` leaves the value to the rule for it.
+///
+/// Serialized data without a field takes that field's default.
+///
+/// ```
+/// use concordance::SignalRequest;
+/// use display_types::SignalRange;
+///
+/// let request = SignalRequest::new().with_range(Some(SignalRange::Full));
+/// ```
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
+pub struct SignalRequest {
+    /// The quantization range to send.
+    pub range: Option<SignalRange>,
+    /// The picture aspect of what is sent.
+    pub picture_aspect: Option<PictureAspect>,
+    /// The extra copies of each pixel to send.
+    pub pixel_repetition: Option<PixelRepetition>,
+}
+
+impl SignalRequest {
+    /// A request that asks for nothing.
+    pub const fn new() -> Self {
+        Self {
+            range: None,
+            picture_aspect: None,
+            pixel_repetition: None,
+        }
+    }
+
+    /// This request with `range` in place of the one it has.
+    pub const fn with_range(mut self, range: Option<SignalRange>) -> Self {
+        self.range = range;
+        self
+    }
+
+    /// This request with `picture_aspect` in place of the one it has.
+    pub const fn with_picture_aspect(mut self, picture_aspect: Option<PictureAspect>) -> Self {
+        self.picture_aspect = picture_aspect;
+        self
+    }
+
+    /// This request with `pixel_repetition` in place of the one it has.
+    pub const fn with_pixel_repetition(
+        mut self,
+        pixel_repetition: Option<PixelRepetition>,
+    ) -> Self {
+        self.pixel_repetition = pixel_repetition;
+        self
+    }
+}
+
+#[cfg(test)]
+#[path = "request_tests.rs"]
+mod tests;
