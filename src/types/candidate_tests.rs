@@ -8,16 +8,14 @@ fn new_matches_struct_literal() {
         &mode,
         ColorFormat::Rgb444,
         ColorBitDepth::Depth8,
-        HdmiForumFrl::NotSupported,
-        false,
+        display_types::LinkMode::Tmds,
     );
     let via_literal = CandidateConfig {
         mode: &mode,
         declarations: crate::Declarations::of(&mode),
         color_encoding: ColorFormat::Rgb444,
         bit_depth: ColorBitDepth::Depth8,
-        frl_rate: HdmiForumFrl::NotSupported,
-        dsc_enabled: false,
+        link: display_types::LinkMode::Tmds,
     };
     assert_eq!(via_new, via_literal);
 }
@@ -31,8 +29,7 @@ fn declarations_serialize_as_a_list_of_modes() {
         &mode,
         ColorFormat::Rgb444,
         ColorBitDepth::Depth8,
-        HdmiForumFrl::NotSupported,
-        false,
+        display_types::LinkMode::Tmds,
     );
     let json = serde_json::to_value(&candidate).unwrap();
     assert_eq!(json["declarations"], serde_json::json!([json["mode"]]));

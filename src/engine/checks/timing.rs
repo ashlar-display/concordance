@@ -3,9 +3,10 @@ use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
 use crate::types::source::QuirkFlags;
 use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
-#[cfg(any(feature = "alloc", feature = "std"))]
-use display_types::VideoMode;
-use display_types::{ColorFormat, pixel_clock_khz, repeated_form, tmds_character_rate_khz};
+use display_types::{
+    ColorBitDepth, ColorFormat, LinkMode, VideoMode, pixel_clock_khz, repeated_form,
+    tmds_character_rate_khz,
+};
 
 /// How a mode's refresh rate is compared with a sink's range limits, which are whole hertz.
 ///
@@ -397,6 +398,18 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
 // Linux `intel_hdmi.c` (4dce97c6c265) 2437 and `nouveau_connector.c` 1126-1132.
 pub(crate) const SCRAMBLED_ABOVE_MHZ: u16 = 340;
 
+/// The TMDS character rate `mode` is sent at, in kHz and rounded up; `None` where there is
+/// none for the encoding and depth, or none a `u32` holds. A mode sent with its pixels
+/// repeated counts the copies.
+pub(super) fn tmds_rate_khz(
+    mode: &VideoMode,
+    encoding: ColorFormat,
+    depth: ColorBitDepth,
+) -> Option<u32> {
+    let pixel_clock_khz = pixel_clock_khz(&repeated_form(mode));
+    tmds_character_rate_khz(pixel_clock_khz, encoding, depth)
+}
+
 /// The ceiling of a DVI sink that states none: the single link's. A source that drives a dual
 /// link is not modelled.
 // Linux `intel_hdmi.c` (4dce97c6c265) 1875-1880 and NVIDIA `nvkms-dpy.c` (open-gpu-kernel-modules
@@ -498,10 +511,13 @@ pub enum Ycbcr422SinkRate {
 /// [`RuleOptions::tmds_rate_choice`] says. An HDMI sink that states none is held to
 /// [`RuleOptions::unstated_hdmi_tmds_mhz`] (except under [`TmdsRateChoice::Nvidia`]), and with
 /// [`ScdcRequirement::Above340Mhz`] in [`RuleOptions::scdc_requirement`] a sink that cannot be
-/// scrambled is held to 340 MHz. Both are reported by [`Violation::TmdsClockExceeded`] as the
-/// sink's limit. A [DVI sink][SinkCapabilities::interface] that states no rate is held to
-/// 165 MHz, a single link's. Any other sink with neither block has no ceiling of its own
-/// unless SCDC is required.
+/// scrambled is held to 340 MHz. A [DVI sink][SinkCapabilities::interface] that states no
+/// rate is held to 165 MHz, a single link's. Any other sink with neither block has no ceiling
+/// of its own unless SCDC is required.
+///
+/// [`Violation::TmdsClockExceeded`] names a ceiling the sink's EDID does not state as
+/// [`LimitSource::SinkAssumed`][crate::LimitSource::SinkAssumed], and one it does as
+/// [`LimitSource::Sink`][crate::LimitSource::Sink], also where an assumed one equals it.
 ///
 /// [`RuleOptions::ycbcr422_sink_rate`]: crate::RuleOptions::ycbcr422_sink_rate
 /// [`RuleOptions::tmds_rate_choice`]: crate::RuleOptions::tmds_rate_choice
@@ -531,16 +547,11 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             rules,
         } = inputs;
         // Skip FRL candidates — TMDS clock is not relevant for FRL links.
-        use display_types::cea861::HdmiForumFrl;
-        if config.frl_rate != HdmiForumFrl::NotSupported {
+        if config.link != LinkMode::Tmds {
             return None;
         }
 
-        // A mode sent with its pixels repeated counts the copies.
-        let pixel_clock_khz = pixel_clock_khz(&repeated_form(config.mode));
-
-        let rate_khz =
-            |encoding| tmds_character_rate_khz(pixel_clock_khz, encoding, config.bit_depth);
+        let rate_khz = |encoding| tmds_rate_khz(config.mode, encoding, config.bit_depth);
         let Some(tmds_khz) = rate_khz(config.color_encoding) else {
             return Some(
                 Violation::NoTmdsRate {
@@ -596,6 +607,9 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
         } else {
             None
         });
+        // A rate chosen from the blocks is stated if one of them holds that number.
+        let stated_by_sink =
+            chosen_mhz.is_some_and(|mhz| [forum_mhz, vsdb_mhz].contains(&Some(mhz)));
         let can_be_scrambled = forum_mhz.is_some() && forum.is_some_and(|hf| hf.scdc_present);
         // Scrambling is a matter of the rate sent, so this cap is apart from the sink's ceiling.
         let unscrambled_limit = match rules.scdc_requirement {
@@ -605,25 +619,34 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for TmdsClockCheck {
             _ => u32::MAX,
         };
         let sink_limit = stated_mhz.map_or(u32::MAX, |mhz| u32::from(mhz) * 1000);
-        let source_limit = if source.max_tmds_clock > 0 {
-            source.max_tmds_clock
-        } else {
-            u32::MAX
-        };
+        // A known 0 is a limit of 0; an unknown limit is none.
+        let source_limit = source.max_tmds_clock_khz.known().unwrap_or(u32::MAX);
         let cable_limit = if cable.max_tmds_clock > 0 {
             cable.max_tmds_clock
         } else {
             u32::MAX
         };
         // Each limit the rate compared with it exceeds (`u32::MAX`, no limit, never is); the
-        // lowest of them is reported. Cable takes priority over source over sink where they
-        // share it: cable replacement is the most actionable fix.
+        // lowest of them is reported. Cable takes priority over source over sink over assumed
+        // sink where they share it: cable replacement is the most actionable fix.
         use crate::output::warning::LimitSource;
+        let sink_source = if stated_by_sink {
+            LimitSource::Sink
+        } else {
+            LimitSource::SinkAssumed
+        };
+        // The cap comes before the sink's ceiling, so that where both refuse the rate sent is
+        // named; where the sink states the very number, it is the sink's stated limit.
+        let cap_source = if sink_limit == unscrambled_limit {
+            sink_source
+        } else {
+            LimitSource::SinkAssumed
+        };
         [
             (cable_limit, tmds_khz, LimitSource::Cable),
             (source_limit, tmds_khz, LimitSource::Source),
-            (unscrambled_limit, tmds_khz, LimitSource::Sink),
-            (sink_limit, sink_tmds_khz, LimitSource::Sink),
+            (unscrambled_limit, tmds_khz, cap_source),
+            (sink_limit, sink_tmds_khz, sink_source),
         ]
         .into_iter()
         .filter(|&(limit_khz, required_khz, _)| required_khz > limit_khz)

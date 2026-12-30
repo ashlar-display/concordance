@@ -52,9 +52,9 @@ fn no_tmds_rate_message() {
 #[test]
 fn frl_capacity_messages() {
     use crate::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
-    use display_types::cea861::{AudioFormat, HdmiForumFrl};
+    use display_types::cea861::AudioFormat;
 
-    let rate = HdmiForumFrl::Rate6Gbps4Lanes;
+    let rate = display_types::FrlRate::Rate6Gbps4Lanes;
     for (reason, text) in [
         (
             FrlUnverified::NoBlanking,
@@ -173,4 +173,71 @@ fn types_with_a_tagged_violation_deserialize_from_borrowed_input() {
         serde_json::from_str::<crate::output::rejection::RejectedConfig<TaggedViolation>>(&empty)
             .is_err()
     );
+}
+
+#[test]
+fn unknown_limits_are_named_in_words() {
+    let message = |limits| format!("{}", Warning::SourceUnknown { limits });
+    let prefix = "not checked against the source, which does not state: ";
+    for (limits, names) in [
+        (UnknownLimits::TMDS_RATE, "maximum TMDS rate"),
+        (UnknownLimits::FRL_RATE, "maximum FRL rate"),
+        (UnknownLimits::DSC, "DSC support"),
+        (UnknownLimits::FORMATS, "output formats"),
+        (
+            UnknownLimits::all(),
+            "maximum TMDS rate, maximum FRL rate, DSC support, output formats",
+        ),
+        (
+            UnknownLimits::TMDS_RATE | UnknownLimits::FORMATS,
+            "maximum TMDS rate, output formats",
+        ),
+    ] {
+        assert_eq!(message(limits), format!("{prefix}{names}"));
+    }
+}
+
+#[test]
+fn a_rate_that_needs_scrambling_is_shown_in_mhz() {
+    assert_eq!(
+        format!(
+            "{}",
+            Violation::ScramblingUnsupported {
+                required_khz: 340_001
+            }
+        ),
+        "TMDS rate 340.001 MHz needs scrambling, which the source lacks"
+    );
+}
+
+#[test]
+fn what_a_source_cannot_do_is_said_in_words() {
+    for (violation, message) in [
+        (
+            Violation::InterlaceUnsupported,
+            "interlaced mode; the source outputs none",
+        ),
+        (
+            Violation::StereoUnsupported,
+            "stereo timing; the source does not signal 3D",
+        ),
+        (
+            Violation::SourceFormatUnsupported {
+                color_encoding: display_types::ColorFormat::YCbCr420,
+                bit_depth: display_types::ColorBitDepth::Depth10,
+            },
+            "source does not output YCbCr420 at 10 bits",
+        ),
+        (
+            Violation::DscUnsupported,
+            "DSC needs sink and source support",
+        ),
+    ] {
+        assert_eq!(format!("{violation}"), message);
+    }
+}
+
+#[test]
+fn an_assumed_sink_limit_is_said_to_be_one() {
+    assert_eq!(format!("{}", LimitSource::SinkAssumed), "assumed sink");
 }

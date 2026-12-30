@@ -1,0 +1,13 @@
+conversion warnings:
+
+rejections by first rule:
+tmds_clock_ceiling 9
+
+best_quality: 1
+1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [svd:1:0:v16]
+
+best_performance: 1
+1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [svd:1:0:v16]
+
+power_saving: 1
+1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [svd:1:0:v16]

@@ -12,17 +12,20 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
+use concordance::types::source::DscCapabilities;
 use concordance::{
-    CableCapabilities, Inputs, NegotiatorBuilder, SinkBuildWarning, SinkCapabilities,
-    SourceCapabilities, Warning, ranker::policy::NegotiationPolicy, sink_capabilities_from_display,
+    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkBuildWarning, SinkCapabilities,
+    SourceCapabilities, Support, UnknownLimits, Warning, ranker::policy::NegotiationPolicy,
+    sink_capabilities_from_display,
 };
 use display_types::cea861::{
     AudioFormat, AudioFormatInfo, AudioSampleRates, HdmiForumFrl, ShortAudioDescriptor,
 };
 use display_types::{
-    ColorBitDepth, ColorFormat, DescriptorPlace, DisplayIdContainer, DisplayIdTiming, DscConfig,
-    DtdArea, Eotf, FrlRate, LinkMode, ModeSource, PictureAspect, ResolvedDisplayConfig, Scan,
-    SignalColorimetry, SignalRange, StereoMode, TimingCode, VideoMode, Vrr,
+    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DescriptorPlace,
+    DisplayIdContainer, DisplayIdTiming, DscConfig, DtdArea, Eotf, FrlRate, LinkMode, ModeSource,
+    PictureAspect, ResolvedDisplayConfig, Scan, SignalColorimetry, SignalRange, StereoMode,
+    TimingCode, VideoMode, Vrr,
 };
 use piaf::{ExtensionLibrary, capabilities_from_edid, parse_edid};
 
@@ -36,13 +39,48 @@ const UPDATE_COMMAND: &str =
 /// How many differing lines of a file a failure prints.
 const SHOWN: usize = 5;
 
-/// The sources negotiated for: a name, the TMDS limit in kHz and the FRL rate. None of
-/// them compresses.
-const SOURCES: [(&str, u32, HdmiForumFrl); 3] = [
-    ("hdmi21", 600_000, HdmiForumFrl::Rate12Gbps4Lanes),
-    ("tmds340", 340_000, HdmiForumFrl::NotSupported),
-    ("tmds165", 165_000, HdmiForumFrl::NotSupported),
-];
+/// How many lines of a preset's list the file of a cut source holds.
+const CUT: usize = 60;
+
+/// A source negotiated for.
+struct Source {
+    name: &'static str,
+    capabilities: SourceCapabilities,
+    /// How many lines of each preset's list the file holds, `None` for all of them.
+    cut: Option<usize>,
+}
+
+/// The sources negotiated for. Three state everything and do not compress: a name, the TMDS
+/// limit in kHz and the FRL rate. `frl24dsc` compresses and `unknown` states nothing; their
+/// lists are long and cut.
+fn sources() -> [Source; 5] {
+    let stating = |max_tmds_khz, max_frl| {
+        SourceCapabilities::new(max_tmds_khz, max_frl)
+            .with_formats(Limit::Known(every_format()))
+            .with_dsc(Support::No)
+    };
+    let whole = |name, max_tmds_khz, max_frl| Source {
+        name,
+        capabilities: stating(max_tmds_khz, max_frl),
+        cut: None,
+    };
+    [
+        whole("hdmi21", 600_000, HdmiForumFrl::Rate12Gbps4Lanes),
+        whole("tmds340", 340_000, HdmiForumFrl::NotSupported),
+        whole("tmds165", 165_000, HdmiForumFrl::NotSupported),
+        Source {
+            name: "frl24dsc",
+            capabilities: stating(600_000, HdmiForumFrl::Rate6Gbps4Lanes)
+                .with_dsc(Support::Yes(DscCapabilities::new(true, 8, 192))),
+            cut: Some(CUT),
+        },
+        Source {
+            name: "unknown",
+            capabilities: SourceCapabilities::unknown(),
+            cut: Some(CUT),
+        },
+    ]
+}
 
 const PRESETS: [(&str, NegotiationPolicy); 3] = [
     ("best_quality", NegotiationPolicy::BEST_QUALITY),
@@ -78,11 +116,10 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
             .unwrap_or_else(|error| panic!("{}: {error}", edid.display()));
         let (sink, warnings) =
             sink_capabilities_from_display(&capabilities_from_edid(&parsed, &library));
-        for (name, max_tmds_khz, max_frl) in SOURCES {
-            let source = SourceCapabilities::new(max_tmds_khz, max_frl, None);
+        for source in sources() {
             expected.insert(
-                format!("{stem}.{name}.txt"),
-                snapshot(&sink, &warnings, &source),
+                format!("{stem}.{}.txt", source.name),
+                snapshot(&sink, &warnings, &source.capabilities, source.cut),
             );
         }
     }
@@ -130,6 +167,22 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
         failures.is_empty(),
         "\n{failures}\nTo rewrite the snapshots: {UPDATE_COMMAND}\n"
     );
+}
+
+/// Every encoding at every depth.
+fn every_format() -> ColorCapabilities {
+    let depths = ColorBitDepths::BPC_8
+        .with(ColorBitDepth::Depth6)
+        .with(ColorBitDepth::Depth10)
+        .with(ColorBitDepth::Depth12)
+        .with(ColorBitDepth::Depth14)
+        .with(ColorBitDepth::Depth16);
+    let mut formats = ColorCapabilities::default();
+    formats.rgb444 = depths;
+    formats.ycbcr444 = depths;
+    formats.ycbcr422 = depths;
+    formats.ycbcr420 = depths;
+    formats
 }
 
 /// The files of `directory`, sorted.
@@ -194,6 +247,7 @@ fn snapshot(
     sink: &SinkCapabilities,
     warnings: &[SinkBuildWarning],
     source: &SourceCapabilities,
+    cut: Option<usize>,
 ) -> String {
     let cable = CableCapabilities::unconstrained();
     let mut text = String::from("conversion warnings:\n");
@@ -217,10 +271,11 @@ fn snapshot(
         assert_eq!(*first, by_rule, "rejections depend on the preset");
 
         writeln!(lists, "\n{name}: {}", accepted.len()).unwrap();
-        for config in &accepted {
-            let line = line(&config.resolved, &config.sources, &config.warnings);
-            writeln!(lists, "{line}").unwrap();
-        }
+        let lines: Vec<String> = accepted
+            .iter()
+            .map(|config| line(&config.resolved, &config.sources, &config.warnings))
+            .collect();
+        lists.push_str(&list(&lines, cut));
     }
 
     text.push_str("\nrejections by first rule:\n");
@@ -228,6 +283,21 @@ fn snapshot(
         writeln!(text, "{rule} {count}").unwrap();
     }
     text.push_str(&lists);
+    text
+}
+
+/// The lines of a list, the first `cut` of them where there are more, followed by how many
+/// the file leaves out.
+fn list(lines: &[String], cut: Option<usize>) -> String {
+    let shown = cut.map_or(lines.len(), |cut| cut.min(lines.len()));
+    let mut text = String::new();
+    for line in &lines[..shown] {
+        writeln!(text, "{line}").unwrap();
+    }
+    let left_out = lines.len() - shown;
+    if left_out > 0 {
+        writeln!(text, "... {left_out} more").unwrap();
+    }
     text
 }
 
@@ -382,14 +452,6 @@ fn frl_rate(rate: FrlRate) -> &'static str {
     }
 }
 
-/// The rate a warning names, in the link's notation; `tmds` where it is no FRL rate.
-fn warned_rate(rate: HdmiForumFrl) -> &'static str {
-    match rate {
-        HdmiForumFrl::NotSupported => "tmds",
-        _ => frl_rate(FrlRate::try_from(rate).expect("an FRL rate with a text")),
-    }
-}
-
 /// A warning, with every value it holds.
 fn warning(warning: &Warning) -> String {
     match *warning {
@@ -401,22 +463,39 @@ fn warning(warning: &Warning) -> String {
             shortfall: short,
         } => format!(
             "frl-marginal {} {} by {}",
-            warned_rate(rate),
+            frl_rate(rate),
             shortfall(short),
             assumptions(deciding)
         ),
         Warning::FrlCapacityUnverified { rate, reason } => {
-            format!(
-                "frl-unverified {} {}",
-                warned_rate(rate),
-                unverified(reason)
-            )
+            format!("frl-unverified {} {}", frl_rate(rate), unverified(reason))
         }
+        Warning::SourceUnknown { limits } => format!("source-unknown {}", unknown(limits)),
         Warning::RefreshRateRangeInverted { min_hz, max_hz } => {
             format!("refresh-range-inverted {min_hz}-{max_hz}")
         }
         _ => panic!("no text for the warning {warning:?}"),
     }
+}
+
+/// The names of the limits set, joined by commas.
+fn unknown(limits: UnknownLimits) -> String {
+    const NAMES: [(UnknownLimits, &str); 4] = [
+        (UnknownLimits::TMDS_RATE, "tmds-rate"),
+        (UnknownLimits::FRL_RATE, "frl-rate"),
+        (UnknownLimits::DSC, "dsc"),
+        (UnknownLimits::FORMATS, "formats"),
+    ];
+    let mut unnamed = limits;
+    let mut names = Vec::new();
+    for (flag, name) in NAMES {
+        if limits.contains(flag) {
+            names.push(name);
+            unnamed.remove(flag);
+        }
+    }
+    assert!(unnamed.is_empty(), "no text for the limits {unnamed:?}");
+    names.join(",")
 }
 
 fn shortfall(shortfall: FrlShortfall) -> String {
@@ -751,9 +830,18 @@ fn a_line_adds_each_value_that_differs() {
 }
 
 #[test]
+fn a_cut_list_says_how_many_lines_follow() {
+    let lines = ["a", "b", "c"].map(String::from);
+    assert_eq!(list(&lines, None), "a\nb\nc\n");
+    assert_eq!(list(&lines, Some(3)), "a\nb\nc\n");
+    assert_eq!(list(&lines, Some(2)), "a\nb\n... 1 more\n");
+    assert_eq!(list(&lines, Some(4)), "a\nb\nc\n");
+}
+
+#[test]
 fn each_warning_has_a_text_with_its_values() {
     let marginal = Warning::FrlCapacityMarginal {
-        rate: HdmiForumFrl::Rate6Gbps3Lanes,
+        rate: FrlRate::Rate6Gbps3Lanes,
         deciding: Assumptions::HBR_RATE | Assumptions::AUDIO_LOAD,
         shortfall: FrlShortfall::AudioBlanking {
             needed: 224,
@@ -761,7 +849,7 @@ fn each_warning_has_a_text_with_its_values() {
         },
     };
     let unverified = Warning::FrlCapacityUnverified {
-        rate: HdmiForumFrl::Rate12Gbps4Lanes,
+        rate: FrlRate::Rate12Gbps4Lanes,
         reason: FrlUnverified::AudioUnknown,
     };
     let inverted = Warning::RefreshRateRangeInverted {
@@ -777,6 +865,12 @@ fn each_warning_has_a_text_with_its_values() {
         ),
         (unverified, "frl-unverified 12x4 audio-unknown"),
         (inverted, "refresh-range-inverted 76-56"),
+        (
+            Warning::SourceUnknown {
+                limits: UnknownLimits::all(),
+            },
+            "source-unknown tmds-rate,frl-rate,dsc,formats",
+        ),
     ] {
         assert_eq!(warning(&given), text);
     }
@@ -830,7 +924,6 @@ fn each_reason_and_assumption_has_a_text() {
         "chars-per-line-rounding,margin-tolerance,overhead-truncation,audio-layout-sd-lines,\
          hbr-rate,audio-load,dtd-border-reading"
     );
-    assert_eq!(warned_rate(HdmiForumFrl::NotSupported), "tmds");
 }
 
 #[test]

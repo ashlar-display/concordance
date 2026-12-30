@@ -78,22 +78,6 @@ fn says_which_modes_take_ycbcr420(sink: &SinkCapabilities) -> bool {
         || sink.supported_modes.as_slice().iter().any(|mode| mode.y420)
 }
 
-/// The declarations that decide the candidate's colour formats: those describing the signal
-/// it drives, or all of them if none does.
-#[cfg(any(feature = "alloc", feature = "std"))]
-fn deciding<'c, 'a: 'c>(
-    config: &'c CandidateConfig<'a>,
-) -> impl Iterator<Item = &'a VideoMode> + Clone + 'c {
-    let any = config
-        .declarations
-        .iter()
-        .any(|declaration| config.describes_signal(declaration));
-    config
-        .declarations
-        .iter()
-        .filter(move |&declaration| !any || config.describes_signal(declaration))
-}
-
 /// The widths of a standard-definition interlaced mode: as listed, and as the link carries it.
 const SD_WIDTHS: [u16; 2] = [720, 1440];
 
@@ -166,10 +150,12 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
         {
             use display_types::ColorFormat;
             if config.color_encoding != ColorFormat::YCbCr420 {
-                let restricted_vic = deciding(config)
+                let restricted_vic = config
+                    .deciding()
                     .all(|declaration| only_ycbcr420(sink, declaration))
                     .then(|| {
-                        deciding(config)
+                        config
+                            .deciding()
                             .filter_map(|declaration| vic_of(sink, declaration))
                             .min()
                     })
@@ -178,7 +164,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
                     return Some(Violation::EncodingRestrictedToYCbCr420 { vic }.into());
                 }
             } else if says_which_modes_take_ycbcr420(sink) {
-                return if deciding(config).any(|declaration| takes_ycbcr420(sink, declaration)) {
+                return if config
+                    .deciding()
+                    .any(|declaration| takes_ycbcr420(sink, declaration))
+                {
                     None
                 } else {
                     Some(Violation::ColorEncodingUnsupported.into())

@@ -3,7 +3,9 @@ use crate::engine::checks::RangeLimitScope;
 use crate::engine::{CheckResult, ConstraintEngine};
 use crate::enumerator::SliceEnumerator;
 use crate::output::warning::{Violation, Warning};
+use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, CandidateConfig, RuleOptions, SourceCapabilities};
+use crate::types::{Limit, Support};
 use display_types::{ColorBitDepths, ColorCapabilities, LinkMode, VideoMode};
 
 // ── stubs ─────────────────────────────────────────────────────────────────
@@ -92,7 +94,7 @@ fn rgb8_sink() -> SinkCapabilities {
 fn with_enumerator_overrides_sink_modes() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
     let sink = rgb8_sink(); // no supported_modes
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
     let configs = NegotiatorBuilder::default()
@@ -112,8 +114,8 @@ fn with_engine_accept_all_overrides_default_rejection() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
     let sink = rgb8_sink();
     let source = SourceCapabilities {
-        max_tmds_clock: 50_000, // 50 MHz — below 1080p@60 8 bpc
-        ..SourceCapabilities::default()
+        max_tmds_clock_khz: Limit::Known(50_000), // 50 MHz — below 1080p@60 8 bpc
+        ..tmds_only_source()
     };
     let cable = CableCapabilities::unconstrained();
 
@@ -135,7 +137,7 @@ fn with_engine_accept_all_overrides_default_rejection() {
 fn with_engine_replaces_constraint_check() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
     let configs = NegotiatorBuilder::default()
@@ -161,7 +163,7 @@ fn with_ranker_replaces_ordering() {
         VideoMode::new(1920, 1080, 60u16, false),
     ];
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
     let configs = NegotiatorBuilder::default()
@@ -194,7 +196,7 @@ fn the_ranker_reads_the_sink_it_negotiates_for() {
         .with_engine(AcceptAllEngine)
         .negotiate(Inputs::new(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::unconstrained(),
         ));
 
@@ -207,7 +209,7 @@ fn the_ranker_reads_the_sink_it_negotiates_for() {
 fn with_extra_rule_applies_additional_constraint() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
     let configs = NegotiatorBuilder::default()
@@ -229,7 +231,7 @@ fn default_engine_rejections_carry_rule_name() {
     // A cable with max_tmds_clock=1_000 (1 MHz) is below 1080p@60's ~150 MHz
     // TMDS requirement — TmdsClockCheck fires and candidates are rejected.
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities {
         max_tmds_clock: 1_000, // 1 MHz — intentionally far too low
         ..CableCapabilities::unconstrained()
@@ -254,7 +256,7 @@ fn default_engine_rejections_carry_rule_name() {
 fn negotiate_with_log_captures_rejections() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
     let sink = rgb8_sink(); // only RGB 8 bpc
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
     // SliceEnumerator × rgb8_sink will enumerate RGB 8 bpc (accepted) and other
@@ -321,7 +323,11 @@ fn negotiation_rejects_frl_rates_too_slow_for_the_timing() {
         None,
         None,
     ));
-    let source = SourceCapabilities::new(600_000, HdmiForumFrl::Rate12Gbps4Lanes, None);
+    let source = SourceCapabilities {
+        max_tmds_clock_khz: Limit::Known(600_000),
+        max_frl_rate: Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes),
+        ..tmds_only_source()
+    };
     let cable = CableCapabilities::unconstrained();
     let (accepted, rejected) = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
@@ -363,7 +369,7 @@ fn negotiation_rejects_frl_rates_too_slow_for_the_timing() {
 fn negotiate_and_negotiate_with_log_agree_on_accepted() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
     let accepted_plain = NegotiatorBuilder::default()
@@ -387,7 +393,7 @@ fn negotiate_and_negotiate_with_log_agree_on_accepted() {
 fn negotiate_without_log_does_not_panic() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
     let _ = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
@@ -449,15 +455,14 @@ fn with_extra_rule_accepts_a_rule_for_a_custom_warning_type() {
         &mode,
         display_types::ColorFormat::Rgb444,
         display_types::ColorBitDepth::Depth8,
-        display_types::cea861::HdmiForumFrl::NotSupported,
-        false,
+        display_types::LinkMode::Tmds,
     );
     let warnings = builder
         .engine
         .check(
             Inputs::new(
                 &rgb8_sink(),
-                &SourceCapabilities::default(),
+                &tmds_only_source(),
                 &CableCapabilities::unconstrained(),
             ),
             &config,
@@ -470,7 +475,7 @@ fn with_extra_rule_accepts_a_rule_for_a_custom_warning_type() {
 fn negotiate_dedup_removes_identical_candidates() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
     let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
     let configs = NegotiatorBuilder::default()
@@ -535,15 +540,11 @@ fn compressed_configurations_are_on_frl_only() {
         None,
         Some(dsc),
     ));
-    let source = SourceCapabilities::new(
-        0,
-        HdmiForumFrl::Rate6Gbps4Lanes,
-        Some(DscCapabilities {
-            dsc_1p2: true,
-            max_slices: 4,
-            max_bpp_x16: 128,
-        }),
-    );
+    let source = SourceCapabilities {
+        max_frl_rate: Limit::Known(HdmiForumFrl::Rate6Gbps4Lanes),
+        dsc: Support::Yes(DscCapabilities::new(true, 4, 128)),
+        ..tmds_only_source()
+    };
 
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
@@ -562,30 +563,6 @@ fn compressed_configurations_are_on_frl_only() {
     assert!(!compressed.contains(&HdmiForumFrl::NotSupported));
 }
 
-/// A configuration cannot say compression on TMDS, so a custom engine that accepts such a
-/// candidate does not get it into the list.
-#[test]
-fn compression_on_tmds_is_dropped() {
-    let mode = VideoMode::new(1920, 1080, 60u32, false);
-    let sink = rgb8_sink();
-    let source = SourceCapabilities::default();
-    let negotiate = |dsc_enabled| {
-        NegotiatorBuilder::default()
-            .with_engine(AcceptAllEngine)
-            .with_enumerator(OneCandidate {
-                mode: mode.clone(),
-                dsc_enabled,
-            })
-            .negotiate(Inputs::new(
-                &sink,
-                &source,
-                &CableCapabilities::unconstrained(),
-            ))
-    };
-    assert_eq!(negotiate(false).len(), 1);
-    assert!(negotiate(true).is_empty());
-}
-
 /// The range is the default of the mode and encoding: limited for a CE mode on an HDMI sink,
 /// full on a DVI one.
 #[test]
@@ -599,7 +576,7 @@ fn the_range_follows_the_sinks_interface() {
             .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
             .negotiate(Inputs::new(
                 sink,
-                &SourceCapabilities::default(),
+                &tmds_only_source(),
                 &CableCapabilities::unconstrained(),
             ))[0]
             .resolved
@@ -638,7 +615,7 @@ fn the_range_follows_the_encoding() {
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
         .negotiate(Inputs::new(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::unconstrained(),
         ));
     let of = |encoding| {
@@ -649,28 +626,6 @@ fn the_range_follows_the_encoding() {
     };
     assert_eq!(of(ColorFormat::Rgb444), Some(SignalRange::Full));
     assert_eq!(of(ColorFormat::YCbCr444), Some(SignalRange::Limited));
-}
-
-/// Enumerator of one RGB 8-bit candidate on TMDS.
-struct OneCandidate {
-    mode: VideoMode,
-    dsc_enabled: bool,
-}
-
-impl CandidateEnumerator for OneCandidate {
-    type Iter<'a> = core::option::IntoIter<CandidateConfig<'a>>;
-
-    fn enumerate<'a>(&'a self, _: Inputs<'a>) -> Self::Iter<'a> {
-        Some(CandidateConfig {
-            mode: &self.mode,
-            declarations: crate::Declarations::of(&self.mode),
-            color_encoding: display_types::ColorFormat::Rgb444,
-            bit_depth: display_types::ColorBitDepth::Depth8,
-            frl_rate: display_types::cea861::HdmiForumFrl::NotSupported,
-            dsc_enabled: self.dsc_enabled,
-        })
-        .into_iter()
-    }
 }
 
 /// 4:2:2 is listed as deep as the sink takes it, though its own depth list only says that it
@@ -687,7 +642,7 @@ fn deep_ycbcr422_is_listed() {
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
         .negotiate(Inputs::new(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::unconstrained(),
         ))
         .iter()
@@ -731,7 +686,7 @@ fn a_dvi_sink_is_offered_rgb_8_bit_on_tmds() {
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
         .negotiate(Inputs::new(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::unconstrained(),
         ));
     assert_eq!(configs.len(), 1);
@@ -788,7 +743,7 @@ fn an_added_rule_reads_the_callers_rules() {
         declared(EstablishedTiming::M640x480At67),
     ])
     .0;
-    let source = SourceCapabilities::default();
+    let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
     let builder = NegotiatorBuilder::default().with_extra_rule(ReadsTheRules { refused: second });
     let inputs = Inputs::new(&sink, &source, &cable);

@@ -34,21 +34,31 @@ impl core::fmt::Display for Mhz {
 /// When a bandwidth check fails, this value tells the caller *which* end of the
 /// link is the bottleneck so they can suggest the right remediation:
 /// - [`Sink`][LimitSource::Sink] — the display's declared ceiling is too low.
+/// - [`SinkAssumed`][LimitSource::SinkAssumed] — the display's side binds, by a ceiling its
+///   EDID does not state.
 /// - [`Source`][LimitSource::Source] — the GPU or transmitter cannot drive the required rate.
 /// - [`Cable`][LimitSource::Cable] — the cable cannot carry the required bandwidth;
 ///   replacing it with a higher-rated cable may resolve the violation.
 ///
 /// When multiple parties share the same binding limit, `Cable` takes priority over
-/// `Source`, which takes priority over `Sink`, because cable replacement is the most
-/// actionable remediation.
+/// `Source`, which takes priority over `Sink`, and that over `SinkAssumed`, because cable
+/// replacement is the most actionable remediation.
+#[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LimitSource {
-    /// The sink is the binding constraint: a limit it declares, or one assumed where it
-    /// declares none, as
-    /// [`RuleOptions::unstated_hdmi_tmds_mhz`][crate::RuleOptions::unstated_hdmi_tmds_mhz]
-    /// sets for the TMDS rate.
+    /// The sink is the binding constraint, by a limit it declares. A sink that takes no FRL,
+    /// because it has no HDMI Forum block or is a DVI sink refused FRL, is named so too,
+    /// with a limit of `NotSupported`.
     Sink,
+    /// The sink is the binding constraint, by a TMDS rate its EDID does not state: the ceiling
+    /// of an HDMI sink that states no TMDS rate
+    /// ([`RuleOptions::unstated_hdmi_tmds_mhz`][crate::RuleOptions::unstated_hdmi_tmds_mhz]),
+    /// DVI's 165 MHz, the 340 MHz of
+    /// [`TmdsRateChoice::Nvidia`][crate::engine::checks::TmdsRateChoice::Nvidia] where
+    /// neither block states that number, and that of
+    /// [`ScdcRequirement::Above340Mhz`][crate::engine::checks::ScdcRequirement::Above340Mhz].
+    SinkAssumed,
     /// The source's declared capability is the binding constraint.
     Source,
     /// The cable's declared capability is the binding constraint.
@@ -59,9 +69,46 @@ impl core::fmt::Display for LimitSource {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             LimitSource::Sink => f.write_str("sink"),
+            LimitSource::SinkAssumed => f.write_str("assumed sink"),
             LimitSource::Source => f.write_str("source"),
             LimitSource::Cable => f.write_str("cable"),
         }
+    }
+}
+
+bitflags::bitflags! {
+    /// The limits of the source that a candidate depends on and the source does not state.
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct UnknownLimits: u8 {
+        /// The maximum TMDS character rate, for a candidate on TMDS.
+        const TMDS_RATE = 1 << 0;
+        /// The maximum FRL rate, for a candidate on FRL.
+        const FRL_RATE = 1 << 1;
+        /// Whether the source compresses, for a compressed candidate.
+        const DSC = 1 << 2;
+        /// The encodings and depths the source outputs, for anything but RGB at 8 bits.
+        const FORMATS = 1 << 3;
+    }
+}
+
+/// The limits in words, separated by commas.
+impl core::fmt::Display for UnknownLimits {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        const NAMES: [(UnknownLimits, &str); 4] = [
+            (UnknownLimits::TMDS_RATE, "maximum TMDS rate"),
+            (UnknownLimits::FRL_RATE, "maximum FRL rate"),
+            (UnknownLimits::DSC, "DSC support"),
+            (UnknownLimits::FORMATS, "output formats"),
+        ];
+        let mut separator = "";
+        for (limit, name) in NAMES {
+            if self.contains(limit) {
+                write!(f, "{separator}{name}")?;
+                separator = ", ";
+            }
+        }
+        Ok(())
     }
 }
 
@@ -142,7 +189,7 @@ pub enum Warning {
     )]
     FrlCapacityMarginal {
         /// The candidate's FRL rate.
-        rate: display_types::cea861::HdmiForumFrl,
+        rate: display_types::FrlRate,
         /// The assumptions that decide whether it fits.
         deciding: crate::frl::Assumptions,
         /// What the strict evaluation fails on.
@@ -154,9 +201,19 @@ pub enum Warning {
     #[error("FRL capacity at {rate:?} not verified: {reason}")]
     FrlCapacityUnverified {
         /// The candidate's FRL rate.
-        rate: display_types::cea861::HdmiForumFrl,
+        rate: display_types::FrlRate,
         /// What is missing.
         reason: crate::frl::FrlUnverified,
+    },
+
+    /// The candidate depends on a limit the source does not state, so it was not held to
+    /// it: the source may be unable to send this configuration.
+    ///
+    /// Reported by [`SourceUnknownCheck`][crate::engine::checks::SourceUnknownCheck].
+    #[error("not checked against the source, which does not state: {limits}")]
+    SourceUnknown {
+        /// The unstated limits the candidate depends on; never empty.
+        limits: UnknownLimits,
     },
 
     /// The sink's minimum refresh rate is above its maximum, so the range was not applied.
@@ -180,6 +237,15 @@ pub enum Warning {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum Violation {
+    /// The mode is interlaced, and the source outputs no interlaced modes.
+    #[error("interlaced mode; the source outputs none")]
+    InterlaceUnsupported,
+
+    /// The mode is a stereo timing, and the source does not signal 3D itself
+    /// ([`SourceCapabilities::stereo`][crate::SourceCapabilities::stereo]).
+    #[error("stereo timing; the source does not signal 3D")]
+    StereoUnsupported,
+
     /// Required pixel clock exceeds the sink's declared maximum.
     #[error("pixel clock {required_mhz} MHz exceeds {limit_source} limit of {limit_mhz} MHz")]
     PixelClockExceeded {
@@ -211,6 +277,14 @@ pub enum Violation {
         limit_source: LimitSource,
     },
 
+    /// The TMDS character rate is above 340 MHz, where the link is scrambled, and the source
+    /// cannot scramble.
+    #[error("TMDS rate {} MHz needs scrambling, which the source lacks", Mhz(*required_khz))]
+    ScramblingUnsupported {
+        /// The TMDS character rate in kHz, rounded up.
+        required_khz: u32,
+    },
+
     /// The candidate is on TMDS, which has no character rate for its encoding and depth: 6 or
     /// 14 bits, or YCbCr 4:2:2 at 16. A rate too large for a `u32` of kHz is reported so too.
     #[error(
@@ -228,7 +302,7 @@ pub enum Violation {
     #[error("FRL rate {requested:?} exceeds {limit_source} limit of {limit:?}")]
     FrlRateExceeded {
         /// The FRL rate requested by the candidate configuration.
-        requested: display_types::cea861::HdmiForumFrl,
+        requested: display_types::FrlRate,
         /// The effective ceiling imposed by the binding party.
         limit: display_types::cea861::HdmiForumFrl,
         /// Which party imposed the binding limit.
@@ -253,9 +327,21 @@ pub enum Violation {
     #[error("bit depth not supported by sink")]
     BitDepthUnsupported,
 
-    /// The candidate is compressed, and the sink or the source does not declare DSC, or it
-    /// is not on an FRL link, which is the only one compression is used on.
-    #[error("DSC needs sink and source support and an FRL link")]
+    /// The source does not output this encoding at this depth.
+    #[error(
+        "source does not output {color_encoding:?} at {} bits",
+        bit_depth.bits_per_primary()
+    )]
+    SourceFormatUnsupported {
+        /// The candidate's color encoding.
+        color_encoding: display_types::ColorFormat,
+        /// The candidate's bit depth.
+        bit_depth: display_types::ColorBitDepth,
+    },
+
+    /// The candidate is compressed, and the sink does not declare DSC, or the source states
+    /// that it lacks it.
+    #[error("DSC needs sink and source support")]
     DscUnsupported,
 
     /// The vertical refresh rate is outside the sink's declared range.
@@ -284,7 +370,7 @@ pub enum Violation {
     #[error("FRL rate {rate:?} cannot carry the timing: {shortfall}")]
     FrlCapacityExceeded {
         /// The candidate's FRL rate.
-        rate: display_types::cea861::HdmiForumFrl,
+        rate: display_types::FrlRate,
         /// The condition the strict evaluation failed.
         shortfall: crate::frl::FrlShortfall,
     },

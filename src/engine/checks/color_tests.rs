@@ -1,10 +1,10 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
-use crate::types::{CableCapabilities, CandidateConfig, Inputs, RuleOptions, SourceCapabilities};
+use crate::types::source::tmds_only_source;
+use crate::types::{CableCapabilities, CandidateConfig, Inputs, RuleOptions};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use display_types::Vic;
-use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, VideoMode};
 
 fn mode() -> VideoMode {
@@ -21,8 +21,7 @@ fn config<'a>(
         declarations: crate::Declarations::of(mode),
         color_encoding: encoding,
         bit_depth: depth,
-        frl_rate: HdmiForumFrl::NotSupported,
-        dsc_enabled: false,
+        link: display_types::LinkMode::Tmds,
     }
 }
 
@@ -30,11 +29,7 @@ fn check_encoding(sink: &SinkCapabilities, encoding: ColorFormat) -> Option<Viol
     let m = mode();
     ConstraintRule::<Violation>::check(
         &ColorEncodingCheck,
-        Inputs::new(
-            sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        ),
+        Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default()),
         &config(&m, encoding, ColorBitDepth::Depth8),
     )
 }
@@ -47,11 +42,7 @@ fn check_depth(
     let m = mode();
     ConstraintRule::<Violation>::check(
         &BitDepthCheck,
-        Inputs::new(
-            sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        ),
+        Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default()),
         &config(&m, encoding, depth),
     )
 }
@@ -166,11 +157,7 @@ fn ycbcr420_rejected_when_mode_absent_from_populated_lists() {
     };
     let result = ConstraintRule::<Violation>::check(
         &ColorEncodingCheck,
-        Inputs::new(
-            &sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        ),
+        Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default()),
         &config(&other_mode, ColorFormat::YCbCr420, ColorBitDepth::Depth8),
     );
     assert!(
@@ -347,12 +334,8 @@ fn ycbcr422_depths_by(sink: &SinkCapabilities, rule: Ycbcr422Depth) -> [bool; 4]
     .map(|depth| {
         ConstraintRule::<Violation>::check(
             &BitDepthCheck,
-            Inputs::new(
-                sink,
-                &SourceCapabilities::default(),
-                &CableCapabilities::default(),
-            )
-            .with_rules(&RuleOptions::new().with_ycbcr422_depth(rule)),
+            Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default())
+                .with_rules(&RuleOptions::new().with_ycbcr422_depth(rule)),
             &config(&m, ColorFormat::YCbCr422, depth),
         )
         .is_none()
@@ -440,17 +423,12 @@ fn ycbcr422_on_sd_interlaced_is_a_setting() {
             mode,
             encoding,
             ColorBitDepth::Depth8,
-            display_types::HdmiForumFrl::NotSupported,
-            false,
+            display_types::LinkMode::Tmds,
         );
         ConstraintRule::<Violation>::check(
             &ColorEncodingCheck,
-            Inputs::new(
-                &sink,
-                &SourceCapabilities::default(),
-                &CableCapabilities::default(),
-            )
-            .with_rules(&rules),
+            Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default())
+                .with_rules(&rules),
             &config,
         )
         .is_some()

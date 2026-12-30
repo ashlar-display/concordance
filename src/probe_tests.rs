@@ -3,6 +3,8 @@ use crate::engine::checks::{
     DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
     Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
+use crate::types::Limit;
+use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities};
 use alloc::string::ToString;
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap, HdmiVsdb, HdmiVsdbFlags};
@@ -18,8 +20,7 @@ fn config(mode: &'_ VideoMode, encoding: ColorFormat, depth: ColorBitDepth) -> C
         declarations: crate::Declarations::of(mode),
         color_encoding: encoding,
         bit_depth: depth,
-        frl_rate: HdmiForumFrl::NotSupported,
-        dsc_enabled: false,
+        link: display_types::LinkMode::Tmds,
     }
 }
 
@@ -45,11 +46,7 @@ fn probe(
     depth: ColorBitDepth,
 ) -> Result<(), alloc::vec::Vec<TaggedViolation<Violation>>> {
     is_config_viable(
-        Inputs::new(
-            sink,
-            &SourceCapabilities::default(),
-            &CableCapabilities::default(),
-        ),
+        Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default()),
         &config(mode, encoding, depth),
     )
     .map(|_| ())
@@ -193,8 +190,8 @@ fn under_both(
     rules: RuleOptions,
 ) -> [alloc::vec::Vec<alloc::string::String>; 2] {
     let source = SourceCapabilities {
-        max_frl_rate: HdmiForumFrl::Rate12Gbps4Lanes,
-        ..SourceCapabilities::default()
+        max_frl_rate: Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes),
+        ..tmds_only_source()
     };
     let cable = CableCapabilities::unconstrained();
     let inputs = Inputs::new(sink, &source, &cable);
@@ -349,7 +346,7 @@ fn the_probe_reads_the_scdc_requirement() {
     assert!(default.is_empty(), "{default:?}");
     assert_eq!(
         required,
-        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds sink limit of 340 MHz"]
+        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds assumed sink limit of 340 MHz"]
     );
 }
 
@@ -362,7 +359,7 @@ fn the_probe_reads_the_ceiling_of_a_sink_that_states_no_rate() {
     );
     assert_eq!(
         default,
-        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds sink limit of 340 MHz"]
+        ["[tmds_clock_ceiling] TMDS rate 594 MHz exceeds assumed sink limit of 340 MHz"]
     );
     assert!(unbounded.is_empty(), "{unbounded:?}");
 }
@@ -445,7 +442,10 @@ fn the_probe_reads_the_frl_rule_for_a_dvi_sink() {
     // 1080p60 with its blanking, on the slowest FRL rate.
     let timed = display_types::cea861::vic_to_mode(16).unwrap();
     let mut on_frl = rgb8(&timed);
-    on_frl.frl_rate = HdmiForumFrl::Rate3Gbps3Lanes;
+    on_frl.link = display_types::LinkMode::Frl {
+        rate: display_types::FrlRate::Rate3Gbps3Lanes,
+        dsc: None,
+    };
     let [default, as_stated] = under_both(
         &sink,
         &on_frl,

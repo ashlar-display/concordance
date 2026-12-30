@@ -2,9 +2,7 @@
 
 use alloc::vec::Vec;
 
-use display_types::{
-    DscConfig, FrlRate, LinkMode, ModeSource, ResolvedDisplayConfig, format_default_range,
-};
+use display_types::{ModeSource, ResolvedDisplayConfig, format_default_range};
 
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
@@ -146,7 +144,7 @@ where
     ///
     /// The rejection log contains one [`RejectedConfig`] entry for every candidate that
     /// failed the constraint engine, in enumeration order. Each entry records the same
-    /// five fields as [`CandidateConfig`] plus the violations that
+    /// fields as [`CandidateConfig`] plus the violations that
     /// caused the rejection.
     ///
     /// Use this in diagnostic tools or test harnesses where you need to explain why a
@@ -206,11 +204,6 @@ where
         for config in self.enumerator.enumerate(inputs) {
             match self.engine.check(inputs, &config) {
                 Ok(warnings) => {
-                    // The built-in DSC check refuses compression on TMDS first; only a custom
-                    // engine gets it this far, and it is dropped.
-                    let Some(link) = link_of(&config) else {
-                        continue;
-                    };
                     let mut trace = ReasoningTrace::new();
                     if let Some((rule, order)) = grouping {
                         trace.steps.push(DecisionStep::Grouped {
@@ -225,7 +218,7 @@ where
                             config.mode.clone(),
                             config.color_encoding,
                             config.bit_depth,
-                            link,
+                            config.link,
                             format_default_range(config.mode, config.color_encoding, interface),
                         ),
                         warnings: warnings.into_vec(),
@@ -244,8 +237,7 @@ where
                             mode: config.mode.clone(),
                             color_encoding: config.color_encoding,
                             bit_depth: config.bit_depth,
-                            frl_rate: config.frl_rate,
-                            dsc_enabled: config.dsc_enabled,
+                            link: config.link,
                             violations: violations.into_vec(),
                             sources: config
                                 .declarations
@@ -260,19 +252,6 @@ where
 
         let ranked = self.ranker.rank_for_sink(accepted, &self.policy, sink);
         (ranked, rejected)
-    }
-}
-
-/// The link `config` is sent on, or `None` for compression on TMDS, which a configuration
-/// cannot say.
-fn link_of(config: &CandidateConfig<'_>) -> Option<LinkMode> {
-    match FrlRate::try_from(config.frl_rate) {
-        Ok(rate) => Some(LinkMode::Frl {
-            rate,
-            dsc: config.dsc_enabled.then(DscConfig::new),
-        }),
-        Err(_) if config.dsc_enabled => None,
-        Err(_) => Some(LinkMode::Tmds),
     }
 }
 

@@ -148,9 +148,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Violation::TmdsClockExceeded` states its rate and limit in kHz**, as `required_khz` and
   `limit_khz`, which were `required_mhz` and `limit_mhz` with the rest cut off. The message
   still shows MHz, now with decimals where there are any: 340.001 MHz against a limit of 340.
+- **A candidate states its link**, as display-types' `LinkMode`. `CandidateConfig::link` and
+  `RejectedConfig::link` replace `frl_rate` and `dsc_enabled`, and `CandidateConfig::new`
+  takes the link as its last argument. A link compresses on FRL only, so a candidate can no
+  longer be compressed on TMDS; `Violation::DscUnsupported` is about the sink's and source's
+  declarations alone.
+
+  | 0.6.0                                     | Now                                                |
+  |-------------------------------------------|----------------------------------------------------|
+  | `HdmiForumFrl::NotSupported`, no DSC      | `LinkMode::Tmds`                                   |
+  | an FRL rate, `dsc_enabled` false          | `LinkMode::Frl { rate: FrlRate::..., dsc: None }`  |
+  | an FRL rate, `dsc_enabled` true           | `dsc: Some(DscConfig::new())`                      |
+
+- **The rates a violation or warning names on a candidate are `FrlRate`**, not `HdmiForumFrl`:
+  `FrlRateExceeded::requested`, `FrlCapacityExceeded::rate`, and the `rate` of
+  `FrlCapacityMarginal` and `FrlCapacityUnverified`. `FrlRateExceeded::limit` stays
+  `HdmiForumFrl`, since a limit can be no FRL at all. The names are the same, so a serialized
+  value and a message read as before.
+- **`SourceCapabilities` can say that a limit is unknown**, with `Limit` and `Support`, and
+  an unknown limit refuses nothing. **`Default` changed meaning**: it was a source with no
+  TMDS limit, no FRL and no DSC, and is now `unknown()`, which states nothing, so it is
+  offered FRL and compression where the sink and cable take them. State what your source
+  lacks.
+
+  | 0.6.0                              | Now                                                    |
+  |------------------------------------|--------------------------------------------------------|
+  | `new(tmds_khz, frl, dsc)`          | `new(tmds_khz, frl).with_dsc(...)`                     |
+  | `max_tmds_clock: khz`              | `max_tmds_clock_khz: Limit::Known(khz)`                |
+  | `max_tmds_clock: 0` (no limit)     | `Limit::Known(u32::MAX)`, or `Limit::Unknown`          |
+  | `max_frl_rate: rate`               | `max_frl_rate: Limit::Known(rate)`                     |
+  | `dsc: None`                        | `dsc: Support::No`                                     |
+  | `dsc: Some(caps)`                  | `dsc: Support::Yes(caps)`                              |
+  | (none)                             | `formats`, `scrambling`, `stereo`, `interlace`         |
+  | `Default`                          | `new(u32::MAX, HdmiForumFrl::NotSupported).with_dsc(Support::No)`, with `formats` as known |
+
+  A `max_tmds_clock_khz` of `Known(0)` is now a limit of 0, a source that sends no TMDS. The
+  cable's 0 still states no limit.
+- **A candidate that depends on a limit the source does not state carries
+  `Warning::SourceUnknown`**, from the new `SourceUnknownCheck` in `DEFAULT_CHECKS`. `new`
+  leaves `formats` and `dsc` unknown, so a source built with it alone warns on anything but
+  RGB at 8 bits, and on compression.
+- **A source that cannot output a mode refuses it.** `interlace` set to `false` refuses
+  interlaced modes (`Violation::InterlaceUnsupported`).
+- **Stereo timings are refused unless the source signals 3D.** A timing the sink declares as
+  stereo (`VideoMode::stereo`, or `type_ix_stereo` `Stereo`) was offered like any other; now
+  `Violation::StereoUnsupported` refuses it. Set `stereo` if your source adds the 3D
+  signalling itself, which no configuration carries.
+- **A source that cannot scramble** (`scrambling` `false`) refuses TMDS rates above 340 MHz
+  (`Violation::ScramblingUnsupported`).
+- **Known `formats` are a limit**: an encoding or depth they lack is refused with
+  `Violation::SourceFormatUnsupported`.
+- **A TMDS limit the sink's EDID does not state is `LimitSource::SinkAssumed`**, not `Sink`:
+  the ceiling of an HDMI sink that states none, DVI's 165 MHz, the 340 MHz of
+  `TmdsRateChoice::Nvidia` where neither block states that number, and that of
+  `ScdcRequirement::Above340Mhz`. The message says "assumed sink limit". `LimitSource` is
+  `#[non_exhaustive]`, so a `match` on it needs a wildcard arm.
 
 ### Added
 
+- `InterlaceCheck`, `StereoCheck`, `ScramblingCheck` and `SourceFormatCheck`.
+- `Limit`, `Support`, `UnknownLimits` and `SourceUnknownCheck`; `SourceCapabilities::unknown`
+  and its `with_*` methods; `DscCapabilities::new`.
 - `sink_capabilities_from_display_with` and `SinkConversion`, the conversion's choices:
   `ycbcr_flags` (`YcbcrFlagsRevision`), from which CTA extension revision the YCbCr flags are
   read, from 2 by default; and `color_depth` (`ColorDepthSource`), the base block's by
@@ -171,7 +229,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`Ycbcr422Depth`) and `dvi_frl` (`DviFrl`).
 - With the `serde` feature, `RuleOptions` and the types of its settings serialize, as do
   `SinkConversion`, `YcbcrFlagsRevision` and `ColorDepthSource`; a field absent from the data
-  of `RuleOptions` or `SinkConversion` takes its default.
+  of `RuleOptions`, `SinkConversion` or `SourceCapabilities` takes its default, which for a
+  source's limit is unknown.
 - `SinkCapabilities::edid_version`, `base_depth` and `interface`.
 - `Violation::NoTmdsRate`.
 

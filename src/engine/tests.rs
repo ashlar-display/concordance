@@ -1,5 +1,6 @@
 use super::*;
 use crate::output::warning::Violation;
+use alloc::format;
 
 /// `Clone::clone` must compile and produce an engine that behaves identically
 /// to the original. Calling it exercises the hand-written `Clone` impl that
@@ -27,5 +28,15 @@ fn debug_lists_rule_names() {
     assert!(
         output.contains("frl_ceiling"),
         "expected 'frl_ceiling' in debug output, got: {output}"
+    );
+}
+
+#[test]
+fn the_default_rules_run_in_this_order() {
+    assert_eq!(
+        format!("{:?}", DefaultConstraintEngine::default()),
+        "[\"interlace\", \"stereo\", \"frl_ceiling\", \"refresh_rate_range\", \
+         \"pixel_clock_ceiling\", \"tmds_clock_ceiling\", \"scrambling\", \"color_encoding\", \
+         \"bit_depth\", \"source_format\", \"dsc\", \"frl_capacity\", \"source_unknown\"]"
     );
 }

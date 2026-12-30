@@ -10,11 +10,11 @@ use std::fs;
 use std::path::Path;
 
 use concordance::{
-    CableCapabilities, Inputs, NegotiatorBuilder, SinkBuildWarning, SourceCapabilities,
-    sink_capabilities_from_display,
+    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SinkBuildWarning, SourceCapabilities,
+    Support, sink_capabilities_from_display,
 };
-use display_types::LinkMode;
 use display_types::cea861::HdmiForumFrl;
+use display_types::{ColorBitDepth, ColorBitDepths, ColorCapabilities, LinkMode};
 use piaf::{ExtensionLibrary, capabilities_from_edid, parse_edid};
 
 // ---------------------------------------------------------------------------
@@ -25,12 +25,19 @@ use piaf::{ExtensionLibrary, capabilities_from_edid, parse_edid};
 // ---------------------------------------------------------------------------
 
 fn source_profile() -> SourceCapabilities {
-    let mut s = SourceCapabilities::default();
-    // 600 MHz — the HDMI 2.1 TMDS ceiling.
-    s.max_tmds_clock = 600_000;
-    // Full 48 Gbps FRL capability.
-    s.max_frl_rate = HdmiForumFrl::Rate12Gbps4Lanes;
-    s
+    // Every encoding at 8, 10 and 12 bits.
+    let depths = ColorBitDepths::BPC_8
+        .with(ColorBitDepth::Depth10)
+        .with(ColorBitDepth::Depth12);
+    let mut formats = ColorCapabilities::default();
+    formats.rgb444 = depths;
+    formats.ycbcr444 = depths;
+    formats.ycbcr422 = depths;
+    formats.ycbcr420 = depths;
+    // 600 MHz on TMDS, the full 48 Gbps on FRL, no DSC.
+    SourceCapabilities::new(600_000, HdmiForumFrl::Rate12Gbps4Lanes)
+        .with_formats(Limit::Known(formats))
+        .with_dsc(Support::No)
 }
 
 fn main() {

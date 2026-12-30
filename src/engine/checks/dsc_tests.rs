@@ -1,15 +1,25 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
+use crate::types::Support;
 use crate::types::source::DscCapabilities;
+use crate::types::source::tmds_only_source;
 use crate::types::{
     CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities,
 };
 use display_types::cea861::{HdmiDscMaxSlices, HdmiForumDsc, HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
+use display_types::{DscConfig, FrlRate, LinkMode};
 
 fn mode() -> VideoMode {
     VideoMode::new(3840, 2160, 60u16, false)
+}
+
+fn link(rate: FrlRate, dsc_enabled: bool) -> LinkMode {
+    LinkMode::Frl {
+        rate,
+        dsc: dsc_enabled.then(DscConfig::new),
+    }
 }
 
 fn config_dsc(mode: &VideoMode, dsc_enabled: bool) -> CandidateConfig<'_> {
@@ -18,19 +28,18 @@ fn config_dsc(mode: &VideoMode, dsc_enabled: bool) -> CandidateConfig<'_> {
         declarations: crate::Declarations::of(mode),
         color_encoding: ColorFormat::Rgb444,
         bit_depth: ColorBitDepth::Depth8,
-        frl_rate: HdmiForumFrl::Rate12Gbps4Lanes,
-        dsc_enabled,
+        link: link(FrlRate::Rate12Gbps4Lanes, dsc_enabled),
     }
 }
 
 fn dsc_source() -> SourceCapabilities {
     SourceCapabilities {
-        dsc: Some(DscCapabilities {
+        dsc: Support::Yes(DscCapabilities {
             dsc_1p2: true,
             max_slices: 4,
             max_bpp_x16: 128,
         }),
-        ..Default::default()
+        ..tmds_only_source()
     }
 }
 
@@ -97,14 +106,7 @@ fn check(
 #[test]
 fn dsc_disabled_always_passes() {
     // DSC disabled: passes even with no DSC support anywhere.
-    assert!(
-        check(
-            &SinkCapabilities::default(),
-            &SourceCapabilities::default(),
-            false
-        )
-        .is_none()
-    );
+    assert!(check(&SinkCapabilities::default(), &tmds_only_source(), false).is_none());
 }
 
 #[test]
@@ -112,34 +114,38 @@ fn dsc_enabled_both_supported_passes() {
     assert!(check(&dsc_sink(), &dsc_source(), true).is_none());
 }
 
+/// A candidate on TMDS has no compression, and is none of this rule's concern.
 #[test]
-fn dsc_without_an_frl_rate_rejected() {
-    // Both ends declare DSC, but compression is used on an FRL link only.
+fn a_tmds_candidate_passes_without_any_dsc_support() {
     let m = mode();
     let config = CandidateConfig {
-        frl_rate: HdmiForumFrl::NotSupported,
-        ..config_dsc(&m, true)
+        link: LinkMode::Tmds,
+        ..config_dsc(&m, false)
     };
     let violation: Option<Violation> = DscCheck.check(
-        Inputs::new(&dsc_sink(), &dsc_source(), &CableCapabilities::default()),
+        Inputs::new(
+            &SinkCapabilities::default(),
+            &tmds_only_source(),
+            &CableCapabilities::default(),
+        ),
         &config,
     );
-    assert!(matches!(violation, Some(Violation::DscUnsupported)));
+    assert!(violation.is_none());
 }
 
 #[test]
 fn dsc_accepted_on_every_frl_rate() {
     let m = mode();
     for frl_rate in [
-        HdmiForumFrl::Rate3Gbps3Lanes,
-        HdmiForumFrl::Rate6Gbps3Lanes,
-        HdmiForumFrl::Rate6Gbps4Lanes,
-        HdmiForumFrl::Rate8Gbps4Lanes,
-        HdmiForumFrl::Rate10Gbps4Lanes,
-        HdmiForumFrl::Rate12Gbps4Lanes,
+        FrlRate::Rate3Gbps3Lanes,
+        FrlRate::Rate6Gbps3Lanes,
+        FrlRate::Rate6Gbps4Lanes,
+        FrlRate::Rate8Gbps4Lanes,
+        FrlRate::Rate10Gbps4Lanes,
+        FrlRate::Rate12Gbps4Lanes,
     ] {
         let config = CandidateConfig {
-            frl_rate,
+            link: link(frl_rate, true),
             ..config_dsc(&m, true)
         };
         let violation: Option<Violation> = DscCheck.check(
@@ -153,7 +159,7 @@ fn dsc_accepted_on_every_frl_rate() {
 #[test]
 fn dsc_enabled_source_missing_rejected() {
     assert!(matches!(
-        check(&dsc_sink(), &SourceCapabilities::default(), true),
+        check(&dsc_sink(), &tmds_only_source(), true),
         Some(Violation::DscUnsupported)
     ));
 }
@@ -169,9 +175,30 @@ fn dsc_enabled_sink_missing_rejected() {
 #[test]
 fn dsc_enabled_both_missing_rejected() {
     assert!(matches!(
+        check(&SinkCapabilities::default(), &tmds_only_source(), true),
+        Some(Violation::DscUnsupported)
+    ));
+}
+
+/// Unknown DSC refuses nothing; DSC the source says it lacks, or has without DSC 1.2, does.
+#[test]
+fn only_a_known_lack_of_dsc_rejects() {
+    let source = |dsc| SourceCapabilities::unknown().with_dsc(dsc);
+    assert!(check(&dsc_sink(), &source(Support::Unknown), true).is_none());
+    for dsc in [
+        Support::No,
+        Support::Yes(DscCapabilities::new(false, 4, 128)),
+    ] {
+        assert!(matches!(
+            check(&dsc_sink(), &source(dsc), true),
+            Some(Violation::DscUnsupported)
+        ));
+    }
+    // The sink's own declaration is still needed.
+    assert!(matches!(
         check(
             &SinkCapabilities::default(),
-            &SourceCapabilities::default(),
+            &source(Support::Unknown),
             true
         ),
         Some(Violation::DscUnsupported)

@@ -1,11 +1,14 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
+use crate::types::Limit;
+use crate::types::source::tmds_only_source;
 use crate::types::{
     CableCapabilities, CandidateConfig, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities,
 };
 use display_types::cea861::{HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
+use display_types::{DscConfig, FrlRate, LinkMode};
 
 fn mode() -> VideoMode {
     VideoMode::new(3840, 2160, 60u16, false)
@@ -103,8 +106,8 @@ fn sink_with_dsc_frl(max_frl_rate: HdmiForumFrl, dsc_frl_rate: HdmiForumFrl) -> 
 
 fn source_with_frl(max_frl_rate: HdmiForumFrl) -> SourceCapabilities {
     SourceCapabilities {
-        max_frl_rate,
-        ..Default::default()
+        max_frl_rate: Limit::Known(max_frl_rate),
+        ..tmds_only_source()
     }
 }
 
@@ -113,6 +116,15 @@ fn cable_with_frl(max_frl_rate: HdmiForumFrl) -> CableCapabilities {
         max_frl_rate,
         ..CableCapabilities::unconstrained()
     }
+}
+
+/// The link at `frl_rate`, TMDS for [`HdmiForumFrl::NotSupported`], which is never
+/// compressed.
+fn link(frl_rate: HdmiForumFrl, dsc_enabled: bool) -> LinkMode {
+    FrlRate::try_from(frl_rate).map_or(LinkMode::Tmds, |rate| LinkMode::Frl {
+        rate,
+        dsc: dsc_enabled.then(DscConfig::new),
+    })
 }
 
 fn check(
@@ -140,8 +152,7 @@ fn check_dsc(
             declarations: crate::Declarations::of(&m),
             color_encoding: display_types::ColorFormat::Rgb444,
             bit_depth: display_types::ColorBitDepth::Depth8,
-            frl_rate,
-            dsc_enabled,
+            link: link(frl_rate, dsc_enabled),
         },
     )
 }
@@ -153,7 +164,7 @@ fn tmds_candidate_skips_check() {
     assert!(
         check(
             &sink,
-            &SourceCapabilities::default(),
+            &tmds_only_source(),
             &CableCapabilities::default(),
             HdmiForumFrl::NotSupported
         )
@@ -371,7 +382,7 @@ fn frl_rate_exceeded_carries_correct_rates() {
     assert!(matches!(
         result,
         Some(Violation::FrlRateExceeded {
-            requested: HdmiForumFrl::Rate8Gbps4Lanes,
+            requested: FrlRate::Rate8Gbps4Lanes,
             limit: HdmiForumFrl::Rate6Gbps3Lanes,
             ..
         })
@@ -422,8 +433,7 @@ fn a_dvi_sink_has_no_frl() {
             &mode,
             ColorFormat::Rgb444,
             ColorBitDepth::Depth8,
-            rate,
-            false,
+            link(rate, false),
         );
         ConstraintRule::<Violation>::check(
             &FrlCeilingCheck,
@@ -452,9 +462,40 @@ fn a_dvi_sink_has_no_frl() {
             &VideoMode::new(3840, 2160, 60u16, false),
             ColorFormat::Rgb444,
             ColorBitDepth::Depth8,
-            HdmiForumFrl::Rate6Gbps3Lanes,
-            false,
+            link(HdmiForumFrl::Rate6Gbps3Lanes, false),
         ),
     );
     assert!(allows_6.is_some());
+}
+
+#[test]
+fn an_unknown_source_rate_limits_nothing() {
+    let sink = sink_with_frl(HdmiForumFrl::Rate12Gbps4Lanes);
+    let cable = CableCapabilities::unconstrained();
+    let unknown = SourceCapabilities::unknown();
+    assert!(check(&sink, &unknown, &cable, HdmiForumFrl::Rate12Gbps4Lanes).is_none());
+
+    // The sink's and the cable's still hold, and are what is named.
+    let sink = sink_with_frl(HdmiForumFrl::Rate6Gbps3Lanes);
+    assert!(matches!(
+        check(&sink, &unknown, &cable, HdmiForumFrl::Rate8Gbps4Lanes),
+        Some(Violation::FrlRateExceeded {
+            limit: HdmiForumFrl::Rate6Gbps3Lanes,
+            limit_source: crate::output::warning::LimitSource::Sink,
+            ..
+        })
+    ));
+    assert!(matches!(
+        check(
+            &sink_with_frl(HdmiForumFrl::Rate12Gbps4Lanes),
+            &unknown,
+            &cable_with_frl(HdmiForumFrl::Rate3Gbps3Lanes),
+            HdmiForumFrl::Rate6Gbps3Lanes,
+        ),
+        Some(Violation::FrlRateExceeded {
+            limit: HdmiForumFrl::Rate3Gbps3Lanes,
+            limit_source: crate::output::warning::LimitSource::Cable,
+            ..
+        })
+    ));
 }

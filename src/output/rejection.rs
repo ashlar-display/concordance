@@ -2,8 +2,7 @@
 
 use alloc::vec::Vec;
 
-use display_types::cea861::HdmiForumFrl;
-use display_types::{ColorBitDepth, ColorFormat, ModeSource, VideoMode};
+use display_types::{ColorBitDepth, ColorFormat, LinkMode, ModeSource, VideoMode};
 
 use crate::output::warning::Violation;
 
@@ -12,7 +11,7 @@ use crate::output::warning::Violation;
 ///
 /// `RejectedConfig` is produced by
 /// [`NegotiatorBuilder::negotiate_with_log`][crate::NegotiatorBuilder::negotiate_with_log].
-/// It records the mode, color encoding, bit depth, FRL tier and DSC flag of the
+/// It records the mode, color encoding, bit depth and link of the
 /// [`CandidateConfig`][crate::CandidateConfig], the violations returned by the constraint
 /// engine, and the sources of the mode's declarations.
 ///
@@ -30,11 +29,8 @@ pub struct RejectedConfig<V = Violation> {
     /// Color bit depth per channel of the rejected candidate.
     pub bit_depth: ColorBitDepth,
 
-    /// FRL rate tier, or [`HdmiForumFrl::NotSupported`] for TMDS transport.
-    pub frl_rate: HdmiForumFrl,
-
-    /// Whether Display Stream Compression was enabled for the rejected candidate.
-    pub dsc_enabled: bool,
+    /// The link of the rejected candidate.
+    pub link: LinkMode,
 
     /// The violations that caused this candidate to be rejected.
     pub violations: Vec<V>,

@@ -1,0 +1,195 @@
+conversion warnings:
+
+rejections by first rule:
+color_encoding 627
+frl_capacity 274
+tmds_clock_ceiling 85
+
+best_quality: 2206
+3840x2160p 60.000 594000 rgb 12 frl6x4 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 rgb 10 frl6x4 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 rgb 8 tmds limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 rgb 8 frl6x3 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 rgb 8 frl6x4 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc444 12 frl6x4 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc444 10 frl6x4 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc444 8 tmds limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc444 8 frl6x3 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc444 8 frl6x4 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc422 12 tmds limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc422 12 frl6x3 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc422 12 frl6x4 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc422 10 tmds limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc422 10 frl6x3 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc422 10 frl6x4 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc422 8 tmds limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc422 8 frl6x3 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc422 8 frl6x4 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 120.000 1188000 ycc420 12 frl6x4 limited aspect=16:9 [svd:2:2:v118]
+3840x2160p 120.000 1188000 ycc420 10 frl6x4 limited aspect=16:9 [svd:2:2:v118]
+3840x2160p 120.000 1188000 ycc420 8 tmds limited aspect=16:9 [svd:2:2:v118]
+3840x2160p 120.000 1188000 ycc420 8 frl6x3 limited aspect=16:9 [svd:2:2:v118]
+3840x2160p 120.000 1188000 ycc420 8 frl6x4 limited aspect=16:9 [svd:2:2:v118]
+3840x2160p 100.000 1188000 ycc420 12 frl6x4 limited aspect=16:9 [svd:2:3:v117]
+3840x2160p 100.000 1188000 ycc420 10 frl6x3 limited aspect=16:9 [svd:2:3:v117]
+3840x2160p 100.000 1188000 ycc420 10 frl6x4 limited aspect=16:9 [svd:2:3:v117]
+3840x2160p 100.000 1188000 ycc420 8 tmds limited aspect=16:9 [svd:2:3:v117]
+3840x2160p 100.000 1188000 ycc420 8 frl6x3 limited aspect=16:9 [svd:2:3:v117]
+3840x2160p 100.000 1188000 ycc420 8 frl6x4 limited aspect=16:9 [svd:2:3:v117]
+3840x2160p 60.000 594000 ycc420 12 tmds limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc420 12 frl6x3 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc420 12 frl6x4 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc420 10 tmds limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc420 10 frl6x3 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc420 10 frl6x4 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc420 8 tmds limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc420 8 frl3x3 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc420 8 frl6x3 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 60.000 594000 ycc420 8 frl6x4 limited [dtd:0:0 svd:2:0:v97]
+3840x2160p 50.000 594000 rgb 12 frl6x4 limited aspect=16:9 [svd:2:1:v96]
+3840x2160p 50.000 594000 rgb 10 frl6x4 limited aspect=16:9 [svd:2:1:v96]
+3840x2160p 50.000 594000 rgb 8 tmds limited aspect=16:9 [svd:2:1:v96]
+3840x2160p 50.000 594000 rgb 8 frl6x3 limited aspect=16:9 [svd:2:1:v96]
+3840x2160p 50.000 594000 rgb 8 frl6x4 limited aspect=16:9 [svd:2:1:v96]
+3840x2160p 30.000 297000 rgb 12 tmds limited aspect=16:9 [svd:2:23:v95]
+3840x2160p 30.000 297000 rgb 12 frl6x3 limited aspect=16:9 [svd:2:23:v95]
+3840x2160p 30.000 297000 rgb 12 frl6x4 limited aspect=16:9 [svd:2:23:v95]
+3840x2160p 30.000 297000 rgb 10 tmds limited aspect=16:9 [svd:2:23:v95]
+3840x2160p 30.000 297000 rgb 10 frl6x3 limited aspect=16:9 [svd:2:23:v95]
+3840x2160p 30.000 297000 rgb 10 frl6x4 limited aspect=16:9 [svd:2:23:v95]
+3840x2160p 30.000 297000 rgb 8 tmds limited aspect=16:9 [svd:2:23:v95]
+3840x2160p 30.000 297000 rgb 8 frl3x3 limited aspect=16:9 [svd:2:23:v95]
+3840x2160p 30.000 297000 rgb 8 frl6x3 limited aspect=16:9 [svd:2:23:v95]
+3840x2160p 30.000 297000 rgb 8 frl6x4 limited aspect=16:9 [svd:2:23:v95]
+3840x2160p 25.000 297000 rgb 12 tmds limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 rgb 12 frl6x3 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 rgb 12 frl6x4 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 rgb 10 tmds limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 rgb 10 frl6x3 limited aspect=16:9 [svd:2:22:v94]
+... 2146 more
+
+best_performance: 2206
+3840x2160p 143.988 1332750 rgb 12 frl3x3+dsc full aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc
+3840x2160p 143.988 1332750 rgb 12 frl6x3+dsc full aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc
+3840x2160p 143.988 1332750 rgb 12 frl6x4+dsc full aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc
+3840x2160p 143.988 1332750 ycc444 12 frl3x3+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc
+3840x2160p 143.988 1332750 ycc444 12 frl6x3+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc
+3840x2160p 143.988 1332750 ycc444 12 frl6x4+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc
+3840x2160p 143.988 1332750 ycc422 12 frl3x3+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc
+3840x2160p 143.988 1332750 ycc422 12 frl6x3+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc
+3840x2160p 143.988 1332750 ycc422 12 frl6x4+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc
+3840x2160p 143.988 1332750 rgb 10 frl3x3+dsc full aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc
+3840x2160p 143.988 1332750 rgb 10 frl6x3+dsc full aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc
+3840x2160p 143.988 1332750 rgb 10 frl6x4+dsc full aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc
+3840x2160p 143.988 1332750 ycc444 10 frl3x3+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc
+3840x2160p 143.988 1332750 ycc444 10 frl6x3+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc
+3840x2160p 143.988 1332750 ycc444 10 frl6x4+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc
+3840x2160p 143.988 1332750 ycc422 10 frl3x3+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc
+3840x2160p 143.988 1332750 ycc422 10 frl6x3+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc
+3840x2160p 143.988 1332750 ycc422 10 frl6x4+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc
+3840x2160p 143.988 1332750 rgb 8 frl3x3+dsc full aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc
+3840x2160p 143.988 1332750 rgb 8 frl6x3+dsc full aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc
+3840x2160p 143.988 1332750 rgb 8 frl6x4+dsc full aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc
+3840x2160p 143.988 1332750 ycc444 8 frl3x3+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc
+3840x2160p 143.988 1332750 ycc444 8 frl6x3+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc
+3840x2160p 143.988 1332750 ycc444 8 frl6x4+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc
+3840x2160p 143.988 1332750 ycc422 8 frl3x3+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc
+3840x2160p 143.988 1332750 ycc422 8 frl6x3+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc
+3840x2160p 143.988 1332750 ycc422 8 frl6x4+dsc limited aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc
+3840x2160p 120.000 1188000 rgb 12 frl3x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc
+3840x2160p 120.000 1188000 rgb 12 frl6x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc
+3840x2160p 120.000 1188000 rgb 12 frl6x4+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc
+3840x2160p 120.000 1188000 ycc444 12 frl3x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc
+3840x2160p 120.000 1188000 ycc444 12 frl6x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc
+3840x2160p 120.000 1188000 ycc444 12 frl6x4+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc
+3840x2160p 120.000 1188000 ycc422 12 frl3x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc
+3840x2160p 120.000 1188000 ycc422 12 frl6x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc
+3840x2160p 120.000 1188000 ycc422 12 frl6x4+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc
+3840x2160p 120.000 1188000 ycc420 12 frl3x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc
+3840x2160p 120.000 1188000 ycc420 12 frl6x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc
+3840x2160p 120.000 1188000 ycc420 12 frl6x4 limited aspect=16:9 [svd:2:2:v118]
+3840x2160p 120.000 1188000 ycc420 12 frl6x4+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc
+3840x2160p 120.000 1188000 rgb 10 frl3x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc
+3840x2160p 120.000 1188000 rgb 10 frl6x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc
+3840x2160p 120.000 1188000 rgb 10 frl6x4+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc
+3840x2160p 120.000 1188000 ycc444 10 frl3x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc
+3840x2160p 120.000 1188000 ycc444 10 frl6x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc
+3840x2160p 120.000 1188000 ycc444 10 frl6x4+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc
+3840x2160p 120.000 1188000 ycc422 10 frl3x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc
+3840x2160p 120.000 1188000 ycc422 10 frl6x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc
+3840x2160p 120.000 1188000 ycc422 10 frl6x4+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc
+3840x2160p 120.000 1188000 ycc420 10 frl3x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc
+3840x2160p 120.000 1188000 ycc420 10 frl6x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc
+3840x2160p 120.000 1188000 ycc420 10 frl6x4 limited aspect=16:9 [svd:2:2:v118]
+3840x2160p 120.000 1188000 ycc420 10 frl6x4+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc
+3840x2160p 120.000 1188000 rgb 8 frl3x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc
+3840x2160p 120.000 1188000 rgb 8 frl6x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc
+3840x2160p 120.000 1188000 rgb 8 frl6x4+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc
+3840x2160p 120.000 1188000 ycc444 8 frl3x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc
+3840x2160p 120.000 1188000 ycc444 8 frl6x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc
+3840x2160p 120.000 1188000 ycc444 8 frl6x4+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc
+3840x2160p 120.000 1188000 ycc422 8 frl3x3+dsc limited aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc
+... 2146 more
+
+power_saving: 2206
+3840x2160p 24.000 297000 ycc422 8 tmds limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc422 8 frl3x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc422 8 frl6x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc422 8 frl6x4 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc444 8 tmds limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc444 8 frl3x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc444 8 frl6x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc444 8 frl6x4 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 rgb 8 tmds limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 rgb 8 frl3x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 rgb 8 frl6x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 rgb 8 frl6x4 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc422 10 tmds limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc422 10 frl3x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc422 10 frl6x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc422 10 frl6x4 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc444 10 tmds limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc444 10 frl6x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc444 10 frl6x4 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 rgb 10 tmds limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 rgb 10 frl6x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 rgb 10 frl6x4 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc422 12 tmds limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc422 12 frl3x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc422 12 frl6x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc422 12 frl6x4 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc444 12 tmds limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc444 12 frl6x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 ycc444 12 frl6x4 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 rgb 12 tmds limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 rgb 12 frl6x3 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 24.000 297000 rgb 12 frl6x4 limited aspect=16:9 [svd:2:21:v93]
+3840x2160p 25.000 297000 ycc422 8 tmds limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc422 8 frl3x3 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc422 8 frl6x3 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc422 8 frl6x4 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc444 8 tmds limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc444 8 frl3x3 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc444 8 frl6x3 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc444 8 frl6x4 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 rgb 8 tmds limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 rgb 8 frl3x3 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 rgb 8 frl6x3 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 rgb 8 frl6x4 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc422 10 tmds limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc422 10 frl3x3 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc422 10 frl6x3 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc422 10 frl6x4 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc444 10 tmds limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc444 10 frl6x3 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc444 10 frl6x4 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 rgb 10 tmds limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 rgb 10 frl6x3 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 rgb 10 frl6x4 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc422 12 tmds limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc422 12 frl3x3 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc422 12 frl6x3 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc422 12 frl6x4 limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc444 12 tmds limited aspect=16:9 [svd:2:22:v94]
+3840x2160p 25.000 297000 ycc444 12 frl6x3 limited aspect=16:9 [svd:2:22:v94]
+... 2146 more

@@ -1,3 +1,4 @@
+use display_types::LinkMode;
 use display_types::cea861::HdmiForumFrl;
 
 use crate::diagnostic::Diagnostic;
@@ -49,7 +50,7 @@ pub enum DviFrl {
 /// Checks that the requested FRL rate does not exceed the ceiling imposed by
 /// the sink, source, and cable.
 ///
-/// TMDS candidates (`frl_rate == NotSupported`) are not subject to this check.
+/// TMDS candidates are not subject to this check.
 /// A sink without an HF-SCDB declares no FRL support and imposes a ceiling of 0, as does a
 /// [DVI sink][SinkCapabilities::interface] unless
 /// [`RuleOptions::dvi_frl`][crate::RuleOptions::dvi_frl] says otherwise.
@@ -76,18 +77,18 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
             cable,
             rules,
         } = inputs;
-        if config.frl_rate == HdmiForumFrl::NotSupported {
+        let LinkMode::Frl { rate, dsc } = config.link else {
             return None;
-        }
+        };
 
-        let requested = frl_tier(config.frl_rate);
+        let requested = frl_tier(rate.into());
 
         let sink_rate = sink
             .hdmi_forum
             .as_ref()
             .filter(|_| !sink.is_dvi() || rules.dvi_frl == DviFrl::AsStated)
             .map_or(HdmiForumFrl::NotSupported, |hf| {
-                if config.dsc_enabled {
+                if dsc.is_some() {
                     // DSC transport has its own FRL ceiling declared separately from the
                     // non-DSC maximum. If the sink has no DSC section, DscCheck will reject
                     // the candidate; treat the ceiling as 0 here for a consistent safe result.
@@ -98,29 +99,32 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
                     hf.max_frl_rate
                 }
             });
-        let source_rate = source.max_frl_rate;
+        // An unknown source rate limits nothing.
+        let source_rate = source.max_frl_rate.known();
         let cable_rate = cable.max_frl_rate;
 
         let sink_max = frl_tier(sink_rate);
-        let source_max = frl_tier(source_rate);
+        let source_max = source_rate.map(frl_tier);
         let cable_max = frl_tier(cable_rate);
 
-        let effective_max = sink_max.min(source_max).min(cable_max);
+        let other_max = sink_max.min(cable_max);
+        let effective_max = source_max.map_or(other_max, |max| max.min(other_max));
 
         if requested > effective_max {
             use crate::output::warning::LimitSource;
             // Cable takes priority over source over sink when multiple parties share
             // the binding limit — cable replacement is the most actionable fix.
+            let binding_source = source_rate.filter(|_| source_max == Some(effective_max));
             let (limit, limit_source) = if cable_max == effective_max {
                 (cable_rate, LimitSource::Cable)
-            } else if source_max == effective_max {
+            } else if let Some(source_rate) = binding_source {
                 (source_rate, LimitSource::Source)
             } else {
                 (sink_rate, LimitSource::Sink)
             };
             Some(
                 Violation::FrlRateExceeded {
-                    requested: config.frl_rate,
+                    requested: rate,
                     limit,
                     limit_source,
                 }
@@ -175,10 +179,10 @@ impl FrlCapacityCheck {
         inputs: Inputs<'_>,
         config: &CandidateConfig<'_>,
     ) -> Option<Result<FrlCapacityReport, FrlUnverified>> {
-        if config.frl_rate == HdmiForumFrl::NotSupported {
+        let LinkMode::Frl { rate, dsc } = config.link else {
             return None;
-        }
-        if config.dsc_enabled {
+        };
+        if dsc.is_some() {
             return Some(Err(FrlUnverified::Dsc));
         }
         // Unknown audio (`None`, or no alloc): the video is checked without audio, and
@@ -187,7 +191,7 @@ impl FrlCapacityCheck {
         Some(
             FrlCapacityInput::from_mode(
                 config.mode,
-                config.frl_rate,
+                rate.into(),
                 config.color_encoding,
                 config.bit_depth,
                 audio,
@@ -208,13 +212,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCapacityCheck {
             return None;
         }
         let shortfall = report.strict.result.err()?;
-        Some(
-            Violation::FrlCapacityExceeded {
-                rate: config.frl_rate,
-                shortfall,
-            }
-            .into(),
-        )
+        let LinkMode::Frl { rate, .. } = config.link else {
+            return None;
+        };
+        Some(Violation::FrlCapacityExceeded { rate, shortfall }.into())
     }
 
     fn warnings(
@@ -224,7 +225,9 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCapacityCheck {
         warn: &mut dyn FnMut(Warning),
     ) {
         let Inputs { sink, .. } = inputs;
-        let rate = config.frl_rate;
+        let LinkMode::Frl { rate, .. } = config.link else {
+            return;
+        };
         let report = match Self::report(inputs, config) {
             None => return,
             Some(Err(reason)) => {

@@ -33,7 +33,9 @@ pub struct CableCapabilities {
     /// A cable may be the binding constraint even when both source and sink are HDMI 2.1.
     pub max_frl_rate: HdmiForumFrl,
 
-    /// Maximum TMDS clock rate the cable can carry, in kHz.
+    /// Maximum TMDS clock rate the cable can carry, in kHz. A 0 states no limit, unlike a
+    /// known 0 of
+    /// [`SourceCapabilities::max_tmds_clock_khz`][crate::SourceCapabilities::max_tmds_clock_khz].
     pub max_tmds_clock: u32,
 }
 
