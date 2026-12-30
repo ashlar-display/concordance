@@ -167,7 +167,7 @@ impl RuleOptions {
             ycbcr_range: YcbcrRange::Limited,
             hdr_eotf_gate: HdrEotfGate::Declared,
             hdr_bt2020: HdrBt2020::ForPq,
-            hdr_metadata_type1: HdrMetadataType1::NotRequired,
+            hdr_metadata_type1: HdrMetadataType1::Required,
             hdr_at_8_bits: HdrAt8Bits::Permitted,
             bt2020_gate: Bt2020Gate::Declared,
             hdr_colorimetry: HdrColorimetry::AsAsked,

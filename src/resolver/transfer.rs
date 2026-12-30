@@ -48,6 +48,8 @@ pub enum HdrEotfGate {
     /// `drivers/gpu/drm/display/drm_hdmi_helper.c:55`–`:58`), and HiSilicon
     /// (`device_soc_hisilicon` `1ee91262fff0`,
     /// `hi3516dv300/sdk_linux/drv/mpp/component/hdmi/src/mkp/drv_hdmi_intf.c:2874`–`:2922`).
+    /// The other conditions are settings of their own, so a caller after these drivers'
+    /// behaviour sets those too.
     NotRequired,
 }
 
@@ -76,26 +78,29 @@ pub enum HdrBt2020 {
 /// Whether an HDR transfer function needs the sink to declare static metadata type 1:
 /// [`RuleOptions::hdr_metadata_type1`][crate::RuleOptions::hdr_metadata_type1].
 ///
-/// Implementations do not agree, and [`NotRequired`][Self::NotRequired] is chosen.
+/// Most implementations that hold HDR to what the sink declares ask for it, and
+/// [`Required`][Self::Required] is the default. Linux's helper (torvalds/linux
+/// `4dce97c6c265`, `drivers/gpu/drm/display/drm_hdmi_helper.c:55`–`:65`) and HiSilicon
+/// (`device_soc_hisilicon` `1ee91262fff0`,
+/// `hi3516dv300/sdk_linux/drv/mpp/component/hdmi/src/mkp/drv_hdmi_intf.c:2874`–`:2922`)
+/// refuse nothing for what the sink declares, the descriptor type included
+/// ([`HdrEotfGate::NotRequired`]).
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HdrMetadataType1 {
-    /// It does not: KWin (`f9b251517456`, `src/utils/edid.cpp:241`,
-    /// `src/backends/drm/drm_output.cpp:232`–`:234`), gamescope (`7b1e43e0d713`,
-    /// `src/Backends/DRMBackend.cpp:3603`–`:3609`), Linux's helper (torvalds/linux
-    /// `4dce97c6c265`, `drivers/gpu/drm/display/drm_hdmi_helper.c:55`–`:65`) and HiSilicon
-    /// (`device_soc_hisilicon` `1ee91262fff0`,
-    /// `hi3516dv300/sdk_linux/drv/mpp/component/hdmi/src/mkp/drv_hdmi_intf.c:2874`–`:2922`).
-    #[default]
-    NotRequired,
     /// It does: Mutter (`9214ce77d527`,
     /// `src/backends/native/meta-output-kms.c:653`–`:656`), Weston (`f97bfe5ca6f6`,
     /// `libweston/backend-drm/modes.c:242`–`:244`), Kodi (`c633fcce2394`,
     /// `xbmc/windowing/gbm/WinSystemGbm.cpp:885`–`:886`) and NVIDIA
     /// (open-gpu-kernel-modules `a4b95f6a2db0`,
     /// `src/nvidia-modeset/src/nvkms-dpy.c:3933`–`:3939`).
+    #[default]
     Required,
+    /// It does not: KWin (`f9b251517456`, `src/utils/edid.cpp:241`,
+    /// `src/backends/drm/drm_output.cpp:232`–`:234`) and gamescope (`7b1e43e0d713`,
+    /// `src/Backends/DRMBackend.cpp:3603`–`:3609`).
+    NotRequired,
 }
 
 /// Whether an HDR transfer function is kept at 8 bits per component or fewer:

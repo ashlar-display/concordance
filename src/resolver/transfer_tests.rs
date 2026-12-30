@@ -285,12 +285,13 @@ fn every_value_of_the_eotf_gate() {
         hdr: Some((functions, 1)),
         ..everything()
     };
-    // BT.2020 is declared by every sink here but those without the block, and asked for by
-    // none of these rules.
+    // Neither BT.2020 nor the metadata type is asked for by these rules, so that a sink
+    // without a block shows this condition alone.
     let rules = |gate| {
         RuleOptions::new()
             .with_hdr_eotf_gate(gate)
             .with_hdr_bt2020(HdrBt2020::NotRequired)
+            .with_hdr_metadata_type1(HdrMetadataType1::NotRequired)
     };
     let [no_hdr, no_colorimetry, neither] = without_blocks();
     for (declared, expected_declared, expected_any) in [
@@ -321,11 +322,13 @@ fn every_value_of_the_eotf_gate() {
 fn every_value_of_the_bt2020_setting() {
     let none = HdrMissing::empty();
     let bt = HdrMissing::BT2020;
-    // The EOTF is not asked for, so that a sink without the HDR block shows this one.
+    // Neither the EOTF nor the metadata type is asked for, so that a sink without the HDR
+    // block shows this condition alone.
     let rules = |setting| {
         RuleOptions::new()
             .with_hdr_eotf_gate(HdrEotfGate::NotRequired)
             .with_hdr_bt2020(setting)
+            .with_hdr_metadata_type1(HdrMetadataType1::NotRequired)
     };
     let [no_hdr, no_colorimetry, neither] = without_blocks();
     for (declared, declares) in [(no_hdr, true), (no_colorimetry, false), (neither, false)] {
@@ -346,10 +349,16 @@ fn every_value_of_the_metadata_and_depth_settings() {
     let type_1 = HdrMissing::METADATA_TYPE_1;
     let base = RuleOptions::new()
         .with_hdr_eotf_gate(HdrEotfGate::NotRequired)
-        .with_hdr_bt2020(HdrBt2020::NotRequired);
+        .with_hdr_bt2020(HdrBt2020::NotRequired)
+        .with_hdr_metadata_type1(HdrMetadataType1::NotRequired);
     let [no_hdr, no_colorimetry, neither] = without_blocks();
     for (declared, has_type_1) in [(no_hdr, false), (no_colorimetry, true), (neither, false)] {
         let failing = if has_type_1 { none } else { type_1 };
+        // The type is asked for by default.
+        let by_default = RuleOptions::new()
+            .with_hdr_eotf_gate(HdrEotfGate::NotRequired)
+            .with_hdr_bt2020(HdrBt2020::NotRequired);
+        assert_eq!(across(declared, &by_default), [failing; 3]);
         let required = base.with_hdr_metadata_type1(HdrMetadataType1::Required);
         assert_eq!(across(declared, &required), [failing; 3]);
         let ignored = base.with_hdr_metadata_type1(HdrMetadataType1::NotRequired);

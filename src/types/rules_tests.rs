@@ -95,7 +95,7 @@ fn every_setting_is_read_back() {
         .with_ycbcr_range(YcbcrRange::FullNonCe)
         .with_hdr_eotf_gate(HdrEotfGate::AnyHdrEotf)
         .with_hdr_bt2020(HdrBt2020::ForEveryHdr)
-        .with_hdr_metadata_type1(HdrMetadataType1::Required)
+        .with_hdr_metadata_type1(HdrMetadataType1::NotRequired)
         .with_hdr_at_8_bits(HdrAt8Bits::Refused)
         .with_bt2020_gate(Bt2020Gate::HdrDeclared)
         .with_hdr_colorimetry(HdrColorimetry::Bt2020);
@@ -118,7 +118,7 @@ fn every_setting_is_read_back() {
         "ycbcr_range": "FullNonCe",
         "hdr_eotf_gate": "AnyHdrEotf",
         "hdr_bt2020": "ForEveryHdr",
-        "hdr_metadata_type1": "Required",
+        "hdr_metadata_type1": "NotRequired",
         "hdr_at_8_bits": "Refused",
         "bt2020_gate": "HdrDeclared",
         "hdr_colorimetry": "Bt2020",
@@ -158,9 +158,9 @@ fn each_derived_value_setting_has_its_setter() {
     expected.hdr_bt2020 = HdrBt2020::NotRequired;
     assert_eq!(new.with_hdr_bt2020(HdrBt2020::NotRequired), expected);
     let mut expected = new;
-    expected.hdr_metadata_type1 = HdrMetadataType1::Required;
+    expected.hdr_metadata_type1 = HdrMetadataType1::NotRequired;
     assert_eq!(
-        new.with_hdr_metadata_type1(HdrMetadataType1::Required),
+        new.with_hdr_metadata_type1(HdrMetadataType1::NotRequired),
         expected
     );
     let mut expected = new;
