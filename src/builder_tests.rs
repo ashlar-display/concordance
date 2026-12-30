@@ -933,6 +933,8 @@ fn a_resolver_and_a_warning_type_of_the_callers_own_are_used() {
         }))
     ));
 
+    assert_eq!(format!("{}", configs[0].warnings[1]), "Resolved(2)");
+
     // The built-in resolver, for the caller's warning type.
     let configs = NegotiatorBuilder::default()
         .with_engine(OwnEngine)
@@ -1011,10 +1013,10 @@ fn mixed_modes() -> Vec<VideoMode> {
     };
     let mut narrow = svd(3, 6);
     narrow.width = 720;
-    narrow.h_front_porch /= 2;
-    narrow.h_sync_width /= 2;
-    narrow.h_blank = narrow.h_blank.map(|blank| blank / 2);
-    narrow.pixel_clock_khz = narrow.pixel_clock_khz.map(|khz| khz / 2);
+    narrow.h_front_porch = 19;
+    narrow.h_sync_width = 62;
+    narrow.h_blank = Some(138);
+    narrow.pixel_clock_khz = Some(13_500);
     let mut untimed = VideoMode::new(1920, 1080, 60u32, false);
     untimed.picture_aspect = Some(PictureAspect::R16_9);
     let mut own = VideoMode::new(1234, 567, 60u32, false);
@@ -1043,7 +1045,8 @@ fn enumerated<'a, E, R, Re>(
 
 /// Every configuration a negotiation accepts is what `resolve` gives for the same candidate,
 /// in all it says, and `resolve` and `check` accept the same candidates.
-fn assert_resolve_agrees(inputs: Inputs<'_>) -> usize {
+/// Returns how many it accepts, and how many candidates are refused.
+fn assert_resolve_agrees(inputs: Inputs<'_>) -> (usize, usize) {
     let builder = NegotiatorBuilder::default();
     let (negotiated, rejected) = builder.negotiate_with_log(inputs);
     let mut slots = Vec::new();
@@ -1071,7 +1074,6 @@ fn assert_resolve_agrees(inputs: Inputs<'_>) -> usize {
         }
     }
     assert_eq!(refused, rejected.len());
-    assert!(refused > 0);
     // The ranker's steps are the one thing a single configuration does not have.
     let described = |configs: &[NegotiatedConfig]| {
         let mut all: Vec<String> = configs
@@ -1093,7 +1095,7 @@ fn assert_resolve_agrees(inputs: Inputs<'_>) -> usize {
         all
     };
     assert_eq!(described(&alone), described(&negotiated));
-    negotiated.len()
+    (negotiated.len(), refused)
 }
 
 #[test]
@@ -1109,13 +1111,13 @@ fn resolve_gives_what_a_negotiation_gives() {
     let mut source = source;
     source.max_tmds_clock_khz = Limit::Known(100_000);
     let inputs = Inputs::new(&sink, &source, &cable);
-    let all = assert_resolve_agrees(inputs);
-    assert!(all > 0);
+    let counts = assert_resolve_agrees(inputs);
+    assert_eq!(counts, (3, 1));
 
     let request = SignalRequest::new()
         .with_range(Some(SignalRange::Limited))
         .with_picture_aspect(Some(PictureAspect::R4_3));
-    assert_resolve_agrees(inputs.with_request(&request));
+    assert_eq!(assert_resolve_agrees(inputs.with_request(&request)), counts);
 }
 
 /// The aspect the caller's mode states is asked for, unless the request has one.

@@ -225,9 +225,16 @@ fn widening_says_how_many_copies_it_added() {
         vic: Vic::new(10),
     });
     assert_eq!(widened(&four), Some(3));
-    // A mode held as the link carries it, and one a timing is only borrowed for.
+    // A mode held as the link carries it, and one that needs nothing.
     assert_eq!(widened(&vic(6)), None);
     assert_eq!(widened(&vic(16)), None);
+    // A mode that only takes a declaration's timing: it is changed, and no wider.
+    let listed = [vic(16)];
+    let bare = untimed(60);
+    let same = |a: &VideoMode, b: &VideoMode| a.width == b.width;
+    let driven = Driven::of(SinkModes::listed(&listed), None, &bare, &same);
+    assert!(driven.changed.is_some());
+    assert_eq!(driven.widened, None);
 }
 
 #[test]

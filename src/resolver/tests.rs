@@ -382,6 +382,37 @@ fn a_candidates_widened_count_is_stated() {
     assert_eq!(config.pixel_repetition, PixelRepetition::new(3));
 }
 
+/// A count that is the fewest the VIC allows is the rule's, not the widening's.
+#[test]
+fn a_widened_count_that_is_the_fewest_is_not_the_reason() {
+    let mode = vic_to_mode(6).unwrap();
+    let sink = hdmi_sink();
+    let source = SourceCapabilities::default();
+    let cable = CableCapabilities::unconstrained();
+    let mut candidate = CandidateConfig::new(
+        &mode,
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        LinkMode::Tmds,
+    );
+    candidate.widened_repetition = PixelRepetition::new(1);
+    let mut record = Recorded::default();
+    let config = DefaultResolver::<Warning>::new().resolve(
+        Inputs::new(&sink, &source, &cable),
+        &candidate,
+        candidate.declarations,
+        &mut record,
+    );
+    assert_eq!(config.pixel_repetition, PixelRepetition::new(1));
+    assert!(record.derived.is_empty());
+}
+
+#[test]
+fn the_default_resolver_prints_its_name() {
+    let resolver = DefaultResolver::<Warning>::new();
+    assert_eq!(alloc::format!("{resolver:?}"), "DefaultResolver");
+}
+
 #[test]
 fn a_requested_repetition_is_carried_and_warned_about_where_not_allowed() {
     use RepetitionReason::Requested;
