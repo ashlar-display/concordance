@@ -198,6 +198,30 @@ fn unknown_limits_are_named_in_words() {
 }
 
 #[test]
+fn the_conditions_hdr_fails_are_named() {
+    let message = |missing| format!("{}", Warning::HdrNotPermitted { missing });
+    let prefix = "HDR not permitted, sent SDR; missing: ";
+    for (missing, names) in [
+        (HdrMissing::EOTF, "a declared EOTF"),
+        (HdrMissing::BT2020, "BT.2020"),
+        (HdrMissing::METADATA_TYPE_1, "static metadata type 1"),
+        (HdrMissing::DEPTH, "a depth above 8 bits"),
+        (HdrMissing::HDMI, "an HDMI sink"),
+        (
+            HdrMissing::all(),
+            "a declared EOTF, BT.2020, static metadata type 1, a depth above 8 bits, \
+             an HDMI sink",
+        ),
+        (
+            HdrMissing::BT2020.union(HdrMissing::HDMI),
+            "BT.2020, an HDMI sink",
+        ),
+    ] {
+        assert_eq!(message(missing), format!("{prefix}{names}"));
+    }
+}
+
+#[test]
 fn a_rate_that_needs_scrambling_is_shown_in_mhz() {
     assert_eq!(
         format!(

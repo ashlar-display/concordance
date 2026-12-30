@@ -1,8 +1,8 @@
 //! Why a derived value is what it is.
 
-use display_types::{PictureAspect, PixelRepetition, SignalRange};
+use display_types::{Eotf, PictureAspect, PixelRepetition, SignalRange};
 
-use super::{AspectReason, RangeReason, RepetitionReason};
+use super::{AspectReason, RangeReason, RepetitionReason, TransferReason};
 
 /// A value a [`ConfigResolver`][super::ConfigResolver] derived, and why.
 #[non_exhaustive]
@@ -29,5 +29,12 @@ pub enum Derived {
         value: Option<PictureAspect>,
         /// Why it is that one.
         reason: AspectReason,
+    },
+    /// The transfer function.
+    Transfer {
+        /// The transfer function.
+        value: Eotf,
+        /// Why it is that one.
+        reason: TransferReason,
     },
 }

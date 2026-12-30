@@ -27,11 +27,13 @@ mod aspect;
 mod derived;
 mod range;
 mod repetition;
+mod transfer;
 
 pub use aspect::{AspectChoice, AspectReason};
 pub use derived::Derived;
 pub use range::{DviCeRange, RangeReason, RgbRange, YcbcrRange};
 pub use repetition::RepetitionReason;
+pub use transfer::{HdrAt8Bits, HdrBt2020, HdrEotfGate, HdrMetadataType1, TransferReason};
 // The negotiator needs `alloc`, and asks.
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub(crate) use repetition::allows;
@@ -90,6 +92,13 @@ pub trait Recorder<W> {
 ///   [`RuleOptions::aspect_choice`][crate::RuleOptions::aspect_choice] where they state
 ///   several, and none where they state none. What `candidate.mode` itself states is not read,
 ///   except as one of those declarations.
+/// - **Transfer function:** SDR, unless an HDR one is asked for
+///   ([`SignalRequest::transfer`][crate::SignalRequest::transfer]). That one is kept where
+///   the sink is an HDMI one, and [`RuleOptions::hdr_eotf_gate`][crate::RuleOptions::hdr_eotf_gate],
+///   [`hdr_bt2020`][crate::RuleOptions::hdr_bt2020],
+///   [`hdr_metadata_type1`][crate::RuleOptions::hdr_metadata_type1] and
+///   [`hdr_at_8_bits`][crate::RuleOptions::hdr_at_8_bits] permit it; else SDR, with
+///   [`Warning::HdrNotPermitted`] naming each condition that fails.
 ///
 /// # Without `alloc`
 ///
@@ -165,6 +174,12 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
         let vics = VicPair::of(&mode);
         let repetition = repetition::derive(inputs, vics.vic(), widened, record);
         mode.picture_aspect = aspect::derive(inputs, vics, permitting, record);
+        let transfer = transfer::derive(
+            inputs,
+            candidate.color_encoding,
+            candidate.bit_depth,
+            record,
+        );
         ResolvedDisplayConfig::new(
             mode,
             candidate.color_encoding,
@@ -172,6 +187,7 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
             candidate.link,
             range,
         )
+        .with_transfer(transfer)
         .with_pixel_repetition(repetition)
     }
 }

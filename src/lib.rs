@@ -61,7 +61,9 @@ pub use diagnostic::Diagnostic;
 pub use engine::rule::TaggingAdapter;
 pub use engine::{CheckList, CheckResult, MAX_WARNINGS, Violations, Warnings};
 pub use error::Error;
-pub use output::warning::{LimitSource, TaggedViolation, UnknownLimits, Violation, Warning};
+pub use output::warning::{
+    HdrMissing, LimitSource, TaggedViolation, UnknownLimits, Violation, Warning,
+};
 pub use probe::is_config_viable;
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use probe::resolve;
