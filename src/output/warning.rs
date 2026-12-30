@@ -332,6 +332,10 @@ pub enum Warning {
     /// as asked.
     #[error("colorimetry asked of a DVI sink, which no frame tells of it")]
     ColorimetryNotSignallable,
+
+    /// ALLM was asked for and the sink does not declare it, or is a DVI sink, so it is off.
+    #[error("ALLM asked for and not declared by the sink; off")]
+    AllmNotDeclared,
 }
 
 /// A constraint violation produced when a candidate configuration is rejected.

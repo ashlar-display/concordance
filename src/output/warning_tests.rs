@@ -198,7 +198,7 @@ fn unknown_limits_are_named_in_words() {
 }
 
 #[test]
-fn each_colorimetry_warning_says_what_is_wrong() {
+fn each_signalling_warning_says_what_is_wrong() {
     for (warning, message) in [
         (
             Warning::ColorimetryRefused,
@@ -215,6 +215,10 @@ fn each_colorimetry_warning_says_what_is_wrong() {
         (
             Warning::ColorimetryNotSignallable,
             "colorimetry asked of a DVI sink, which no frame tells of it",
+        ),
+        (
+            Warning::AllmNotDeclared,
+            "ALLM asked for and not declared by the sink; off",
         ),
     ] {
         assert_eq!(format!("{warning}"), message);

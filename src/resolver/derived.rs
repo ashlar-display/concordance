@@ -2,7 +2,9 @@
 
 use display_types::{Eotf, PictureAspect, PixelRepetition, SignalColorimetry, SignalRange};
 
-use super::{AspectReason, ColorimetryReason, RangeReason, RepetitionReason, TransferReason};
+use super::{
+    AllmReason, AspectReason, ColorimetryReason, RangeReason, RepetitionReason, TransferReason,
+};
 
 /// A value a [`ConfigResolver`][super::ConfigResolver] derived, and why.
 #[non_exhaustive]
@@ -43,5 +45,12 @@ pub enum Derived {
         value: SignalColorimetry,
         /// Why it is that one.
         reason: ColorimetryReason,
+    },
+    /// Whether the sink is asked for ALLM.
+    Allm {
+        /// Whether it is.
+        value: bool,
+        /// Why.
+        reason: AllmReason,
     },
 }

@@ -23,6 +23,7 @@ use crate::repetition::link_form;
 use crate::types::slot::VicPair;
 use crate::types::{CandidateConfig, Declarations, Inputs};
 
+mod allm;
 mod aspect;
 mod colorimetry;
 mod derived;
@@ -30,6 +31,7 @@ mod range;
 mod repetition;
 mod transfer;
 
+pub use allm::AllmReason;
 pub use aspect::{AspectChoice, AspectReason};
 pub use colorimetry::{Bt2020Gate, ColorimetryReason, HdrColorimetry};
 pub use derived::Derived;
@@ -111,6 +113,10 @@ pub trait Recorder<W> {
 ///   that is not set, and [`Warning::ColorimetryNotOfFormat`] where it is not one of the
 ///   encoding's. To a DVI sink, a kept one gets [`Warning::ColorimetryNotSignallable`]
 ///   instead of those two.
+/// - **ALLM:** off, unless it is asked for
+///   ([`SignalRequest::allm`][crate::SignalRequest::allm]) and an HDMI sink declares it
+///   ([`ForumFacts::allm`][crate::ForumFacts::allm]); asked for and not declared, off with
+///   [`Warning::AllmNotDeclared`].
 ///
 /// # Without `alloc`
 ///
@@ -193,6 +199,7 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
             record,
         );
         let colorimetry = colorimetry::derive(inputs, candidate.color_encoding, transfer, record);
+        let allm = allm::derive(inputs, record);
         ResolvedDisplayConfig::new(
             mode,
             candidate.color_encoding,
@@ -202,6 +209,7 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
         )
         .with_transfer(transfer)
         .with_colorimetry(colorimetry)
+        .with_allm(allm)
         .with_pixel_repetition(repetition)
     }
 }

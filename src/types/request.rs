@@ -7,7 +7,8 @@ use display_types::{Eotf, PictureAspect, PixelRepetition, SignalColorimetry, Sig
 /// [`Inputs`][crate::Inputs] borrows one. [`Inputs::new`][crate::Inputs::new] takes the
 /// default, which asks for nothing; [`Inputs::with_request`][crate::Inputs::with_request]
 /// sets another. Each field that is `None` leaves the value to the rule for it, and a transfer
-/// function of traditional gamma SDR and a standard colorimetry ask for nothing.
+/// function of traditional gamma SDR, a standard colorimetry and an `allm` of `false` ask for
+/// nothing.
 ///
 /// Serialized data without a field takes that field's default.
 ///
@@ -36,6 +37,9 @@ pub struct SignalRequest {
     pub transfer: Eotf,
     /// The colorimetry of what is sent. BT.2020 is kept only where the sink permits it.
     pub colorimetry: SignalColorimetry,
+    /// Whether the sink is to be asked for its low latency mode (ALLM). It is asked only
+    /// where it declares it.
+    pub allm: bool,
 }
 
 impl SignalRequest {
@@ -47,6 +51,7 @@ impl SignalRequest {
             pixel_repetition: None,
             transfer: Eotf::TraditionalGammaSdr,
             colorimetry: SignalColorimetry::Standard,
+            allm: false,
         }
     }
 
@@ -80,6 +85,12 @@ impl SignalRequest {
     /// This request with `colorimetry` in place of the one it has.
     pub const fn with_colorimetry(mut self, colorimetry: SignalColorimetry) -> Self {
         self.colorimetry = colorimetry;
+        self
+    }
+
+    /// This request with `allm` in place of the one it has.
+    pub const fn with_allm(mut self, allm: bool) -> Self {
+        self.allm = allm;
         self
     }
 }

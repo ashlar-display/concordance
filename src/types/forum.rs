@@ -31,6 +31,9 @@ pub struct ForumFacts {
 
     /// The DSC section, where a block has one.
     pub dsc: Option<HdmiForumDsc>,
+
+    /// The sink has a low latency mode a source can ask for (ALLM).
+    pub allm: bool,
 }
 
 impl ForumFacts {
@@ -42,6 +45,7 @@ impl ForumFacts {
             max_frl_rate: HdmiForumFrl::NotSupported,
             scdc_present: false,
             dsc: None,
+            allm: false,
         }
     }
 
@@ -53,7 +57,7 @@ impl ForumFacts {
     ///
     /// Where both count:
     ///
-    /// - SCDC is there if either block declares it;
+    /// - SCDC and ALLM are there if either block declares them;
     /// - the TMDS rate and the FRL rate are the larger of the two;
     /// - the DSC section is the HF-SCDB's where that declares DSC 1.2, else the HF-VSDB's
     ///   where that does, else whichever block has one, the HF-SCDB's first.
@@ -94,6 +98,7 @@ impl ForumFacts {
                 .fold(HdmiForumFrl::NotSupported, HdmiForumFrl::max),
             scdc_present: counting.clone().any(|block| block.scdc_present),
             dsc: dsc.cloned(),
+            allm: counting.clone().any(|block| block.allm),
         })
     }
 }
