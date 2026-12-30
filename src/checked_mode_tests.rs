@@ -63,12 +63,27 @@ fn a_timing_at_the_exact_rate_comes_first() {
 }
 
 #[test]
-fn then_one_that_is_not_stereo() {
+fn then_a_2d_one_for_a_2d_mode() {
     let mut mode = untimed(60);
     mode.source = svd(16);
     let mut stereo = declared(60u32, 148_500).with_type_ix_stereo(TypeIxStereoMode::Stereo);
     stereo.source = svd(16);
     assert_preferred(&mode, declared(60u32, 100_000), stereo);
+}
+
+/// A stereo mode has no such preference: the VIC it carries decides next.
+#[test]
+fn a_stereo_mode_prefers_neither() {
+    let mut mode = untimed(60).with_type_ix_stereo(TypeIxStereoMode::Stereo);
+    mode.source = svd(16);
+    let mut stereo = declared(60u32, 148_500).with_type_ix_stereo(TypeIxStereoMode::Stereo);
+    stereo.source = svd(16);
+    assert_preferred(&mode, stereo, declared(60u32, 100_000));
+    let mut plain = declared(60u32, 100_000);
+    plain.source = svd(16);
+    let mut stereo = declared(60u32, 148_500).with_type_ix_stereo(TypeIxStereoMode::Stereo);
+    stereo.source = dtd();
+    assert_preferred(&mode, plain, stereo);
 }
 
 #[test]

@@ -27,7 +27,7 @@ pub(crate) fn checked_mode(
 }
 
 /// `mode` with the timing of the declaration among `declarations` to take it from: one at the
-/// mode's exact rate first, then one that is not stereo, then one of the VIC the mode
+/// mode's exact rate first, then, for a 2D mode, a 2D one, then one of the VIC the mode
 /// carries, then the first by [`DetailOrder`]. What `mode` says of itself, its source, its
 /// stereo signalling, its 4:2:0 flag and an aspect it states, is kept.
 fn declared_timing<'a>(
@@ -39,7 +39,7 @@ fn declared_timing<'a>(
     let ranks = |of: &VideoMode| {
         (
             of.refresh_rate != mode.refresh_rate,
-            of.is_stereo(),
+            !mode.is_stereo() && of.is_stereo(),
             carried.is_some() && vic(of) != carried,
         )
     };
