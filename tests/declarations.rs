@@ -7,7 +7,9 @@
 #![cfg(any(feature = "alloc", feature = "std"))]
 
 use concordance::engine::checks::RangeLimitScope;
-use concordance::enumerator::{CandidateEnumerator, DefaultEnumerator, SliceEnumerator};
+use concordance::enumerator::{
+    CandidateEnumerator, DefaultEnumerator, SameTiming, SliceEnumerator,
+};
 use concordance::output::trace::DecisionStep;
 use concordance::types::source::QuirkFlags;
 use concordance::{
@@ -20,8 +22,8 @@ use display_types::cea861::{Cea861Capabilities, Cea861Flags, HdmiForumFrl, vic_t
 use display_types::{
     ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DetailOrder,
     DigitalColorEncoding, DisplayCapabilities, DtdArea, DtdBorderReading, DtdInterlaceReading,
-    ExactTiming, InterlaceDecoding, InterlaceReading, LinkMode, MatchKind, ModeSource, OrderKind,
-    RefreshRate, SyncDefinition, Vic, VideoMode,
+    ExactTiming, InterlaceDecoding, InterlaceReading, LinkMode, ListOrder, MatchKind, ModeSource,
+    OrderKind, RefreshRate, SyncDefinition, Vic, VideoMode,
 };
 
 /// A source that states everything and restricts nothing over TMDS: no TMDS limit, no FRL,
@@ -760,4 +762,74 @@ fn the_checked_mode_is_the_one_reported() {
         assert_eq!(config.resolved.mode().pixel_clock_khz, Some(148_500));
         assert!(config.warnings.is_empty(), "{:?}", config.warnings);
     }
+}
+
+/// 480i listed without a timing, then by a detailed timing in the unrepeated form and by
+/// VIC 6's Short Video Descriptor, which alone says the VIC takes YCbCr 4:2:0. The untimed
+/// entry is one mode with the detailed timing and not with the wide entry.
+fn untimed_and_both_forms_of_480i() -> [VideoMode; 3] {
+    let narrow = narrow_480i();
+    let rate = narrow.refresh_rate.expect("a rate");
+    let mut untimed = VideoMode::new(720, 480, rate, true);
+    untimed.source = Some(ModeSource::Standard {
+        place: None,
+        index: 0,
+        dmt_id: None,
+    });
+    [untimed, narrow, svd(0, 6)]
+}
+
+fn sink_of_480i() -> SinkCapabilities<'static> {
+    let mut cea = Cea861Capabilities::new(Cea861Flags::empty());
+    cea.vics = vec![(6, false)];
+    cea.y420_capability_map = Some(vec![0b0000_0001]);
+    sink(untimed_and_both_forms_of_480i().to_vec(), cea)
+}
+
+/// The untimed entry, driven first here, takes the detailed timing and is 1440 wide, and
+/// only then does the wide entry speak for it.
+#[test]
+fn a_negotiation_matches_the_driven_mode() {
+    let [untimed, narrow, wide] = untimed_and_both_forms_of_480i();
+    let sink = sink_of_480i();
+    let configs = NegotiatorBuilder::default()
+        .with_enumerator(DefaultEnumerator::new(SameTiming, ListOrder))
+        .negotiate(Inputs::new(
+            &sink,
+            &tmds_only_source(),
+            &CableCapabilities::unconstrained(),
+        ));
+    let taken: Vec<_> = configs
+        .iter()
+        .filter(|config| config.resolved.mode().source == untimed.source)
+        .collect();
+    assert!(!taken.is_empty());
+    for config in taken {
+        assert_eq!(config.resolved.mode().width, 1440);
+        let named: Vec<ModeSource> = match config.resolved.color_encoding {
+            ColorFormat::YCbCr420 => [wide.source].into_iter().flatten().collect(),
+            _ => [narrow.source, wide.source].into_iter().flatten().collect(),
+        };
+        assert_eq!(
+            config.sources, named,
+            "{:?}",
+            config.resolved.color_encoding
+        );
+    }
+}
+
+#[test]
+fn the_probe_matches_the_driven_mode() {
+    let [untimed, ..] = untimed_and_both_forms_of_480i();
+    let sink = sink_of_480i();
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let config = CandidateConfig::new(
+        &untimed,
+        ColorFormat::YCbCr420,
+        ColorBitDepth::Depth8,
+        LinkMode::Tmds,
+    );
+    let verdict = is_config_viable(Inputs::new(&sink, &source, &cable), &config);
+    assert!(verdict.is_ok(), "{:?}", verdict.err());
 }
