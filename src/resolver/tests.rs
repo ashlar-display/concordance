@@ -5,7 +5,9 @@ use display_types::{ColorBitDepth, ColorFormat, LinkMode, SignalRange, SinkInter
 
 use super::*;
 use crate::types::sink::hdmi_sink;
-use crate::types::{CableCapabilities, SinkCapabilities, SourceCapabilities};
+use crate::types::{
+    CableCapabilities, RuleOptions, SignalRequest, SinkCapabilities, SourceCapabilities,
+};
 
 /// What a resolver recorded.
 #[derive(Default)]
@@ -31,15 +33,32 @@ pub(super) fn resolved(
     encoding: ColorFormat,
     record: &mut Recorded,
 ) -> ResolvedDisplayConfig {
+    asked(
+        sink,
+        mode,
+        encoding,
+        &SignalRequest::new(),
+        &RuleOptions::new(),
+        record,
+    )
+}
+
+/// [`resolved`] with a request and settings.
+pub(super) fn asked(
+    sink: &SinkCapabilities<'_>,
+    mode: &VideoMode,
+    encoding: ColorFormat,
+    request: &SignalRequest,
+    rules: &RuleOptions,
+    record: &mut Recorded,
+) -> ResolvedDisplayConfig {
     let source = SourceCapabilities::default();
     let cable = CableCapabilities::unconstrained();
     let candidate = CandidateConfig::new(mode, encoding, ColorBitDepth::Depth8, LinkMode::Tmds);
-    DefaultResolver::<Warning>::new().resolve(
-        Inputs::new(sink, &source, &cable),
-        &candidate,
-        candidate.declarations,
-        record,
-    )
+    let inputs = Inputs::new(sink, &source, &cable)
+        .with_request(request)
+        .with_rules(rules);
+    DefaultResolver::<Warning>::new().resolve(inputs, &candidate, candidate.declarations, record)
 }
 
 #[test]
@@ -67,5 +86,171 @@ fn the_range_is_the_formats_default() {
         assert_eq!(config.link, LinkMode::Tmds);
         assert_eq!(config.mode().width, mode.width);
         assert!(record.warnings.is_empty() && record.derived.is_empty());
+    }
+}
+
+/// A CE mode, VIC 1 and a mode no VIC carries.
+fn kinds_of_mode() -> [VideoMode; 3] {
+    [
+        vic_to_mode(16).unwrap(),
+        vic_to_mode(1).unwrap(),
+        VideoMode::new(1234, 567, 60u32, false),
+    ]
+}
+
+/// The range and what is recorded of it, one letter pair for each of [`kinds_of_mode`]: `F`
+/// or `L`, then `-` where nothing is recorded, or the reason recorded: `d` the format's
+/// default, `r`, `c` or `y` the RGB, DVI CE or YCbCr setting.
+fn assert_ranges(
+    sink: &SinkCapabilities<'_>,
+    encoding: ColorFormat,
+    rules: &RuleOptions,
+    expected: &str,
+) {
+    let expected: Vec<&str> = expected.split(' ').collect();
+    for (mode, expected) in kinds_of_mode().iter().zip(expected) {
+        let mut record = Recorded::default();
+        let request = SignalRequest::new();
+        let config = asked(sink, mode, encoding, &request, rules, &mut record);
+        let value = match config.range {
+            SignalRange::Full => 'F',
+            SignalRange::Limited => 'L',
+        };
+        let reason = match record.derived[..] {
+            [] => '-',
+            [Derived::Range { value, reason }] => {
+                assert_eq!(value, config.range);
+                match reason {
+                    RangeReason::Requested => 'q',
+                    RangeReason::FormatDefault => 'd',
+                    RangeReason::RgbRange => 'r',
+                    RangeReason::DviCeRange => 'c',
+                    RangeReason::YcbcrRange => 'y',
+                }
+            }
+            _ => panic!("more than the range is derived: {:?}", record.derived),
+        };
+        let found = alloc::format!("{value}{reason}");
+        assert_eq!(
+            found,
+            expected,
+            "{encoding:?} {:?} {rules:?} {}x{} selectable {} {}",
+            sink.interface,
+            mode.width,
+            mode.height,
+            sink.rgb_range_selectable,
+            sink.ycc_range_selectable
+        );
+        assert!(record.warnings.is_empty());
+    }
+}
+
+/// An HDMI or DVI sink with the two selectable flags.
+fn sink_with(dvi: bool, rgb: bool, ycc: bool) -> SinkCapabilities<'static> {
+    let mut sink = hdmi_sink()
+        .with_rgb_range_selectable(rgb)
+        .with_ycc_range_selectable(ycc);
+    if dvi {
+        sink.interface = SinkInterface::Dvi;
+    }
+    sink
+}
+
+#[test]
+fn every_value_of_the_rgb_settings() {
+    use DviCeRange as Ce;
+    use RgbRange as Rgb;
+    // Setting, DVI CE setting, then per sink: HDMI without and with a selectable RGB range,
+    // DVI without and with.
+    #[rustfmt::skip]
+    let table = [
+        (Rgb::FormatDefault, Ce::Full,
+            ["L- F- F-", "L- F- F-", "F- F- F-", "F- F- F-"]),
+        (Rgb::FormatDefault, Ce::Limited,
+            ["L- F- F-", "L- F- F-", "Lc F- F-", "Lc F- F-"]),
+        (Rgb::Full, Ce::Full,
+            ["Fr Fr Fr", "Fr Fr Fr", "Fr Fr Fr", "Fr Fr Fr"]),
+        (Rgb::Full, Ce::Limited,
+            ["Fr Fr Fr", "Fr Fr Fr", "Fr Fr Fr", "Fr Fr Fr"]),
+        (Rgb::Limited, Ce::Full,
+            ["Lr Lr Lr", "Lr Lr Lr", "Lr Lr Lr", "Lr Lr Lr"]),
+        (Rgb::Limited, Ce::Limited,
+            ["Lr Lr Lr", "Lr Lr Lr", "Lr Lr Lr", "Lr Lr Lr"]),
+        (Rgb::FullWhenSelectable, Ce::Full,
+            ["Ld F- F-", "Fr F- F-", "Fd F- F-", "Fr F- F-"]),
+        (Rgb::FullWhenSelectable, Ce::Limited,
+            ["Ld F- F-", "Fr F- F-", "Lc F- F-", "Fr F- F-"]),
+    ];
+    for (rgb_range, dvi_ce_range, expected) in table {
+        let rules = RuleOptions::new()
+            .with_rgb_range(rgb_range)
+            .with_dvi_ce_range(dvi_ce_range);
+        let sinks = [(false, false), (false, true), (true, false), (true, true)];
+        for ((dvi, selectable), expected) in sinks.into_iter().zip(expected) {
+            // The YCbCr flag is the other way round, so that it is not read for RGB.
+            let sink = sink_with(dvi, selectable, !selectable);
+            assert_ranges(&sink, ColorFormat::Rgb444, &rules, expected);
+        }
+    }
+}
+
+#[test]
+fn every_value_of_the_ycbcr_setting() {
+    // Without and with a selectable YCbCr range.
+    let table = [
+        (YcbcrRange::Limited, ["L- L- L-", "L- L- L-"]),
+        (YcbcrRange::FullNonCe, ["L- Fy Fy", "L- Fy Fy"]),
+        (YcbcrRange::FullWhenSelectable, ["Ld Ld Ld", "Fy Fy Fy"]),
+    ];
+    for (ycbcr_range, expected) in table {
+        // The RGB settings are not read for YCbCr.
+        let rules = RuleOptions::new()
+            .with_ycbcr_range(ycbcr_range)
+            .with_rgb_range(RgbRange::Full)
+            .with_dvi_ce_range(DviCeRange::Limited);
+        for (selectable, expected) in [false, true].into_iter().zip(expected) {
+            for dvi in [false, true] {
+                let sink = sink_with(dvi, !selectable, selectable);
+                for encoding in [
+                    ColorFormat::YCbCr444,
+                    ColorFormat::YCbCr422,
+                    ColorFormat::YCbCr420,
+                ] {
+                    assert_ranges(&sink, encoding, &rules, expected);
+                }
+            }
+        }
+    }
+}
+
+/// A requested range is used as it is, whatever the settings; a limited one on a DVI sink is
+/// warned about.
+#[test]
+fn a_requested_range_is_used_as_it_is() {
+    let rules = RuleOptions::new()
+        .with_rgb_range(RgbRange::Limited)
+        .with_ycbcr_range(YcbcrRange::FullNonCe);
+    for dvi in [false, true] {
+        for range in [SignalRange::Full, SignalRange::Limited] {
+            for encoding in [ColorFormat::Rgb444, ColorFormat::YCbCr444] {
+                for mode in kinds_of_mode() {
+                    let sink = sink_with(dvi, false, false);
+                    let request = SignalRequest::new().with_range(Some(range));
+                    let mut record = Recorded::default();
+                    let config = asked(&sink, &mode, encoding, &request, &rules, &mut record);
+                    assert_eq!(config.range, range);
+                    assert_eq!(
+                        record.derived,
+                        [Derived::Range {
+                            value: range,
+                            reason: RangeReason::Requested
+                        }]
+                    );
+                    let warned = matches!(record.warnings[..], [Warning::RangeNotSignallable]);
+                    assert_eq!(warned, dvi && range == SignalRange::Limited);
+                    assert_eq!(record.warnings.len(), usize::from(warned));
+                }
+            }
+        }
     }
 }

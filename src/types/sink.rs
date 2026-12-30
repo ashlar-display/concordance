@@ -388,6 +388,13 @@ pub struct SinkCapabilities<'a> {
     /// What the sink's HDMI Forum blocks say. `None`: it has none.
     pub forum: Option<ForumFacts>,
 
+    /// The sink's Video Capability Data Block says its RGB quantization range is selectable:
+    /// it reads the range an AVI InfoFrame states.
+    pub rgb_range_selectable: bool,
+
+    /// The same for its YCbCr quantization range.
+    pub ycc_range_selectable: bool,
+
     /// HDR static metadata capabilities.
     pub hdr_static: Option<&'a HdrStaticMetadata>,
 
@@ -431,6 +438,8 @@ impl<'a> SinkCapabilities<'a> {
             hdmi_vsdb: false,
             vsdb_max_tmds_mhz: None,
             forum: None,
+            rgb_range_selectable: false,
+            ycc_range_selectable: false,
             hdr_static: None,
             colorimetry: None,
             audio: None,
@@ -516,6 +525,18 @@ impl<'a> SinkCapabilities<'a> {
     /// This sink with `forum` in place of the one it has.
     pub const fn with_forum(mut self, forum: Option<ForumFacts>) -> Self {
         self.forum = forum;
+        self
+    }
+
+    /// This sink with `rgb_range_selectable` in place of the one it has.
+    pub const fn with_rgb_range_selectable(mut self, rgb_range_selectable: bool) -> Self {
+        self.rgb_range_selectable = rgb_range_selectable;
+        self
+    }
+
+    /// This sink with `ycc_range_selectable` in place of the one it has.
+    pub const fn with_ycc_range_selectable(mut self, ycc_range_selectable: bool) -> Self {
+        self.ycc_range_selectable = ycc_range_selectable;
         self
     }
 
@@ -654,6 +675,12 @@ pub struct OwnedSinkCapabilities {
     /// [`SinkCapabilities::forum`].
     #[cfg_attr(feature = "serde", serde(default))]
     pub forum: Option<ForumFacts>,
+    /// [`SinkCapabilities::rgb_range_selectable`].
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub rgb_range_selectable: bool,
+    /// [`SinkCapabilities::ycc_range_selectable`].
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub ycc_range_selectable: bool,
     /// [`SinkCapabilities::hdr_static`].
     #[cfg_attr(feature = "serde", serde(default))]
     pub hdr_static: Option<HdrStaticMetadata>,
@@ -696,6 +723,8 @@ impl OwnedSinkCapabilities {
             hdmi_vsdb: self.hdmi_vsdb,
             vsdb_max_tmds_mhz: self.vsdb_max_tmds_mhz,
             forum: self.forum,
+            rgb_range_selectable: self.rgb_range_selectable,
+            ycc_range_selectable: self.ycc_range_selectable,
             hdr_static: self.hdr_static.as_ref(),
             colorimetry: self.colorimetry,
             audio: self.audio.as_deref(),
@@ -729,6 +758,8 @@ impl From<SinkCapabilities<'_>> for OwnedSinkCapabilities {
             hdmi_vsdb: sink.hdmi_vsdb,
             vsdb_max_tmds_mhz: sink.vsdb_max_tmds_mhz,
             forum: sink.forum,
+            rgb_range_selectable: sink.rgb_range_selectable,
+            ycc_range_selectable: sink.ycc_range_selectable,
             hdr_static: sink.hdr_static.cloned(),
             colorimetry: sink.colorimetry,
             audio: sink.audio.map(<[_]>::to_vec),
@@ -773,7 +804,7 @@ impl<'a> SinkCapabilities<'a> {
         interface: SinkInterface,
         choices: SinkConversion,
     ) -> (Self, Vec<SinkBuildWarning>) {
-        use display_types::cea861::Cea861Capabilities;
+        use display_types::cea861::{Cea861Capabilities, VideoCapabilityFlags};
         use display_types::{ColorBitDepth, ColorBitDepths, color_capabilities_from_edid};
 
         let cea = caps.get_extension_data::<Cea861Capabilities>(0x02);
@@ -890,6 +921,10 @@ impl<'a> SinkCapabilities<'a> {
             }
         }
         let hdmi_audio = cea.and_then(|c| c.hdmi_audio.as_ref());
+        let selectable = |flag| {
+            cea.and_then(|c| c.video_capability)
+                .is_some_and(|block| block.flags.contains(flag))
+        };
 
         (
             SinkCapabilities {
@@ -907,6 +942,8 @@ impl<'a> SinkCapabilities<'a> {
                 hdmi_vsdb: hdmi_vsdb.is_some(),
                 vsdb_max_tmds_mhz: hdmi_vsdb.and_then(|v| v.max_tmds_clock_mhz),
                 forum,
+                rgb_range_selectable: selectable(VideoCapabilityFlags::QS),
+                ycc_range_selectable: selectable(VideoCapabilityFlags::QY),
                 hdr_static: cea.and_then(|c| c.hdr_static_metadata.as_ref()),
                 colorimetry: cea.and_then(|c| c.colorimetry),
                 audio: Some(audio),

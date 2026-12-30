@@ -4,8 +4,9 @@ use crate::engine::checks::{
     DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, SCRAMBLING_THRESHOLD_MHZ,
     ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
+use crate::resolver::{DviCeRange, RgbRange, YcbcrRange};
 
-/// The settings of the built-in constraint rules, for behaviour on which implementations
+/// The settings of the built-in constraint rules and resolver, for behaviour on which implementations
 /// differ.
 ///
 /// [`Inputs`][crate::Inputs] borrows one, so every check, probe and negotiation of the same
@@ -92,6 +93,18 @@ pub struct RuleOptions {
     ///
     /// [`FrlCeilingCheck`][crate::engine::checks::FrlCeilingCheck] reads it.
     pub dvi_frl: DviFrl,
+    /// The range of RGB when none is asked for.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub rgb_range: RgbRange,
+    /// The range of an RGB CE mode to a DVI sink when none is asked for.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub dvi_ce_range: DviCeRange,
+    /// The range of YCbCr when none is asked for.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub ycbcr_range: YcbcrRange,
 }
 
 impl RuleOptions {
@@ -109,6 +122,9 @@ impl RuleOptions {
             ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::Allowed,
             ycbcr422_depth: Ycbcr422Depth::AsDeclared,
             dvi_frl: DviFrl::Refused,
+            rgb_range: RgbRange::FormatDefault,
+            dvi_ce_range: DviCeRange::Full,
+            ycbcr_range: YcbcrRange::Limited,
         }
     }
 
@@ -184,6 +200,24 @@ impl RuleOptions {
     /// Sets [`dvi_frl`][Self::dvi_frl].
     pub const fn with_dvi_frl(mut self, dvi_frl: DviFrl) -> Self {
         self.dvi_frl = dvi_frl;
+        self
+    }
+
+    /// Sets [`rgb_range`][Self::rgb_range].
+    pub const fn with_rgb_range(mut self, rgb_range: RgbRange) -> Self {
+        self.rgb_range = rgb_range;
+        self
+    }
+
+    /// Sets [`dvi_ce_range`][Self::dvi_ce_range].
+    pub const fn with_dvi_ce_range(mut self, dvi_ce_range: DviCeRange) -> Self {
+        self.dvi_ce_range = dvi_ce_range;
+        self
+    }
+
+    /// Sets [`ycbcr_range`][Self::ycbcr_range].
+    pub const fn with_ycbcr_range(mut self, ycbcr_range: YcbcrRange) -> Self {
+        self.ycbcr_range = ycbcr_range;
         self
     }
 }

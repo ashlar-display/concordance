@@ -15,14 +15,16 @@
 
 use core::marker::PhantomData;
 
-use display_types::{ResolvedDisplayConfig, format_default_range};
+use display_types::ResolvedDisplayConfig;
 
 use crate::output::warning::Warning;
 use crate::types::{CandidateConfig, Declarations, Inputs};
 
 mod derived;
+mod range;
 
-pub use derived::{Derived, RangeReason};
+pub use derived::Derived;
+pub use range::{DviCeRange, RangeReason, RgbRange, YcbcrRange};
 
 /// Works out the values of a configuration that are not enumerated.
 pub trait ConfigResolver {
@@ -55,7 +57,14 @@ pub trait Recorder<W> {
 
 /// The built-in resolver.
 ///
-/// - **Range:** [`format_default_range`] of the mode, the encoding and the sink's interface.
+/// - **Range:** the one asked for
+///   ([`SignalRequest::range`][crate::SignalRequest::range]). A limited range asked of a DVI
+///   sink is kept, with [`Warning::RangeNotSignallable`]. Else the default of the mode and
+///   encoding on the sink's interface
+///   ([`format_default_range`][display_types::format_default_range]), unless
+///   [`RuleOptions::rgb_range`][crate::RuleOptions::rgb_range],
+///   [`dvi_ce_range`][crate::RuleOptions::dvi_ce_range] or
+///   [`ycbcr_range`][crate::RuleOptions::ycbcr_range] says otherwise.
 ///
 /// It records warnings of the type `W`, which is the engine's: any type that is
 /// `From<`[`Warning`]`>`.
@@ -100,18 +109,15 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
         inputs: Inputs<'_>,
         candidate: &CandidateConfig<'_>,
         _: Declarations<'_>,
-        _: &mut dyn Recorder<W>,
+        record: &mut dyn Recorder<W>,
     ) -> ResolvedDisplayConfig {
+        let range = range::derive(inputs, candidate.mode, candidate.color_encoding, record);
         ResolvedDisplayConfig::new(
             candidate.mode.clone(),
             candidate.color_encoding,
             candidate.bit_depth,
             candidate.link,
-            format_default_range(
-                candidate.mode,
-                candidate.color_encoding,
-                inputs.sink.interface,
-            ),
+            range,
         )
     }
 }

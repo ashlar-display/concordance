@@ -227,6 +227,11 @@ pub enum Warning {
         max_hz: u16,
     },
 
+    /// A limited range was asked of a DVI sink, which gets no InfoFrame that says so. It is
+    /// kept as asked.
+    #[error("limited range asked of a DVI sink, which no frame tells of it")]
+    RangeNotSignallable,
+
     /// The mode states no pixel clock and no declaration of it does, so its rates were
     /// checked at an estimate from its size and refresh rate, which can be too low.
     ///

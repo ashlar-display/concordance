@@ -3,6 +3,7 @@ use crate::engine::checks::{
     DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
     Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
+use crate::resolver::{DviCeRange, RgbRange, YcbcrRange};
 use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, Inputs};
@@ -41,6 +42,9 @@ fn the_defaults_are_those_of_the_types() {
         ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::default(),
         ycbcr422_depth: Ycbcr422Depth::default(),
         dvi_frl: DviFrl::default(),
+        rgb_range: RgbRange::default(),
+        dvi_ce_range: DviCeRange::default(),
+        ycbcr_range: YcbcrRange::default(),
     };
     assert_eq!(RuleOptions::new(), of_the_types);
     assert_eq!(RuleOptions::default(), of_the_types);
@@ -71,7 +75,10 @@ fn every_setting_is_read_back() {
         .with_ycbcr422_sink_rate(Ycbcr422SinkRate::ByDepth)
         .with_ycbcr422_sd_interlaced(Ycbcr422SdInterlaced::Refused)
         .with_ycbcr422_depth(Ycbcr422Depth::SourceLimit(ColorBitDepth::Depth10))
-        .with_dvi_frl(DviFrl::AsStated);
+        .with_dvi_frl(DviFrl::AsStated)
+        .with_rgb_range(RgbRange::FullWhenSelectable)
+        .with_dvi_ce_range(DviCeRange::Limited)
+        .with_ycbcr_range(YcbcrRange::FullNonCe);
     let written = serde_json::json!({
         "refresh_rate_comparison": "OnePercent",
         "inverted_range": "AsWritten",
@@ -84,10 +91,27 @@ fn every_setting_is_read_back() {
         "ycbcr422_sd_interlaced": "Refused",
         "ycbcr422_depth": { "SourceLimit": "Depth10" },
         "dvi_frl": "AsStated",
+        "rgb_range": "FullWhenSelectable",
+        "dvi_ce_range": "Limited",
+        "ycbcr_range": "FullNonCe",
     });
     assert_eq!(serde_json::to_value(rules).unwrap(), written);
     assert_eq!(
         serde_json::from_value::<RuleOptions>(written).unwrap(),
         rules
     );
+}
+
+#[test]
+fn each_range_setting_has_its_setter() {
+    let new = RuleOptions::new();
+    let mut expected = new;
+    expected.rgb_range = RgbRange::Limited;
+    assert_eq!(new.with_rgb_range(RgbRange::Limited), expected);
+    let mut expected = new;
+    expected.dvi_ce_range = DviCeRange::Limited;
+    assert_eq!(new.with_dvi_ce_range(DviCeRange::Limited), expected);
+    let mut expected = new;
+    expected.ycbcr_range = YcbcrRange::FullNonCe;
+    assert_eq!(new.with_ycbcr_range(YcbcrRange::FullNonCe), expected);
 }

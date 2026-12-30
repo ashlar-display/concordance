@@ -478,6 +478,7 @@ fn warning(warning: &Warning) -> String {
             format!("refresh-range-inverted {min_hz}-{max_hz}")
         }
         Warning::TimingEstimated => "timing-estimated".into(),
+        Warning::RangeNotSignallable => "range-not-signallable".into(),
         _ => panic!("no text for the warning {warning:?}"),
     }
 }
@@ -869,6 +870,7 @@ fn each_warning_has_a_text_with_its_values() {
         ),
         (unverified, "frl-unverified 12x4 audio-unknown"),
         (inverted, "refresh-range-inverted 76-56"),
+        (Warning::RangeNotSignallable, "range-not-signallable"),
         (
             Warning::SourceUnknown {
                 limits: UnknownLimits::all(),
