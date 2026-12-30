@@ -355,7 +355,7 @@ impl<M: ModeMatch, O: ModeOrder> DefaultEnumerator<M, O> {
     fn group<'a>(&self, modes: SinkModes<'a>) -> Vec<(&'a VideoMode, Declarations<'a>)> {
         let mut slots = vec![GroupSlot::EMPTY; modes.len()];
         let groups = group_modes(modes.iter(), &self.rule, slots.as_mut_slice());
-        let grouped = modes.len() - groups.ungrouped();
+        let grouped = groups.grouped();
         groups
             .iter()
             .map(|group| {
