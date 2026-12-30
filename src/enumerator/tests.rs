@@ -795,3 +795,42 @@ fn the_iterator_over_groups_shows_its_order() {
     let shown = alloc::format!("{iter:?}");
     assert!(shown.contains("order: Detail"), "{shown}");
 }
+
+/// The count is right at every step over groups too: two groups and two entries past the
+/// slots, with encodings that differ in their depths and several links.
+#[test]
+fn the_count_over_groups_decrements_on_each_next() {
+    let mut caps = display_types::ColorCapabilities::default();
+    caps.rgb444 = ColorBitDepths::BPC_8
+        .with(ColorBitDepth::Depth10)
+        .with(ColorBitDepth::Depth12);
+    caps.ycbcr444 = ColorBitDepths::BPC_8;
+    let listed = [mode(60), mode(60), mode(50), mode(30), mode(24)];
+    let sink = SinkCapabilities {
+        color_capabilities: caps,
+        modes: SinkModes::listed(&listed),
+        ..dsc_sink()
+    };
+    let source = dsc_source();
+    let cable = CableCapabilities::unconstrained();
+    let enumerator = DefaultEnumerator::default();
+    // Slots for three entries, two of them one mode.
+    let mut slots = [ModeSlot::EMPTY; 3];
+    enumerator
+        .group(SinkModes::listed(&listed[..3]), &mut slots)
+        .expect("a slot each");
+    let mut iter = enumerator.enumerate(Inputs::new(&sink, &source, &cable), &slots);
+    // 4 modes × 4 depths over the encodings × 7 links.
+    let total = 4 * 4 * 7;
+    assert_eq!(iter.len(), total);
+    for consumed in 1..=total {
+        assert!(iter.next().is_some(), "ended before {consumed}");
+        assert_eq!(
+            iter.len(),
+            total - consumed,
+            "wrong len after {consumed} calls"
+        );
+    }
+    assert!(iter.next().is_none());
+    assert_eq!(iter.len(), 0);
+}
