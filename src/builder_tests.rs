@@ -1290,3 +1290,97 @@ fn the_free_functions_are_the_default_negotiators() {
         );
     }
 }
+
+/// 2160p60 declared twice: at 16:9 by VIC 97, which takes YCbCr 4:2:0 and nothing else, and at
+/// 64:27 by VIC 107, which takes it beside the others. With it a 720-wide 480p naming VIC 14,
+/// which is sent 1440 wide with each pixel twice, though VIC 14 allows once.
+fn split_declarations() -> (Vec<VideoMode>, SinkCapabilities<'static>) {
+    use display_types::{ModeSource, Vic};
+    let svd = |index: u8, code: u8| {
+        let mut mode = display_types::cea861::vic_to_mode(code).unwrap();
+        mode.source = Some(ModeSource::Svd {
+            block: 1,
+            index,
+            vic: Vic::new(u16::from(code)),
+        });
+        mode
+    };
+    let mut narrow = svd(2, 14);
+    narrow.width = 720;
+    narrow.h_front_porch = 16;
+    narrow.h_sync_width = 62;
+    narrow.h_blank = Some(138);
+    narrow.pixel_clock_khz = Some(27_000);
+
+    let mut sink = rgb8_sink();
+    sink.color_capabilities.ycbcr444 = ColorBitDepths::BPC_8;
+    sink.color_capabilities.ycbcr420 = ColorBitDepths::BPC_8;
+    sink.ycbcr420_only.insert(97);
+    sink.ycbcr420_capable.insert(107);
+    let mut forum = crate::ForumFacts::new();
+    forum.max_tmds_mhz = Some(600);
+    forum.scdc_present = true;
+    sink.forum = Some(forum);
+    (vec![svd(0, 97), svd(1, 107), narrow], sink)
+}
+
+/// The resolver is given the declarations that permit a configuration, not all of them.
+#[test]
+fn the_aspect_is_read_from_the_permitting_declarations() {
+    use display_types::PictureAspect::{R16_9, R64_27};
+    let (listed, mut sink) = split_declarations();
+    sink.modes = crate::SinkModes::listed(&listed);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let builder = NegotiatorBuilder::default();
+    let negotiated = builder.negotiate(inputs);
+
+    let mut mode = display_types::cea861::vic_to_mode(97).unwrap();
+    mode.picture_aspect = None;
+    for (encoding, aspect, sources, derived) in [
+        (ColorFormat::Rgb444, R64_27, 1, false),
+        (ColorFormat::YCbCr420, R16_9, 2, true),
+    ] {
+        let found = negotiated
+            .iter()
+            .find(|config| {
+                config.resolved.mode().width == 3840 && config.resolved.color_encoding == encoding
+            })
+            .expect("offered");
+        let candidate =
+            CandidateConfig::new(&mode, encoding, ColorBitDepth::Depth8, LinkMode::Tmds);
+        let alone = builder.resolve(inputs, &candidate).expect("viable");
+        for config in [found, &alone] {
+            assert_eq!(config.resolved.mode().picture_aspect, Some(aspect));
+            assert_eq!(config.sources.len(), sources);
+            let stepped =
+                config.trace.steps.iter().any(|step| {
+                    matches!(step, DecisionStep::Derived(Derived::PictureAspect { .. }))
+                });
+            assert_eq!(stepped, derived, "{encoding:?}");
+        }
+    }
+}
+
+#[test]
+fn resolve_agrees_over_split_declarations_and_a_widened_mode() {
+    let (listed, mut sink) = split_declarations();
+    sink.modes = crate::SinkModes::listed(&listed);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let inputs = Inputs::new(&sink, &source, &cable);
+    assert_eq!(assert_resolve_agrees(inputs), (5, 1));
+
+    // The count of the widening is above the fewest of VIC 14, in both.
+    let builder = NegotiatorBuilder::default();
+    let widened = builder
+        .negotiate(inputs)
+        .into_iter()
+        .find(|config| config.resolved.mode().width == 1440)
+        .expect("offered");
+    assert_eq!(
+        widened.resolved.pixel_repetition,
+        display_types::PixelRepetition::new(1)
+    );
+}
