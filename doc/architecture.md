@@ -45,8 +45,8 @@ The following are out of scope:
 **Output:** A ranked list of `NegotiatedConfig`, each entry containing:
 - `resolved: ResolvedDisplayConfig` — the hardware-ready output: `VideoMode` with its picture
   aspect, color format and bit depth, link (TMDS, or an FRL rate with or without DSC),
-  quantization range, pixel repetition, and the other signalling fields, among them VRR, at
-  their defaults
+  quantization range, pixel repetition, transfer function, colorimetry, ALLM, and whether
+  the refresh rate varies or could
 - `sources` — the sources of the mode's declarations that permit this configuration
 - `warnings` — non-fatal warnings about the accepted configuration
 - `trace` — a `ReasoningTrace`
@@ -169,13 +169,16 @@ pub struct ForumFacts {
     pub scdc_present: bool,
     pub dsc: Option<HdmiForumDsc>,
     pub allm: bool,                   // the sink's low latency mode
+    pub vrr_min_hz: Option<u8>,       // the VRR range, both ends from one block
+    pub vrr_max_hz: Option<u16>,
 }
 ```
 
 Where both count, SCDC and ALLM are there if either declares them, the rates are the larger
 ones, and the DSC section is the HF-SCDB's where that declares DSC 1.2, else the HF-VSDB's
-where that does, else whichever block has one, the HF-SCDB's first. These are chosen; the
-documentation of `from_blocks` says what drivers do. 4:2:0 deep colour is that of every
+where that does, else whichever block has one, the HF-SCDB's first. The VRR range is the
+HF-SCDB's where that states a minimum above 0, else the HF-VSDB's where that does, else the
+HF-SCDB's. These are chosen; the documentation of `from_blocks` says what drivers do. 4:2:0 deep colour is that of every
 block that counts, and the conversion puts it in `color_capabilities`.
 
 **The owned form.** `OwnedSinkCapabilities` (`alloc`) has the same fields with `Vec`s and
@@ -215,6 +218,7 @@ pub struct SourceCapabilities {
     pub max_frl_rate: Limit<HdmiForumFrl>,       // Known(NotSupported): TMDS only
     pub formats: Limit<ColorCapabilities>,       // encodings and depths it outputs
     pub dsc: Support<DscCapabilities>,
+    pub vrr: Support<SourceVrr>,                 // whether it can vary the refresh rate
     pub scrambling: bool,                        // true unless stated
     pub stereo: bool,                            // false unless stated
     pub interlace: bool,                         // true unless stated
@@ -222,8 +226,11 @@ pub struct SourceCapabilities {
 }
 ```
 
-`new(max_tmds_clock_khz, max_frl_rate)` knows the two link rates and leaves `formats` and
-`dsc` unknown; a `with_*` method sets each other field. `unknown()`, which `Default` is too,
+`SourceVrr { max_v_total: Option<u32> }` is the most lines a frame can have, which bounds how
+low the rate of a mode can go; `None` and `Some(0)` state no limit.
+
+`new(max_tmds_clock_khz, max_frl_rate)` knows the two link rates and leaves `formats`, `dsc`
+and `vrr` unknown; a `with_*` method sets each other field. `unknown()`, which `Default` is too,
 states nothing. The fields are public, so a caller that knows one rate alone assigns it.
 `HdmiForumFrl` is from `display-types`. FRL rates are cumulative — declaring a maximum
 implies support for all lower tiers — so a single `max_frl_rate` is the right
@@ -242,6 +249,7 @@ one `Warning::SourceUnknown { limits }`, naming each it depends on:
 | `FRL_RATE`      | those on FRL                 |
 | `DSC`           | compressed ones              |
 | `FORMATS`       | all but RGB at 8 bits        |
+| `VRR`           | those on which VRR is asked for and possible |
 
 Ranking such a candidate down would put every TMDS mode above every FRL mode, so it does
 not: between two otherwise equal configurations the lower link rate wins, as for a known
@@ -815,7 +823,8 @@ choice, a `Derived` step saying why it is that one. `DefaultResolver`:
 | Picture aspect | the one asked for; else what the permitting declarations state, one of them by the setting where they state several | `aspect_choice` |
 | Transfer function | SDR; an HDR one that is asked for where the sink is an HDMI one and its HDR block, its Colorimetry block, the static metadata type and the depth satisfy the settings | `hdr_eotf_gate`, `hdr_bt2020`, `hdr_metadata_type1`, `hdr_at_8_bits` |
 | Colorimetry | standard; the one asked for, BT.2020 only where permitted; BT.2020 for a kept HDR transfer function, by the setting | `bt2020_gate`, `hdr_colorimetry` |
-| ALLM | off; on where asked for and an HDMI sink declares it | none |
+| VRR | whether the configuration could run with a variable refresh rate, and in which range; enabled where asked for ([below](#variable-refresh-rate)) | the `vrr_*` settings |
+| ALLM | off; on where an HDMI sink declares it and it is asked for, or follows VRR by the setting | `allm_follows_vrr` |
 
 The drivers behind each value of a setting are documented on it.
 
@@ -835,6 +844,59 @@ Another requested value the sink or the mode does not provide for is kept and wa
 `ColorimetryNotOfFormat`, `ColorimetryNotSignallable`), with one exception: one request
 stands for every mode of a negotiation, so a repetition the mode's VIC does not allow is not
 applied there, and the configuration is warned about.
+
+### Variable refresh rate
+
+`resolved.vrr` is worked out for every configuration, asked for or not, so that a compositor
+can offer it: `Permitted(range)`, or `Enabled(range)` where `SignalRequest::vrr` asks, or
+`No`. It rejects no candidate. Where it is asked for and not possible, the configuration
+carries `Warning::VrrNotPossible`. A `Derived::Vrr` step says why, where VRR is asked for or
+the sink's HDMI Forum block states a minimum above 0. The range is read from that block only.
+
+The conditions, in order; the first that fails is the `VrrObstacle`. Rates are the mode's in
+whole hertz, except where "exact" is said. The sink's **maximum** is the block's if 100 Hz or
+more; else, under `VrrNoMaximum::RangeLimits`, that of its range limits, if they state one
+and their minimum is not above it; else there is none.
+
+| Fails where | `VrrObstacle` | Setting |
+|-------------|---------------|---------|
+| the sink is a DVI one | `Dvi` | |
+| the source's `vrr` is `Support::No` (`Unknown` passes) | `Source` | |
+| the block states no minimum, or 0 | `NoRange` | |
+| a value is out of the usual range: a minimum above 48, or a maximum of 1 to 99 | `RangeValues` | `vrr_range_values` |
+| the link is TMDS | `TmdsLink` | `vrr_on_tmds` |
+| the mode is interlaced | `Interlaced` | `vrr_interlaced` |
+| the mode has fewer than 720 active lines | `FewLines` | `vrr_below_720_lines` |
+| the mode states no refresh rate | `NoRate` | |
+| the exact rate is below 50 Hz | `LowRate` | `vrr_below_50_hz` |
+| the rate is not above the minimum | `AtMinimum` | `vrr_at_minimum` |
+| the rate is above the maximum | `AboveMaximum` | `vrr_above_maximum` |
+| the range is too narrow: the maximum (else the rate) is not more than 10 Hz above the minimum | `Narrow` | `vrr_margin` |
+
+The range's maximum is the mode's rate. Its minimum is the block's, raised to the lowest rate
+the source reaches for the mode (the exact rate × the frame's lines / `max_v_total`, rounded
+up), and at most the maximum. `vrr_minimum` changes it.
+
+These settings give a driver's behaviour; "—" is where none is recorded for the driver, and
+the default stands. Where implementations differ, the default is chosen:
+
+| Setting | Default | amdgpu | NVIDIA | Amlogic |
+|---------|---------|--------|--------|---------|
+| `vrr_range_values` | `AsStated` | `UsualOnly` | `AsStated` | `UsualAndStated` |
+| `vrr_on_tmds` | `Permitted` | `FrlOnly` | `Permitted` | `Permitted` |
+| `vrr_interlaced` | `Refused` | — | — | — |
+| `vrr_below_720_lines` | `Refused` | `Permitted` | `Refused` | — |
+| `vrr_below_50_hz` | `Permitted` | `Permitted` | `Refused` | — |
+| `vrr_at_minimum` | `Refused` | `Permitted` | `Refused` | — |
+| `vrr_above_maximum` | `Refused` | `Refused` | `Permitted` | — |
+| `vrr_margin` | `Over10Hz` | `Over10Hz` | `Rate110Percent` | `None` |
+| `vrr_no_maximum` | `ModeRate` | `RangeLimits` | `ModeRate` | `ModeRate` |
+| `vrr_minimum` | `Declared` | `HalvedAtDouble` | `Declared` | `DividedByRatio` |
+| `allm_follows_vrr` | `No` | `Enabled` | `Enabled`, as a mode its caller sets | — |
+
+amdgpu's `max_v_total` comes from its hardware. NVIDIA also refuses HDMI VRR for HDMI 3D
+modes, since its hardware has one packet for both: a caller with such hardware asks for no VRR
+there.
 
 ## NegotiatedConfig and ReasoningTrace
 

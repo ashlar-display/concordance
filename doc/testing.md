@@ -49,15 +49,17 @@ a test of the negotiate example,
 [`examples/negotiate/tests/snapshot.rs`](https://github.com/ashlar-display/concordance/blob/develop/examples/negotiate/tests/snapshot.rs),
 and CI runs it.
 
-It negotiates each EDID in `examples/negotiate/edids/` for up to six sources, over an
+It negotiates each EDID in `examples/negotiate/edids/` for up to seven sources, over an
 unconstrained cable, and compares the result with
 `examples/negotiate/snapshots/<edid>.<source>.txt`. Three sources state everything and do
 not compress (`hdmi21`: 600 MHz TMDS and FRL at 12 Gbps on four lanes; `tmds340` and
-`tmds165`: TMDS to 340 and 165 MHz, no FRL). `frl24dsc` states 600 MHz TMDS, FRL at 6 Gbps
+`tmds165`: TMDS to 340 and 165 MHz, no FRL), and have VRR with no stated limit. `frl24dsc` states 600 MHz TMDS, FRL at 6 Gbps
 on four lanes, every format and DSC; `unknown` states nothing
 (`SourceCapabilities::unknown()`). `hdmi21-hdr10` is `hdmi21` with a request for PQ, BT.2020
 and ALLM, negotiated only for the EDIDs whose HDR static block declares an HDR transfer
-function; its lists hold `hdmi21`'s configurations in the same order. The EDIDs are real
+function; its lists hold `hdmi21`'s configurations in the same order. `hdmi21-vrr` is
+`hdmi21` with VRR asked for, negotiated only for the EDIDs whose HDMI Forum block states a
+minimum rate above 0; its lists too hold `hdmi21`'s configurations in the same order. The EDIDs are real
 displays', and `made_*` ones made by hand for a case none of them has
 ([`edids/README.md`](../examples/negotiate/edids/README.md)). Every one is negotiated as an
 HDMI sink. `auo_978f_auo` and the `qemu_*` three have no HDMI VSDB and state DisplayPort: a

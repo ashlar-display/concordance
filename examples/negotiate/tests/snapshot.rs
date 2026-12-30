@@ -17,7 +17,7 @@ use concordance::resolver::{
     AllmReason, AspectReason, ColorimetryReason, RangeReason, RepetitionReason, TransferReason,
     VrrReason,
 };
-use concordance::types::source::DscCapabilities;
+use concordance::types::source::{DscCapabilities, SourceVrr};
 use concordance::{
     CableCapabilities, Derived, HdrMissing, Inputs, Limit, NegotiatorBuilder, SignalRequest,
     SinkBuildWarning, SinkCapabilities, SinkConversion, SourceCapabilities, Support, UnknownLimits,
@@ -63,14 +63,20 @@ struct Source {
 /// declare an HDR transfer function only.
 const HDR10: &str = "hdmi21-hdr10";
 
+/// The name of the source that asks for VRR. It is negotiated for the EDIDs whose HDMI Forum
+/// block states a VRR range only.
+const VRR: &str = "hdmi21-vrr";
+
 /// The sources negotiated for. Three state everything and do not compress: a name, the TMDS
 /// limit in kHz and the FRL rate. `frl24dsc` compresses and `unknown` states nothing; their
-/// lists are long and cut. `hdmi21-hdr10` is `hdmi21` asking for PQ, BT.2020 and ALLM.
-fn sources() -> [Source; 6] {
+/// lists are long and cut. `hdmi21-hdr10` is `hdmi21` asking for PQ, BT.2020 and ALLM, and
+/// `hdmi21-vrr` is `hdmi21` asking for VRR.
+fn sources() -> [Source; 7] {
     let stating = |max_tmds_khz, max_frl| {
         SourceCapabilities::new(max_tmds_khz, max_frl)
             .with_formats(Limit::Known(every_format()))
             .with_dsc(Support::No)
+            .with_vrr(Support::Yes(SourceVrr::new(None)))
     };
     let whole = |name, max_tmds_khz, max_frl| Source {
         name,
@@ -102,6 +108,10 @@ fn sources() -> [Source; 6] {
         Source {
             request: hdr10,
             ..whole(HDR10, 600_000, HdmiForumFrl::Rate12Gbps4Lanes)
+        },
+        Source {
+            request: SignalRequest::new().with_vrr(true),
+            ..whole(VRR, 600_000, HdmiForumFrl::Rate12Gbps4Lanes)
         },
     ]
 }
@@ -147,8 +157,11 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
         let declares_hdr = sink
             .hdr_static
             .is_some_and(|block| block.eotf.intersects(hdr));
+        let states_vrr = sink
+            .forum
+            .is_some_and(|forum| forum.vrr_min_hz.is_some_and(|hz| hz > 0));
         for source in sources() {
-            if source.name == HDR10 && !declares_hdr {
+            if source.name == HDR10 && !declares_hdr || source.name == VRR && !states_vrr {
                 continue;
             }
             expected.insert(
