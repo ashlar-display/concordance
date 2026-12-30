@@ -319,7 +319,7 @@ fn no_hf_scdb_yields_only_tmds() {
 fn source_is_binding_frl_ceiling() {
     let modes = [mode(60)];
     let sink = SinkCapabilities {
-        hdmi_forum: Some(hf_sink_dsc(HdmiForumFrl::Rate12Gbps4Lanes)),
+        forum: hf_vsdb_facts(hf_sink_dsc(HdmiForumFrl::Rate12Gbps4Lanes)),
         ..rgb8_sink()
     };
     let source = dsc_source();
