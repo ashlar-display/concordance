@@ -113,6 +113,12 @@ pub trait Recorder<W> {
 ///   that is not set, and [`Warning::ColorimetryNotOfFormat`] where it is not one of the
 ///   encoding's. To a DVI sink, a kept one gets [`Warning::ColorimetryNotSignallable`]
 ///   instead of those two.
+///
+///   The transfer function and the colorimetry are two requests: where the transfer function
+///   is refused, a BT.2020 that is permitted stays, and the configuration is SDR in BT.2020.
+///   A caller that wants both or neither reads [`Warning::HdrNotPermitted`] and asks again
+///   without the colorimetry, or leaves the colorimetry standard and sets
+///   [`HdrColorimetry::Bt2020`], which follows a kept transfer function only.
 /// - **ALLM:** off, unless it is asked for
 ///   ([`SignalRequest::allm`][crate::SignalRequest::allm]) and an HDMI sink declares it
 ///   ([`ForumFacts::allm`][crate::ForumFacts::allm]); asked for and not declared, off with

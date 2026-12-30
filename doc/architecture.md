@@ -823,6 +823,12 @@ the configuration has SDR, standard colorimetry or no ALLM, with `HdrNotPermitte
 names each condition that failed, as `HdrMissing`), `ColorimetryRefused` or
 `AllmNotDeclared`. None of these rejects a candidate.
 
+The transfer function and the colorimetry are two requests: where the transfer function is
+refused, a BT.2020 that is permitted stays, and the configuration is SDR in BT.2020. A caller
+that wants both or neither reads `HdrNotPermitted` and asks again without the colorimetry, or
+leaves the colorimetry standard and sets `HdrColorimetry::Bt2020`, which follows a kept
+transfer function only.
+
 Another requested value the sink or the mode does not provide for is kept and warned about
 (`RangeNotSignallable`, `AspectNotListed`, `RepetitionNotAllowed`, `ColorimetryUndeclared`,
 `ColorimetryNotOfFormat`, `ColorimetryNotSignallable`), with one exception: one request stands for every

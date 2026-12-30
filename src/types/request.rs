@@ -36,6 +36,13 @@ pub struct SignalRequest {
     /// it.
     pub transfer: Eotf,
     /// The colorimetry of what is sent. BT.2020 is kept only where the sink permits it.
+    ///
+    /// It does not depend on [`transfer`][Self::transfer]: where an HDR transfer function is
+    /// refused ([`Warning::HdrNotPermitted`][crate::Warning::HdrNotPermitted]), a BT.2020
+    /// that is permitted stays, and the configuration is SDR in BT.2020. A caller that wants
+    /// both or neither asks again without the colorimetry, or leaves it standard and sets
+    /// [`HdrColorimetry::Bt2020`][crate::resolver::HdrColorimetry::Bt2020], which follows a
+    /// kept transfer function only.
     pub colorimetry: SignalColorimetry,
     /// Whether the sink is to be asked for its low latency mode (ALLM). It is asked only
     /// where it declares it.

@@ -346,6 +346,38 @@ fn an_hdr_transfer_asks_for_bt2020_where_the_setting_says_so() {
     }
 }
 
+/// A refused transfer function leaves the BT.2020 that was asked for, and one that would
+/// have followed it is not asked for.
+#[test]
+fn a_refused_hdr_transfer_leaves_the_bt2020_asked_for() {
+    // No PQ.
+    let declared = Declared {
+        hdr: Some((HdrEotf::HDR, 1)),
+        ..with_bits(ColorimetryFlags::all())
+    };
+    let pq = SignalRequest::new().with_transfer(Eotf::Pq);
+    for encoding in ENCODINGS {
+        let found = sent(
+            declared,
+            encoding,
+            pq.with_colorimetry(Bt2020),
+            &RuleOptions::new(),
+        );
+        assert_eq!(found.transfer, Eotf::TraditionalGammaSdr);
+        assert_eq!(found.colorimetry, Bt2020);
+        assert_eq!(found.reason, Some(ColorimetryReason::Requested));
+        assert!(matches!(
+            found.warnings[..],
+            [Warning::HdrNotPermitted { .. }]
+        ));
+
+        let follow = RuleOptions::new().with_hdr_colorimetry(HdrColorimetry::Bt2020);
+        let found = sent(declared, encoding, pq, &follow);
+        assert_eq!(found.colorimetry, Standard);
+        assert_eq!(found.reason, None);
+    }
+}
+
 /// The HDR condition reads the Colorimetry block as the gate does.
 #[test]
 fn the_gate_says_how_hdr_reads_the_block() {
