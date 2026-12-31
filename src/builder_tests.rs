@@ -1,4 +1,5 @@
 use super::*;
+use crate::diagnostic::{ConfigWarning, RankFacts};
 use crate::engine::checks::RangeLimitScope;
 use crate::engine::{CheckResult, ConstraintEngine};
 use crate::enumerator::{DefaultEnumerator, SliceEnumerator};
@@ -52,13 +53,11 @@ impl ConstraintEngine for RejectAllEngine {
 struct ReverseRanker;
 
 impl ConfigRanker for ReverseRanker {
-    type Warning = Warning;
-
-    fn rank<V>(
+    fn rank<W: ConfigWarning, V>(
         &self,
-        mut configs: Vec<NegotiatedConfig<Warning, V>>,
+        mut configs: Vec<NegotiatedConfig<W, V>>,
         _: &NegotiationPolicy,
-    ) -> Vec<NegotiatedConfig<Warning, V>> {
+    ) -> Vec<NegotiatedConfig<W, V>> {
         configs.reverse();
         configs
     }
@@ -429,6 +428,11 @@ fn with_extra_rule_accepts_a_rule_for_a_custom_warning_type() {
     impl core::fmt::Display for MyWarning {
         fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
             f.write_str("mine")
+        }
+    }
+    impl ConfigWarning for MyWarning {
+        fn facts(&self) -> RankFacts {
+            RankFacts::empty()
         }
     }
     struct MyEngine;
@@ -845,6 +849,15 @@ impl core::fmt::Display for OwnWarning {
     }
 }
 
+impl ConfigWarning for OwnWarning {
+    fn facts(&self) -> RankFacts {
+        match self {
+            Self::Built(warning) => warning.facts(),
+            Self::Resolved(_) => RankFacts::empty(),
+        }
+    }
+}
+
 /// An engine that warns with a type of its own and accepts everything.
 struct OwnEngine;
 
@@ -862,13 +875,11 @@ impl ConstraintEngine for OwnEngine {
 struct OwnRanker;
 
 impl ConfigRanker for OwnRanker {
-    type Warning = OwnWarning;
-
-    fn rank<V>(
+    fn rank<W: ConfigWarning, V>(
         &self,
-        configs: Vec<NegotiatedConfig<OwnWarning, V>>,
+        configs: Vec<NegotiatedConfig<W, V>>,
         _: &NegotiationPolicy,
-    ) -> Vec<NegotiatedConfig<OwnWarning, V>> {
+    ) -> Vec<NegotiatedConfig<W, V>> {
         configs
     }
 }

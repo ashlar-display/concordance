@@ -62,7 +62,7 @@ pub use audio::{
     AudioLimits, AudioUnsupported, CompressedFormats, PcmCapability, PcmChannels, check_audio,
     pcm_capabilities,
 };
-pub use diagnostic::Diagnostic;
+pub use diagnostic::{ConfigWarning, Diagnostic, RankFacts};
 pub use engine::rule::TaggingAdapter;
 pub use engine::{CheckList, CheckResult, MAX_WARNINGS, Violations, Warnings};
 pub use error::Error;

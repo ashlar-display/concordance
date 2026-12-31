@@ -2,6 +2,8 @@
 
 use display_types::RefreshRate;
 
+use crate::diagnostic::{ConfigWarning, RankFacts};
+
 /// An end of a sink's refresh range as a message shows it: `none` where undeclared.
 struct RangeEnd(Option<u16>);
 
@@ -355,8 +357,8 @@ fn serde_de_ignore_rule_name<'de, D: serde::Deserializer<'de>>(
 ///
 /// Warnings do not prevent a mode from being offered; they give the caller enough
 /// information to surface concerns to the user or log them. Custom constraint
-/// engines and rankers can define their own warning types by specifying an
-/// associated `Warning` type bounded by [`Diagnostic`][crate::Diagnostic].
+/// engines and resolvers can define their own warning types by specifying an
+/// associated `Warning` type that is a [`ConfigWarning`].
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, thiserror::Error)]
@@ -532,6 +534,37 @@ pub enum Warning {
         /// The first condition that fails.
         why: VrrObstacle,
     },
+}
+
+impl ConfigWarning for Warning {
+    fn facts(&self) -> RankFacts {
+        // Every variant by name, so that a new one has to be placed here.
+        match self {
+            Self::FrlCapacityMarginal { .. } => RankFacts::FRL_MARGINAL,
+            Self::FrlCapacityUnverified { .. } => RankFacts::FRL_UNVERIFIED,
+            Self::AudioExceedsLink { .. } => RankFacts::AUDIO_EXCEEDS_LINK,
+            Self::TimingEstimated => RankFacts::TIMING_ESTIMATED,
+            Self::ColorimetryRefused | Self::ColorimetryNotOfFormat => {
+                RankFacts::COLORIMETRY_NOT_MET
+            }
+            Self::HdrNotPermitted { .. } => RankFacts::HDR_NOT_MET,
+            Self::AllmNotDeclared => RankFacts::ALLM_NOT_MET,
+            Self::VrrNotPossible { .. } => RankFacts::VRR_NOT_MET,
+            Self::AudioNotDeclared { .. } | Self::AudioReduced { unmet: true, .. } => {
+                RankFacts::AUDIO_NOT_MET
+            }
+            Self::AudioReduced { unmet: false, .. }
+            | Self::DscActive
+            | Self::CableBandwidthMarginal
+            | Self::SourceUnknown { .. }
+            | Self::RefreshRateRangeInverted { .. }
+            | Self::RangeNotSignallable
+            | Self::RepetitionNotAllowed { .. }
+            | Self::AspectNotListed { .. }
+            | Self::ColorimetryUndeclared
+            | Self::ColorimetryNotSignallable => RankFacts::empty(),
+        }
+    }
 }
 
 /// A constraint violation produced when a candidate configuration is rejected.

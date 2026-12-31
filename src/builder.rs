@@ -321,7 +321,7 @@ where
     E: ConstraintEngine,
     E::Warning: From<Warning>,
     En: CandidateEnumerator + Sync,
-    R: ConfigRanker<Warning = E::Warning>,
+    R: ConfigRanker,
     Re: ConfigResolver<Warning = E::Warning>,
 {
     /// Runs the negotiation pipeline and returns a ranked list of viable configurations.

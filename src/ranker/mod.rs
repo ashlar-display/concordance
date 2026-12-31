@@ -10,10 +10,9 @@ use core::cmp::Ordering;
 use display_types::cea861::{HdmiForumFrl, mode_to_vic, vic_to_mode};
 use display_types::{ColorFormat, LinkMode, PictureAspect, VideoMode, repeated_form};
 
-use crate::diagnostic::Diagnostic;
+use crate::diagnostic::{ConfigWarning, RankFacts};
 use crate::output::config::NegotiatedConfig;
 use crate::output::trace::DecisionStep;
-use crate::output::warning::Warning;
 use crate::ranker::policy::{FidelityOrder, FrlCandidateHandling, NativeSize, NegotiationPolicy};
 use crate::types::SinkCapabilities;
 
@@ -24,18 +23,16 @@ pub use policy::NegotiationPolicy as Policy;
 /// The default policy encodes a sensible preference (see [`DefaultRanker`]), but the
 /// caller can supply an override via [`NegotiatorBuilder`][crate::NegotiatorBuilder].
 pub trait ConfigRanker {
-    /// Non-fatal diagnostic type attached to ranked configurations.
-    type Warning: Diagnostic;
-
     /// Ranks and returns the validated configurations in priority order.
     ///
-    /// Generic over the violation type the trace carries: an order does not depend on it,
-    /// so a ranker works with any engine's.
-    fn rank<V>(
+    /// Generic over the warning type, of which it reads [`RankFacts`] alone, and over the
+    /// violation type the trace carries: an order does not depend on it, so a ranker works
+    /// with any engine's.
+    fn rank<W: ConfigWarning, V>(
         &self,
-        configs: Vec<NegotiatedConfig<Self::Warning, V>>,
+        configs: Vec<NegotiatedConfig<W, V>>,
         policy: &NegotiationPolicy,
-    ) -> Vec<NegotiatedConfig<Self::Warning, V>>;
+    ) -> Vec<NegotiatedConfig<W, V>>;
 
     /// [`rank`][Self::rank] with the sink the configurations were validated for, which is
     /// what [`NegotiatorBuilder`][crate::NegotiatorBuilder] calls. The default ignores the
@@ -45,12 +42,12 @@ pub trait ConfigRanker {
     /// alone [`DefaultRanker`] has no preferred refresh rate, so color format comes before
     /// refresh rate unchecked: a 4K television on a 340 MHz link then gets RGB at 30 Hz
     /// rather than 4:2:0 at 60.
-    fn rank_for_sink<V>(
+    fn rank_for_sink<W: ConfigWarning, V>(
         &self,
-        configs: Vec<NegotiatedConfig<Self::Warning, V>>,
+        configs: Vec<NegotiatedConfig<W, V>>,
         policy: &NegotiationPolicy,
         sink: &SinkCapabilities<'_>,
-    ) -> Vec<NegotiatedConfig<Self::Warning, V>> {
+    ) -> Vec<NegotiatedConfig<W, V>> {
         let _ = sink;
         self.rank(configs, policy)
     }
@@ -180,8 +177,8 @@ impl Context {
 }
 
 /// The native size among the accepted `configs`, as `policy.native_size` says.
-fn native_size<V>(
-    configs: &[NegotiatedConfig<Warning, V>],
+fn native_size<W, V>(
+    configs: &[NegotiatedConfig<W, V>],
     policy: &NegotiationPolicy,
     sink: Option<&SinkCapabilities<'_>>,
 ) -> ((u16, u16), NativeFrom) {
@@ -242,11 +239,11 @@ fn native_size<V>(
 }
 
 /// Orders `configs`, with what the sink states where there is one.
-fn order<V>(
-    mut configs: Vec<NegotiatedConfig<Warning, V>>,
+fn order<W: ConfigWarning, V>(
+    mut configs: Vec<NegotiatedConfig<W, V>>,
     policy: &NegotiationPolicy,
     sink: Option<&SinkCapabilities<'_>>,
-) -> Vec<NegotiatedConfig<Warning, V>> {
+) -> Vec<NegotiatedConfig<W, V>> {
     let (native, from) = native_size(&configs, policy, sink);
     let preferred = sink
         .and_then(|sink| sink.preference.preferred)
@@ -286,9 +283,9 @@ fn color_format_quality(fmt: ColorFormat) -> u8 {
 /// Returns [`Ordering::Less`] when `a` should appear before `b` in the ranked output
 /// (i.e. `a` is the preferred configuration). Criteria are applied in priority order;
 /// the first non-equal result determines the outcome.
-fn compare_configs<V>(
-    a: &NegotiatedConfig<Warning, V>,
-    b: &NegotiatedConfig<Warning, V>,
+fn compare_configs<W: ConfigWarning, V>(
+    a: &NegotiatedConfig<W, V>,
+    b: &NegotiatedConfig<W, V>,
     policy: &NegotiationPolicy,
     context: &Context,
 ) -> Ordering {
@@ -416,21 +413,28 @@ fn compare_configs<V>(
 }
 
 /// Whether the link of `config` carries compression.
-fn compressed<V>(config: &NegotiatedConfig<Warning, V>) -> bool {
+fn compressed<W, V>(config: &NegotiatedConfig<W, V>) -> bool {
     matches!(config.resolved.link, LinkMode::Frl { dsc: Some(_), .. })
 }
 
 /// Whether `config` carries an FRL capacity warning that `policy` deprioritizes.
-fn frl_deprioritized<V>(config: &NegotiatedConfig<Warning, V>, policy: &NegotiationPolicy) -> bool {
-    config.warnings.iter().any(|w| match w {
-        Warning::FrlCapacityMarginal { .. } | Warning::AudioExceedsLink { .. } => {
-            policy.frl_marginal == FrlCandidateHandling::Deprioritize
-        }
-        Warning::FrlCapacityUnverified { .. } => {
-            policy.frl_unverified == FrlCandidateHandling::Deprioritize
-        }
-        _ => false,
-    })
+fn frl_deprioritized<W: ConfigWarning, V>(
+    config: &NegotiatedConfig<W, V>,
+    policy: &NegotiationPolicy,
+) -> bool {
+    let facts = facts(config);
+    (policy.frl_marginal == FrlCandidateHandling::Deprioritize
+        && facts.intersects(RankFacts::FRL_MARGINAL | RankFacts::AUDIO_EXCEEDS_LINK))
+        || (policy.frl_unverified == FrlCandidateHandling::Deprioritize
+            && facts.contains(RankFacts::FRL_UNVERIFIED))
+}
+
+/// What ranking knows of `config`'s warnings.
+fn facts<W: ConfigWarning, V>(config: &NegotiatedConfig<W, V>) -> RankFacts {
+    config
+        .warnings
+        .iter()
+        .fold(RankFacts::empty(), |all, warning| all | warning.facts())
 }
 
 /// Appends [`DecisionStep::PreferenceApplied`] steps to `config`'s trace for each
@@ -439,8 +443,8 @@ fn frl_deprioritized<V>(config: &NegotiatedConfig<Warning, V>, policy: &Negotiat
 /// These are per-config facts, not relative comparisons. They give a diagnostic tool
 /// enough context to explain a configuration's characteristics without requiring
 /// knowledge of the full ranked list.
-fn record_preferences<V>(
-    config: &mut NegotiatedConfig<Warning, V>,
+fn record_preferences<W: ConfigWarning, V>(
+    config: &mut NegotiatedConfig<W, V>,
     policy: &NegotiationPolicy,
     context: &Context,
 ) {
@@ -502,22 +506,20 @@ fn record_preferences<V>(
 }
 
 impl ConfigRanker for DefaultRanker {
-    type Warning = crate::output::warning::Warning;
-
-    fn rank<V>(
+    fn rank<W: ConfigWarning, V>(
         &self,
-        configs: Vec<NegotiatedConfig<Self::Warning, V>>,
+        configs: Vec<NegotiatedConfig<W, V>>,
         policy: &NegotiationPolicy,
-    ) -> Vec<NegotiatedConfig<Self::Warning, V>> {
+    ) -> Vec<NegotiatedConfig<W, V>> {
         order(configs, policy, None)
     }
 
-    fn rank_for_sink<V>(
+    fn rank_for_sink<W: ConfigWarning, V>(
         &self,
-        configs: Vec<NegotiatedConfig<Self::Warning, V>>,
+        configs: Vec<NegotiatedConfig<W, V>>,
         policy: &NegotiationPolicy,
         sink: &SinkCapabilities<'_>,
-    ) -> Vec<NegotiatedConfig<Self::Warning, V>> {
+    ) -> Vec<NegotiatedConfig<W, V>> {
         order(configs, policy, Some(sink))
     }
 }

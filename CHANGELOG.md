@@ -9,11 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **A warning type of your own is a `ConfigWarning`**: it states what ranking must know of each
+  warning, as `RankFacts`. `ConstraintEngine::Warning` and `ConfigResolver::Warning` are bounded
+  by it, and `ConfigRanker` has no `Warning` type: it reads the facts alone. There is no default,
+  so that a type wrapping `Warning` forwards it:
+
+  ```text
+  impl ConfigWarning for MyWarning {
+      fn facts(&self) -> RankFacts {
+          match self {
+              Self::BuiltIn(warning) => warning.facts(),
+              Self::Mine => RankFacts::empty(),
+          }
+      }
+  }
+  ```
+
 - **The sink, source and cable are one `Inputs` value.** `is_config_viable`,
   `NegotiatorBuilder::negotiate` and `negotiate_with_log`, `ConstraintEngine::check`,
   `ConstraintRule::check` and `warnings`, `CandidateEnumerator::enumerate` and
   `FrlCapacityCheck::report` take `Inputs` in place of the three references (`report` took the
-  sink alone). `ConfigRanker` is unchanged. A call:
+  sink alone). A call:
 
   ```text
   // before

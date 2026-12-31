@@ -1013,11 +1013,19 @@ has a `DeclarationLeftOut` with the violations it met. Rejected candidates are n
 trace: `negotiate_with_log` returns them, with their violations and the sources of the
 mode's declarations.
 
-`ConstraintEngine` and `ConfigRanker` each declare an associated `Warning` type bounded by
-`Diagnostic`, and `ConstraintRule` takes one as a parameter, so a custom component can emit
+`ConstraintEngine` and `ConfigResolver` each declare an associated `Warning` type, a
+`ConfigWarning`, and `ConstraintRule` takes one as a parameter, so a custom component can emit
 its own warning variants without wrapping or losing type information. The default
 implementations use the built-in `Warning`. The negotiator adds warnings of its own, so an
 engine's warning type is `From<Warning>`, and `DefaultResolver` works for any such.
+
+**What ranking reads of a warning.** `ConfigWarning::facts` gives a warning's `RankFacts`, a
+bit set: a marginal or unverified FRL capacity, audio that exceeds the link, an estimated
+timing, and one bit for each request that is not met (colorimetry, HDR, ALLM, VRR, audio). A
+ranker reads these and no warning, so it is not generic over the warning type. The method has
+no default: a type that wraps `Warning` forwards it. The top eight bits
+(`RankFacts::CUSTOM`) are for a custom warning type and a ranker that reads them; no built-in
+part sets or reads them.
 
 Warnings are attached to accepted configurations — they do not prevent a mode from being
 offered, but give the caller enough information to surface concerns to the user or log them.
@@ -1034,7 +1042,7 @@ type on `ConstraintEngine`:
 
 ```text
 pub trait ConstraintEngine {
-    type Warning: Diagnostic;
+    type Warning: ConfigWarning;
     type Violation: Diagnostic;
     // ...
 }
