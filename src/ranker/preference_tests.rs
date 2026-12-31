@@ -5,7 +5,8 @@ use crate::ranker::NativeFrom;
 
 const NATIVE: NativeSizeFound = NativeSizeFound::new((2560, 1440), NativeFrom::Stated);
 
-const CASES: [(Preference, &str); 15] = [
+const CASES: [(Preference, &str); 16] = [
+    (Preference::BelowDepthFloor, "below the depth floor"),
     (
         Preference::EstimatedTiming,
         "estimated timing ranked after stated ones",

@@ -1,5 +1,9 @@
 //! Negotiation policy type and named presets.
 
+/// The [`hdr_depth_floor`][NegotiationPolicy::hdr_depth_floor] of the presets, in bits per
+/// component.
+const HDR_DEPTH_FLOOR: u8 = 10;
+
 /// Controls how the ranker orders validated configurations.
 ///
 /// `NegotiationPolicy` is a const-constructible struct. Named presets are provided
@@ -99,6 +103,14 @@ pub struct NegotiationPolicy {
     #[cfg_attr(feature = "serde", serde(default))]
     pub prefer_vrr: bool,
 
+    /// The fewest bits per component an HDR picture should have. Under
+    /// [`FidelityOrder::Desktop`] a configuration with an HDR transfer function and fewer bits
+    /// comes after one that is not below its floor, the floor for SDR being 8; see
+    /// [`DefaultRanker`] for where. [`FidelityOrder::DepthFirst`] does not read it.
+    /// Deserializing data without it gives 10.
+    #[cfg_attr(feature = "serde", serde(default = "default_hdr_depth_floor"))]
+    pub hdr_depth_floor: u8,
+
     /// The order within [`prefer_color_fidelity`][Self::prefer_color_fidelity].
     /// Deserializing data without it gives [`FidelityOrder::DepthFirst`], as an earlier release
     /// ordered.
@@ -182,6 +194,11 @@ fn default_frl_unverified() -> FrlCandidateHandling {
 }
 
 #[cfg(feature = "serde")]
+fn default_hdr_depth_floor() -> u8 {
+    HDR_DEPTH_FLOOR
+}
+
+#[cfg(feature = "serde")]
 fn earlier_dsc_order() -> DscOrder {
     DscOrder::UncompressedFirst
 }
@@ -225,6 +242,7 @@ impl NegotiationPolicy {
         dsc_order: DscOrder::CompeteWhenVerified,
         trust_unverified_dsc: false,
         prefer_vrr: false,
+        hdr_depth_floor: HDR_DEPTH_FLOOR,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,
@@ -240,6 +258,7 @@ impl NegotiationPolicy {
         dsc_order: DscOrder::CompeteWhenVerified,
         trust_unverified_dsc: false,
         prefer_vrr: false,
+        hdr_depth_floor: HDR_DEPTH_FLOOR,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,
@@ -260,6 +279,7 @@ impl NegotiationPolicy {
         dsc_order: DscOrder::UncompressedFirst,
         trust_unverified_dsc: false,
         prefer_vrr: false,
+        hdr_depth_floor: HDR_DEPTH_FLOOR,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,

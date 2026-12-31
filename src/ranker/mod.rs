@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 use core::cmp::Ordering;
 
 use display_types::cea861::HdmiForumFrl;
-use display_types::{ColorFormat, LinkMode, ResolvedDisplayConfig, VideoMode, Vrr};
+use display_types::{ColorFormat, Eotf, LinkMode, ResolvedDisplayConfig, VideoMode, Vrr};
 
 #[cfg(any(feature = "alloc", feature = "std"))]
 use crate::diagnostic::ConfigWarning;
@@ -164,6 +164,9 @@ pub trait ConfigRanker {
     );
 }
 
+/// The fewest bits per component of an SDR picture under [`FidelityOrder::Desktop`].
+const SDR_DEPTH_FLOOR: u8 = 8;
+
 /// Default configuration ranker.
 ///
 /// Orders by, first difference deciding:
@@ -183,7 +186,11 @@ pub trait ConfigRanker {
 /// 8. variable refresh rate possible ([`prefer_vrr`][NegotiationPolicy::prefer_vrr]);
 /// 9. for sizes no taller than the native one other than it, progressive and the larger area
 ///    (`prefer_preferred_refresh`, with `prefer_native_resolution`);
-/// 10. the quality or performance dimension (see [`NegotiationPolicy`]);
+/// 10. the quality or performance dimension (see [`NegotiationPolicy`]). Under
+///     [`FidelityOrder::Desktop`] it puts a configuration below its depth floor
+///     ([`hdr_depth_floor`][NegotiationPolicy::hdr_depth_floor], 8 bits for SDR) behind one
+///     that is not: after scan in color fidelity, after refresh rate and scan in high refresh,
+///     after refresh rate in power saving;
 /// 11. progressive, uncompressed, the lower FRL rate, the larger area.
 #[derive(Debug, Default)]
 pub struct DefaultRanker;
@@ -259,6 +266,16 @@ fn estimated(facts: RankFacts) -> bool {
 /// Whether `config` could run, or runs, with a variable refresh rate.
 fn could_vary(config: &ResolvedDisplayConfig) -> bool {
     matches!(config.vrr, Vrr::Permitted(_) | Vrr::Enabled(_))
+}
+
+/// Whether `config` has fewer bits per component than its transfer function should have.
+fn below_floor(config: &ResolvedDisplayConfig, policy: &NegotiationPolicy) -> bool {
+    let floor = if config.transfer == Eotf::TraditionalGammaSdr {
+        SDR_DEPTH_FLOOR
+    } else {
+        policy.hdr_depth_floor
+    };
+    config.bit_depth.bits_per_primary() < floor
 }
 
 /// Whether `ranked` is compressed with a capacity `policy` does not take on trust.
@@ -371,24 +388,41 @@ impl ConfigRanker for DefaultRanker {
         let format = b_format.cmp(&a_format);
         let refresh = b_mode.refresh_rate.cmp(&a_mode.refresh_rate);
         let progressive = a_mode.is_interlaced().cmp(&b_mode.is_interlaced());
+        // Not below the floor first: false sorts before true.
+        let floor = below_floor(a.config, policy).cmp(&below_floor(b.config, policy));
 
         let dimension = if policy.prefer_color_fidelity {
             match policy.fidelity_order {
-                FidelityOrder::Desktop => progressive.then(format).then(refresh).then(depth),
+                FidelityOrder::Desktop => progressive
+                    .then(floor)
+                    .then(format)
+                    .then(refresh)
+                    .then(depth),
                 FidelityOrder::DepthFirst => depth.then(format).then(refresh),
             }
         } else if policy.prefer_high_refresh {
             match policy.fidelity_order {
-                FidelityOrder::Desktop => refresh.then(progressive).then(depth).then(format),
+                FidelityOrder::Desktop => refresh
+                    .then(progressive)
+                    .then(floor)
+                    .then(depth)
+                    .then(format),
                 FidelityOrder::DepthFirst => refresh.then(depth).then(format),
             }
         } else {
             // Power saving: lower refresh rate, lower bit depth, and simpler format are
             // preferred.
-            refresh
-                .reverse()
-                .then(depth.reverse())
-                .then(format.reverse())
+            match policy.fidelity_order {
+                FidelityOrder::Desktop => refresh
+                    .reverse()
+                    .then(floor)
+                    .then(depth.reverse())
+                    .then(format.reverse()),
+                FidelityOrder::DepthFirst => refresh
+                    .reverse()
+                    .then(depth.reverse())
+                    .then(format.reverse()),
+            }
         };
 
         dimension
@@ -455,6 +489,10 @@ impl ConfigRanker for DefaultRanker {
 
         if policy.prefer_vrr && could_vary(config.config) {
             applied(Preference::VariableRefresh);
+        }
+
+        if policy.fidelity_order == FidelityOrder::Desktop && below_floor(config.config, policy) {
+            applied(Preference::BelowDepthFloor);
         }
 
         applied(if policy.prefer_color_fidelity {

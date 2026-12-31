@@ -6,9 +6,9 @@ use core::cmp::Ordering;
 
 use display_types::cea861::{HdmiForumFrl, vic_to_mode};
 use display_types::{
-    ColorBitDepth, ColorFormat, DisplayIdContainer, DisplayIdTiming, DscConfig, FrlRate, LinkMode,
-    ModeSource, RefreshRate, ResolvedDisplayConfig, SignalRange, SourceList, VideoMode, Vrr,
-    VrrRange,
+    ColorBitDepth, ColorFormat, DisplayIdContainer, DisplayIdTiming, DscConfig, Eotf, FrlRate,
+    LinkMode, ModeSource, RefreshRate, ResolvedDisplayConfig, SignalRange, SourceList, VideoMode,
+    Vrr, VrrRange,
 };
 
 use crate::output::{config::NegotiatedConfig, trace::ReasoningTrace, warning::Warning};
@@ -2421,4 +2421,252 @@ fn the_trace_says_why_a_timing_or_a_request_moved_a_configuration() {
             said
         );
     }
+}
+
+// ── the depth floor ───────────────────────────────────────────────────────
+
+fn hdr(mut config: NegotiatedConfig<Warning>) -> NegotiatedConfig<Warning> {
+    config.resolved = config.resolved.with_transfer(Eotf::Pq);
+    config
+}
+
+/// 2160p in `encoding` at `depth` and `hz`, on TMDS.
+fn picture(hz: u16, encoding: ColorFormat, depth: ColorBitDepth) -> NegotiatedConfig<Warning> {
+    entry(UHD, hz, false, encoding, depth)
+}
+
+fn order_of(
+    a: &NegotiatedConfig<Warning>,
+    b: &NegotiatedConfig<Warning>,
+    p: &NegotiationPolicy,
+) -> Ordering {
+    let order = compare_configs(a, b, p, &native(UHD));
+    assert_eq!(compare_configs(b, a, p, &native(UHD)), order.reverse());
+    order
+}
+
+#[test]
+fn the_presets_have_a_floor_of_10_bits() {
+    assert_eq!(presets().map(|p| p.hdr_depth_floor), [10, 10, 10]);
+}
+
+/// Under each dimension, HDR at 8 bits follows HDR at 10, though the next criterion of the
+/// dimension would put it first.
+#[test]
+fn hdr_below_the_floor_follows_in_every_dimension() {
+    use ColorBitDepth::{Depth8, Depth10};
+    use ColorFormat::{Rgb444, YCbCr420, YCbCr444};
+    let shallow = hdr(picture(60, Rgb444, Depth8));
+    // Better depth, worse encoding: fidelity would take the RGB one.
+    let deep = hdr(picture(60, YCbCr420, Depth10));
+    for policy in presets() {
+        assert_eq!(
+            order_of(&deep, &shallow, &policy),
+            Ordering::Less,
+            "{policy:?}"
+        );
+    }
+    // Faster counts before the floor in high refresh, slower in power saving.
+    let fast = hdr(picture(120, YCbCr444, Depth8));
+    let slow = hdr(picture(60, YCbCr444, Depth10));
+    assert_eq!(
+        order_of(&fast, &slow, &NegotiationPolicy::BEST_PERFORMANCE),
+        Ordering::Less
+    );
+    assert_eq!(
+        order_of(&slow, &fast, &NegotiationPolicy::POWER_SAVING),
+        Ordering::Less
+    );
+    // Not in color fidelity, where the floor comes before the rate.
+    assert_eq!(
+        order_of(&slow, &fast, &NegotiationPolicy::BEST_QUALITY),
+        Ordering::Less
+    );
+}
+
+#[test]
+fn scan_comes_before_the_floor() {
+    use ColorBitDepth::{Depth8, Depth10};
+    let progressive = hdr(picture(60, ColorFormat::Rgb444, Depth8));
+    let interlaced = hdr(entry(UHD, 60, true, ColorFormat::Rgb444, Depth10));
+    for policy in [
+        NegotiationPolicy::BEST_QUALITY,
+        NegotiationPolicy::BEST_PERFORMANCE,
+    ] {
+        assert_eq!(order_of(&progressive, &interlaced, &policy), Ordering::Less);
+    }
+    // Power saving has the floor right after the rate.
+    assert_eq!(
+        order_of(&interlaced, &progressive, &NegotiationPolicy::POWER_SAVING),
+        Ordering::Less
+    );
+}
+
+#[test]
+fn the_floor_is_8_for_sdr_and_the_policys_for_hdr() {
+    use ColorBitDepth::{Depth6, Depth8, Depth10, Depth12};
+    use ColorFormat::{Rgb444, YCbCr420};
+    let quality = NegotiationPolicy::BEST_QUALITY;
+    // SDR at 8 bits is not below its floor; at 6 it is.
+    assert_eq!(
+        order_of(
+            &picture(60, Rgb444, Depth8),
+            &picture(60, YCbCr420, Depth10),
+            &quality
+        ),
+        Ordering::Less
+    );
+    assert_eq!(
+        order_of(
+            &picture(60, YCbCr420, Depth8),
+            &picture(60, Rgb444, Depth6),
+            &quality
+        ),
+        Ordering::Less
+    );
+    // One below its floor follows one that is not, whichever transfer function.
+    assert_eq!(
+        order_of(
+            &picture(60, YCbCr420, Depth8),
+            &hdr(picture(60, Rgb444, Depth8)),
+            &quality
+        ),
+        Ordering::Less
+    );
+    // The setting moves the HDR floor alone.
+    let twelve = NegotiationPolicy {
+        hdr_depth_floor: 12,
+        ..quality
+    };
+    let (ten, deeper) = (
+        hdr(picture(60, Rgb444, Depth10)),
+        hdr(picture(60, YCbCr420, Depth12)),
+    );
+    assert_eq!(order_of(&deeper, &ten, &twelve), Ordering::Less);
+    assert_eq!(order_of(&ten, &deeper, &quality), Ordering::Less);
+    assert_eq!(
+        order_of(
+            &picture(60, Rgb444, Depth8),
+            &picture(60, YCbCr420, Depth12),
+            &twelve
+        ),
+        Ordering::Less
+    );
+}
+
+#[test]
+fn depth_first_does_not_read_the_floor() {
+    use ColorBitDepth::{Depth8, Depth10};
+    let (deep, shallow) = (
+        hdr(picture(60, ColorFormat::YCbCr420, Depth10)),
+        hdr(picture(60, ColorFormat::Rgb444, Depth8)),
+    );
+    // Power saving takes the shallower one, which Desktop refuses.
+    let policy = NegotiationPolicy {
+        fidelity_order: FidelityOrder::DepthFirst,
+        ..NegotiationPolicy::POWER_SAVING
+    };
+    assert_eq!(order_of(&shallow, &deep, &policy), Ordering::Less);
+}
+
+#[test]
+fn the_trace_says_below_the_floor_where_the_floor_is_read() {
+    let said = |policy: &NegotiationPolicy, depth| {
+        let mut config = hdr(picture(60, ColorFormat::Rgb444, depth));
+        record_preferences(&mut config, policy, &native(UHD));
+        has_preference(&config, "below the depth floor")
+    };
+    let quality = NegotiationPolicy::BEST_QUALITY;
+    assert!(said(&quality, ColorBitDepth::Depth8));
+    assert!(!said(&quality, ColorBitDepth::Depth10));
+    let depth_first = NegotiationPolicy {
+        fidelity_order: FidelityOrder::DepthFirst,
+        ..quality
+    };
+    assert!(!said(&depth_first, ColorBitDepth::Depth8));
+}
+
+// ── each criterion after those before it ──────────────────────────────────
+
+/// For each neighboring pair of criteria, `first` meets the earlier and not the later, `then`
+/// the other way round, and `first` wins: the earlier decides. Criteria 1 and 2 cannot be
+/// opposed, since only a compressed configuration fails criterion 1, so criterion 1 is
+/// paired with 3.
+#[test]
+fn each_criterion_decides_only_after_those_before_it() {
+    use ColorBitDepth::{Depth8, Depth10, Depth12};
+    let sink = preferring(QHD, 60);
+    let policy = NegotiationPolicy {
+        dsc_order: crate::ranker::policy::DscOrder::UncompressedFirst,
+        prefer_vrr: true,
+        ..NegotiationPolicy::BEST_QUALITY
+    };
+    let at = |size: (u16, u16), hz, depth| entry(size, hz, false, ColorFormat::Rgb444, depth);
+    let base = || at(QHD, 60, Depth10);
+    let compressed = || {
+        let mut config = base();
+        config.resolved.link = link(HdmiForumFrl::Rate3Gbps3Lanes, true);
+        config
+    };
+    let vrr = Vrr::Permitted(VrrRange::new(40, 120));
+    let estimated = |config| with_warning(config, Warning::TimingEstimated);
+    let refused = |config| with_warning(config, Warning::AllmNotDeclared);
+
+    let pairs: [(&str, NegotiatedConfig<Warning>, NegotiatedConfig<Warning>); 10] = [
+        (
+            "1 over 3",
+            with_warning(base(), marginal()),
+            unchecked(compressed()),
+        ),
+        ("2 over 3", with_warning(base(), marginal()), compressed()),
+        // A marginal native size against a sure other size.
+        (
+            "3 over 4",
+            at(HD, 60, Depth10),
+            with_warning(base(), marginal()),
+        ),
+        // Native at 30 Hz against another size at 60.
+        ("4 over 5", at(QHD, 30, Depth10), at(HD, 60, Depth10)),
+        ("5 over 6", estimated(base()), at(QHD, 30, Depth10)),
+        ("6 over 7", refused(base()), estimated(base())),
+        ("7 over 8", base(), refused(varying(base(), vrr))),
+        // A size no taller than the native one, smaller but variable.
+        (
+            "8 over 9",
+            varying(at((1280, 720), 60, Depth10), vrr),
+            at(HD, 60, Depth10),
+        ),
+        (
+            "9 over 10",
+            at(HD, 60, Depth8),
+            at((1280, 720), 60, Depth12),
+        ),
+        ("10 over 11", compressed_native(Depth12), base()),
+    ];
+    for (which, first, then) in pairs {
+        // Where compression comes into the pair, UncompressedFirst would answer before the
+        // criteria after it do.
+        let policy = if which == "1 over 3" || which == "10 over 11" {
+            NegotiationPolicy {
+                dsc_order: crate::ranker::policy::DscOrder::CompeteWhenVerified,
+                ..policy
+            }
+        } else {
+            policy
+        };
+        let context = RankingContext {
+            preferred: sink.preference.preferred,
+            ..context(&policy, &native(QHD))
+        };
+        let order = DefaultRanker.compare(&seen(&first), &seen(&then), &context);
+        assert_eq!(order, Ordering::Less, "{which}");
+        let reverse = DefaultRanker.compare(&seen(&then), &seen(&first), &context);
+        assert_eq!(reverse, Ordering::Greater, "{which}");
+    }
+}
+
+fn compressed_native(depth: ColorBitDepth) -> NegotiatedConfig<Warning> {
+    let mut config = entry(QHD, 60, false, ColorFormat::Rgb444, depth);
+    config.resolved.link = link(HdmiForumFrl::Rate12Gbps4Lanes, true);
+    config
 }

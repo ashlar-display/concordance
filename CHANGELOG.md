@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **The default order has a depth floor**, under `FidelityOrder::Desktop`: a configuration with
+  an HDR transfer function and fewer than `hdr_depth_floor` bits per component (10), or an SDR
+  one with fewer than 8, comes after one that is not below its floor. `BEST_QUALITY` and
+  `POWER_SAVING` no longer pick HDR at 8 bits where 10 fit, nor `BEST_QUALITY` 6-bit RGB ahead
+  of 8-bit YCbCr.
 - **The default order puts a stated timing before an estimated one, and fewer unmet requests
   first**, under every policy: after the preferred refresh rate and before the order of the
   sizes other than the native one. An estimated timing is one with `Warning::TimingEstimated`;
@@ -412,6 +417,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `NegotiationPolicy::hdr_depth_floor`, 10 in every preset.
 - `NegotiationPolicy::prefer_vrr`, off in every preset: configurations that could run with a
   variable refresh rate come first.
 - `pcm_capabilities`, the PCM streams a sink takes, and `check_audio`, whether it takes one

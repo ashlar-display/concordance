@@ -844,12 +844,17 @@ which sub-criteria are applied and in what order, and `fidelity_order` which ord
 
 | Flags | `FidelityOrder::Desktop` (default) | `FidelityOrder::DepthFirst` |
 |---|---|---|
-| `prefer_color_fidelity` | progressive, color format, refresh rate, bit depth | bit depth, color format, refresh rate |
-| `prefer_high_refresh` only | refresh rate, progressive, bit depth, color format | refresh rate, bit depth, color format |
+| `prefer_color_fidelity` | progressive, depth floor, color format, refresh rate, bit depth | bit depth, color format, refresh rate |
+| `prefer_high_refresh` only | refresh rate, progressive, depth floor, bit depth, color format | refresh rate, bit depth, color format |
+| neither (power saving) | lower refresh rate, depth floor, lower bit depth, simpler color format | lower refresh rate, lower bit depth, simpler color format |
 
-All descending. With both flags false (power saving): refresh rate, bit depth, color format
-quality, all ascending (the simpler format first), whatever `fidelity_order` says. Lower
-bandwidth and power draw are preferred.
+The first two rows are descending. Power saving prefers lower bandwidth and power draw, so it
+is ascending but for the floor.
+
+**Depth floor.** The floor is `hdr_depth_floor` bits per component (10 in every preset) for a
+configuration with an HDR transfer function, and 8 for SDR. A configuration below its floor
+comes after one that is not, so that an HDR request is not answered at 8 bits where 10 fit,
+nor an SDR picture at 6 where 8 fit. `DepthFirst` does not read it.
 
 `DepthFirst` puts 4:2:0 at 12 bits above RGB at 8 bits, and RGB 12-bit at 60 Hz above RGB
 8-bit at 144 Hz. These are preferences, not behaviour a standard or a sink depends on.
