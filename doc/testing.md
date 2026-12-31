@@ -49,17 +49,20 @@ a test of the negotiate example,
 [`examples/negotiate/tests/snapshot.rs`](https://github.com/ashlar-display/concordance/blob/develop/examples/negotiate/tests/snapshot.rs),
 and CI runs it.
 
-It negotiates each EDID in `examples/negotiate/edids/` for five sources, over an
+It negotiates each EDID in `examples/negotiate/edids/` for up to six sources, over an
 unconstrained cable, and compares the result with
 `examples/negotiate/snapshots/<edid>.<source>.txt`. Three sources state everything and do
 not compress (`hdmi21`: 600 MHz TMDS and FRL at 12 Gbps on four lanes; `tmds340` and
 `tmds165`: TMDS to 340 and 165 MHz, no FRL). `frl24dsc` states 600 MHz TMDS, FRL at 6 Gbps
 on four lanes, every format and DSC; `unknown` states nothing
-(`SourceCapabilities::unknown()`). The EDIDs are real displays', and `made_*` ones made by
-hand for a case none of them has ([`edids/README.md`](../examples/negotiate/edids/README.md)).
-Every one is negotiated as an HDMI sink. `auo_978f_auo` and the `qemu_*` three have no HDMI
-VSDB and state DisplayPort: a driver would take them as DVI. As HDMI they stay of use, and
-show a sink that states no TMDS rate and has no HDMI block.
+(`SourceCapabilities::unknown()`). `hdmi21-hdr10` is `hdmi21` with a request for PQ, BT.2020
+and ALLM, negotiated only for the EDIDs whose HDR static block declares an HDR transfer
+function; its lists hold `hdmi21`'s configurations in the same order. The EDIDs are real
+displays', and `made_*` ones made by hand for a case none of them has
+([`edids/README.md`](../examples/negotiate/edids/README.md)). Every one is negotiated as an
+HDMI sink. `auo_978f_auo` and the `qemu_*` three have no HDMI VSDB and state DisplayPort: a
+driver would take them as DVI. As HDMI they stay of use, and show a sink that states no TMDS
+rate and has no HDMI block.
 A file holds:
 
 - the warnings of the conversion from the EDID, one per line;
@@ -72,7 +75,8 @@ A configuration's line is the mode (size, `p` or `i`, rate in Hz, pixel clock in
 encoding, depth, link and range; then each value that differs from what
 `ResolvedDisplayConfig::new` gives, and the mode's stereo and aspect where it has them; then
 its sources in brackets, as kind, block, index and code, counted from 0; then each warning,
-after a `!`, with the values it holds. All of it is written by the test itself, so that a file
+after a `!`, with the values it holds, and each derived value the trace gives a reason for,
+after `derived=`. All of it is written by the test itself, so that a file
 changes only when what is negotiated changes.
 
 To read a change, read the diff of the files. To update them after an intended change:

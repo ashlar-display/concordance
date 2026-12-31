@@ -112,6 +112,50 @@ impl core::fmt::Display for UnknownLimits {
     }
 }
 
+bitflags::bitflags! {
+    /// The conditions of an HDR transfer function that a configuration fails.
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct HdrMissing: u8 {
+        /// The sink's HDR static metadata block declares the transfer function, as
+        /// [`RuleOptions::hdr_eotf_gate`][crate::RuleOptions::hdr_eotf_gate] asks.
+        const EOTF = 1 << 0;
+        /// The sink declares BT.2020, where
+        /// [`RuleOptions::hdr_bt2020`][crate::RuleOptions::hdr_bt2020] asks for it.
+        const BT2020 = 1 << 1;
+        /// The sink declares static metadata type 1, where
+        /// [`RuleOptions::hdr_metadata_type1`][crate::RuleOptions::hdr_metadata_type1] asks
+        /// for it.
+        const METADATA_TYPE_1 = 1 << 2;
+        /// The configuration has more than 8 bits per component, where
+        /// [`RuleOptions::hdr_at_8_bits`][crate::RuleOptions::hdr_at_8_bits] asks for it.
+        const DEPTH = 1 << 3;
+        /// The sink is an HDMI one: a DVI sink gets no frame that could say it.
+        const HDMI = 1 << 4;
+    }
+}
+
+/// The conditions in words, separated by commas.
+impl core::fmt::Display for HdrMissing {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        const NAMES: [(HdrMissing, &str); 5] = [
+            (HdrMissing::EOTF, "a declared EOTF"),
+            (HdrMissing::BT2020, "BT.2020"),
+            (HdrMissing::METADATA_TYPE_1, "static metadata type 1"),
+            (HdrMissing::DEPTH, "a depth above 8 bits"),
+            (HdrMissing::HDMI, "an HDMI sink"),
+        ];
+        let mut separator = "";
+        for (condition, name) in NAMES {
+            if self.contains(condition) {
+                write!(f, "{separator}{name}")?;
+                separator = ", ";
+            }
+        }
+        Ok(())
+    }
+}
+
 /// The type of [`TaggedViolation::rule`], behind an alias because serde's derive takes a
 /// field written `&'static str` to borrow from its input, and would then deserialize it,
 /// and every type holding it, from `'static` input only.
@@ -258,6 +302,40 @@ pub enum Warning {
     /// Reported by [`PixelClockCheck`][crate::engine::checks::PixelClockCheck].
     #[error("the mode states no pixel clock; checked at an estimate")]
     TimingEstimated,
+
+    /// An HDR transfer function was asked for that the sink does not permit, so the
+    /// configuration is sent SDR.
+    #[error("HDR not permitted, sent SDR; missing: {missing}")]
+    HdrNotPermitted {
+        /// Each condition that fails; never empty.
+        missing: HdrMissing,
+    },
+
+    /// BT.2020 was asked for and is not permitted
+    /// ([`RuleOptions::bt2020_gate`][crate::RuleOptions::bt2020_gate]), so the configuration's
+    /// colorimetry is the standard one.
+    #[error("BT.2020 not permitted, sent with standard colorimetry")]
+    ColorimetryRefused,
+
+    /// The colorimetry asked for is one the sink's Colorimetry block has a bit for, and that
+    /// is not set. It is kept as asked.
+    #[error("colorimetry asked for is not declared by the sink")]
+    ColorimetryUndeclared,
+
+    /// The colorimetry asked for is not one of the encoding's
+    /// ([`SignalColorimetry::fits`][display_types::SignalColorimetry::fits]). It is kept as
+    /// asked.
+    #[error("colorimetry asked for is not one of the encoding's")]
+    ColorimetryNotOfFormat,
+
+    /// A colorimetry was asked of a DVI sink, which gets no InfoFrame that says so. It is kept
+    /// as asked.
+    #[error("colorimetry asked of a DVI sink, which no frame tells of it")]
+    ColorimetryNotSignallable,
+
+    /// ALLM was asked for and the sink does not declare it, or is a DVI sink, so it is off.
+    #[error("ALLM asked for and not declared by the sink; off")]
+    AllmNotDeclared,
 }
 
 /// A constraint violation produced when a candidate configuration is rejected.

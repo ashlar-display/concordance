@@ -4,7 +4,10 @@ use crate::engine::checks::{
     DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, SCRAMBLING_THRESHOLD_MHZ,
     ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
-use crate::resolver::{AspectChoice, DviCeRange, RgbRange, YcbcrRange};
+use crate::resolver::{
+    AspectChoice, Bt2020Gate, DviCeRange, HdrAt8Bits, HdrBt2020, HdrColorimetry, HdrEotfGate,
+    HdrMetadataType1, RgbRange, YcbcrRange,
+};
 use display_types::Vic35Repetitions;
 
 /// The settings of the built-in constraint rules and resolver, for behaviour on which
@@ -116,6 +119,30 @@ pub struct RuleOptions {
     ///
     /// [`DefaultResolver`][crate::DefaultResolver] reads it.
     pub ycbcr_range: YcbcrRange,
+    /// What the sink's HDR static metadata block has to declare for an HDR transfer function.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub hdr_eotf_gate: HdrEotfGate,
+    /// Which HDR transfer functions need the sink to declare BT.2020 as well.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub hdr_bt2020: HdrBt2020,
+    /// Whether an HDR transfer function needs static metadata type 1.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub hdr_metadata_type1: HdrMetadataType1,
+    /// Whether an HDR transfer function is kept at 8 bits per component or fewer.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub hdr_at_8_bits: HdrAt8Bits,
+    /// Where BT.2020 is permitted, and how the sink's declaration of it is read.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub bt2020_gate: Bt2020Gate,
+    /// The colorimetry of an HDR transfer function for which none is asked for.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub hdr_colorimetry: HdrColorimetry,
 }
 
 impl RuleOptions {
@@ -138,6 +165,12 @@ impl RuleOptions {
             rgb_range: RgbRange::FormatDefault,
             dvi_ce_range: DviCeRange::Full,
             ycbcr_range: YcbcrRange::Limited,
+            hdr_eotf_gate: HdrEotfGate::Declared,
+            hdr_bt2020: HdrBt2020::ForPq,
+            hdr_metadata_type1: HdrMetadataType1::Required,
+            hdr_at_8_bits: HdrAt8Bits::Permitted,
+            bt2020_gate: Bt2020Gate::Declared,
+            hdr_colorimetry: HdrColorimetry::AsAsked,
         }
     }
 
@@ -243,6 +276,42 @@ impl RuleOptions {
     /// Sets [`ycbcr_range`][Self::ycbcr_range].
     pub const fn with_ycbcr_range(mut self, ycbcr_range: YcbcrRange) -> Self {
         self.ycbcr_range = ycbcr_range;
+        self
+    }
+
+    /// Sets [`hdr_eotf_gate`][Self::hdr_eotf_gate].
+    pub const fn with_hdr_eotf_gate(mut self, hdr_eotf_gate: HdrEotfGate) -> Self {
+        self.hdr_eotf_gate = hdr_eotf_gate;
+        self
+    }
+
+    /// Sets [`hdr_bt2020`][Self::hdr_bt2020].
+    pub const fn with_hdr_bt2020(mut self, hdr_bt2020: HdrBt2020) -> Self {
+        self.hdr_bt2020 = hdr_bt2020;
+        self
+    }
+
+    /// Sets [`hdr_metadata_type1`][Self::hdr_metadata_type1].
+    pub const fn with_hdr_metadata_type1(mut self, hdr_metadata_type1: HdrMetadataType1) -> Self {
+        self.hdr_metadata_type1 = hdr_metadata_type1;
+        self
+    }
+
+    /// Sets [`hdr_at_8_bits`][Self::hdr_at_8_bits].
+    pub const fn with_hdr_at_8_bits(mut self, hdr_at_8_bits: HdrAt8Bits) -> Self {
+        self.hdr_at_8_bits = hdr_at_8_bits;
+        self
+    }
+
+    /// Sets [`bt2020_gate`][Self::bt2020_gate].
+    pub const fn with_bt2020_gate(mut self, bt2020_gate: Bt2020Gate) -> Self {
+        self.bt2020_gate = bt2020_gate;
+        self
+    }
+
+    /// Sets [`hdr_colorimetry`][Self::hdr_colorimetry].
+    pub const fn with_hdr_colorimetry(mut self, hdr_colorimetry: HdrColorimetry) -> Self {
+        self.hdr_colorimetry = hdr_colorimetry;
         self
     }
 }

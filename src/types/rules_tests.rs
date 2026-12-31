@@ -3,7 +3,10 @@ use crate::engine::checks::{
     DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
     Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
-use crate::resolver::{AspectChoice, DviCeRange, RgbRange, YcbcrRange};
+use crate::resolver::{
+    AspectChoice, Bt2020Gate, DviCeRange, HdrAt8Bits, HdrBt2020, HdrColorimetry, HdrEotfGate,
+    HdrMetadataType1, RgbRange, YcbcrRange,
+};
 use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{CableCapabilities, Inputs};
@@ -48,6 +51,12 @@ fn the_defaults_are_those_of_the_types() {
         rgb_range: RgbRange::default(),
         dvi_ce_range: DviCeRange::default(),
         ycbcr_range: YcbcrRange::default(),
+        hdr_eotf_gate: HdrEotfGate::default(),
+        hdr_bt2020: HdrBt2020::default(),
+        hdr_metadata_type1: HdrMetadataType1::default(),
+        hdr_at_8_bits: HdrAt8Bits::default(),
+        bt2020_gate: Bt2020Gate::default(),
+        hdr_colorimetry: HdrColorimetry::default(),
     };
     assert_eq!(RuleOptions::new(), of_the_types);
     assert_eq!(RuleOptions::default(), of_the_types);
@@ -83,7 +92,13 @@ fn every_setting_is_read_back() {
         .with_repetition_vic35(Vic35Repetitions::OneTwoOrThree)
         .with_rgb_range(RgbRange::FullWhenSelectable)
         .with_dvi_ce_range(DviCeRange::Limited)
-        .with_ycbcr_range(YcbcrRange::FullNonCe);
+        .with_ycbcr_range(YcbcrRange::FullNonCe)
+        .with_hdr_eotf_gate(HdrEotfGate::AnyHdrEotf)
+        .with_hdr_bt2020(HdrBt2020::ForEveryHdr)
+        .with_hdr_metadata_type1(HdrMetadataType1::NotRequired)
+        .with_hdr_at_8_bits(HdrAt8Bits::Refused)
+        .with_bt2020_gate(Bt2020Gate::HdrDeclared)
+        .with_hdr_colorimetry(HdrColorimetry::Bt2020);
     let written = serde_json::json!({
         "refresh_rate_comparison": "OnePercent",
         "inverted_range": "AsWritten",
@@ -101,6 +116,12 @@ fn every_setting_is_read_back() {
         "rgb_range": "FullWhenSelectable",
         "dvi_ce_range": "Limited",
         "ycbcr_range": "FullNonCe",
+        "hdr_eotf_gate": "AnyHdrEotf",
+        "hdr_bt2020": "ForEveryHdr",
+        "hdr_metadata_type1": "NotRequired",
+        "hdr_at_8_bits": "Refused",
+        "bt2020_gate": "HdrDeclared",
+        "hdr_colorimetry": "Bt2020",
     });
     assert_eq!(serde_json::to_value(rules).unwrap(), written);
     assert_eq!(
@@ -130,4 +151,25 @@ fn each_derived_value_setting_has_its_setter() {
     let mut expected = new;
     expected.ycbcr_range = YcbcrRange::FullNonCe;
     assert_eq!(new.with_ycbcr_range(YcbcrRange::FullNonCe), expected);
+    let mut expected = new;
+    expected.hdr_eotf_gate = HdrEotfGate::NotRequired;
+    assert_eq!(new.with_hdr_eotf_gate(HdrEotfGate::NotRequired), expected);
+    let mut expected = new;
+    expected.hdr_bt2020 = HdrBt2020::NotRequired;
+    assert_eq!(new.with_hdr_bt2020(HdrBt2020::NotRequired), expected);
+    let mut expected = new;
+    expected.hdr_metadata_type1 = HdrMetadataType1::NotRequired;
+    assert_eq!(
+        new.with_hdr_metadata_type1(HdrMetadataType1::NotRequired),
+        expected
+    );
+    let mut expected = new;
+    expected.hdr_at_8_bits = HdrAt8Bits::Refused;
+    assert_eq!(new.with_hdr_at_8_bits(HdrAt8Bits::Refused), expected);
+    let mut expected = new;
+    expected.bt2020_gate = Bt2020Gate::Ungated;
+    assert_eq!(new.with_bt2020_gate(Bt2020Gate::Ungated), expected);
+    let mut expected = new;
+    expected.hdr_colorimetry = HdrColorimetry::Bt2020;
+    assert_eq!(new.with_hdr_colorimetry(HdrColorimetry::Bt2020), expected);
 }

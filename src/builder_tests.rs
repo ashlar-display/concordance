@@ -2,7 +2,7 @@ use super::*;
 use crate::engine::checks::RangeLimitScope;
 use crate::engine::{CheckResult, ConstraintEngine};
 use crate::enumerator::{DefaultEnumerator, SliceEnumerator};
-use crate::output::warning::{Violation, Warning};
+use crate::output::warning::{HdrMissing, Violation, Warning};
 use crate::resolver::RangeReason;
 use crate::types::forum::hf_vsdb_facts;
 use crate::types::sink::hdmi_sink;
@@ -11,11 +11,13 @@ use crate::types::{CableCapabilities, CandidateConfig, RuleOptions, SourceCapabi
 use crate::types::{Limit, Support};
 use alloc::format;
 use alloc::string::String;
+use display_types::cea861::{ColorimetryBlock, ColorimetryFlags, HdrEotf, HdrStaticMetadata};
 use display_types::{
     ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, LinkMode, ResolvedDisplayConfig,
     SignalRange, VideoMode,
 };
 use display_types::{DetailOrder, MatchKind, ModeMatch};
+use display_types::{Eotf, SignalColorimetry};
 
 // ── stubs ─────────────────────────────────────────────────────────────────
 
@@ -1118,6 +1120,78 @@ fn resolve_gives_what_a_negotiation_gives() {
         .with_range(Some(SignalRange::Limited))
         .with_picture_aspect(Some(PictureAspect::R4_3));
     assert_eq!(assert_resolve_agrees(inputs.with_request(&request)), counts);
+
+    // HDR, its colorimetry and ALLM, to a sink that has them for RGB only.
+    let metadata = HdrStaticMetadata::new(HdrEotf::ST2084, 1, None, None, None);
+    let mut forum = crate::types::ForumFacts::new();
+    forum.allm = true;
+    let sink = sink
+        .with_hdr_static(Some(&metadata))
+        .with_colorimetry(Some(ColorimetryBlock::new(ColorimetryFlags::BT2020RGB, 0)))
+        .with_forum(Some(forum));
+    let request = SignalRequest::new()
+        .with_transfer(Eotf::Pq)
+        .with_colorimetry(SignalColorimetry::Bt2020)
+        .with_allm(true);
+    let inputs = Inputs::new(&sink, &source, &cable).with_request(&request);
+    assert_eq!(assert_resolve_agrees(inputs), counts);
+}
+
+/// One mode gives a configuration that keeps HDR and one that does not: by the depth under a
+/// setting, and by the encoding under the gate on BT.2020.
+#[test]
+fn a_negotiation_keeps_and_refuses_hdr_in_one_mode() {
+    use crate::SignalRequest;
+    use crate::resolver::HdrAt8Bits;
+    let modes = [display_types::cea861::vic_to_mode(16).unwrap()];
+    let metadata = HdrStaticMetadata::new(HdrEotf::ST2084, 1, None, None, None);
+    let mut sink = rgb8_sink()
+        .with_hdr_static(Some(&metadata))
+        .with_colorimetry(Some(ColorimetryBlock::new(ColorimetryFlags::BT2020RGB, 0)));
+    sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
+    sink.color_capabilities.ycbcr444 = sink.color_capabilities.rgb444;
+    sink.modes = crate::SinkModes::listed(&modes);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let request = SignalRequest::new().with_transfer(Eotf::Pq);
+    let rules = RuleOptions::new().with_hdr_at_8_bits(HdrAt8Bits::Refused);
+    let inputs = Inputs::new(&sink, &source, &cable)
+        .with_request(&request)
+        .with_rules(&rules);
+    let configs = NegotiatorBuilder::default().negotiate(inputs);
+    assert!(!configs.is_empty());
+    let mut missing_seen = Vec::new();
+    for config in &configs {
+        let rgb = config.resolved.color_encoding == ColorFormat::Rgb444;
+        let deep = config.resolved.bit_depth == ColorBitDepth::Depth10;
+        let mut expected = HdrMissing::empty();
+        if !rgb {
+            expected |= HdrMissing::BT2020;
+        }
+        if !deep {
+            expected |= HdrMissing::DEPTH;
+        }
+        let missing: Vec<_> = config
+            .warnings
+            .iter()
+            .filter_map(|warning| match warning {
+                Warning::HdrNotPermitted { missing } => Some(*missing),
+                _ => None,
+            })
+            .collect();
+        if expected.is_empty() {
+            assert!(missing.is_empty());
+            assert_eq!(config.resolved.transfer, Eotf::Pq);
+        } else {
+            assert_eq!(missing, [expected]);
+            assert_eq!(config.resolved.transfer, Eotf::TraditionalGammaSdr);
+        }
+        missing_seen.push(expected);
+    }
+    for expected in [HdrMissing::empty(), HdrMissing::BT2020, HdrMissing::DEPTH] {
+        assert!(missing_seen.contains(&expected), "{expected:?}");
+    }
+    assert_resolve_agrees(inputs);
 }
 
 /// The aspect the caller's mode states is asked for, unless the request has one.

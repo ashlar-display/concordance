@@ -1,4 +1,4 @@
-use display_types::{PictureAspect, PixelRepetition, SignalRange};
+use display_types::{Eotf, PictureAspect, PixelRepetition, SignalColorimetry, SignalRange};
 
 use super::SignalRequest;
 use crate::types::sink::hdmi_sink;
@@ -10,6 +10,9 @@ fn a_new_request_asks_for_nothing() {
     assert_eq!(request.range, None);
     assert_eq!(request.picture_aspect, None);
     assert_eq!(request.pixel_repetition, None);
+    assert_eq!(request.transfer, Eotf::TraditionalGammaSdr);
+    assert_eq!(request.colorimetry, SignalColorimetry::Standard);
+    assert!(!request.allm);
     assert_eq!(request, SignalRequest::default());
 }
 
@@ -34,6 +37,24 @@ fn each_with_method_sets_its_own_field() {
     let repeated = new.with_pixel_repetition(PixelRepetition::new(3));
     assert_eq!(repeated, expected);
     assert_eq!(repeated.with_pixel_repetition(None), new);
+
+    let mut expected = new;
+    expected.transfer = Eotf::Pq;
+    let pq = new.with_transfer(Eotf::Pq);
+    assert_eq!(pq, expected);
+    assert_eq!(pq.with_transfer(Eotf::TraditionalGammaSdr), new);
+
+    let mut expected = new;
+    expected.colorimetry = SignalColorimetry::OpRgb;
+    let wide = new.with_colorimetry(SignalColorimetry::OpRgb);
+    assert_eq!(wide, expected);
+    assert_eq!(wide.with_colorimetry(SignalColorimetry::Standard), new);
+
+    let mut expected = new;
+    expected.allm = true;
+    let low_latency = new.with_allm(true);
+    assert_eq!(low_latency, expected);
+    assert_eq!(low_latency.with_allm(false), new);
 }
 
 #[test]
@@ -63,7 +84,10 @@ fn an_absent_field_asks_for_nothing() {
     let asked = SignalRequest::new()
         .with_range(Some(SignalRange::Limited))
         .with_picture_aspect(Some(PictureAspect::R64_27))
-        .with_pixel_repetition(PixelRepetition::new(1));
+        .with_pixel_repetition(PixelRepetition::new(1))
+        .with_transfer(Eotf::Hlg)
+        .with_colorimetry(SignalColorimetry::Bt2020ConstantLuminance)
+        .with_allm(true);
     let json = serde_json::to_string(&asked).unwrap();
     assert_eq!(serde_json::from_str::<SignalRequest>(&json).unwrap(), asked);
 }

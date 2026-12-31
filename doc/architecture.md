@@ -168,13 +168,15 @@ pub struct ForumFacts {
     pub max_frl_rate: HdmiForumFrl,
     pub scdc_present: bool,
     pub dsc: Option<HdmiForumDsc>,
+    pub allm: bool,                   // the sink's low latency mode
 }
 ```
 
-Where both count, SCDC is there if either declares it, the rates are the larger ones, and the
-DSC section is the HF-SCDB's where that declares DSC 1.2, else the HF-VSDB's where that
-does, else whichever block has one, the HF-SCDB's first. These are chosen; the documentation of `from_blocks` says what drivers do. 4:2:0 deep colour is that of
-every block that counts, and the conversion puts it in `color_capabilities`.
+Where both count, SCDC and ALLM are there if either declares them, the rates are the larger
+ones, and the DSC section is the HF-SCDB's where that declares DSC 1.2, else the HF-VSDB's
+where that does, else whichever block has one, the HF-SCDB's first. These are chosen; the
+documentation of `from_blocks` says what drivers do. 4:2:0 deep colour is that of every
+block that counts, and the conversion puts it in `color_capabilities`.
 
 **The owned form.** `OwnedSinkCapabilities` (`alloc`) has the same fields with `Vec`s and
 values, for dumps and fixtures. It is what `serde` reads and writes; `as_sink` lends it as a
@@ -811,12 +813,28 @@ choice, a `Derived` step saying why it is that one. `DefaultResolver`:
 | Range | the one asked for; else the format's default (`format_default_range`) | `rgb_range`, `dvi_ce_range`, `ycbcr_range` |
 | Pixel repetition | the one asked for; else the fewest the mode's VIC allows, or what widening the mode added where that is more | `repetition_vic35` |
 | Picture aspect | the one asked for; else what the permitting declarations state, one of them by the setting where they state several | `aspect_choice` |
+| Transfer function | SDR; an HDR one that is asked for where the sink is an HDMI one and its HDR block, its Colorimetry block, the static metadata type and the depth satisfy the settings | `hdr_eotf_gate`, `hdr_bt2020`, `hdr_metadata_type1`, `hdr_at_8_bits` |
+| Colorimetry | standard; the one asked for, BT.2020 only where permitted; BT.2020 for a kept HDR transfer function, by the setting | `bt2020_gate`, `hdr_colorimetry` |
+| ALLM | off; on where asked for and an HDMI sink declares it | none |
 
-The drivers behind each value of a setting are documented on it. A requested value the sink
-or the mode does not provide for is kept and warned about (`RangeNotSignallable`,
-`AspectNotListed`, `RepetitionNotAllowed`), with one exception: one request stands for every
-mode of a negotiation, so a repetition the mode's VIC does not allow is not applied there,
-and the configuration is warned about.
+The drivers behind each value of a setting are documented on it.
+
+A requested transfer function, BT.2020 or ALLM that the sink does not permit is not sent:
+the configuration has SDR, standard colorimetry or no ALLM, with `HdrNotPermitted` (which
+names each condition that failed, as `HdrMissing`), `ColorimetryRefused` or
+`AllmNotDeclared`. None of these rejects a candidate.
+
+The transfer function and the colorimetry are two requests: where the transfer function is
+refused, a BT.2020 that is permitted stays, and the configuration is SDR in BT.2020. A caller
+that wants both or neither reads `HdrNotPermitted` and asks again without the colorimetry, or
+leaves the colorimetry standard and sets `HdrColorimetry::Bt2020`, which follows a kept
+transfer function only.
+
+Another requested value the sink or the mode does not provide for is kept and warned about
+(`RangeNotSignallable`, `AspectNotListed`, `RepetitionNotAllowed`, `ColorimetryUndeclared`,
+`ColorimetryNotOfFormat`, `ColorimetryNotSignallable`), with one exception: one request
+stands for every mode of a negotiation, so a repetition the mode's VIC does not allow is not
+applied there, and the configuration is warned about.
 
 ## NegotiatedConfig and ReasoningTrace
 
