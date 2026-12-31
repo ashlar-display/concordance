@@ -1,6 +1,8 @@
 //! What the caller wants sent.
 
-use display_types::{Eotf, PictureAspect, PixelRepetition, SignalColorimetry, SignalRange};
+use display_types::{
+    AudioStream, Eotf, PictureAspect, PixelRepetition, SignalColorimetry, SignalRange,
+};
 
 /// What the caller wants sent, beside the mode and the format that are negotiated or checked.
 ///
@@ -51,6 +53,9 @@ pub struct SignalRequest {
     /// run so ([`Warning::VrrNotPossible`][crate::Warning::VrrNotPossible] where it cannot).
     /// Whether it could is worked out either way.
     pub vrr: bool,
+    /// The audio stream to be sent. On FRL it takes link capacity
+    /// ([`RuleOptions::frl_audio_load`][crate::RuleOptions::frl_audio_load]).
+    pub audio: Option<AudioStream>,
 }
 
 impl SignalRequest {
@@ -64,6 +69,7 @@ impl SignalRequest {
             colorimetry: SignalColorimetry::Standard,
             allm: false,
             vrr: false,
+            audio: None,
         }
     }
 
@@ -109,6 +115,12 @@ impl SignalRequest {
     /// This request with `vrr` in place of the one it has.
     pub const fn with_vrr(mut self, vrr: bool) -> Self {
         self.vrr = vrr;
+        self
+    }
+
+    /// This request with `audio` in place of the one it has.
+    pub const fn with_audio(mut self, audio: Option<AudioStream>) -> Self {
+        self.audio = audio;
         self
     }
 }

@@ -702,7 +702,7 @@ fn shortfall(shortfall: FrlShortfall) -> String {
 
 /// The names of the flags set, joined by commas; `-` for none.
 fn assumptions(assumptions: Assumptions) -> String {
-    const NAMES: [(Assumptions, &str); 7] = [
+    const NAMES: [(Assumptions, &str); 6] = [
         (
             Assumptions::CHARS_PER_LINE_ROUNDING,
             "chars-per-line-rounding",
@@ -711,7 +711,6 @@ fn assumptions(assumptions: Assumptions) -> String {
         (Assumptions::OVERHEAD_TRUNCATION, "overhead-truncation"),
         (Assumptions::AUDIO_LAYOUT_SD_LINES, "audio-layout-sd-lines"),
         (Assumptions::HBR_RATE, "hbr-rate"),
-        (Assumptions::AUDIO_LOAD, "audio-load"),
         (Assumptions::DTD_BORDER_READING, "dtd-border-reading"),
     ];
     let mut unnamed = assumptions;
@@ -1119,7 +1118,7 @@ fn a_cut_list_says_how_many_lines_follow() {
 fn each_warning_has_a_text_with_its_values() {
     let marginal = Warning::FrlCapacityMarginal {
         rate: FrlRate::Rate6Gbps3Lanes,
-        deciding: Assumptions::HBR_RATE | Assumptions::AUDIO_LOAD,
+        deciding: Assumptions::HBR_RATE | Assumptions::OVERHEAD_TRUNCATION,
         shortfall: FrlShortfall::AudioBlanking {
             needed: 224,
             available: 190,
@@ -1138,7 +1137,7 @@ fn each_warning_has_a_text_with_its_values() {
         (Warning::CableBandwidthMarginal, "cable-bandwidth-marginal"),
         (
             marginal,
-            "frl-marginal 6x3 audio-blanking 224>190 by hbr-rate,audio-load",
+            "frl-marginal 6x3 audio-blanking 224>190 by overhead-truncation,hbr-rate",
         ),
         (unverified, "frl-unverified 12x4 audio-unknown"),
         (inverted, "refresh-range-inverted 76-56"),
@@ -1271,7 +1270,7 @@ fn each_reason_and_assumption_has_a_text() {
     assert_eq!(
         assumptions(Assumptions::all()),
         "chars-per-line-rounding,margin-tolerance,overhead-truncation,audio-layout-sd-lines,\
-         hbr-rate,audio-load,dtd-border-reading"
+         hbr-rate,dtd-border-reading"
     );
 }
 

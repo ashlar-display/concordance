@@ -1,11 +1,11 @@
 use display_types::LinkMode;
-use display_types::cea861::HdmiForumFrl;
+use display_types::cea861::{AudioFormat, HdmiForumFrl};
 
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::frl::{
-    AudioLoad, AudioMapping, FrlAudio, FrlCapacityInput, FrlCapacityReport, FrlUnverified,
-    FrlVerdict, UnmodelledAudio, frl_capacity,
+    AudioLoad, AudioMapping, AudioPacketType, FrlAudio, FrlCapacityInput, FrlCapacityReport,
+    FrlUnverified, FrlVerdict, UnmodelledAudio, frl_capacity, highest_rate,
 };
 use crate::output::warning::{Violation, Warning};
 use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
@@ -146,6 +146,114 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
         }
     }
 }
+/// The audio [`FrlCapacityCheck`] counts against an FRL rate:
+/// [`RuleOptions::frl_audio_load`][crate::RuleOptions::frl_audio_load].
+///
+/// The *sink's maxima* are the highest sample rate and the highest channel count over its
+/// Short Audio Descriptors, each on its own, so that they need not be of one descriptor. A
+/// compressed format's values count as they stand, and extended and reserved format codes
+/// are left out. Where the sink declares basic audio, two channels at 48 kHz are part of
+/// them. NVIDIA's and AMD's drivers take the descriptors alone, which differs only for a sink
+/// that states basic audio and no descriptor as high.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum FrlAudioLoad {
+    /// The stream asked for ([`SignalRequest::audio`][crate::SignalRequest::audio]), as
+    /// HiSilicon's driver (`1ee91262fff0`, `drv_hdmi_frl.c:219`–`:220` and `:393`) and
+    /// Xilinx's (embeddedsw `5aebf0defbcc`,
+    /// `XilinxProcessorIPLib/drivers/v_hdmitxss1/src/xv_hdmitxss1_frl.c:713`–`:715`) count
+    /// it; where none is asked for, as [`SinkMaxima`][Self::SinkMaxima].
+    #[default]
+    Stated,
+    /// The sink's maxima, in High Bit Rate packets where DTS-HD or MLP is listed, else in
+    /// Audio Sample Packets, whatever is asked for: NVIDIA's driver
+    /// (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/common/modeset/hdmipacket/nvhdmipkt_C671.c:126`–`:172` and `:475`–`:478`).
+    SinkMaxima,
+    /// The sink's maxima in Audio Sample Packets: AMD's driver (Linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/amd/display/dc/core/dc_resource.c:5872`–`:5897`), which leaves
+    /// out no format code.
+    SinkMaximaSample,
+    /// The heaviest single descriptor, each as [`AudioLoad::from_descriptor`] maps it.
+    PerDescriptor,
+    /// No audio: Amlogic's driver chooses the rate without it (`CoreELEC/common_drivers`
+    /// `44c281f03228`, `drivers/media/vout/hdmitx_common/hdmitx_common.c:1031`–`:1032`).
+    None,
+}
+
+/// Whose audio is counted, which says what of it can be unverified.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Counted {
+    /// The stream asked for; its format where that has no packet model and nothing is
+    /// counted.
+    Stream(Option<UnmodelledAudio>),
+    /// A load taken from the sink's declarations.
+    Sink,
+    /// No audio, by the setting.
+    Nothing,
+}
+
+/// The sink's maxima (see [`FrlAudioLoad`]), in High Bit Rate packets where DTS-HD or MLP is
+/// listed if `hbr_where_listed`. `None` where the sink's audio is unknown or gives no rate.
+fn sink_maxima(sink: &SinkCapabilities<'_>, hbr_where_listed: bool) -> Option<AudioLoad> {
+    let descriptors = sink.audio?;
+    let mut packet_type = AudioPacketType::Sample;
+    let (mut rate, mut channels) = if sink.basic_audio {
+        (AudioLoad::BASIC.sample_rate_hz, AudioLoad::BASIC.channels)
+    } else {
+        (0, 0)
+    };
+    for sad in descriptors {
+        match sad.format {
+            AudioFormat::Extended(_) | AudioFormat::Reserved(_) => continue,
+            AudioFormat::DtsHd | AudioFormat::MlpTrueHd if hbr_where_listed => {
+                packet_type = AudioPacketType::HighBitRate;
+            }
+            _ => {}
+        }
+        rate = rate.max(highest_rate(sad.sample_rates).unwrap_or(0));
+        channels = channels.max(sad.max_channels);
+    }
+    (rate > 0).then_some(AudioLoad::new(packet_type, rate, channels))
+}
+
+/// The audio counted against an FRL rate, and whose it is.
+fn counted<'a>(inputs: Inputs<'a>) -> (FrlAudio<'a>, Counted) {
+    let Inputs {
+        sink,
+        request,
+        rules,
+        ..
+    } = inputs;
+    let maxima = |hbr_where_listed| {
+        let audio = sink_maxima(sink, hbr_where_listed).map_or(FrlAudio::None, FrlAudio::Load);
+        (audio, Counted::Sink)
+    };
+    match rules.frl_audio_load {
+        FrlAudioLoad::Stated => match &request.audio {
+            Some(stream) => match AudioLoad::from_stream(stream) {
+                AudioMapping::Load(load) => (FrlAudio::Load(load), Counted::Stream(None)),
+                AudioMapping::Unmodelled(audio) => (FrlAudio::None, Counted::Stream(Some(audio))),
+                AudioMapping::NoSampleRate => (FrlAudio::None, Counted::Stream(None)),
+            },
+            None => maxima(true),
+        },
+        FrlAudioLoad::SinkMaxima => maxima(true),
+        FrlAudioLoad::SinkMaximaSample => maxima(false),
+        FrlAudioLoad::PerDescriptor => {
+            let audio = sink
+                .audio
+                .map_or(FrlAudio::None, |descriptors| FrlAudio::Descriptors {
+                    descriptors,
+                    basic_audio: sink.basic_audio,
+                });
+            (audio, Counted::Sink)
+        }
+        FrlAudioLoad::None => (FrlAudio::None, Counted::Nothing),
+    }
+}
+
 /// Checks that the candidate's FRL rate can carry its timing ([`frl_capacity`]).
 ///
 /// Rejects a candidate only when the timing fits under no reading of the public capacity
@@ -156,21 +264,15 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
 /// candidate is accepted with [`Warning::FrlCapacityUnverified`]. TMDS candidates are
 /// not its concern.
 ///
-/// The sink's [`audio`][SinkCapabilities::audio] descriptors and basic audio bound the audio.
-/// Where they are `None` the video is checked without audio and each FRL candidate is reported
-/// unverified for audio. Audio with no packet model (some descriptor formats, multi-stream
-/// and 3D audio) is reported once for each kind.
+/// Which audio is counted, [`RuleOptions::frl_audio_load`][crate::RuleOptions::frl_audio_load]
+/// says. Where a stream asked for is counted and its format has no packet model, the video is
+/// checked without audio and each FRL candidate is reported unverified for it. Where the sink's
+/// declarations are counted, audio with no packet model (some descriptor formats, multi-stream
+/// and 3D audio) is reported once for each kind, and where its [`audio`][SinkCapabilities::audio]
+/// is `None` each FRL candidate is reported unverified for audio.
 pub struct FrlCapacityCheck;
 
 impl FrlCapacityCheck {
-    /// The sink's audio bound, or `None` when it is unknown.
-    fn sink_audio<'a>(sink: &SinkCapabilities<'a>) -> Option<FrlAudio<'a>> {
-        sink.audio.map(|descriptors| FrlAudio::Descriptors {
-            descriptors,
-            basic_audio: sink.basic_audio,
-        })
-    }
-
     /// Calls `found` with each kind of audio the sink accepts that has no packet model, once:
     /// the descriptors' formats in their order, then multi-stream, then 3D audio.
     fn unmodelled_audio(sink: &SinkCapabilities<'_>, mut found: impl FnMut(UnmodelledAudio)) {
@@ -216,9 +318,8 @@ impl FrlCapacityCheck {
         if dsc.is_some() {
             return Some(Err(FrlUnverified::Dsc));
         }
-        // Unknown audio: the video is checked without audio, and
-        // `warnings` reports it.
-        let audio = Self::sink_audio(inputs.sink).unwrap_or(FrlAudio::None);
+        // Audio that cannot be counted is left out, and `warnings` reports it.
+        let (audio, _) = counted(inputs);
         Some(
             FrlCapacityInput::from_mode(
                 config.mode,
@@ -267,18 +368,23 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCapacityCheck {
             }
             Some(Ok(report)) => report,
         };
-        if Self::sink_audio(sink).is_none() {
-            warn(Warning::FrlCapacityUnverified {
-                rate,
-                reason: FrlUnverified::AudioUnknown,
-            });
+        let mut unverified = |reason| warn(Warning::FrlCapacityUnverified { rate, reason });
+        match counted(inputs).1 {
+            Counted::Stream(audio) => {
+                if let Some(audio) = audio {
+                    unverified(FrlUnverified::UnmodelledAudio(audio));
+                }
+            }
+            Counted::Sink => {
+                if sink.audio.is_none() {
+                    unverified(FrlUnverified::AudioUnknown);
+                }
+                Self::unmodelled_audio(sink, |audio| {
+                    unverified(FrlUnverified::UnmodelledAudio(audio));
+                });
+            }
+            Counted::Nothing => {}
         }
-        Self::unmodelled_audio(sink, |audio| {
-            warn(Warning::FrlCapacityUnverified {
-                rate,
-                reason: FrlUnverified::UnmodelledAudio(audio),
-            });
-        });
         if let (FrlVerdict::Marginal, Err(shortfall)) = (report.verdict(), report.strict.result) {
             warn(Warning::FrlCapacityMarginal {
                 rate,

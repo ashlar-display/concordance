@@ -1,7 +1,7 @@
 use super::*;
 use crate::engine::checks::{
-    DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
-    Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
+    DviFrl, FrlAudioLoad, InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement,
+    TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::resolver::{
     AspectChoice, Bt2020Gate, DviCeRange, HdrAt8Bits, HdrBt2020, HdrColorimetry, HdrEotfGate,
@@ -47,6 +47,7 @@ fn the_defaults_are_those_of_the_types() {
         ycbcr422_depth: Ycbcr422Depth::default(),
         dvi_frl: DviFrl::default(),
         dsc_sink_flags: DscSinkFlags::default(),
+        frl_audio_load: FrlAudioLoad::default(),
         aspect_choice: AspectChoice::default(),
         repetition_vic35: Vic35Repetitions::default(),
         rgb_range: RgbRange::default(),
@@ -101,6 +102,7 @@ fn every_setting_is_read_back() {
         .with_ycbcr422_depth(Ycbcr422Depth::SourceLimit(ColorBitDepth::Depth10))
         .with_dvi_frl(DviFrl::AsStated)
         .with_dsc_sink_flags(DscSinkFlags::Ignored)
+        .with_frl_audio_load(FrlAudioLoad::PerDescriptor)
         .with_aspect_choice(AspectChoice::LowerVic)
         .with_repetition_vic35(Vic35Repetitions::OneTwoOrThree)
         .with_rgb_range(RgbRange::FullWhenSelectable)
@@ -136,6 +138,7 @@ fn every_setting_is_read_back() {
         "ycbcr422_depth": { "SourceLimit": "Depth10" },
         "dvi_frl": "AsStated",
         "dsc_sink_flags": "Ignored",
+        "frl_audio_load": "PerDescriptor",
         "aspect_choice": "LowerVic",
         "repetition_vic35": "OneTwoOrThree",
         "rgb_range": "FullWhenSelectable",
@@ -172,6 +175,9 @@ fn each_derived_value_setting_has_its_setter() {
     let mut expected = new;
     expected.dsc_sink_flags = DscSinkFlags::Ignored;
     assert_eq!(new.with_dsc_sink_flags(DscSinkFlags::Ignored), expected);
+    let mut expected = new;
+    expected.frl_audio_load = FrlAudioLoad::None;
+    assert_eq!(new.with_frl_audio_load(FrlAudioLoad::None), expected);
     let mut expected = new;
     expected.aspect_choice = AspectChoice::LowerVic;
     assert_eq!(new.with_aspect_choice(AspectChoice::LowerVic), expected);
