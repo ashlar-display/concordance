@@ -1,3 +1,4 @@
+mod audio;
 mod color;
 mod dsc;
 mod frl;
@@ -5,6 +6,7 @@ mod listed;
 mod source;
 mod timing;
 
+pub use audio::AudioDeclaredCheck;
 pub use color::{BitDepthCheck, ColorEncodingCheck, Ycbcr422Depth, Ycbcr422SdInterlaced};
 pub use dsc::{DscCheck, DscSinkFlags};
 pub use frl::{DviFrl, FrlAudioLoad, FrlAudioOverflow, FrlCapacityCheck, FrlCeilingCheck};
@@ -44,5 +46,6 @@ pub static DEFAULT_CHECKS: CheckList<Violation> = &[
     // The costliest check comes after the others, so that a candidate an earlier rule
     // rejects for a more basic reason (encoding, depth, DSC) is reported for that reason.
     &FrlCapacityCheck,
+    &AudioDeclaredCheck,
     &SourceUnknownCheck,
 ];

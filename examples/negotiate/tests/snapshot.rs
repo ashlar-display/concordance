@@ -22,9 +22,10 @@ use concordance::resolver::{
 };
 use concordance::types::source::{DscCapabilities, SourceVrr};
 use concordance::{
-    CableCapabilities, Derived, HdrMissing, Inputs, Limit, NegotiatorBuilder, RuleOptions,
-    SignalRequest, SinkBuildWarning, SinkCapabilities, SinkConversion, SourceCapabilities, Support,
-    UnknownLimits, VrrObstacle, Warning, ranker::policy::NegotiationPolicy,
+    AudioUnsupported, CableCapabilities, Derived, HdrMissing, Inputs, Limit, NegotiatorBuilder,
+    RuleOptions, SignalRequest, SinkBuildWarning, SinkCapabilities, SinkConversion,
+    SourceCapabilities, Support, UnknownLimits, VrrObstacle, Warning,
+    ranker::policy::NegotiationPolicy,
 };
 use display_types::SinkInterface;
 use display_types::cea861::{
@@ -690,6 +691,7 @@ fn warning(warning: &Warning) -> String {
             frl_rate(rate),
             fits.map_or("none".to_owned(), stream)
         ),
+        Warning::AudioNotDeclared { why } => format!("audio-not-declared {}", refused(why)),
         Warning::AudioReduced { load, unmet } => format!(
             "audio-reduced {}ch {}Hz {}{}",
             load.channels,
@@ -806,6 +808,16 @@ fn stream(stream: AudioStream) -> String {
         stream.channels,
         stream.sample_rate_hz
     )
+}
+
+fn refused(why: AudioUnsupported) -> &'static str {
+    match why {
+        AudioUnsupported::Dvi => "dvi",
+        AudioUnsupported::Unknown => "unknown",
+        AudioUnsupported::NotDeclared => "not-declared",
+        AudioUnsupported::FormatNotListed => "format-not-listed",
+        _ => panic!("no text for the reason {why:?}"),
+    }
 }
 
 fn packets(packets: AudioPacketType) -> &'static str {
@@ -1256,6 +1268,30 @@ fn each_warning_has_a_text_with_its_values() {
             "frl-marginal 6x3 audio-blanking 224>190 by overhead-truncation,hbr-rate",
         ),
         (unverified, "frl-unverified 12x4 audio-unknown"),
+        (
+            Warning::AudioNotDeclared {
+                why: AudioUnsupported::Dvi,
+            },
+            "audio-not-declared dvi",
+        ),
+        (
+            Warning::AudioNotDeclared {
+                why: AudioUnsupported::Unknown,
+            },
+            "audio-not-declared unknown",
+        ),
+        (
+            Warning::AudioNotDeclared {
+                why: AudioUnsupported::NotDeclared,
+            },
+            "audio-not-declared not-declared",
+        ),
+        (
+            Warning::AudioNotDeclared {
+                why: AudioUnsupported::FormatNotListed,
+            },
+            "audio-not-declared format-not-listed",
+        ),
         (
             Warning::AudioExceedsLink {
                 rate: FrlRate::Rate3Gbps3Lanes,

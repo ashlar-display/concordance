@@ -37,6 +37,6 @@ fn the_default_rules_run_in_this_order() {
         format!("{:?}", DefaultConstraintEngine::default()),
         "[\"mode_listed\", \"interlace\", \"stereo\", \"frl_ceiling\", \"refresh_rate_range\", \
          \"pixel_clock_ceiling\", \"tmds_clock_ceiling\", \"scrambling\", \"color_encoding\", \
-         \"bit_depth\", \"source_format\", \"dsc\", \"frl_capacity\", \"source_unknown\"]"
+         \"bit_depth\", \"source_format\", \"dsc\", \"frl_capacity\", \"audio_declared\", \"source_unknown\"]"
     );
 }

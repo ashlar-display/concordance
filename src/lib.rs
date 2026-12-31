@@ -40,6 +40,7 @@ extern crate alloc;
 #[cfg(feature = "std")]
 extern crate std;
 
+pub mod audio;
 pub mod diagnostic;
 pub mod engine;
 pub mod error;
@@ -57,6 +58,10 @@ pub mod enumerator;
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub mod ranker;
 
+pub use audio::{
+    AudioLimits, AudioUnsupported, CompressedFormats, PcmCapability, PcmChannels, check_audio,
+    pcm_capabilities,
+};
 pub use diagnostic::Diagnostic;
 pub use engine::rule::TaggingAdapter;
 pub use engine::{CheckList, CheckResult, MAX_WARNINGS, Violations, Warnings};

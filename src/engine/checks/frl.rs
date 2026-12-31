@@ -1,6 +1,7 @@
-use display_types::cea861::{AudioFormat, AudioSampleRates, HdmiForumFrl};
+use display_types::cea861::{AudioFormat, HdmiForumFrl};
 use display_types::{AudioStream, LinkMode};
 
+use crate::audio::PcmCapability;
 use crate::diagnostic::Diagnostic;
 use crate::engine::checks::dsc::can_compress;
 use crate::engine::rule::ConstraintRule;
@@ -346,8 +347,8 @@ fn fitting_stream(
     };
     // The basic format: every HDMI sink's.
     let basic = (!sink.is_dvi()).then_some((
-        AudioLoad::BASIC.channels,
-        AudioSampleRates::HZ_32000 | AudioSampleRates::HZ_44100 | AudioSampleRates::HZ_48000,
+        PcmCapability::BASIC.max_channels,
+        PcmCapability::BASIC.sample_rates,
     ));
     let lpcm = sink
         .audio

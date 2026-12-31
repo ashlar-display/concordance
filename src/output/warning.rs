@@ -421,6 +421,14 @@ pub enum Warning {
         unmet: bool,
     },
 
+    /// The sink does not take the audio stream asked for
+    /// ([`check_audio`][crate::check_audio]). The video mode is not affected.
+    #[error("the sink does not take the audio stream: {why}")]
+    AudioNotDeclared {
+        /// Why not.
+        why: crate::audio::AudioUnsupported,
+    },
+
     /// The FRL capacity could not be checked, or not fully: the candidate is accepted
     /// without that check.
     #[error("FRL capacity at {rate:?} not verified: {reason}")]
