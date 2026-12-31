@@ -737,7 +737,6 @@ fn unverified(reason: FrlUnverified) -> String {
     match reason {
         FrlUnverified::NoBlanking => "no-blanking".to_owned(),
         FrlUnverified::NoPixelClock => "no-pixel-clock".to_owned(),
-        FrlUnverified::Tmds => "tmds".to_owned(),
         FrlUnverified::UnknownRate => "unknown-rate".to_owned(),
         FrlUnverified::UnsupportedEncoding => "unsupported-encoding".to_owned(),
         FrlUnverified::Dsc => "dsc".to_owned(),
@@ -1249,7 +1248,6 @@ fn each_reason_and_assumption_has_a_text() {
     for (reason, text) in [
         (FrlUnverified::NoBlanking, "no-blanking"),
         (FrlUnverified::NoPixelClock, "no-pixel-clock"),
-        (FrlUnverified::Tmds, "tmds"),
         (FrlUnverified::UnknownRate, "unknown-rate"),
         (FrlUnverified::UnsupportedEncoding, "unsupported-encoding"),
         (FrlUnverified::Dsc, "dsc"),
