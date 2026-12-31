@@ -61,6 +61,11 @@ pub struct NegotiationPolicy {
     /// compressed configuration unverified, and by default each comes last. A caller that
     /// computes the capacity of its compressed links itself, and drops or marks those that do
     /// not fit, sets this.
+    ///
+    /// The mark comes from the engine's `FrlCapacityCheck`. An engine without that check
+    /// gives no `FrlCapacityUnverified`, so its compressed configurations are not held back,
+    /// whatever this says; [`DscOrder::UncompressedFirst`] puts them last there.
+    ///
     /// Deserializing data without it gives `false`.
     #[cfg_attr(feature = "serde", serde(default))]
     pub trust_unverified_dsc: bool,
@@ -116,7 +121,8 @@ pub struct NegotiationPolicy {
     #[cfg_attr(feature = "serde", serde(default = "default_hdr_depth_floor"))]
     pub hdr_depth_floor: u8,
 
-    /// The order within [`prefer_color_fidelity`][Self::prefer_color_fidelity].
+    /// How color is weighed in each of the three dimensions: color fidelity, high refresh and
+    /// power saving (see [`FidelityOrder`]).
     /// Deserializing data without it gives [`FidelityOrder::DepthFirst`], as an earlier release
     /// ordered.
     #[cfg_attr(feature = "serde", serde(default = "earlier_fidelity_order"))]
@@ -127,9 +133,19 @@ pub struct NegotiationPolicy {
 /// is verified or trusted
 /// ([`trust_unverified_dsc`][NegotiationPolicy::trust_unverified_dsc]).
 ///
-/// Sources compress only when the uncompressed format does not fit, and then do so before they
-/// lower the depth or the chroma. Of two configurations that are otherwise equal the
-/// uncompressed one comes first under either order.
+/// Sources compress only when the uncompressed format does not fit, unless told to: amdgpu
+/// (Linux `4dce97c6c265`, `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c:1368`–
+/// `:1385`), NVIDIA (open-gpu-kernel-modules `a4b95f6a2db0`,
+/// `src/common/modeset/hdmipacket/nvhdmipkt_C671.c:1022`–`:1026`, `:1132`–`:1155`) and
+/// Amlogic (CoreELEC common_drivers `44c281f03228`,
+/// `drivers/media/vout/hdmitx_common/hdmitx_common.c:1074`–`:1088`, `:1187`–`:1205`, which
+/// compresses the mode and format pairs its table marks). amdgpu
+/// (`amdgpu_dm_connector.c:2440`–`:2478`, `:1598`–`:1600`) and NVIDIA
+/// (`src/nvidia-modeset/src/nvkms-modepool.c:1835`–`:1851`) also compress before they lower
+/// the depth or the chroma; Amlogic takes the depth from its caller.
+///
+/// Of two configurations that are otherwise equal the uncompressed one comes first under
+/// either order.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,7 +165,7 @@ pub enum FidelityOrder {
     /// and a faster RGB 8-bit before a slower RGB 12-bit. Color fidelity: progressive, color
     /// format, refresh rate, bit depth. High refresh: refresh rate, progressive, color
     /// format, bit depth. Power saving: lower refresh rate, fewer bits per pixel on the
-    /// link, color format.
+    /// link, color format, lower bit depth.
     #[default]
     Desktop,
     /// Bit depth, color format, refresh rate, the order of earlier releases. It also keeps

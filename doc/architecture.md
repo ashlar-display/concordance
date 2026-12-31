@@ -851,7 +851,7 @@ which sub-criteria are applied and in what order, and `fidelity_order` which ord
 The first two rows are descending. Power saving prefers lower bandwidth and power draw, so it
 takes the lower refresh rate and, under `DepthFirst`, the lower depth and simpler format.
 
-**Under `Desktop`, color as sources weigh it.** Once a depth is at its floor or above, full
+**High refresh and power saving under `Desktop`** weigh color as the desktop order does. Once a depth is at its floor or above, full
 color comes before more depth in high refresh too. Power saving takes the fewest bits per
 pixel on the link, counted without compression as the FRL capacity model counts them:
 `3 × bpc` for RGB and YCbCr 4:4:4, 24 for 4:2:2 at every depth, `3 × bpc / 2` for 4:2:0. So
@@ -867,8 +867,12 @@ nor an SDR picture at 6 where 8 fit. `DepthFirst` does not read it.
 `DepthFirst` puts 4:2:0 at 12 bits above RGB at 8 bits, and RGB 12-bit at 60 Hz above RGB
 8-bit at 144 Hz. These are preferences, not behaviour a standard or a sink depends on.
 
-**The order of earlier releases** is `native_size = LargestAccepted`, `fidelity_order =
-DepthFirst` and `prefer_preferred_refresh = false`.
+**The order of earlier releases** takes `native_size = LargestAccepted`, `fidelity_order =
+DepthFirst`, `prefer_preferred_refresh = false` and, for what was `penalize_dsc`, `dsc_order`.
+No setting turns off what else is new: a stated timing before an estimated one (criterion 6),
+fewer unmet requests first (criterion 7), and of two otherwise equal the uncompressed one first
+(criterion 11). The place of an unverified compressed configuration (criterion 1) stays unless
+`trust_unverified_dsc` is set.
 
 **Color format quality.** Ranked 3 → 0: `Rgb444` (3), `YCbCr444` (2), `YCbCr422` (1),
 `YCbCr420` (0). RGB ranks above YCbCr444 at the same chroma resolution because it requires
@@ -876,9 +880,9 @@ no color-space conversion at the sink. In power-saving mode under
 `DepthFirst` the order is reversed: `YCbCr420` comes first because it carries the least chroma
 data.
 
-**Compression (criteria 1, 2 and 11).** DSC is "visually lossless" but still lossy. Sources
-compress only when the uncompressed format does not fit, and do so before they lower the depth
-or the chroma. Of two otherwise equal configurations the uncompressed one comes first,
+**Compression (criteria 1, 2 and 11).** DSC is "visually lossless" but still lossy, and
+sources avoid it where they can; the documentation of `DscOrder` says how far and cites them.
+Of two otherwise equal configurations the uncompressed one comes first,
 whatever its rate (criterion 11). `dsc_order` says the rest: under `CompeteWhenVerified`
 (`BEST_QUALITY`, `BEST_PERFORMANCE`) a compressed configuration competes with the
 uncompressed ones on depth and encoding; under `UncompressedFirst` (`POWER_SAVING`) it comes
@@ -888,7 +892,10 @@ Either way, a compressed configuration whose capacity nobody checked
 (`FrlCapacityUnverified`) comes after every other one (criterion 1), so that it never
 outranks an uncompressed one. **Nothing computes a compressed link's capacity yet**, so with
 the built-in checks every compressed configuration is unverified and comes last. A caller
-that computes it, and drops or marks what does not fit, sets `trust_unverified_dsc`.
+that computes it, and drops or marks what does not fit, sets `trust_unverified_dsc`. The mark
+comes from `FrlCapacityCheck`: an engine without that check gives no `FrlCapacityUnverified`,
+so its compressed configurations are not held back, and `UncompressedFirst` puts them last
+there.
 
 **FRL capacity warnings (criterion 3).** `frl_marginal` and `frl_unverified` each say
 `Keep` (rank as usual) or `Deprioritize` (rank after every config without that warning).

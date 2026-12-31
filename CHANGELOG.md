@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
-- **High refresh and power saving weigh color as sources do**, under `FidelityOrder::Desktop`.
-  `BEST_PERFORMANCE` takes the fuller color before the deeper one, once the depth is at its
-  floor: RGB at 10 bits before 4:2:2 at 12. `POWER_SAVING` takes, at the lowest refresh rate,
+- **High refresh and power saving weigh color as the desktop order does**, under
+  `FidelityOrder::Desktop`. `BEST_PERFORMANCE` takes the fuller color before the deeper one,
+  once the depth is at its floor: RGB at 10 bits before 4:2:2 at 12. `POWER_SAVING` takes, at the lowest refresh rate,
   what needs the fewest bits per pixel on the link and then RGB first: RGB at 8 bits before
   4:2:2, which takes the same. `FidelityOrder::DepthFirst` keeps the previous order of both.
 - **The default order has a depth floor**, under `FidelityOrder::Desktop`: a configuration with
@@ -278,8 +278,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   too, through the native size and the taller sizes. For the previous order set
   `native_size` to `NativeSize::LargestAccepted`, `fidelity_order` to
   `FidelityOrder::DepthFirst` and `prefer_preferred_refresh` to `false`. That does not undo
-  the criteria that no setting turns off, among them the place of an unverified compressed
-  configuration (above).
+  the criteria that no setting turns off (a stated timing before an estimated one, fewer
+  unmet requests first), nor the place of an unverified compressed configuration, which only
+  `trust_unverified_dsc` changes (above).
 - **A `NegotiationPolicy` serialized by an earlier release keeps that release's settings**:
   without the new fields it takes `NativeSize::LargestAccepted`, `FidelityOrder::DepthFirst`,
   `prefer_preferred_refresh` off and `DscOrder::UncompressedFirst`. The criteria no setting
