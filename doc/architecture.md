@@ -585,7 +585,7 @@ the stream asked for does not pass; nothing is rejected for it.
 Sample sizes are not judged.
 
 Which of the rates that fit to prefer, and what to do with marginal or unverified
-candidates, is the ranker's and `NegotiationPolicy`'s (see criterion 1b below).
+candidates, is the ranker's and `NegotiationPolicy`'s (see criterion 3 below).
 
 #### Rule injection
 
@@ -802,30 +802,29 @@ where they are.
 
 | # | Criterion                     | Direction         | Controlled by                                  |
 |---|-------------------------------|-------------------|------------------------------------------------|
-| 1 | DSC required                  | `false` first     | `penalize_dsc`                                 |
-| 1b | FRL capacity warning         | without first     | `frl_marginal`, `frl_unverified`               |
-| 2 | Size class                    | native, then no taller, then taller (smaller area first) | `prefer_native_resolution`, `native_size` |
-| 2b | Preferred refresh rate       | at least it first | `prefer_preferred_refresh`                     |
-| 2c | Other sizes no taller        | progressive, then larger area | `prefer_preferred_refresh` with `prefer_native_resolution` |
-| 3 | Quality/performance dimension | see below         | `prefer_color_fidelity`, `prefer_high_refresh`, `fidelity_order` |
-| 4 | Interlaced                    | progressive first | always                                         |
-| 5 | FRL rate                      | lower first       | always                                         |
-| 6 | Resolution area               | larger first      | always (tiebreaker)                            |
+| 1 | Compressed, capacity unverified | without last    | unless `trust_unverified_dsc`                  |
+| 2 | Compressed                    | uncompressed first | `dsc_order = UncompressedFirst`               |
+| 3 | FRL capacity warning          | without first     | `frl_marginal`, `frl_unverified`               |
+| 4 | Size class                    | native, then no taller, then taller (smaller area first) | `prefer_native_resolution`, `native_size` |
+| 5 | Preferred refresh rate        | at least it first | `prefer_preferred_refresh`                     |
+| 9 | Other sizes no taller         | progressive, then larger area | `prefer_preferred_refresh` with `prefer_native_resolution` |
+| 10 | Quality/performance dimension | see below        | `prefer_color_fidelity`, `prefer_high_refresh`, `fidelity_order` |
+| 11 | Scan, compression, FRL rate, area | progressive, uncompressed, lower rate, larger area | always |
 
-**Size class (criterion 2).** A size taller than the native one has the source render more for
+**Size class (criterion 4).** A size taller than the native one has the source render more for
 the sink to scale down, so it follows the others. Height decides, because a native size can
 be narrower than the panel. Under `LargestAccepted` nothing is moved back.
 
-**Preferred refresh rate (criteria 2b and 2c).** A candidate meets it at the preferred mode's
+**Preferred refresh rate (criteria 5 and 9).** A candidate meets it at the preferred mode's
 rate or faster, compared in whole hertz; an interlaced one does not meet a progressive
 preference. It is a threshold, not "the preferred mode first": a 144 Hz monitor that prefers
 60 Hz still gets 144. It keeps a slow mode of another size, or 4K RGB at 30 Hz on a
-television preferring 60, from leading on fidelity. Criterion 2c keeps a small mode with a
+television preferring 60, from leading on fidelity. Criterion 9 keeps a small mode with a
 high refresh rate, 640×480 at 75 Hz say, behind the larger sizes. Both need the sink and a
 preferred mode with a rate. `BEST_QUALITY` sets `prefer_preferred_refresh`; the other two
 presets do not.
 
-**Quality/performance dimension (criterion 3).** The two policy flags jointly determine
+**Quality/performance dimension (criterion 10).** The two policy flags jointly determine
 which sub-criteria are applied and in what order, and `fidelity_order` which order they take:
 
 | Flags | `FidelityOrder::Desktop` (default) | `FidelityOrder::DepthFirst` |
@@ -848,14 +847,21 @@ DepthFirst` and `prefer_preferred_refresh = false`.
 no color-space conversion at the sink. In power-saving mode the order is reversed:
 `YCbCr420` is preferred because it carries the least chroma data.
 
-**DSC penalty.** DSC is "visually lossless" compression but is still lossy: the sink
-reconstructs rather than preserves original pixel data. An uncompressed transport at the
-same resolution, format, and depth is strictly preferable. The penalty pushes DSC configs
-behind their uncompressed equivalents so they act as fallbacks, not first choices.
-`BEST_PERFORMANCE` disables the penalty: a high-refresh DSC mode may legitimately rank
-above a lower-refresh uncompressed one when performance is the goal.
+**Compression (criteria 1, 2 and 11).** DSC is "visually lossless" but still lossy. Sources
+compress only when the uncompressed format does not fit, and do so before they lower the depth
+or the chroma. Of two otherwise equal configurations the uncompressed one comes first,
+whatever its rate (criterion 11). `dsc_order` says the rest: under `CompeteWhenVerified`
+(`BEST_QUALITY`, `BEST_PERFORMANCE`) a compressed configuration competes with the
+uncompressed ones on depth and encoding; under `UncompressedFirst` (`POWER_SAVING`) it comes
+after all of them.
 
-**FRL capacity warnings (criterion 1b).** `frl_marginal` and `frl_unverified` each say
+Either way, a compressed configuration whose capacity nobody checked
+(`FrlCapacityUnverified`) comes after every other one (criterion 1), so that it never
+outranks an uncompressed one. **Nothing computes a compressed link's capacity yet**, so with
+the built-in checks every compressed configuration is unverified and comes last. A caller
+that computes it, and drops or marks what does not fit, sets `trust_unverified_dsc`.
+
+**FRL capacity warnings (criterion 3).** `frl_marginal` and `frl_unverified` each say
 `Keep` (rank as usual) or `Deprioritize` (rank after every config without that warning).
 All presets deprioritize marginal candidates — there is evidence of risk, so a caller
 taking the first entry gets a sure configuration whenever one exists — and keep

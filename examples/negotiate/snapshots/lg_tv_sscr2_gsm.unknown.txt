@@ -70,66 +70,66 @@ best_quality: 3265
 ... 3205 more
 
 best_performance: 3265
-3840x2160p 143.988 1332750 rgb 12 frl3x3+dsc full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 rgb 12 frl6x3+dsc full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 rgb 12 frl6x4+dsc full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc444 12 frl3x3+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc444 12 frl6x3+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc444 12 frl6x4+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc422 12 frl3x3+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc422 12 frl6x3+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc422 12 frl6x4+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 ycc422 12 frl10x4 limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! source-unknown frl-rate,formats derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 ycc422 12 frl12x4 limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! source-unknown frl-rate,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 rgb 10 frl3x3+dsc full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 rgb 10 frl6x3+dsc full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 rgb 10 frl6x4+dsc full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 rgb 10 frl12x4 full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! source-unknown frl-rate,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc444 10 frl3x3+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc444 10 frl6x3+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc444 10 frl6x4+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 ycc444 10 frl12x4 limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! source-unknown frl-rate,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc422 10 frl3x3+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc422 10 frl6x3+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc422 10 frl6x4+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 ycc422 10 frl10x4 limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! source-unknown frl-rate,formats derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 ycc422 10 frl12x4 limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! source-unknown frl-rate,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 rgb 8 frl3x3+dsc full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc ! source-unknown frl-rate,dsc derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 rgb 8 frl6x3+dsc full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc ! source-unknown frl-rate,dsc derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 rgb 8 frl6x4+dsc full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc ! source-unknown frl-rate,dsc derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 rgb 8 frl10x4 full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! source-unknown frl-rate derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 rgb 8 frl12x4 full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! source-unknown frl-rate derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc444 8 frl3x3+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc444 8 frl6x3+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc444 8 frl6x4+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 ycc444 8 frl10x4 limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! source-unknown frl-rate,formats derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 ycc444 8 frl12x4 limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! source-unknown frl-rate,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc422 8 frl3x3+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc422 8 frl6x3+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 143.988 1332750 ycc422 8 frl6x4+dsc limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 ycc422 8 frl10x4 limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! source-unknown frl-rate,formats derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 ycc422 8 frl12x4 limited vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! source-unknown frl-rate,formats derived=vrr:permitted:40-144:not-requested
-3840x2160p 120.000 1188000 rgb 12 frl3x3+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-120:not-requested
-3840x2160p 120.000 1188000 rgb 12 frl6x3+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-120:not-requested
-3840x2160p 120.000 1188000 rgb 12 frl6x4+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-120:not-requested
 3840x2160p 120.000 1188000 rgb 12 frl12x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
-3840x2160p 120.000 1188000 ycc444 12 frl3x3+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-120:not-requested
-3840x2160p 120.000 1188000 ycc444 12 frl6x3+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-120:not-requested
-3840x2160p 120.000 1188000 ycc444 12 frl6x4+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-120:not-requested
 3840x2160p 120.000 1188000 ycc444 12 frl12x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
-3840x2160p 120.000 1188000 ycc422 12 frl3x3+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-120:not-requested
-3840x2160p 120.000 1188000 ycc422 12 frl6x3+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-120:not-requested
-3840x2160p 120.000 1188000 ycc422 12 frl6x4+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-120:not-requested
 3840x2160p 120.000 1188000 ycc422 12 frl8x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
 3840x2160p 120.000 1188000 ycc422 12 frl10x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
 3840x2160p 120.000 1188000 ycc422 12 frl12x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
-3840x2160p 120.000 1188000 ycc420 12 frl3x3+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-120:not-requested
-3840x2160p 120.000 1188000 ycc420 12 frl6x3+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-120:not-requested
 3840x2160p 120.000 1188000 ycc420 12 frl6x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
-3840x2160p 120.000 1188000 ycc420 12 frl6x4+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc ! source-unknown frl-rate,dsc,formats derived=vrr:permitted:40-120:not-requested
 3840x2160p 120.000 1188000 ycc420 12 frl8x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
 3840x2160p 120.000 1188000 ycc420 12 frl10x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
 3840x2160p 120.000 1188000 ycc420 12 frl12x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 rgb 10 frl10x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 rgb 10 frl12x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc444 10 frl10x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc444 10 frl12x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc422 10 frl8x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc422 10 frl10x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc422 10 frl12x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc420 10 frl6x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc420 10 frl8x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc420 10 frl10x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc420 10 frl12x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 rgb 8 frl8x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 rgb 8 frl10x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 rgb 8 frl12x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc444 8 frl8x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc444 8 frl10x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc444 8 frl12x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc422 8 frl8x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc422 8 frl10x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc422 8 frl12x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc420 8 tmds limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown tmds-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc420 8 frl6x3 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc420 8 frl6x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc420 8 frl8x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc420 8 frl10x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 120.000 1188000 ycc420 8 frl12x4 limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! source-unknown frl-rate,formats derived=vrr:permitted:40-120:not-requested
+3840x2160p 100.000 1188000 rgb 12 frl12x4 limited vrr=permitted:40-100 aspect=16:9 [svd:2:3:v117] ! source-unknown frl-rate,formats derived=vrr:permitted:40-100:not-requested
+3840x2160p 100.000 1188000 ycc444 12 frl12x4 limited vrr=permitted:40-100 aspect=16:9 [svd:2:3:v117] ! source-unknown frl-rate,formats derived=vrr:permitted:40-100:not-requested
+3840x2160p 100.000 1188000 ycc422 12 frl8x4 limited vrr=permitted:40-100 aspect=16:9 [svd:2:3:v117] ! source-unknown frl-rate,formats derived=vrr:permitted:40-100:not-requested
+3840x2160p 100.000 1188000 ycc422 12 frl10x4 limited vrr=permitted:40-100 aspect=16:9 [svd:2:3:v117] ! source-unknown frl-rate,formats derived=vrr:permitted:40-100:not-requested
+3840x2160p 100.000 1188000 ycc422 12 frl12x4 limited vrr=permitted:40-100 aspect=16:9 [svd:2:3:v117] ! source-unknown frl-rate,formats derived=vrr:permitted:40-100:not-requested
+3840x2160p 100.000 1188000 ycc420 12 frl6x4 limited vrr=permitted:40-100 aspect=16:9 [svd:2:3:v117] ! source-unknown frl-rate,formats derived=vrr:permitted:40-100:not-requested
+3840x2160p 100.000 1188000 ycc420 12 frl8x4 limited vrr=permitted:40-100 aspect=16:9 [svd:2:3:v117] ! source-unknown frl-rate,formats derived=vrr:permitted:40-100:not-requested
+3840x2160p 100.000 1188000 ycc420 12 frl10x4 limited vrr=permitted:40-100 aspect=16:9 [svd:2:3:v117] ! source-unknown frl-rate,formats derived=vrr:permitted:40-100:not-requested
+3840x2160p 100.000 1188000 ycc420 12 frl12x4 limited vrr=permitted:40-100 aspect=16:9 [svd:2:3:v117] ! source-unknown frl-rate,formats derived=vrr:permitted:40-100:not-requested
+3840x2160p 100.000 1188000 rgb 10 frl10x4 limited vrr=permitted:40-100 aspect=16:9 [svd:2:3:v117] ! source-unknown frl-rate,formats derived=vrr:permitted:40-100:not-requested
+3840x2160p 100.000 1188000 rgb 10 frl12x4 limited vrr=permitted:40-100 aspect=16:9 [svd:2:3:v117] ! source-unknown frl-rate,formats derived=vrr:permitted:40-100:not-requested
+3840x2160p 100.000 1188000 ycc444 10 frl10x4 limited vrr=permitted:40-100 aspect=16:9 [svd:2:3:v117] ! source-unknown frl-rate,formats derived=vrr:permitted:40-100:not-requested
+3840x2160p 100.000 1188000 ycc444 10 frl12x4 limited vrr=permitted:40-100 aspect=16:9 [svd:2:3:v117] ! source-unknown frl-rate,formats derived=vrr:permitted:40-100:not-requested
 ... 3205 more
 
 power_saving: 3265

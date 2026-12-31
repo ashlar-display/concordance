@@ -40,8 +40,22 @@ pub struct NegotiationPolicy {
     /// mode and reverses all three criteria to minimise bandwidth.
     pub prefer_high_refresh: bool,
 
-    /// Penalize configurations that require DSC.
-    pub penalize_dsc: bool,
+    /// Where a compressed configuration stands beside an uncompressed one.
+    /// Deserializing data without it gives [`DscOrder::UncompressedFirst`].
+    #[cfg_attr(feature = "serde", serde(default = "earlier_dsc_order"))]
+    pub dsc_order: DscOrder,
+
+    /// Rank a compressed configuration whose capacity nobody checked
+    /// ([`Warning::FrlCapacityUnverified`][crate::Warning::FrlCapacityUnverified]) as any
+    /// other. Off, it comes after every other configuration.
+    ///
+    /// Nothing computes a compressed link's capacity yet, so the built-in checks call every
+    /// compressed configuration unverified, and by default each comes last. A caller that
+    /// computes the capacity of its compressed links itself, and drops or marks those that do
+    /// not fit, sets this.
+    /// Deserializing data without it gives `false`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub trust_unverified_dsc: bool,
 
     /// FRL candidates that fit their rate under some readings of the capacity computation
     /// only ([`Warning::FrlCapacityMarginal`][crate::Warning::FrlCapacityMarginal]), and
@@ -61,7 +75,7 @@ pub struct NegotiationPolicy {
     /// Which size counts as the sink's native one for
     /// [`prefer_native_resolution`][Self::prefer_native_resolution].
     /// Deserializing data without it gives [`NativeSize::LargestAccepted`]: a policy saved by
-    /// an earlier release keeps that release's order.
+    /// an earlier release keeps that release's choice of size.
     #[cfg_attr(feature = "serde", serde(default = "earlier_native_size"))]
     pub native_size: NativeSize,
 
@@ -83,6 +97,23 @@ pub struct NegotiationPolicy {
     /// ordered.
     #[cfg_attr(feature = "serde", serde(default = "earlier_fidelity_order"))]
     pub fidelity_order: FidelityOrder,
+}
+
+/// Where a compressed configuration stands beside an uncompressed one, for one whose capacity
+/// is verified or trusted
+/// ([`trust_unverified_dsc`][NegotiationPolicy::trust_unverified_dsc]).
+///
+/// Sources compress only when the uncompressed format does not fit, and then do so before they
+/// lower the depth or the chroma. Of two configurations that are otherwise equal the
+/// uncompressed one comes first under either order.
+#[non_exhaustive]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DscOrder {
+    /// A compressed configuration competes with the uncompressed ones on depth and encoding.
+    CompeteWhenVerified,
+    /// Every compressed configuration comes after the uncompressed ones.
+    UncompressedFirst,
 }
 
 /// How colour fidelity is weighed against refresh rate.
@@ -144,6 +175,11 @@ fn default_frl_unverified() -> FrlCandidateHandling {
 }
 
 #[cfg(feature = "serde")]
+fn earlier_dsc_order() -> DscOrder {
+    DscOrder::UncompressedFirst
+}
+
+#[cfg(feature = "serde")]
 fn earlier_native_size() -> NativeSize {
     NativeSize::LargestAccepted
 }
@@ -179,7 +215,8 @@ impl NegotiationPolicy {
         prefer_native_resolution: true,
         prefer_color_fidelity: true,
         prefer_high_refresh: false,
-        penalize_dsc: true,
+        dsc_order: DscOrder::CompeteWhenVerified,
+        trust_unverified_dsc: false,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,
@@ -192,7 +229,8 @@ impl NegotiationPolicy {
         prefer_native_resolution: true,
         prefer_color_fidelity: false,
         prefer_high_refresh: true,
-        penalize_dsc: false,
+        dsc_order: DscOrder::CompeteWhenVerified,
+        trust_unverified_dsc: false,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,
@@ -210,7 +248,8 @@ impl NegotiationPolicy {
         prefer_native_resolution: true,
         prefer_color_fidelity: false,
         prefer_high_refresh: false,
-        penalize_dsc: true,
+        dsc_order: DscOrder::UncompressedFirst,
+        trust_unverified_dsc: false,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,

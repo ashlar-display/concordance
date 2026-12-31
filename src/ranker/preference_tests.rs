@@ -5,7 +5,11 @@ use crate::ranker::NativeFrom;
 
 const NATIVE: NativeSizeFound = NativeSizeFound::new((2560, 1440), NativeFrom::Stated);
 
-const CASES: [(Preference, &str); 11] = [
+const CASES: [(Preference, &str); 12] = [
+    (
+        Preference::DscUnverified,
+        "compressed and unverified, ranked last",
+    ),
     (Preference::DscPenalized, "DSC penalized"),
     (
         Preference::FrlDeprioritized,

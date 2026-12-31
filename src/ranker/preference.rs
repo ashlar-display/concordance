@@ -16,6 +16,8 @@ type Name = &'static str;
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Preference {
+    /// A compressed configuration whose capacity is unverified, ranked after every other.
+    DscUnverified,
     /// A compressed configuration ranked after the uncompressed ones.
     DscPenalized,
     /// Ranked after the others for an FRL capacity warning.
@@ -49,6 +51,7 @@ pub enum Preference {
 impl fmt::Display for Preference {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::DscUnverified => f.write_str("compressed and unverified, ranked last"),
             Self::DscPenalized => f.write_str("DSC penalized"),
             Self::FrlDeprioritized => f.write_str("FRL capacity warning deprioritized"),
             Self::NativeResolution => f.write_str("native resolution preferred"),

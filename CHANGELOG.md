@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **`NegotiationPolicy::penalize_dsc` is gone**: `dsc_order` (`DscOrder`) and
+  `trust_unverified_dsc` take its place. `penalize_dsc: true` was close to
+  `DscOrder::UncompressedFirst`, `false` to `CompeteWhenVerified`. A compressed configuration
+  whose capacity is unverified now comes after every other one, under every preset, and with
+  the built-in checks that is every compressed configuration: set `trust_unverified_dsc` if you
+  compute the capacity yourself. So `BEST_PERFORMANCE` no longer puts a compressed mode ahead of
+  an uncompressed one. A saved policy without the new fields reads as `UncompressedFirst` and
+  `false`, whatever its `penalize_dsc` was.
 - **A `ConfigRanker` compares two configurations.** `rank` is gone:
 
   ```text
@@ -254,10 +262,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now comes right after the refresh rate. `BEST_PERFORMANCE` and `POWER_SAVING` picks change
   too, through the native size and the taller sizes. For the previous order set
   `native_size` to `NativeSize::LargestAccepted`, `fidelity_order` to
-  `FidelityOrder::DepthFirst` and `prefer_preferred_refresh` to `false`.
-- **A `NegotiationPolicy` serialized by an earlier release keeps that release's order**:
-  without the new fields it takes `NativeSize::LargestAccepted`, `FidelityOrder::DepthFirst`
-  and `prefer_preferred_refresh` off. Save it again from a preset to get the new order.
+  `FidelityOrder::DepthFirst` and `prefer_preferred_refresh` to `false`. That does not undo
+  the criteria that no setting turns off, among them the place of an unverified compressed
+  configuration (above).
+- **A `NegotiationPolicy` serialized by an earlier release keeps that release's settings**:
+  without the new fields it takes `NativeSize::LargestAccepted`, `FidelityOrder::DepthFirst`,
+  `prefer_preferred_refresh` off and `DscOrder::UncompressedFirst`. The criteria no setting
+  turns off apply to it too. Save it again from a preset to get the new order.
 - **`SinkCapabilities` and `NegotiationPolicy` have new fields**, which a positional format
   (postcard) does not read from data saved by an earlier release.
 - **The range limits no longer remove a mode the sink lists.** `RefreshRateCheck` and

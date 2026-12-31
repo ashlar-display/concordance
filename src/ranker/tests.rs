@@ -219,7 +219,7 @@ fn dsc_penalized_ranks_lower() {
         HdmiForumFrl::NotSupported,
         true,
     );
-    let policy = NegotiationPolicy::BEST_QUALITY; // penalize_dsc = true
+    let policy = NegotiationPolicy::BEST_QUALITY;
 
     assert_eq!(
         compare_configs(&no_dsc, &with_dsc, &policy, &NATIVE),
@@ -233,7 +233,7 @@ fn dsc_penalized_ranks_lower() {
 
 #[test]
 fn dsc_not_penalized_under_performance() {
-    // BEST_PERFORMANCE has penalize_dsc = false, so DSC status should not affect order.
+    // Under CompeteWhenVerified, a compressed configuration with no capacity warning competes.
     // Make DSC config have higher refresh to confirm it wins on refresh instead.
     let no_dsc = base(); // 60 Hz
     let with_dsc = config(
@@ -758,7 +758,7 @@ fn trace_records_dsc_penalty() {
         HdmiForumFrl::NotSupported,
         true,
     );
-    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, &NATIVE);
+    record_preferences(&mut c, &NegotiationPolicy::POWER_SAVING, &NATIVE);
     assert!(has_preference(&c, "DSC penalized"));
 }
 
@@ -774,7 +774,7 @@ fn trace_no_dsc_penalty_when_not_penalized() {
         HdmiForumFrl::NotSupported,
         true,
     );
-    record_preferences(&mut c, &NegotiationPolicy::BEST_PERFORMANCE, &NATIVE); // penalize_dsc=false
+    record_preferences(&mut c, &NegotiationPolicy::BEST_PERFORMANCE, &NATIVE);
     assert!(!has_preference(&c, "DSC penalized"));
 }
 
@@ -1085,12 +1085,28 @@ fn unverified_is_kept_by_default_and_can_be_deprioritized() {
 
 #[test]
 fn dsc_penalty_comes_before_the_frl_criterion() {
-    // A marginal non-DSC config still ranks before a sure DSC one.
+    // Under UncompressedFirst a marginal non-DSC config still ranks before a sure DSC one, and
+    // under CompeteWhenVerified before an unverified one.
     let mut marginal_frl = frl(ColorBitDepth::Depth10, HdmiForumFrl::Rate6Gbps4Lanes);
     marginal_frl.warnings.push(marginal());
     let mut dsc = frl(ColorBitDepth::Depth10, HdmiForumFrl::Rate6Gbps4Lanes);
     dsc.resolved.link = link(HdmiForumFrl::Rate6Gbps4Lanes, true);
+    assert_eq!(
+        compare_configs(
+            &marginal_frl,
+            &dsc,
+            &NegotiationPolicy::POWER_SAVING,
+            &NATIVE
+        ),
+        Ordering::Less
+    );
     let policy = NegotiationPolicy::BEST_QUALITY;
+    assert_eq!(
+        compare_configs(&marginal_frl, &dsc, &policy, &NATIVE),
+        Ordering::Greater,
+        "a sure compressed one competes"
+    );
+    dsc.warnings.push(unverified());
     assert_eq!(
         compare_configs(&marginal_frl, &dsc, &policy, &NATIVE),
         Ordering::Less
@@ -2087,4 +2103,155 @@ fn a_larger_ce_format_has_more_pixels_than_the_preferred_one() {
         native_of(&[UHD], NativeSize::Derived, &stating(Some(UHD), None)),
         (UHD, NativeFrom::Preferred)
     );
+}
+
+// ── compression ───────────────────────────────────────────────────────────
+
+/// A 2160p60 RGB configuration at `depth`, compressed or not, on a 24 Gbps link.
+fn uhd(depth: ColorBitDepth, compress: bool) -> NegotiatedConfig<Warning> {
+    let mut config = frl(depth, HdmiForumFrl::Rate6Gbps4Lanes);
+    config.resolved.link = link(HdmiForumFrl::Rate6Gbps4Lanes, compress);
+    config
+}
+
+fn unchecked(mut config: NegotiatedConfig<Warning>) -> NegotiatedConfig<Warning> {
+    config.warnings.push(unverified());
+    config
+}
+
+fn presets() -> [NegotiationPolicy; 3] {
+    [
+        NegotiationPolicy::BEST_QUALITY,
+        NegotiationPolicy::BEST_PERFORMANCE,
+        NegotiationPolicy::POWER_SAVING,
+    ]
+}
+
+#[test]
+fn each_preset_orders_compression_its_way_and_trusts_nothing() {
+    use crate::ranker::policy::DscOrder::{CompeteWhenVerified, UncompressedFirst};
+    let settings = presets().map(|p| (p.dsc_order, p.trust_unverified_dsc));
+    assert_eq!(
+        settings,
+        [
+            (CompeteWhenVerified, false),
+            (CompeteWhenVerified, false),
+            (UncompressedFirst, false)
+        ]
+    );
+}
+
+#[test]
+fn an_unverified_compressed_configuration_comes_last_unless_trusted() {
+    // Deeper, compressed and unchecked, against a shallower uncompressed one of a marginal
+    // link: last whatever else is wrong with the other.
+    let deep = unchecked(uhd(ColorBitDepth::Depth12, true));
+    let mut shallow = uhd(ColorBitDepth::Depth8, false);
+    shallow.warnings.push(marginal());
+    for policy in [
+        NegotiationPolicy::BEST_QUALITY,
+        NegotiationPolicy::BEST_PERFORMANCE,
+    ] {
+        assert_eq!(
+            compare_configs(&shallow, &deep, &policy, &NATIVE),
+            Ordering::Less
+        );
+        // Trusted, it is ranked as any other: the marginal one goes after it.
+        let trusting = NegotiationPolicy {
+            trust_unverified_dsc: true,
+            ..policy
+        };
+        assert_eq!(
+            compare_configs(&deep, &shallow, &trusting, &NATIVE),
+            Ordering::Less
+        );
+    }
+    // An uncompressed configuration that is unverified is not moved by this.
+    let uncompressed = unchecked(uhd(ColorBitDepth::Depth12, false));
+    assert_eq!(
+        compare_configs(
+            &uncompressed,
+            &uhd(ColorBitDepth::Depth8, false),
+            &NegotiationPolicy::BEST_QUALITY,
+            &NATIVE
+        ),
+        Ordering::Less
+    );
+}
+
+#[test]
+fn a_verified_compressed_configuration_competes_or_follows_as_the_order_says() {
+    let deep = uhd(ColorBitDepth::Depth12, true);
+    let shallow = uhd(ColorBitDepth::Depth8, false);
+    let quality = NegotiationPolicy::BEST_QUALITY;
+    assert_eq!(
+        compare_configs(&deep, &shallow, &quality, &NATIVE),
+        Ordering::Less
+    );
+    let first = NegotiationPolicy {
+        dsc_order: crate::ranker::policy::DscOrder::UncompressedFirst,
+        ..quality
+    };
+    assert_eq!(
+        compare_configs(&shallow, &deep, &first, &NATIVE),
+        Ordering::Less
+    );
+    // Trusted does not change what UncompressedFirst says.
+    let trusting = NegotiationPolicy {
+        trust_unverified_dsc: true,
+        ..first
+    };
+    assert_eq!(
+        compare_configs(&shallow, &unchecked(deep), &trusting, &NATIVE),
+        Ordering::Less
+    );
+}
+
+/// Otherwise equal, the uncompressed one comes first, whatever its rate, and after scan.
+#[test]
+fn of_two_equal_configurations_the_uncompressed_comes_first() {
+    let mut uncompressed = uhd(ColorBitDepth::Depth10, false);
+    uncompressed.resolved.link = link(HdmiForumFrl::Rate12Gbps4Lanes, false);
+    let compressed = uhd(ColorBitDepth::Depth10, true);
+    let mut interlaced = uhd(ColorBitDepth::Depth10, false);
+    interlaced.resolved = interlaced
+        .resolved
+        .with_mode(VideoMode::new(3840, 2160, 60u16, true));
+    for policy in presets() {
+        assert_eq!(
+            compare_configs(&uncompressed, &compressed, &policy, &NATIVE),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_configs(&compressed, &uncompressed, &policy, &NATIVE),
+            Ordering::Greater
+        );
+    }
+    // Scan comes before compression.
+    assert_eq!(
+        compare_configs(
+            &compressed,
+            &interlaced,
+            &NegotiationPolicy::BEST_PERFORMANCE,
+            &native((3840, 2160))
+        ),
+        Ordering::Less
+    );
+}
+
+#[test]
+fn the_trace_says_why_a_compressed_configuration_went_back() {
+    let quality = NegotiationPolicy::BEST_QUALITY;
+    let trusting = NegotiationPolicy {
+        trust_unverified_dsc: true,
+        ..quality
+    };
+    let said = |policy: &NegotiationPolicy, compress: bool| {
+        let mut config = unchecked(uhd(ColorBitDepth::Depth10, compress));
+        record_preferences(&mut config, policy, &NATIVE);
+        has_preference(&config, "compressed and unverified, ranked last")
+    };
+    assert!(said(&quality, true));
+    assert!(!said(&quality, false));
+    assert!(!said(&trusting, true));
 }

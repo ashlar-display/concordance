@@ -20,7 +20,9 @@ use crate::diagnostic::RankFacts;
 use crate::output::config::NegotiatedConfig;
 #[cfg(any(feature = "alloc", feature = "std"))]
 use crate::output::trace::{DecisionStep, ReasoningTrace};
-use crate::ranker::policy::{FidelityOrder, FrlCandidateHandling, NativeSize, NegotiationPolicy};
+use crate::ranker::policy::{
+    DscOrder, FidelityOrder, FrlCandidateHandling, NativeSize, NegotiationPolicy,
+};
 use crate::types::SinkCapabilities;
 
 use native::{NativeFold, pixel_area, size};
@@ -166,16 +168,19 @@ pub trait ConfigRanker {
 ///
 /// Orders by, first difference deciding:
 ///
-/// 1. uncompressed before DSC ([`penalize_dsc`][NegotiationPolicy::penalize_dsc]);
-/// 2. no deprioritized FRL capacity warning;
-/// 3. the native size ([`NativeSize`]), then the sizes no taller than it, then the taller
+/// 1. a compressed configuration whose capacity is unverified last
+///    ([`trust_unverified_dsc`][NegotiationPolicy::trust_unverified_dsc]);
+/// 2. uncompressed before compressed under [`DscOrder::UncompressedFirst`]
+///    ([`dsc_order`][NegotiationPolicy::dsc_order]);
+/// 3. no deprioritized FRL capacity warning;
+/// 4. the native size ([`NativeSize`]), then the sizes no taller than it, then the taller
 ///    ones, the smaller area first
 ///    ([`prefer_native_resolution`][NegotiationPolicy::prefer_native_resolution]);
-/// 4. at least the sink's preferred refresh rate, then, for sizes no taller than the native
+/// 5. at least the sink's preferred refresh rate, then, for sizes no taller than the native
 ///    one other than it, progressive and the larger area
 ///    ([`prefer_preferred_refresh`][NegotiationPolicy::prefer_preferred_refresh]);
-/// 5. the quality or performance dimension (see [`NegotiationPolicy`]);
-/// 6. progressive, the lower FRL rate, the larger area.
+/// 6. the quality or performance dimension (see [`NegotiationPolicy`]);
+/// 7. progressive, uncompressed, the lower FRL rate, the larger area.
 #[derive(Debug, Default)]
 pub struct DefaultRanker;
 
@@ -242,6 +247,13 @@ fn compressed(config: &ResolvedDisplayConfig) -> bool {
     matches!(config.link, LinkMode::Frl { dsc: Some(_), .. })
 }
 
+/// Whether `ranked` is compressed with a capacity `policy` does not take on trust.
+fn untrusted_compression(ranked: &Ranked<'_>, policy: &NegotiationPolicy) -> bool {
+    !policy.trust_unverified_dsc
+        && compressed(ranked.config)
+        && ranked.facts.contains(RankFacts::FRL_UNVERIFIED)
+}
+
 /// Whether `facts` hold an FRL capacity warning that `policy` deprioritizes.
 fn frl_deprioritized(facts: RankFacts, policy: &NegotiationPolicy) -> bool {
     (policy.frl_marginal == FrlCandidateHandling::Deprioritize
@@ -254,21 +266,25 @@ impl ConfigRanker for DefaultRanker {
     fn compare(&self, a: &Ranked<'_>, b: &Ranked<'_>, context: &RankingContext<'_>) -> Ordering {
         let policy = context.policy;
 
-        // 1. DSC penalty: non-DSC (false) sorts before DSC (true).
-        if policy.penalize_dsc {
-            let ord = compressed(a.config).cmp(&compressed(b.config));
-            if ord != Ordering::Equal {
-                return ord;
-            }
+        // 1. Compressed and unverified, last.
+        let ord = untrusted_compression(a, policy).cmp(&untrusted_compression(b, policy));
+        if ord != Ordering::Equal {
+            return ord;
         }
 
-        // 1b. Deprioritized FRL capacity warnings: configurations without them first.
+        // 2. Uncompressed first: false sorts before true.
+        let compression = compressed(a.config).cmp(&compressed(b.config));
+        if policy.dsc_order == DscOrder::UncompressedFirst && compression != Ordering::Equal {
+            return compression;
+        }
+
+        // 3. Deprioritized FRL capacity warnings: configurations without them first.
         let ord = frl_deprioritized(a.facts, policy).cmp(&frl_deprioritized(b.facts, policy));
         if ord != Ordering::Equal {
             return ord;
         }
 
-        // 2. Size: the native one, then the sizes no taller, then the taller ones, the smaller
+        // 4. Size: the native one, then the sizes no taller, then the taller ones, the smaller
         //    of those first.
         let (a_mode, b_mode) = (a.config.mode(), b.config.mode());
         let a_class = context.size_class(a_mode);
@@ -286,7 +302,7 @@ impl ConfigRanker for DefaultRanker {
             }
         }
 
-        // 2b. The preferred refresh rate, and the order of the sizes no taller than the
+        // 5 and 9. The preferred refresh rate, and the order of the sizes no taller than the
         //     native.
         if policy.prefer_preferred_refresh && context.preferred_rate().is_some() {
             let ord = context
@@ -306,7 +322,7 @@ impl ConfigRanker for DefaultRanker {
             }
         }
 
-        // 3. Quality/performance dimension.
+        // 10. Quality/performance dimension.
         let (a_depth, b_depth) = (
             a.config.bit_depth.bits_per_primary(),
             b.config.bit_depth.bits_per_primary(),
@@ -340,11 +356,12 @@ impl ConfigRanker for DefaultRanker {
         };
 
         dimension
-            // 4. Progressive before interlaced: false sorts before true.
+            // 11. Progressive before interlaced: false sorts before true.
             .then(progressive)
-            // 5. Lower FRL rate first: simpler link wins when all else is equal.
+            .then(compression)
+            // Lower FRL rate first: simpler link wins when all else is equal.
             .then_with(|| HdmiForumFrl::from(a.config.link).cmp(&HdmiForumFrl::from(b.config.link)))
-            // 6. Larger resolution area first (final tiebreaker).
+            // Larger resolution area first (final tiebreaker).
             .then_with(|| pixel_area(b_mode).cmp(&pixel_area(a_mode)))
     }
 
@@ -362,7 +379,11 @@ impl ConfigRanker for DefaultRanker {
                 .steps
                 .push(DecisionStep::PreferenceApplied { preference });
         };
-        if policy.penalize_dsc && compressed(config.config) {
+        if untrusted_compression(config, policy) {
+            applied(Preference::DscUnverified);
+        }
+
+        if policy.dsc_order == DscOrder::UncompressedFirst && compressed(config.config) {
             applied(Preference::DscPenalized);
         }
 
