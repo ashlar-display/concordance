@@ -86,48 +86,48 @@ best_performance: 340
 3840x2160p 24.000 297000 ycc444 8 tmds limited aspect=16:9 [svd:1:10:v93] ! source-unknown tmds-rate,formats
 3840x2160p 24.000 297000 ycc422 8 tmds limited aspect=16:9 [svd:1:10:v93] ! source-unknown tmds-rate,formats
 1280x1024p 75.000 135000 rgb 12 tmds full [est:24.0] ! source-unknown tmds-rate,formats
-1152x870p 75.000 - rgb 12 tmds full [est:25.7] ! timing-estimated ! source-unknown tmds-rate,formats
 1152x864p 75.000 108000 rgb 12 tmds full aspect=4:3 [std:0] ! source-unknown tmds-rate,formats
 1024x768p 75.000 78750 rgb 12 tmds full [est:24.1] ! source-unknown tmds-rate,formats
-832x624p 75.000 - rgb 12 tmds full [est:24.5] ! timing-estimated ! source-unknown tmds-rate,formats
 800x600p 75.000 49500 rgb 12 tmds full [est:24.6] ! source-unknown tmds-rate,formats
 640x480p 75.000 31500 rgb 12 tmds full [est:23.2] ! source-unknown tmds-rate,formats
 1280x1024p 75.000 135000 ycc444 12 tmds limited [est:24.0] ! source-unknown tmds-rate,formats
-1152x870p 75.000 - ycc444 12 tmds limited [est:25.7] ! timing-estimated ! source-unknown tmds-rate,formats
 1152x864p 75.000 108000 ycc444 12 tmds limited aspect=4:3 [std:0] ! source-unknown tmds-rate,formats
 1024x768p 75.000 78750 ycc444 12 tmds limited [est:24.1] ! source-unknown tmds-rate,formats
-832x624p 75.000 - ycc444 12 tmds limited [est:24.5] ! timing-estimated ! source-unknown tmds-rate,formats
 800x600p 75.000 49500 ycc444 12 tmds limited [est:24.6] ! source-unknown tmds-rate,formats
 640x480p 75.000 31500 ycc444 12 tmds limited [est:23.2] ! source-unknown tmds-rate,formats
 1280x1024p 75.000 135000 ycc422 12 tmds limited [est:24.0] ! source-unknown tmds-rate,formats
-1152x870p 75.000 - ycc422 12 tmds limited [est:25.7] ! timing-estimated ! source-unknown tmds-rate,formats
 1152x864p 75.000 108000 ycc422 12 tmds limited aspect=4:3 [std:0] ! source-unknown tmds-rate,formats
 1024x768p 75.000 78750 ycc422 12 tmds limited [est:24.1] ! source-unknown tmds-rate,formats
-832x624p 75.000 - ycc422 12 tmds limited [est:24.5] ! timing-estimated ! source-unknown tmds-rate,formats
 800x600p 75.000 49500 ycc422 12 tmds limited [est:24.6] ! source-unknown tmds-rate,formats
 640x480p 75.000 31500 ycc422 12 tmds limited [est:23.2] ! source-unknown tmds-rate,formats
 1280x1024p 75.000 135000 rgb 10 tmds full [est:24.0] ! source-unknown tmds-rate,formats
-1152x870p 75.000 - rgb 10 tmds full [est:25.7] ! timing-estimated ! source-unknown tmds-rate,formats
 1152x864p 75.000 108000 rgb 10 tmds full aspect=4:3 [std:0] ! source-unknown tmds-rate,formats
 1024x768p 75.000 78750 rgb 10 tmds full [est:24.1] ! source-unknown tmds-rate,formats
-832x624p 75.000 - rgb 10 tmds full [est:24.5] ! timing-estimated ! source-unknown tmds-rate,formats
 800x600p 75.000 49500 rgb 10 tmds full [est:24.6] ! source-unknown tmds-rate,formats
 640x480p 75.000 31500 rgb 10 tmds full [est:23.2] ! source-unknown tmds-rate,formats
 1280x1024p 75.000 135000 ycc444 10 tmds limited [est:24.0] ! source-unknown tmds-rate,formats
-1152x870p 75.000 - ycc444 10 tmds limited [est:25.7] ! timing-estimated ! source-unknown tmds-rate,formats
 1152x864p 75.000 108000 ycc444 10 tmds limited aspect=4:3 [std:0] ! source-unknown tmds-rate,formats
 1024x768p 75.000 78750 ycc444 10 tmds limited [est:24.1] ! source-unknown tmds-rate,formats
-832x624p 75.000 - ycc444 10 tmds limited [est:24.5] ! timing-estimated ! source-unknown tmds-rate,formats
 800x600p 75.000 49500 ycc444 10 tmds limited [est:24.6] ! source-unknown tmds-rate,formats
 640x480p 75.000 31500 ycc444 10 tmds limited [est:23.2] ! source-unknown tmds-rate,formats
 1280x1024p 75.000 135000 ycc422 10 tmds limited [est:24.0] ! source-unknown tmds-rate,formats
-1152x870p 75.000 - ycc422 10 tmds limited [est:25.7] ! timing-estimated ! source-unknown tmds-rate,formats
 1152x864p 75.000 108000 ycc422 10 tmds limited aspect=4:3 [std:0] ! source-unknown tmds-rate,formats
 1024x768p 75.000 78750 ycc422 10 tmds limited [est:24.1] ! source-unknown tmds-rate,formats
-832x624p 75.000 - ycc422 10 tmds limited [est:24.5] ! timing-estimated ! source-unknown tmds-rate,formats
 800x600p 75.000 49500 ycc422 10 tmds limited [est:24.6] ! source-unknown tmds-rate,formats
 640x480p 75.000 31500 ycc422 10 tmds limited [est:23.2] ! source-unknown tmds-rate,formats
 1280x1024p 75.000 135000 rgb 8 tmds full [est:24.0] ! source-unknown tmds-rate
+1152x864p 75.000 108000 rgb 8 tmds full aspect=4:3 [std:0] ! source-unknown tmds-rate
+1024x768p 75.000 78750 rgb 8 tmds full [est:24.1] ! source-unknown tmds-rate
+800x600p 75.000 49500 rgb 8 tmds full [est:24.6] ! source-unknown tmds-rate
+640x480p 75.000 31500 rgb 8 tmds full [est:23.2] ! source-unknown tmds-rate
+1280x1024p 75.000 135000 ycc444 8 tmds limited [est:24.0] ! source-unknown tmds-rate,formats
+1152x864p 75.000 108000 ycc444 8 tmds limited aspect=4:3 [std:0] ! source-unknown tmds-rate,formats
+1024x768p 75.000 78750 ycc444 8 tmds limited [est:24.1] ! source-unknown tmds-rate,formats
+800x600p 75.000 49500 ycc444 8 tmds limited [est:24.6] ! source-unknown tmds-rate,formats
+640x480p 75.000 31500 ycc444 8 tmds limited [est:23.2] ! source-unknown tmds-rate,formats
+1280x1024p 75.000 135000 ycc422 8 tmds limited [est:24.0] ! source-unknown tmds-rate,formats
+1152x864p 75.000 108000 ycc422 8 tmds limited aspect=4:3 [std:0] ! source-unknown tmds-rate,formats
+1024x768p 75.000 78750 ycc422 8 tmds limited [est:24.1] ! source-unknown tmds-rate,formats
 ... 280 more
 
 power_saving: 340

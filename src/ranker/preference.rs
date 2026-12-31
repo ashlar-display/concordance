@@ -30,6 +30,12 @@ pub enum Preference {
     PreferredRefresh,
     /// Moved back as taller than the native size.
     TallerThanNative(NativeSizeFound),
+    /// Its rates were checked at an estimate, so it follows the stated timings.
+    EstimatedTiming,
+    /// Moved back for the requests it does not meet, this many.
+    RequestsNotMet(u32),
+    /// It could run with a variable refresh rate, which is preferred.
+    VariableRefresh,
     /// The quality dimension is color fidelity.
     ColorFidelity,
     /// The quality dimension is a high refresh rate.
@@ -60,6 +66,9 @@ impl fmt::Display for Preference {
             Self::TallerThanNative(native) => {
                 write!(f, "moved back as taller than the native size {native}")
             }
+            Self::EstimatedTiming => f.write_str("estimated timing ranked after stated ones"),
+            Self::RequestsNotMet(count) => write!(f, "requests not met: {count}"),
+            Self::VariableRefresh => f.write_str("variable refresh rate preferred"),
             Self::ColorFidelity => f.write_str("color fidelity preferred"),
             Self::HighRefresh => f.write_str("high refresh rate preferred"),
             Self::PowerSaving => f.write_str("power saving ordering applied"),

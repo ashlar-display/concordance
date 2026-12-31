@@ -22,6 +22,7 @@ fn policy_without_ordering_settings_deserializes_with_defaults() {
     assert!(!p.prefer_preferred_refresh);
     assert_eq!(p.dsc_order, DscOrder::UncompressedFirst);
     assert!(!p.trust_unverified_dsc);
+    assert!(!p.prefer_vrr);
 }
 
 #[test]

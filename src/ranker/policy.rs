@@ -92,6 +92,13 @@ pub struct NegotiationPolicy {
     #[cfg_attr(feature = "serde", serde(default))]
     pub prefer_preferred_refresh: bool,
 
+    /// Put configurations that could run with a variable refresh rate
+    /// (`Vrr::Permitted` or `Vrr::Enabled`) ahead of those that could not, among those the
+    /// criteria before it leave equal. Off in every preset.
+    /// Deserializing data without it gives `false`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub prefer_vrr: bool,
+
     /// The order within [`prefer_color_fidelity`][Self::prefer_color_fidelity].
     /// Deserializing data without it gives [`FidelityOrder::DepthFirst`], as an earlier release
     /// ordered.
@@ -217,6 +224,7 @@ impl NegotiationPolicy {
         prefer_high_refresh: false,
         dsc_order: DscOrder::CompeteWhenVerified,
         trust_unverified_dsc: false,
+        prefer_vrr: false,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,
@@ -231,6 +239,7 @@ impl NegotiationPolicy {
         prefer_high_refresh: true,
         dsc_order: DscOrder::CompeteWhenVerified,
         trust_unverified_dsc: false,
+        prefer_vrr: false,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,
@@ -250,6 +259,7 @@ impl NegotiationPolicy {
         prefer_high_refresh: false,
         dsc_order: DscOrder::UncompressedFirst,
         trust_unverified_dsc: false,
+        prefer_vrr: false,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **The default order puts a stated timing before an estimated one, and fewer unmet requests
+  first**, under every policy: after the preferred refresh rate and before the order of the
+  sizes other than the native one. An estimated timing is one with `Warning::TimingEstimated`;
+  the requests are colorimetry, HDR, ALLM, VRR and audio. So the first entry can be a smaller
+  or slower mode that sends what was asked for.
 - **`NegotiationPolicy::penalize_dsc` is gone**: `dsc_order` (`DscOrder`) and
   `trust_unverified_dsc` take its place. `penalize_dsc: true` was close to
   `DscOrder::UncompressedFirst`, `false` to `CompeteWhenVerified`. A compressed configuration
@@ -407,6 +412,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `NegotiationPolicy::prefer_vrr`, off in every preset: configurations that could run with a
+  variable refresh rate come first.
 - `pcm_capabilities`, the PCM streams a sink takes, and `check_audio`, whether it takes one
   stream, with `RuleOptions::audio_limits`, `pcm_channels` and `compressed_formats`. A
   configuration carries `Warning::AudioNotDeclared` where the stream asked for does not pass.

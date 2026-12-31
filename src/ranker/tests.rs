@@ -7,7 +7,8 @@ use core::cmp::Ordering;
 use display_types::cea861::{HdmiForumFrl, vic_to_mode};
 use display_types::{
     ColorBitDepth, ColorFormat, DisplayIdContainer, DisplayIdTiming, DscConfig, FrlRate, LinkMode,
-    ModeSource, RefreshRate, ResolvedDisplayConfig, SignalRange, SourceList, VideoMode,
+    ModeSource, RefreshRate, ResolvedDisplayConfig, SignalRange, SourceList, VideoMode, Vrr,
+    VrrRange,
 };
 
 use crate::output::{config::NegotiatedConfig, trace::ReasoningTrace, warning::Warning};
@@ -1157,7 +1158,8 @@ fn power_saving_equal_quality_falls_through_to_progressive() {
 }
 
 /// Audio the link does not carry ranks as a marginal rate does, once where a configuration
-/// has both; reduced audio moves nothing.
+/// has both; reduced audio deprioritizes nothing for the rate, and moves a configuration only
+/// as a request not met.
 #[test]
 fn audio_the_link_does_not_carry_ranks_as_marginal() {
     use crate::ranker::policy::FrlCandidateHandling::{Deprioritize, Keep};
@@ -1166,10 +1168,11 @@ fn audio_the_link_does_not_carry_ranks_as_marginal() {
         rate: FrlRate::Rate6Gbps4Lanes,
         fits: None,
     };
-    let reduced = || Warning::AudioReduced {
+    let cut = |unmet| Warning::AudioReduced {
         load: crate::frl::AudioLoad::BASIC,
-        unmet: true,
+        unmet,
     };
+    let reduced = || cut(false);
     let with = |warnings: Vec<Warning>| {
         let mut cfg = frl(ColorBitDepth::Depth10, HdmiForumFrl::Rate6Gbps4Lanes);
         cfg.warnings.extend(warnings);
@@ -1196,6 +1199,17 @@ fn audio_the_link_does_not_carry_ranks_as_marginal() {
             &NATIVE
         ),
         Ordering::Equal
+    );
+    assert!(!frl_deprioritized(&with(Vec::from([cut(true)])), &policy));
+    assert_eq!(
+        compare_configs(
+            &with(Vec::from([cut(true)])),
+            &with(Vec::new()),
+            &policy,
+            &NATIVE
+        ),
+        Ordering::Greater,
+        "the audio asked for is not met"
     );
     policy.frl_marginal = Keep;
     assert!(!frl_deprioritized(&with(Vec::from([exceeds()])), &policy));
@@ -2114,6 +2128,20 @@ fn uhd(depth: ColorBitDepth, compress: bool) -> NegotiatedConfig<Warning> {
     config
 }
 
+/// A copy, as `NegotiatedConfig` is not `Clone` with its default types.
+trait CloneConfig {
+    fn clone_config(&self) -> Self;
+}
+
+impl CloneConfig for NegotiatedConfig<Warning> {
+    fn clone_config(&self) -> Self {
+        assert!(self.warnings.is_empty() && self.trace.steps.is_empty());
+        let mut copy = base();
+        copy.resolved = self.resolved.clone();
+        copy
+    }
+}
+
 fn unchecked(mut config: NegotiatedConfig<Warning>) -> NegotiatedConfig<Warning> {
     config.warnings.push(unverified());
     config
@@ -2254,4 +2282,143 @@ fn the_trace_says_why_a_compressed_configuration_went_back() {
     assert!(said(&quality, true));
     assert!(!said(&quality, false));
     assert!(!said(&trusting, true));
+}
+
+// ── timing, requests, VRR ─────────────────────────────────────────────────
+
+fn with_warning(
+    mut config: NegotiatedConfig<Warning>,
+    warning: Warning,
+) -> NegotiatedConfig<Warning> {
+    config.warnings.push(warning);
+    config
+}
+
+fn varying(mut config: NegotiatedConfig<Warning>, vrr: Vrr) -> NegotiatedConfig<Warning> {
+    config.resolved = config.resolved.with_vrr(vrr);
+    config
+}
+
+#[test]
+fn a_stated_timing_comes_before_an_estimated_one() {
+    let estimated = with_warning(uhd(ColorBitDepth::Depth12, false), Warning::TimingEstimated);
+    let stated = uhd(ColorBitDepth::Depth8, false);
+    for policy in presets() {
+        assert_eq!(
+            compare_configs(&stated, &estimated, &policy, &NATIVE),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_configs(&estimated, &stated, &policy, &NATIVE),
+            Ordering::Greater
+        );
+    }
+}
+
+#[test]
+fn fewer_requests_not_met_come_first() {
+    let refused = || Warning::ColorimetryRefused;
+    let off = || Warning::AllmNotDeclared;
+    let deep = uhd(ColorBitDepth::Depth12, false);
+    let shallow = uhd(ColorBitDepth::Depth8, false);
+    let one = with_warning(deep.clone_config(), refused());
+    let two = with_warning(with_warning(deep.clone_config(), refused()), off());
+    for policy in presets() {
+        assert_eq!(
+            compare_configs(&shallow, &one, &policy, &NATIVE),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_configs(&one, &two, &policy, &NATIVE),
+            Ordering::Less
+        );
+    }
+    // Two warnings about one request are one.
+    let both = with_warning(
+        with_warning(deep.clone_config(), refused()),
+        Warning::ColorimetryNotOfFormat,
+    );
+    assert_eq!(
+        compare_configs(&one, &both, &NegotiationPolicy::BEST_QUALITY, &NATIVE),
+        Ordering::Equal
+    );
+    // A warning that is no request does not count.
+    let noted = with_warning(deep.clone_config(), Warning::ColorimetryUndeclared);
+    assert_eq!(
+        compare_configs(&deep, &noted, &NegotiationPolicy::BEST_QUALITY, &NATIVE),
+        Ordering::Equal
+    );
+}
+
+#[test]
+fn vrr_counts_only_where_the_policy_prefers_it() {
+    let range = VrrRange::new(40, 120);
+    let without = uhd(ColorBitDepth::Depth12, false);
+    for vrr in [Vrr::Permitted(range), Vrr::Enabled(range)] {
+        let with = varying(uhd(ColorBitDepth::Depth8, false), vrr);
+        for policy in presets() {
+            assert!(!policy.prefer_vrr, "off in every preset");
+        }
+        let policy = NegotiationPolicy::BEST_QUALITY;
+        assert_eq!(
+            compare_configs(&without, &with, &policy, &NATIVE),
+            Ordering::Less
+        );
+        let prefer = NegotiationPolicy {
+            prefer_vrr: true,
+            ..policy
+        };
+        assert_eq!(
+            compare_configs(&with, &without, &prefer, &NATIVE),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_configs(&without, &with, &prefer, &NATIVE),
+            Ordering::Greater
+        );
+    }
+}
+
+#[test]
+fn the_trace_says_why_a_timing_or_a_request_moved_a_configuration() {
+    let estimated_and_refused = || {
+        with_warning(
+            with_warning(uhd(ColorBitDepth::Depth8, false), Warning::TimingEstimated),
+            Warning::AllmNotDeclared,
+        )
+    };
+    let policy = NegotiationPolicy::BEST_QUALITY;
+    let mut config = estimated_and_refused();
+    record_preferences(&mut config, &policy, &NATIVE);
+    assert!(has_preference(
+        &config,
+        "estimated timing ranked after stated ones"
+    ));
+    assert!(has_preference(&config, "requests not met: 1"));
+
+    let mut config = uhd(ColorBitDepth::Depth8, false);
+    record_preferences(&mut config, &policy, &NATIVE);
+    assert!(!has_preference(
+        &config,
+        "estimated timing ranked after stated ones"
+    ));
+    assert!(!has_preference(&config, "requests not met: 0"));
+
+    let vrr = Vrr::Permitted(VrrRange::new(40, 120));
+    let prefer = NegotiationPolicy {
+        prefer_vrr: true,
+        ..policy
+    };
+    for (policy, vrr, said) in [
+        (&prefer, vrr, true),
+        (&prefer, Vrr::No, false),
+        (&policy, vrr, false),
+    ] {
+        let mut config = varying(uhd(ColorBitDepth::Depth8, false), vrr);
+        record_preferences(&mut config, policy, &NATIVE);
+        assert_eq!(
+            has_preference(&config, "variable refresh rate preferred"),
+            said
+        );
+    }
 }

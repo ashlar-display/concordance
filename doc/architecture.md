@@ -807,6 +807,9 @@ where they are.
 | 3 | FRL capacity warning          | without first     | `frl_marginal`, `frl_unverified`               |
 | 4 | Size class                    | native, then no taller, then taller (smaller area first) | `prefer_native_resolution`, `native_size` |
 | 5 | Preferred refresh rate        | at least it first | `prefer_preferred_refresh`                     |
+| 6 | Estimated timing              | stated first      | always                                         |
+| 7 | Requests not met              | fewer first       | always                                         |
+| 8 | Variable refresh rate possible | possible first   | `prefer_vrr`                                   |
 | 9 | Other sizes no taller         | progressive, then larger area | `prefer_preferred_refresh` with `prefer_native_resolution` |
 | 10 | Quality/performance dimension | see below        | `prefer_color_fidelity`, `prefer_high_refresh`, `fidelity_order` |
 | 11 | Scan, compression, FRL rate, area | progressive, uncompressed, lower rate, larger area | always |
@@ -823,6 +826,18 @@ television preferring 60, from leading on fidelity. Criterion 9 keeps a small mo
 high refresh rate, 640×480 at 75 Hz say, behind the larger sizes. Both need the sink and a
 preferred mode with a rate. `BEST_QUALITY` sets `prefer_preferred_refresh`; the other two
 presets do not.
+
+**Timing and requests (criteria 6 to 8).** A configuration checked at an estimate of its
+timing (`TimingEstimated`) follows the stated ones that the criteria above leave level with it.
+Then fewer requests not met come first: one each for colorimetry (`ColorimetryRefused`,
+`ColorimetryNotOfFormat`), HDR (`HdrNotPermitted`), ALLM (`AllmNotDeclared`), VRR
+(`VrrNotPossible`) and audio (`AudioNotDeclared`, and `AudioReduced` with `unmet`). No other
+warning counts: `AspectNotListed` and `RepetitionNotAllowed` say how one mode is signalled,
+and ranking on them would put a small mode above a large one; with `ColorimetryUndeclared`
+and `RangeNotSignallable` the request is sent as asked. With `prefer_vrr`, off in every preset,
+configurations that could run with a variable refresh rate (`Vrr::Permitted` or
+`Vrr::Enabled`) then come first. All three come before criterion 9, so among the sizes no
+taller than the native one a smaller mode that meets them leads a larger one that does not.
 
 **Quality/performance dimension (criterion 10).** The two policy flags jointly determine
 which sub-criteria are applied and in what order, and `fidelity_order` which order they take:

@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 use core::cmp::Ordering;
 
 use display_types::cea861::HdmiForumFrl;
-use display_types::{ColorFormat, LinkMode, ResolvedDisplayConfig, VideoMode};
+use display_types::{ColorFormat, LinkMode, ResolvedDisplayConfig, VideoMode, Vrr};
 
 #[cfg(any(feature = "alloc", feature = "std"))]
 use crate::diagnostic::ConfigWarning;
@@ -176,11 +176,15 @@ pub trait ConfigRanker {
 /// 4. the native size ([`NativeSize`]), then the sizes no taller than it, then the taller
 ///    ones, the smaller area first
 ///    ([`prefer_native_resolution`][NegotiationPolicy::prefer_native_resolution]);
-/// 5. at least the sink's preferred refresh rate, then, for sizes no taller than the native
-///    one other than it, progressive and the larger area
+/// 5. at least the sink's preferred refresh rate
 ///    ([`prefer_preferred_refresh`][NegotiationPolicy::prefer_preferred_refresh]);
-/// 6. the quality or performance dimension (see [`NegotiationPolicy`]);
-/// 7. progressive, uncompressed, the lower FRL rate, the larger area.
+/// 6. a stated timing before an estimated one;
+/// 7. fewer requests not met ([`RankFacts::requests_not_met`]);
+/// 8. variable refresh rate possible ([`prefer_vrr`][NegotiationPolicy::prefer_vrr]);
+/// 9. for sizes no taller than the native one other than it, progressive and the larger area
+///    (`prefer_preferred_refresh`, with `prefer_native_resolution`);
+/// 10. the quality or performance dimension (see [`NegotiationPolicy`]);
+/// 11. progressive, uncompressed, the lower FRL rate, the larger area.
 #[derive(Debug, Default)]
 pub struct DefaultRanker;
 
@@ -247,6 +251,16 @@ fn compressed(config: &ResolvedDisplayConfig) -> bool {
     matches!(config.link, LinkMode::Frl { dsc: Some(_), .. })
 }
 
+/// Whether the rates of a configuration with `facts` were checked at an estimate.
+fn estimated(facts: RankFacts) -> bool {
+    facts.contains(RankFacts::TIMING_ESTIMATED)
+}
+
+/// Whether `config` could run, or runs, with a variable refresh rate.
+fn could_vary(config: &ResolvedDisplayConfig) -> bool {
+    matches!(config.vrr, Vrr::Permitted(_) | Vrr::Enabled(_))
+}
+
 /// Whether `ranked` is compressed with a capacity `policy` does not take on trust.
 fn untrusted_compression(ranked: &Ranked<'_>, policy: &NegotiationPolicy) -> bool {
     !policy.trust_unverified_dsc
@@ -302,23 +316,45 @@ impl ConfigRanker for DefaultRanker {
             }
         }
 
-        // 5 and 9. The preferred refresh rate, and the order of the sizes no taller than the
-        //     native.
-        if policy.prefer_preferred_refresh && context.preferred_rate().is_some() {
+        // 5. At least the preferred refresh rate.
+        let by_refresh = policy.prefer_preferred_refresh && context.preferred_rate().is_some();
+        if by_refresh {
             let ord = context
                 .meets_preferred_refresh(b_mode)
                 .cmp(&context.meets_preferred_refresh(a_mode));
             if ord != Ordering::Equal {
                 return ord;
             }
-            if policy.prefer_native_resolution && a_class == 1 && b_class == 1 {
-                let ord = a_mode
-                    .is_interlaced()
-                    .cmp(&b_mode.is_interlaced())
-                    .then_with(|| pixel_area(b_mode).cmp(&pixel_area(a_mode)));
-                if ord != Ordering::Equal {
-                    return ord;
-                }
+        }
+
+        // 6. A stated timing before an estimated one.
+        let ord = estimated(a.facts).cmp(&estimated(b.facts));
+        if ord != Ordering::Equal {
+            return ord;
+        }
+
+        // 7. Fewer requests not met.
+        let ord = a.facts.requests_not_met().cmp(&b.facts.requests_not_met());
+        if ord != Ordering::Equal {
+            return ord;
+        }
+
+        // 8. Variable refresh rate possible.
+        if policy.prefer_vrr {
+            let ord = could_vary(b.config).cmp(&could_vary(a.config));
+            if ord != Ordering::Equal {
+                return ord;
+            }
+        }
+
+        // 9. Among the sizes no taller than the native one, other than it.
+        if by_refresh && policy.prefer_native_resolution && a_class == 1 && b_class == 1 {
+            let ord = a_mode
+                .is_interlaced()
+                .cmp(&b_mode.is_interlaced())
+                .then_with(|| pixel_area(b_mode).cmp(&pixel_area(a_mode)));
+            if ord != Ordering::Equal {
+                return ord;
             }
         }
 
@@ -406,6 +442,19 @@ impl ConfigRanker for DefaultRanker {
             if policy.prefer_native_resolution && context.size_class(mode) == 2 {
                 applied(Preference::TallerThanNative(native));
             }
+        }
+
+        if estimated(config.facts) {
+            applied(Preference::EstimatedTiming);
+        }
+
+        let not_met = config.facts.requests_not_met();
+        if not_met > 0 {
+            applied(Preference::RequestsNotMet(not_met));
+        }
+
+        if policy.prefer_vrr && could_vary(config.config) {
+            applied(Preference::VariableRefresh);
         }
 
         applied(if policy.prefer_color_fidelity {

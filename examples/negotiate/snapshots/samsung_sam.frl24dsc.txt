@@ -48,21 +48,21 @@ best_quality: 234
 1024x768p 60.000 65000 ycc422 12 tmds limited [est:24.3]
 1024x768p 60.000 65000 ycc422 10 tmds limited [est:24.3]
 1024x768p 60.000 65000 ycc422 8 tmds limited [est:24.3]
-832x624p 75.000 - rgb 12 tmds full [est:24.5] ! timing-estimated
-832x624p 75.000 - rgb 10 tmds full [est:24.5] ! timing-estimated
-832x624p 75.000 - rgb 8 tmds full [est:24.5] ! timing-estimated
-832x624p 75.000 - ycc444 12 tmds limited [est:24.5] ! timing-estimated
-832x624p 75.000 - ycc444 10 tmds limited [est:24.5] ! timing-estimated
-832x624p 75.000 - ycc444 8 tmds limited [est:24.5] ! timing-estimated
-832x624p 75.000 - ycc422 12 tmds limited [est:24.5] ! timing-estimated
-832x624p 75.000 - ycc422 10 tmds limited [est:24.5] ! timing-estimated
-832x624p 75.000 - ycc422 8 tmds limited [est:24.5] ! timing-estimated
 800x600p 75.000 49500 rgb 12 tmds full [est:24.6]
 800x600p 75.000 49500 rgb 10 tmds full [est:24.6]
 800x600p 75.000 49500 rgb 8 tmds full [est:24.6]
 800x600p 72.000 50000 rgb 12 tmds full [est:24.7]
 800x600p 72.000 50000 rgb 10 tmds full [est:24.7]
 800x600p 72.000 50000 rgb 8 tmds full [est:24.7]
+800x600p 60.000 40000 rgb 12 tmds full [est:23.0]
+800x600p 60.000 40000 rgb 10 tmds full [est:23.0]
+800x600p 60.000 40000 rgb 8 tmds full [est:23.0]
+800x600p 75.000 49500 ycc444 12 tmds limited [est:24.6]
+800x600p 75.000 49500 ycc444 10 tmds limited [est:24.6]
+800x600p 75.000 49500 ycc444 8 tmds limited [est:24.6]
+800x600p 72.000 50000 ycc444 12 tmds limited [est:24.7]
+800x600p 72.000 50000 ycc444 10 tmds limited [est:24.7]
+800x600p 72.000 50000 ycc444 8 tmds limited [est:24.7]
 ... 174 more
 
 best_performance: 234
@@ -76,39 +76,30 @@ best_performance: 234
 1366x768p 59.790 85500 ycc444 8 tmds limited [dtd:0:0]
 1366x768p 59.790 85500 ycc422 8 tmds limited [dtd:0:0]
 1024x768p 75.000 78750 rgb 12 tmds full [est:24.1]
-832x624p 75.000 - rgb 12 tmds full [est:24.5] ! timing-estimated
 800x600p 75.000 49500 rgb 12 tmds full [est:24.6]
 640x480p 75.000 31500 rgb 12 tmds full [est:23.2]
 1024x768p 75.000 78750 ycc444 12 tmds limited [est:24.1]
-832x624p 75.000 - ycc444 12 tmds limited [est:24.5] ! timing-estimated
 800x600p 75.000 49500 ycc444 12 tmds limited [est:24.6]
 640x480p 75.000 31500 ycc444 12 tmds limited [est:23.2]
 1024x768p 75.000 78750 ycc422 12 tmds limited [est:24.1]
-832x624p 75.000 - ycc422 12 tmds limited [est:24.5] ! timing-estimated
 800x600p 75.000 49500 ycc422 12 tmds limited [est:24.6]
 640x480p 75.000 31500 ycc422 12 tmds limited [est:23.2]
 1024x768p 75.000 78750 rgb 10 tmds full [est:24.1]
-832x624p 75.000 - rgb 10 tmds full [est:24.5] ! timing-estimated
 800x600p 75.000 49500 rgb 10 tmds full [est:24.6]
 640x480p 75.000 31500 rgb 10 tmds full [est:23.2]
 1024x768p 75.000 78750 ycc444 10 tmds limited [est:24.1]
-832x624p 75.000 - ycc444 10 tmds limited [est:24.5] ! timing-estimated
 800x600p 75.000 49500 ycc444 10 tmds limited [est:24.6]
 640x480p 75.000 31500 ycc444 10 tmds limited [est:23.2]
 1024x768p 75.000 78750 ycc422 10 tmds limited [est:24.1]
-832x624p 75.000 - ycc422 10 tmds limited [est:24.5] ! timing-estimated
 800x600p 75.000 49500 ycc422 10 tmds limited [est:24.6]
 640x480p 75.000 31500 ycc422 10 tmds limited [est:23.2]
 1024x768p 75.000 78750 rgb 8 tmds full [est:24.1]
-832x624p 75.000 - rgb 8 tmds full [est:24.5] ! timing-estimated
 800x600p 75.000 49500 rgb 8 tmds full [est:24.6]
 640x480p 75.000 31500 rgb 8 tmds full [est:23.2]
 1024x768p 75.000 78750 ycc444 8 tmds limited [est:24.1]
-832x624p 75.000 - ycc444 8 tmds limited [est:24.5] ! timing-estimated
 800x600p 75.000 49500 ycc444 8 tmds limited [est:24.6]
 640x480p 75.000 31500 ycc444 8 tmds limited [est:23.2]
 1024x768p 75.000 78750 ycc422 8 tmds limited [est:24.1]
-832x624p 75.000 - ycc422 8 tmds limited [est:24.5] ! timing-estimated
 800x600p 75.000 49500 ycc422 8 tmds limited [est:24.6]
 640x480p 75.000 31500 ycc422 8 tmds limited [est:23.2]
 800x600p 72.000 50000 rgb 12 tmds full [est:24.7]
@@ -126,6 +117,15 @@ best_performance: 234
 800x600p 72.000 50000 rgb 8 tmds full [est:24.7]
 640x480p 72.000 31500 rgb 8 tmds full [est:23.3]
 800x600p 72.000 50000 ycc444 8 tmds limited [est:24.7]
+640x480p 72.000 31500 ycc444 8 tmds limited [est:23.3]
+800x600p 72.000 50000 ycc422 8 tmds limited [est:24.7]
+640x480p 72.000 31500 ycc422 8 tmds limited [est:23.3]
+1024x768p 70.000 75000 rgb 12 tmds full [est:24.2]
+1024x768p 70.000 75000 ycc444 12 tmds limited [est:24.2]
+1024x768p 70.000 75000 ycc422 12 tmds limited [est:24.2]
+1024x768p 70.000 75000 rgb 10 tmds full [est:24.2]
+1024x768p 70.000 75000 ycc444 10 tmds limited [est:24.2]
+1024x768p 70.000 75000 ycc422 10 tmds limited [est:24.2]
 ... 174 more
 
 power_saving: 234

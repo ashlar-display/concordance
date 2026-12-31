@@ -5,7 +5,16 @@ use crate::ranker::NativeFrom;
 
 const NATIVE: NativeSizeFound = NativeSizeFound::new((2560, 1440), NativeFrom::Stated);
 
-const CASES: [(Preference, &str); 12] = [
+const CASES: [(Preference, &str); 15] = [
+    (
+        Preference::EstimatedTiming,
+        "estimated timing ranked after stated ones",
+    ),
+    (Preference::RequestsNotMet(2), "requests not met: 2"),
+    (
+        Preference::VariableRefresh,
+        "variable refresh rate preferred",
+    ),
     (
         Preference::DscUnverified,
         "compressed and unverified, ranked last",
