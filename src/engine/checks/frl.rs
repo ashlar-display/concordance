@@ -177,7 +177,7 @@ pub enum FrlAudioLoad {
     SinkMaxima,
     /// The sink's maxima over every descriptor, in Audio Sample Packets: AMD's driver, which
     /// copies each descriptor and leaves out no format code (Linux `4dce97c6c265`,
-    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_helpers.c:152`–`:160` and
+    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_helpers.c:251`–`:259` and
     /// `drivers/gpu/drm/amd/display/dc/core/dc_resource.c:5872`–`:5897`).
     SinkMaximaSample,
     /// The heaviest single descriptor, each as [`AudioLoad::from_descriptor`] maps it.
