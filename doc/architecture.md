@@ -293,7 +293,7 @@ default implementation — via a `ConstraintRule` trait and a `Layered` combinat
 ```text
 pub trait ConstraintEngine { ... }
 pub trait CandidateEnumerator { ... }
-pub trait ConfigRanker { ... }
+pub trait ConfigRanker { ... }      // see "Ranker"
 pub trait ConfigResolver { ... }
 ```
 
@@ -748,9 +748,27 @@ dimensions, pre-filtering optimisation, and iterator implementation.
 
 Orders the validated candidates according to a `NegotiationPolicy`. The default policy
 encodes a sensible preference (the native size, the sink's preferred refresh rate, then full
-color before refresh rate before bit depth), but the caller can supply an override. The
-builder calls `ConfigRanker::rank_for_sink`, whose default calls `rank`; a ranker that reads
-what the sink states overrides it.
+color before refresh rate before bit depth), but the caller can supply an override.
+
+A `ConfigRanker` compares two configurations. It sees each as a `Ranked`, the
+`ResolvedDisplayConfig` and the `RankFacts` of its warnings, and reads a `RankingContext`: the
+policy, the sink's preferred mode and the native size. It reads no list and no warning:
+
+```text
+pub trait ConfigRanker {
+    fn compare(&self, a: &Ranked<'_>, b: &Ranked<'_>, context: &RankingContext<'_>) -> Ordering;
+    fn explain<V>(&self, config: &Ranked<'_>, context: &RankingContext<'_>,
+                  trace: &mut ReasoningTrace<V>);        // with `alloc`
+}
+```
+
+`compare` is a total preorder, `Less` first; configurations that compare equal stay in the
+order of enumeration. `explain` records in a configuration's trace what was applied to it.
+
+`RankingContext::new` takes the policy, the sink and the accepted configurations, which it
+reads once, without storage, for the native size. `negotiate` does this and sorts; a caller
+with a list of its own, built with `resolve`, does the same before it compares any two.
+`compare` and `RankingContext::new` need no `alloc`.
 
 Named policy presets (`BestQuality`, `BestPerformance`, `PowerSaving`) are a thin layer on
 top of the same ranked iterator. Custom `NegotiationPolicy` implementations can encode
@@ -775,9 +793,10 @@ configs. Higher-ranked configs appear earlier in the output.
 - `Preferred`: the preferred mode's size if accepted, else the largest accepted.
 - `LargestAccepted`: the largest accepted pixel count.
 
-The largest accepted is a pixel count, so two sizes that share it are both native. `rank`
-receives no sink, so through it every setting takes the largest accepted size as the native
-one; only `LargestAccepted` also leaves taller sizes where they are.
+The largest accepted is a pixel count, so two sizes that share it are both native. With no
+accepted configuration there is no native size: the size criteria of a comparison then treat
+every size as one no taller than the native one. Only `LargestAccepted` leaves taller sizes
+where they are.
 
 **Sort criteria, in order:**
 
@@ -849,11 +868,13 @@ caller that never wants them filters on the warnings each configuration carries.
 rate is ranked first. A lower FRL rate achieves the same result at reduced link complexity
 and power; there is no reason to prefer a higher tier when a lower one suffices.
 
-**ReasoningTrace.** After sorting, `DefaultRanker` appends a `PreferenceApplied` step to
-each config describing the criteria that apply to that specific config (e.g.
-`"DSC penalized"`, `"native resolution preferred"`, `"at least the preferred refresh rate"`,
-`"progressive mode preferred"`); a native one also says which size counts as native and why, and one moved back for being
-taller says the same. These
+**ReasoningTrace.** After sorting, the negotiator has the ranker `explain` each
+configuration. `DefaultRanker` appends a `PreferenceApplied` step for each criterion that
+applies to that one, a `Preference`, whose `Display` is its text (`"DSC penalized"`,
+`"native resolution preferred"`, `"at least the preferred refresh rate"`, `"progressive mode
+preferred"`); a native one also says which size counts as native and why, and one moved back
+for being taller says the same. A ranker of the caller's own records `Preference::Custom`,
+whose name deserializes as `"unknown"`. These
 are per-config facts, not relative comparisons — they give a diagnostic tool enough context
 to explain why a config has the characteristics it does without requiring knowledge of the
 full ranked list.
@@ -998,7 +1019,7 @@ pub enum DecisionStep<V = TaggedViolation<Violation>> {
     Grouped { rule: MatchKind, order: OrderKind, declarations: usize },
     DeclarationLeftOut { source: Option<ModeSource>, violations: Vec<V> },
     Derived(Derived),
-    PreferenceApplied { rule: String },
+    PreferenceApplied { preference: Preference },
 }
 
 pub struct ReasoningTrace<V = TaggedViolation<Violation>> {

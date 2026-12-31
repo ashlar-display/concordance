@@ -4,6 +4,7 @@ use crate::engine::checks::RangeLimitScope;
 use crate::engine::{CheckResult, ConstraintEngine};
 use crate::enumerator::{DefaultEnumerator, SliceEnumerator};
 use crate::output::warning::{HdrMissing, Violation, Warning};
+use crate::ranker::{Ranked, RankingContext};
 use crate::resolver::RangeReason;
 use crate::types::forum::hf_vsdb_facts;
 use crate::types::sink::hdmi_sink;
@@ -12,6 +13,7 @@ use crate::types::{CableCapabilities, CandidateConfig, RuleOptions, SourceCapabi
 use crate::types::{Limit, Support};
 use alloc::format;
 use alloc::string::String;
+use core::cmp::Ordering;
 use display_types::cea861::{ColorimetryBlock, ColorimetryFlags, HdrEotf, HdrStaticMetadata};
 use display_types::{
     ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, LinkMode, ResolvedDisplayConfig,
@@ -53,14 +55,11 @@ impl ConstraintEngine for RejectAllEngine {
 struct ReverseRanker;
 
 impl ConfigRanker for ReverseRanker {
-    fn rank<W: ConfigWarning, V>(
-        &self,
-        mut configs: Vec<NegotiatedConfig<W, V>>,
-        _: &NegotiationPolicy,
-    ) -> Vec<NegotiatedConfig<W, V>> {
-        configs.reverse();
-        configs
+    fn compare(&self, a: &Ranked<'_>, b: &Ranked<'_>, context: &RankingContext<'_>) -> Ordering {
+        DefaultRanker.compare(b, a, context)
     }
+
+    fn explain<V>(&self, _: &Ranked<'_>, _: &RankingContext<'_>, _: &mut ReasoningTrace<V>) {}
 }
 
 /// Constraint rule that always produces a violation, regardless of input.
@@ -875,13 +874,11 @@ impl ConstraintEngine for OwnEngine {
 struct OwnRanker;
 
 impl ConfigRanker for OwnRanker {
-    fn rank<W: ConfigWarning, V>(
-        &self,
-        configs: Vec<NegotiatedConfig<W, V>>,
-        _: &NegotiationPolicy,
-    ) -> Vec<NegotiatedConfig<W, V>> {
-        configs
+    fn compare(&self, _: &Ranked<'_>, _: &Ranked<'_>, _: &RankingContext<'_>) -> Ordering {
+        Ordering::Equal
     }
+
+    fn explain<V>(&self, _: &Ranked<'_>, _: &RankingContext<'_>, _: &mut ReasoningTrace<V>) {}
 }
 
 /// A resolver of the caller's own: it takes the number of the permitting declarations for the

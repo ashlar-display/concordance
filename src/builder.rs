@@ -18,7 +18,7 @@ use crate::types::slot::VicPair;
 /// Return type of [`NegotiatorBuilder::negotiate_with_log`].
 pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W, V>>, Vec<RejectedConfig<V>>);
 use crate::ranker::policy::NegotiationPolicy;
-use crate::ranker::{ConfigRanker, DefaultRanker};
+use crate::ranker::{ConfigRanker, DefaultRanker, order};
 use crate::resolver::{ConfigResolver, DefaultResolver, Derived, Recorder, allows};
 use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkCapabilities};
 
@@ -425,7 +425,7 @@ where
             }
         }
 
-        let ranked = self.ranker.rank_for_sink(accepted, &self.policy, sink);
+        let ranked = order(&self.ranker, accepted, &self.policy, sink);
         (ranked, rejected)
     }
 }

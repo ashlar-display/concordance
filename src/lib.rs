@@ -25,9 +25,10 @@
 //! Without `alloc`, [`is_config_viable`], the resolver
 //! ([`ConfigResolver`]) and the enumerators
 //! ([`DefaultEnumerator`][enumerator::DefaultEnumerator], which works on the caller's
-//! [`ModeSlot`]s, and [`SliceEnumerator`][enumerator::SliceEnumerator]) are available. The
-//! capability types hold the same fields and every check gives the same verdict in every
-//! build.
+//! [`ModeSlot`]s, and [`SliceEnumerator`][enumerator::SliceEnumerator]) are available, and
+//! so is the comparison that orders configurations
+//! ([`ConfigRanker::compare`][ranker::ConfigRanker::compare]). The capability types hold the
+//! same fields and every check gives the same verdict in every build.
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
@@ -55,7 +56,6 @@ pub mod types;
 pub mod builder;
 mod checked_mode;
 pub mod enumerator;
-#[cfg(any(feature = "alloc", feature = "std"))]
 pub mod ranker;
 
 pub use audio::{

@@ -72,8 +72,7 @@ pub struct NegotiationPolicy {
     /// that a small mode with a high refresh rate does not lead them.
     ///
     /// It is a threshold, not "the preferred mode first": a 144 Hz monitor preferring 60 Hz
-    /// still gets 144. It needs the sink, so it does nothing through
-    /// [`ConfigRanker::rank`][crate::ranker::ConfigRanker::rank].
+    /// still gets 144.
     /// Deserializing data without it gives `false`, as an earlier release had no such
     /// preference.
     #[cfg_attr(feature = "serde", serde(default))]
@@ -103,11 +102,9 @@ pub enum FidelityOrder {
 
 /// Which size the ranker takes as the sink's native one.
 ///
-/// The ranker learns what the sink states through
-/// [`ConfigRanker::rank_for_sink`][crate::ranker::ConfigRanker::rank_for_sink]; through
-/// [`rank`][crate::ranker::ConfigRanker::rank] it has only the configurations, and every
-/// choice here takes the largest accepted size as the native one. Sizes taller than it are
-/// still moved back, except under [`LargestAccepted`][Self::LargestAccepted].
+/// The size is found by [`RankingContext::new`][crate::ranker::RankingContext::new], from the
+/// sink and the accepted configurations. Sizes taller than it are moved back, except under
+/// [`LargestAccepted`][Self::LargestAccepted].
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

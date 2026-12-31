@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **A `ConfigRanker` compares two configurations.** `rank` is gone:
+
+  ```text
+  // before
+  fn rank<V>(&self, configs: Vec<NegotiatedConfig<Self::Warning, V>>,
+             policy: &NegotiationPolicy) -> Vec<NegotiatedConfig<Self::Warning, V>>;
+  // after: the negotiator sorts
+  fn compare(&self, a: &Ranked<'_>, b: &Ranked<'_>, context: &RankingContext<'_>) -> Ordering;
+  fn explain<V>(&self, config: &Ranked<'_>, context: &RankingContext<'_>,
+                trace: &mut ReasoningTrace<V>);
+  ```
+
+  `compare` is a total preorder, `Less` first; equal configurations stay in the order of
+  enumeration. A ranker that wrapped `DefaultRanker` forwards both and reorders in `compare`.
+  A caller that called `rank` makes a `RankingContext::new(&policy, &sink, accepted)` and sorts
+  by `compare`; there is no order without the sink.
+- **`DecisionStep::PreferenceApplied` holds a `Preference`**, not a `String`: `rule` is now
+  `preference`, and its `Display` gives the same text. A ranker of your own records
+  `Preference::Custom { name }`.
 - **A warning type of your own is a `ConfigWarning`**: it states what ranking must know of each
   warning, as `RankFacts`. `ConstraintEngine::Warning` and `ConfigResolver::Warning` are bounded
   by it, and `ConfigRanker` has no `Warning` type: it reads the facts alone. There is no default,
@@ -427,10 +446,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the native size), which `SinkCapabilities::from_display` fills.
 - `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the
   DisplayID timings marked preferred.
-- `ConfigRanker::rank_for_sink`, which the builder calls, so that a ranker reads what the sink
-  states. By default it calls `rank`. **A ranker that wraps `DefaultRanker` must forward
-  it**: through `rank` alone the sink's preferred refresh rate is unknown, and a 4K
-  television on a 340 MHz link gets RGB at 30 Hz rather than 4:2:0 at 60.
+- `ranker::Ranked`, `RankingContext`, `NativeSizeFound`, `NativeFrom` and `Preference`. A
+  caller with a list of its own, built with `resolve`, orders it with these and
+  `ConfigRanker::compare`; `compare` and `RankingContext::new` need no `alloc`.
 - `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
   `fidelity_order` (`FidelityOrder`).
 - `Inputs` and `RuleOptions` (both above). `RuleOptions` has these settings that 0.6.0 had
