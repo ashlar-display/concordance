@@ -65,9 +65,8 @@ pub struct RankingContext<'a> {
 
 impl<'a> RankingContext<'a> {
     /// The context of the `accepted` configurations of `sink`, which are read once, for the
-    /// native size. A caller with a list of its own, from
-    /// [`NegotiatorBuilder::resolve`][crate::NegotiatorBuilder], gives it here before it
-    /// compares any two.
+    /// native size. A caller with a list of its own, from `NegotiatorBuilder::resolve`,
+    /// gives it here before it compares any two.
     #[must_use]
     pub fn new<'c>(
         policy: &'a NegotiationPolicy,

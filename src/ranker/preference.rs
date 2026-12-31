@@ -9,9 +9,7 @@ use crate::ranker::NativeSizeFound;
 type Name = &'static str;
 
 /// A preference a ranker applied to a configuration, recorded in its trace
-/// ([`DecisionStep::PreferenceApplied`]).
-///
-/// [`DecisionStep::PreferenceApplied`]: crate::output::trace::DecisionStep::PreferenceApplied
+/// (`DecisionStep::PreferenceApplied`).
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
