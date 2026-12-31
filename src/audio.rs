@@ -46,9 +46,13 @@ pub enum PcmChannels {
     /// `sound/hda/codecs/hdmi/eld.c:208`–`:231`).
     #[default]
     AnyDescriptor,
-    /// Besides that, no more channels than the largest L-PCM descriptor declares, and two
-    /// without one: PipeWire (`3181412573359289be7f18a160dc1e702095608a`,
-    /// `spa/plugins/alsa/acp/alsa-util.c:2062`–`:2066`).
+    /// Besides that, no more channels than the largest L-PCM descriptor declares. The bound
+    /// is PipeWire's count (`318141257335`, `spa/plugins/alsa/acp/alsa-util.c:2053` and
+    /// `:2062`–`:2066`). Without such a descriptor its count is 0 and it marks every HDMI
+    /// profile unsupported, two channels included (`spa/plugins/alsa/acp/alsa-mixer.c:5388`–
+    /// `:5393`); this crate keeps two there, since every HDMI sink takes the basic format,
+    /// and PipeWire has no such floor. Only descriptors of format code 1 count, so L-PCM 3D
+    /// Audio is bounded by them and does not raise the bound.
     LpcmOnly,
 }
 

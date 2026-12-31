@@ -580,7 +580,7 @@ the stream asked for does not pass; nothing is rejected for it.
 | `RuleOptions` | Default | Other |
 |---|---|---|
 | `audio_limits` | `PerDescriptor`: one descriptor, read as what its carrier needs, covers rate and channels (Linux ALSA) | `Unions`: any declared rate with the most declared channels (HD-audio) |
-| `pcm_channels` | `AnyDescriptor` | `LpcmOnly`: at most the channels of the largest L-PCM descriptor, two without one (PipeWire) |
+| `pcm_channels` | `AnyDescriptor` | `LpcmOnly`: at most the channels of the largest L-PCM descriptor (format code 1 only, so L-PCM 3D Audio is bounded by it and does not raise it). The bound is PipeWire's count; without such a descriptor PipeWire offers no HDMI profile, and the two channels kept are this crate's |
 | `compressed_formats` | `NotGated`: a compressed stream needs only a carrier the sink takes (Kodi, PulseAudio) | `Listed`: and a descriptor of its format (PipeWire's encoder profiles) |
 
 Sample sizes are not judged.
