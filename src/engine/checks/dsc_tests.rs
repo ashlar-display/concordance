@@ -1,13 +1,13 @@
 use super::*;
 use crate::engine::rule::ConstraintRule;
-use crate::output::warning::Violation;
+use crate::output::warning::{DscSinkFlag, Violation};
 use crate::types::Support;
 use crate::types::forum::hf_vsdb_facts;
 use crate::types::sink::hdmi_sink;
 use crate::types::source::DscCapabilities;
 use crate::types::source::tmds_only_source;
 use crate::types::{
-    CableCapabilities, CandidateConfig, Inputs, SinkCapabilities, SourceCapabilities,
+    CableCapabilities, CandidateConfig, Inputs, RuleOptions, SinkCapabilities, SourceCapabilities,
 };
 use display_types::cea861::{HdmiDscMaxSlices, HdmiForumDsc, HdmiForumFrl, HdmiForumSinkCap};
 use display_types::{ColorBitDepth, ColorFormat, VideoMode};
@@ -202,4 +202,129 @@ fn only_a_known_lack_of_dsc_rejects() {
         check(&hdmi_sink(), &source(Support::Unknown), true),
         Some(Violation::DscUnsupported)
     ));
+}
+
+/// A sink that declares DSC 1.2 with the given flags.
+fn flag_sink(native_420: bool, bpc10: bool, bpc12: bool, bpc16: bool) -> SinkCapabilities<'static> {
+    let mut sink = dsc_sink();
+    let dsc = sink.forum.as_mut().unwrap().dsc.as_mut().unwrap();
+    dsc.native_420 = native_420;
+    dsc.bpc10 = bpc10;
+    dsc.bpc12 = bpc12;
+    dsc.bpc16 = bpc16;
+    sink
+}
+
+fn check_format(
+    sink: &SinkCapabilities<'_>,
+    encoding: ColorFormat,
+    depth: ColorBitDepth,
+    flags: DscSinkFlags,
+    compressed: bool,
+) -> Option<Violation> {
+    let m = mode();
+    let rules = RuleOptions::new().with_dsc_sink_flags(flags);
+    let config = CandidateConfig {
+        color_encoding: encoding,
+        bit_depth: depth,
+        ..config_dsc(&m, compressed)
+    };
+    let (source, cable) = (dsc_source(), CableCapabilities::default());
+    ConstraintRule::<Violation>::check(
+        &DscCheck,
+        Inputs::new(sink, &source, &cable).with_rules(&rules),
+        &config,
+    )
+}
+
+fn missing(violation: Option<Violation>) -> Option<DscSinkFlag> {
+    match violation {
+        None => None,
+        Some(Violation::DscFlagMissing { flag }) => Some(flag),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Each depth needs its own flag and no other; 4:2:0 its flag beside it.
+#[test]
+fn each_flag_missing_alone() {
+    use ColorBitDepth::{Depth8, Depth10, Depth12, Depth16};
+    use DscSinkFlag::{Bpc10, Bpc12, Bpc16, Native420};
+
+    let all = flag_sink(true, true, true, true);
+    let no_420 = flag_sink(false, true, true, true);
+    let no_10 = flag_sink(true, false, true, true);
+    let no_12 = flag_sink(true, true, false, true);
+    let no_16 = flag_sink(true, true, true, false);
+    // (sink, depth, what a format not 4:2:0 lacks, what a 4:2:0 one lacks)
+    let cases = [
+        (&all, Depth8, None, None),
+        (&all, Depth10, None, None),
+        (&all, Depth12, None, None),
+        (&all, Depth16, None, None),
+        (&no_420, Depth8, None, Some(Native420)),
+        (&no_420, Depth10, None, Some(Native420)),
+        (&no_420, Depth12, None, Some(Native420)),
+        (&no_420, Depth16, None, Some(Native420)),
+        (&no_10, Depth8, None, None),
+        (&no_10, Depth10, Some(Bpc10), Some(Bpc10)),
+        (&no_10, Depth12, None, None),
+        (&no_10, Depth16, None, None),
+        (&no_12, Depth8, None, None),
+        (&no_12, Depth10, None, None),
+        (&no_12, Depth12, Some(Bpc12), Some(Bpc12)),
+        (&no_12, Depth16, None, None),
+        (&no_16, Depth8, None, None),
+        (&no_16, Depth10, None, None),
+        (&no_16, Depth12, None, None),
+        (&no_16, Depth16, Some(Bpc16), Some(Bpc16)),
+    ];
+    for (sink, depth, other, ycbcr420) in cases {
+        for (encoding, expected) in [
+            (ColorFormat::Rgb444, other),
+            (ColorFormat::YCbCr444, other),
+            (ColorFormat::YCbCr422, other),
+            (ColorFormat::YCbCr420, ycbcr420),
+        ] {
+            let found = check_format(sink, encoding, depth, DscSinkFlags::Required, true);
+            assert_eq!(missing(found), expected, "{encoding:?} {depth:?}");
+            let ignored = check_format(sink, encoding, depth, DscSinkFlags::Ignored, true);
+            assert!(ignored.is_none(), "{encoding:?} {depth:?}");
+            let uncompressed = check_format(sink, encoding, depth, DscSinkFlags::Required, false);
+            assert!(uncompressed.is_none(), "{encoding:?} {depth:?}");
+        }
+    }
+}
+
+/// 4:2:0 is reported before the depth, and a lack of DSC 1.2 before either, under both
+/// settings.
+#[test]
+fn which_lack_is_reported() {
+    let none = flag_sink(false, false, false, false);
+    let found = check_format(
+        &none,
+        ColorFormat::YCbCr420,
+        ColorBitDepth::Depth10,
+        DscSinkFlags::Required,
+        true,
+    );
+    assert_eq!(missing(found), Some(DscSinkFlag::Native420));
+
+    let mut no_dsc = none;
+    no_dsc.forum.as_mut().unwrap().dsc.as_mut().unwrap().dsc_1p2 = false;
+    for flags in [DscSinkFlags::Required, DscSinkFlags::Ignored] {
+        for sink in [&no_dsc, &hdmi_sink()] {
+            let found = check_format(
+                sink,
+                ColorFormat::YCbCr420,
+                ColorBitDepth::Depth10,
+                flags,
+                true,
+            );
+            assert!(
+                matches!(found, Some(Violation::DscUnsupported)),
+                "{found:?}"
+            );
+        }
+    }
 }

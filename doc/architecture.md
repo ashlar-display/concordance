@@ -117,7 +117,7 @@ pub struct SinkCapabilities<'a> {
     pub hdr_static: Option<&'a HdrStaticMetadata>,
     pub colorimetry: Option<ColorimetryBlock>,
 
-    // Audio the sink declares, for the FRL capacity model (None: unknown)
+    // Audio the sink declares, for FRL capacity and check_audio (None: unknown)
     pub audio: Option<&'a [ShortAudioDescriptor]>,
     pub basic_audio: bool,
     pub multi_streams: u8,
@@ -308,10 +308,12 @@ Returns structured violations, not just a boolean.
 The default implementation enforces HDMI rules, in this order
 (`engine::checks::DEFAULT_CHECKS`): the sink listing the mode, the source's interlace and
 stereo, FRL ceiling, refresh rate range, pixel clock ceiling, TMDS clock ceiling,
-scrambling, colour encoding, bit depth, the source's format, DSC, FRL capacity (the
+scrambling, colour encoding, bit depth, the source's format, DSC (which asks for
+the sink's flags for the depth and for 4:2:0, `RuleOptions::dsc_sink_flags`), FRL capacity (the
 costliest, and a candidate rejected for a more basic reason is reported for that reason),
-and last the unknown limits of the source, a rule that refuses nothing: a check list without
-it loses `Warning::SourceUnknown`. Callers can wrap or replace it to add vendor-specific
+and last two rules that refuse nothing: whether the sink takes the audio stream asked for
+(a check list without it loses `Warning::AudioNotDeclared`) and the unknown limits of the
+source (without it, `Warning::SourceUnknown`). Callers can wrap or replace it to add vendor-specific
 constraint rules (e.g. platform bandwidth caps, quirk overrides) without touching the rest
 of the pipeline.
 
@@ -506,7 +508,7 @@ consistent reading is used (the blanking time counts one character per tribyte; 
 Audio Clock Regeneration packet is not compressible; the borrow limit applies). Where
 neither reading is visibly wrong, the point is an `Assumptions` flag (characters per line
 floored or rounded up, the margin's tolerance, the overhead's truncation, two audio
-layout and rate questions, the audio load, and EDID 1.3 versus 1.4 for DTD borders).
+layout and rate questions, and EDID 1.3 versus 1.4 for DTD borders).
 
 **Evaluated at every reading.** `frl_capacity` evaluates every combination of the
 assumptions that apply and reports the worst (`strict`) and the best (`permissive`)
@@ -517,7 +519,7 @@ All arithmetic is exact integer arithmetic, `no_std`, no allocation.
 
 | Strict | Permissive | Outcome |
 |---|---|---|
-| fails | fails | rejected: `Violation::FrlCapacityExceeded { rate, shortfall }` |
+| fails | fails | rejected: `Violation::FrlCapacityExceeded { rate, shortfall, audio }` |
 | fails | passes | accepted with `Warning::FrlCapacityMarginal { rate, deciding, shortfall }` |
 | passes | passes | accepted |
 
@@ -528,14 +530,59 @@ never silently. The violation and warnings carry what explains the outcome;
 `FrlCapacityCheck::report(inputs, config)` returns the full report on demand, deterministic,
 so a driver can compare it with its own vendor check, or replace the rule.
 
-**Audio.** Audio travels in the blanking. The sink bounds it: a source may send only the
-formats the sink declares. `SinkCapabilities::audio` borrows its Short Audio Descriptors, and
-the engine counts for each, and for basic audio, the heaviest load a source may send
-(`AudioLoad::from_descriptor`, at IEC 61937 rates). `frl_capacity` borrows its audio through
-`FrlAudio`: `Descriptors` for a sink's, `AtMost` for a bound given as loads (under either the
-source may also send none, so the audio load is one of the assumptions), `OneOf` for what
-the source will send. Where the sink's audio is unknown (`None`), each FRL candidate is
-reported unverified for audio.
+**Audio.** Audio travels in the blanking, so it takes part in whether a rate carries a mode.
+`RuleOptions::frl_audio_load` says which load is counted:
+
+| `FrlAudioLoad` | What is counted |
+|---|---|
+| `Stated` (default) | the stream `SignalRequest::audio` states, at its own channels and rate; with none, as `SinkMaxima` |
+| `SinkMaxima` | the sink's highest channel count and highest sample rate, each over all its descriptors, in High Bit Rate packets where DTS-HD or MLP is listed, extended and reserved format codes left out |
+| `SinkMaximaSample` | the same over every descriptor, extended and reserved codes too, in Audio Sample Packets |
+| `PerDescriptor` | the heaviest single descriptor (`AudioLoad::from_descriptor`, at IEC 61937 rates) |
+| `None` | nothing |
+
+Where a rate carries the video and not the video with that load,
+`RuleOptions::frl_audio_overflow` says what follows:
+
+| `FrlAudioOverflow` | Outcome |
+|---|---|
+| `RejectStated` (default) | a stated stream rejects; a load taken from the sink's declarations accepts with `Warning::AudioExceedsLink { rate, fits }` |
+| `Reject` | `Violation::FrlCapacityExceeded`, its `audio` naming the load |
+| `ReduceThenReject` | where the format cannot be compressed, two channels at 48 kHz are counted: `Warning::AudioReduced { load, unmet }`, or the violation where that does not fit either. Where it can, the violation |
+| `Warn` | `AudioExceedsLink` |
+
+`fits` is the PCM stream, of those the sink declares, with the most channels and then the
+highest rate that the rate carries no worse than the video alone; stating it gives the
+configuration without the warning. The ranker moves `AudioExceedsLink` back as it does a
+marginal rate.
+
+The settings that give what each driver does (citations on the types):
+
+| Driver | `frl_audio_load` | `frl_audio_overflow` |
+|---|---|---|
+| amdgpu | `SinkMaximaSample` | `Reject` |
+| NVIDIA | `SinkMaxima` | `ReduceThenReject` |
+| HiSilicon, Xilinx | `Stated`, with the stream stated | `Reject` |
+| Amlogic | `None` | not reached |
+
+`frl_capacity` borrows its audio through `FrlAudio`: `None`, `Load` for one load, `OneOf`
+for the heaviest of several, and `Descriptors` for the heaviest a sink's Short Audio
+Descriptors allow. Where a load has to come from the sink and its audio is unknown (`None`),
+each FRL candidate is reported unverified for audio.
+
+**What the sink plays.** Apart from the link, `pcm_capabilities(sink, rules)` lists the PCM
+streams a sink takes and `check_audio(sink, stream, rules)` judges one stream; both are in
+every build. Every HDMI sink takes two channels at 32, 44.1 and 48 kHz, and a DVI sink takes
+no audio. A configuration carries `Warning::AudioNotDeclared { why }`, TMDS ones too, where
+the stream asked for does not pass; nothing is rejected for it.
+
+| `RuleOptions` | Default | Other |
+|---|---|---|
+| `audio_limits` | `PerDescriptor`: one descriptor, read as what its carrier needs, covers rate and channels (Linux ALSA) | `Unions`: any declared rate with the most declared channels (HD-audio) |
+| `pcm_channels` | `AnyDescriptor` | `LpcmOnly`: at most the channels of the largest L-PCM descriptor (format code 1 only, so L-PCM 3D Audio is bounded by it and does not raise it). The bound is PipeWire's count; without such a descriptor PipeWire offers no HDMI profile, and the two channels kept are this crate's |
+| `compressed_formats` | `NotGated`: a compressed stream needs only a carrier the sink takes (Kodi, PulseAudio) | `Listed`: and a descriptor of its format (PipeWire's encoder profiles) |
+
+Sample sizes are not judged.
 
 Which of the rates that fit to prefer, and what to do with marginal or unverified
 candidates, is the ranker's and `NegotiationPolicy`'s (see criterion 1b below).
@@ -938,6 +985,9 @@ pub enum Warning {
     #[error("cable bandwidth marginal for selected mode")]
     CableBandwidthMarginal,
     FrlCapacityMarginal { rate, deciding, shortfall },
+    AudioExceedsLink { rate, fits },
+    AudioReduced { load, unmet },
+    AudioNotDeclared { why },
     FrlCapacityUnverified { rate, reason },
     SourceUnknown { limits: UnknownLimits },
     // ...

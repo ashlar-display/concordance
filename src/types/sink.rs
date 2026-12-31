@@ -278,7 +278,7 @@ impl SinkConversion {
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum SinkBuildWarning {
     /// A Short Audio Descriptor declares no sample rate, so it bounds no audio load, and the
-    /// FRL capacity check counts none for it.
+    /// FRL capacity check takes no rate from it.
     #[error("audio descriptor without a sample rate ignored: {0:?}")]
     AudioDescriptorWithoutSampleRate(display_types::cea861::ShortAudioDescriptor),
     /// A VIC is listed both as a normal Short Video Descriptor, which declares it in any

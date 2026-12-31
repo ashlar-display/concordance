@@ -64,7 +64,6 @@ fn frl_capacity_messages() {
             FrlUnverified::NoPixelClock,
             "the mode has no exact pixel clock",
         ),
-        (FrlUnverified::Tmds, "the candidate uses TMDS"),
         (
             FrlUnverified::UnknownRate,
             "the FRL rate is unknown to the computation",
@@ -110,8 +109,13 @@ fn frl_capacity_messages() {
             "the line's characters exceed its capacity (margin -1800 ppm)",
         ),
     ] {
+        let violation = Violation::FrlCapacityExceeded {
+            rate,
+            shortfall,
+            audio: None,
+        };
         assert_eq!(
-            format!("{}", Violation::FrlCapacityExceeded { rate, shortfall }),
+            format!("{violation}"),
             format!("FRL rate Rate6Gbps4Lanes cannot carry the timing: {text}")
         );
     }
@@ -329,5 +333,60 @@ fn each_vrr_obstacle_is_named() {
         (VrrObstacle::Narrow, "the sink's range is too narrow"),
     ] {
         assert_eq!(alloc::format!("{obstacle}"), text);
+    }
+}
+
+#[test]
+fn dsc_flag_messages() {
+    for (flag, text) in [
+        (DscSinkFlag::Native420, "native 4:2:0"),
+        (DscSinkFlag::Bpc10, "10-bit"),
+        (DscSinkFlag::Bpc12, "12-bit"),
+        (DscSinkFlag::Bpc16, "16-bit"),
+    ] {
+        assert_eq!(
+            format!("{}", Violation::DscFlagMissing { flag }),
+            format!("the sink's DSC declaration lacks the {text} flag")
+        );
+    }
+}
+
+#[test]
+fn audio_that_does_not_fit_messages() {
+    use crate::frl::{AudioLoad, AudioPacketType, FrlShortfall};
+    use display_types::AudioStream;
+    use display_types::cea861::AudioFormat;
+
+    let rate = display_types::FrlRate::Rate6Gbps4Lanes;
+    let violation = Violation::FrlCapacityExceeded {
+        rate,
+        shortfall: FrlShortfall::Borrow,
+        audio: Some(AudioLoad::new(AudioPacketType::HighBitRate, 192_000, 8)),
+    };
+    assert_eq!(
+        format!("{violation}"),
+        "FRL rate Rate6Gbps4Lanes cannot carry the timing with 8 channels at 192000 Hz in \
+         high bit rate packets: the blanking is too short to lend the active video time"
+    );
+    let head = "FRL rate Rate6Gbps4Lanes carries the video and not the audio counted; ";
+    for (fits, tail) in [
+        (
+            Some(AudioStream::new(AudioFormat::Lpcm, 2, 48_000)),
+            "PCM with 2 channels at 48000 Hz fits",
+        ),
+        (None, "no PCM stream fits"),
+    ] {
+        assert_eq!(
+            format!("{}", Warning::AudioExceedsLink { rate, fits }),
+            format!("{head}{tail}")
+        );
+    }
+    let load = AudioLoad::BASIC;
+    let reduced = "FRL audio reduced to 2 channels at 48000 Hz in sample packets";
+    for (unmet, tail) in [(false, ""), (true, ", less than asked for")] {
+        assert_eq!(
+            format!("{}", Warning::AudioReduced { load, unmet }),
+            format!("{reduced}{tail}")
+        );
     }
 }

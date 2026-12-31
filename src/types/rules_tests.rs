@@ -1,7 +1,8 @@
 use super::*;
+use crate::audio::{AudioLimits, CompressedFormats, PcmChannels};
 use crate::engine::checks::{
-    DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, ScdcRequirement, TmdsRateChoice,
-    Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
+    DviFrl, FrlAudioLoad, FrlAudioOverflow, InvertedRange, RangeLimitScope, RangeRateComparison,
+    ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::resolver::{
     AspectChoice, Bt2020Gate, DviCeRange, HdrAt8Bits, HdrBt2020, HdrColorimetry, HdrEotfGate,
@@ -46,6 +47,12 @@ fn the_defaults_are_those_of_the_types() {
         ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::default(),
         ycbcr422_depth: Ycbcr422Depth::default(),
         dvi_frl: DviFrl::default(),
+        dsc_sink_flags: DscSinkFlags::default(),
+        frl_audio_load: FrlAudioLoad::default(),
+        frl_audio_overflow: FrlAudioOverflow::default(),
+        audio_limits: AudioLimits::default(),
+        pcm_channels: PcmChannels::default(),
+        compressed_formats: CompressedFormats::default(),
         aspect_choice: AspectChoice::default(),
         repetition_vic35: Vic35Repetitions::default(),
         rgb_range: RgbRange::default(),
@@ -99,6 +106,12 @@ fn every_setting_is_read_back() {
         .with_ycbcr422_sd_interlaced(Ycbcr422SdInterlaced::Refused)
         .with_ycbcr422_depth(Ycbcr422Depth::SourceLimit(ColorBitDepth::Depth10))
         .with_dvi_frl(DviFrl::AsStated)
+        .with_dsc_sink_flags(DscSinkFlags::Ignored)
+        .with_frl_audio_load(FrlAudioLoad::PerDescriptor)
+        .with_frl_audio_overflow(FrlAudioOverflow::Warn)
+        .with_audio_limits(AudioLimits::Unions)
+        .with_pcm_channels(PcmChannels::LpcmOnly)
+        .with_compressed_formats(CompressedFormats::Listed)
         .with_aspect_choice(AspectChoice::LowerVic)
         .with_repetition_vic35(Vic35Repetitions::OneTwoOrThree)
         .with_rgb_range(RgbRange::FullWhenSelectable)
@@ -133,6 +146,12 @@ fn every_setting_is_read_back() {
         "ycbcr422_sd_interlaced": "Refused",
         "ycbcr422_depth": { "SourceLimit": "Depth10" },
         "dvi_frl": "AsStated",
+        "dsc_sink_flags": "Ignored",
+        "frl_audio_load": "PerDescriptor",
+        "frl_audio_overflow": "Warn",
+        "audio_limits": "Unions",
+        "pcm_channels": "LpcmOnly",
+        "compressed_formats": "Listed",
         "aspect_choice": "LowerVic",
         "repetition_vic35": "OneTwoOrThree",
         "rgb_range": "FullWhenSelectable",
@@ -166,6 +185,30 @@ fn every_setting_is_read_back() {
 #[test]
 fn each_derived_value_setting_has_its_setter() {
     let new = RuleOptions::new();
+    let mut expected = new;
+    expected.dsc_sink_flags = DscSinkFlags::Ignored;
+    assert_eq!(new.with_dsc_sink_flags(DscSinkFlags::Ignored), expected);
+    let mut expected = new;
+    expected.frl_audio_load = FrlAudioLoad::None;
+    assert_eq!(new.with_frl_audio_load(FrlAudioLoad::None), expected);
+    let mut expected = new;
+    expected.audio_limits = AudioLimits::Unions;
+    assert_eq!(new.with_audio_limits(AudioLimits::Unions), expected);
+    let mut expected = new;
+    expected.pcm_channels = PcmChannels::LpcmOnly;
+    assert_eq!(new.with_pcm_channels(PcmChannels::LpcmOnly), expected);
+    let mut expected = new;
+    expected.compressed_formats = CompressedFormats::Listed;
+    assert_eq!(
+        new.with_compressed_formats(CompressedFormats::Listed),
+        expected
+    );
+    let mut expected = new;
+    expected.frl_audio_overflow = FrlAudioOverflow::Warn;
+    assert_eq!(
+        new.with_frl_audio_overflow(FrlAudioOverflow::Warn),
+        expected
+    );
     let mut expected = new;
     expected.aspect_choice = AspectChoice::LowerVic;
     assert_eq!(new.with_aspect_choice(AspectChoice::LowerVic), expected);

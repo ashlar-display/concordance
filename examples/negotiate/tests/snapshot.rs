@@ -11,7 +11,10 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
+use concordance::engine::checks::FrlAudioLoad;
+use concordance::frl::{
+    Assumptions, AudioLoad, AudioPacketType, FrlShortfall, FrlUnverified, UnmodelledAudio,
+};
 use concordance::output::trace::DecisionStep;
 use concordance::resolver::{
     AllmReason, AspectReason, ColorimetryReason, RangeReason, RepetitionReason, TransferReason,
@@ -19,9 +22,10 @@ use concordance::resolver::{
 };
 use concordance::types::source::{DscCapabilities, SourceVrr};
 use concordance::{
-    CableCapabilities, Derived, HdrMissing, Inputs, Limit, NegotiatorBuilder, SignalRequest,
-    SinkBuildWarning, SinkCapabilities, SinkConversion, SourceCapabilities, Support, UnknownLimits,
-    VrrObstacle, Warning, ranker::policy::NegotiationPolicy,
+    AudioUnsupported, CableCapabilities, Derived, HdrMissing, Inputs, Limit, NegotiatorBuilder,
+    RuleOptions, SignalRequest, SinkBuildWarning, SinkCapabilities, SinkConversion,
+    SourceCapabilities, Support, UnknownLimits, VrrObstacle, Warning,
+    ranker::policy::NegotiationPolicy,
 };
 use display_types::SinkInterface;
 use display_types::cea861::{
@@ -29,7 +33,7 @@ use display_types::cea861::{
     ShortAudioDescriptor,
 };
 use display_types::{
-    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DescriptorPlace,
+    AudioStream, ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DescriptorPlace,
     DisplayIdContainer, DisplayIdTiming, DscConfig, DtdArea, Eotf, FrlRate, LinkMode, ModeSource,
     PictureAspect, ResolvedDisplayConfig, Scan, SignalColorimetry, SignalRange, StereoMode,
     TimingCode, VideoMode, Vrr,
@@ -67,11 +71,16 @@ const HDR10: &str = "hdmi21-hdr10";
 /// block states a VRR range only.
 const VRR: &str = "hdmi21-vrr";
 
+/// The name of the source that sends 8 channels of Dolby TrueHD. It is negotiated for the
+/// EDIDs whose HDMI Forum block states an FRL rate only, where audio takes link capacity.
+const AUDIO: &str = "hdmi21-audio";
+
 /// The sources negotiated for. Three state everything and do not compress: a name, the TMDS
 /// limit in kHz and the FRL rate. `frl24dsc` compresses and `unknown` states nothing; their
 /// lists are long and cut. `hdmi21-hdr10` is `hdmi21` asking for PQ, BT.2020 and ALLM, and
-/// `hdmi21-vrr` is `hdmi21` asking for VRR.
-fn sources() -> [Source; 7] {
+/// `hdmi21-vrr` is `hdmi21` asking for VRR. `hdmi21-audio` is `hdmi21` with a stream stated,
+/// its list cut.
+fn sources() -> [Source; 8] {
     let stating = |max_tmds_khz, max_frl| {
         SourceCapabilities::new(max_tmds_khz, max_frl)
             .with_formats(Limit::Known(every_format()))
@@ -112,6 +121,15 @@ fn sources() -> [Source; 7] {
         Source {
             request: SignalRequest::new().with_vrr(true),
             ..whole(VRR, 600_000, HdmiForumFrl::Rate12Gbps4Lanes)
+        },
+        Source {
+            request: SignalRequest::new().with_audio(Some(AudioStream::new(
+                AudioFormat::MlpTrueHd,
+                8,
+                192_000,
+            ))),
+            cut: Some(CUT),
+            ..whole(AUDIO, 600_000, HdmiForumFrl::Rate12Gbps4Lanes)
         },
     ]
 }
@@ -160,8 +178,14 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
         let states_vrr = sink
             .forum
             .is_some_and(|forum| forum.vrr_min_hz.is_some_and(|hz| hz > 0));
+        let states_frl = sink
+            .forum
+            .is_some_and(|forum| forum.max_frl_rate != HdmiForumFrl::NotSupported);
         for source in sources() {
-            if source.name == HDR10 && !declares_hdr || source.name == VRR && !states_vrr {
+            if source.name == HDR10 && !declares_hdr
+                || source.name == VRR && !states_vrr
+                || source.name == AUDIO && !states_frl
+            {
                 continue;
             }
             expected.insert(
@@ -214,6 +238,90 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
         failures.is_empty(),
         "\n{failures}\nTo rewrite the snapshots: {UPDATE_COMMAND}\n"
     );
+}
+
+/// The stream an `AudioExceedsLink` warning says fits, asked for, gives the same
+/// configuration with no warning that the video alone does not have.
+#[test]
+fn the_stream_said_to_fit_does_fit() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let cable = CableCapabilities::unconstrained();
+    let mut checked = 0;
+    for edid in files(&root.join("edids")) {
+        if edid.extension().is_none_or(|extension| extension != "bin") {
+            continue;
+        }
+        let library = ExtensionLibrary::with_standard_handlers();
+        let bytes = fs::read(&edid).expect("readable EDID");
+        let parsed = parse_edid(&bytes, &library).expect("a parsable EDID");
+        let caps = capabilities_from_edid(&parsed, &library);
+        let (sink, _) =
+            SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
+        for rate in [
+            HdmiForumFrl::Rate3Gbps3Lanes,
+            HdmiForumFrl::Rate6Gbps4Lanes,
+            HdmiForumFrl::Rate12Gbps4Lanes,
+        ] {
+            let source = SourceCapabilities::new(600_000, rate)
+                .with_formats(Limit::Known(every_format()))
+                .with_dsc(Support::No);
+            checked += said_to_fit(&sink, &source, &cable);
+        }
+    }
+    assert!(checked > 0, "no EDID gives a stream that fits");
+}
+
+/// Checks each stream said to fit between these ends; returns how many configurations name
+/// one.
+fn said_to_fit(
+    sink: &SinkCapabilities,
+    source: &SourceCapabilities,
+    cable: &CableCapabilities,
+) -> usize {
+    let inputs = Inputs::new(sink, source, cable);
+    let negotiate = |inputs: Inputs<'_>| NegotiatorBuilder::default().negotiate_with_log(inputs).0;
+    let mut said: BTreeMap<(u8, u32), Vec<String>> = BTreeMap::new();
+    for config in negotiate(inputs) {
+        for warning in &config.warnings {
+            if let Warning::AudioExceedsLink {
+                fits: Some(stream), ..
+            } = warning
+            {
+                said.entry((stream.channels, stream.sample_rate_hz))
+                    .or_default()
+                    .push(format!("{:?}", config.resolved));
+            }
+        }
+    }
+    let texts = |inputs: Inputs<'_>| -> BTreeMap<String, BTreeSet<String>> {
+        negotiate(inputs)
+            .iter()
+            .map(|config| {
+                let warnings = config.warnings.iter().map(warning).collect();
+                (format!("{:?}", config.resolved), warnings)
+            })
+            .collect()
+    };
+    let none = RuleOptions::new().with_frl_audio_load(FrlAudioLoad::None);
+    let video = texts(inputs.with_rules(&none));
+    let mut checked = 0;
+    for ((channels, rate), configs) in said {
+        let stream = AudioStream::new(AudioFormat::Lpcm, channels, rate);
+        let request = SignalRequest::new().with_audio(Some(stream));
+        let asked = texts(inputs.with_request(&request));
+        for config in configs {
+            let warnings = asked
+                .get(&config)
+                .unwrap_or_else(|| panic!("{channels}ch {rate}Hz is refused: {config}"));
+            assert!(
+                warnings.is_subset(&video[&config]),
+                "{channels}ch {rate}Hz: {warnings:?} against {:?}",
+                video[&config]
+            );
+            checked += 1;
+        }
+    }
+    checked
 }
 
 /// Every encoding at every depth.
@@ -598,6 +706,19 @@ fn warning(warning: &Warning) -> String {
             shortfall(short),
             assumptions(deciding)
         ),
+        Warning::AudioExceedsLink { rate, fits } => format!(
+            "audio-exceeds-link {} fits={}",
+            frl_rate(rate),
+            fits.map_or("none".to_owned(), stream)
+        ),
+        Warning::AudioNotDeclared { why } => format!("audio-not-declared {}", refused(why)),
+        Warning::AudioReduced { load, unmet } => format!(
+            "audio-reduced {}ch {}Hz {}{}",
+            load.channels,
+            load.sample_rate_hz,
+            packets(load.packet_type),
+            if unmet { " unmet" } else { "" }
+        ),
         Warning::FrlCapacityUnverified { rate, reason } => {
             format!("frl-unverified {} {}", frl_rate(rate), unverified(reason))
         }
@@ -700,9 +821,36 @@ fn shortfall(shortfall: FrlShortfall) -> String {
     }
 }
 
+fn stream(stream: AudioStream) -> String {
+    format!(
+        "{}:{}ch:{}Hz",
+        audio_format(stream.format),
+        stream.channels,
+        stream.sample_rate_hz
+    )
+}
+
+fn refused(why: AudioUnsupported) -> &'static str {
+    match why {
+        AudioUnsupported::Dvi => "dvi",
+        AudioUnsupported::Unknown => "unknown",
+        AudioUnsupported::NotDeclared => "not-declared",
+        AudioUnsupported::FormatNotListed => "format-not-listed",
+        _ => panic!("no text for the reason {why:?}"),
+    }
+}
+
+fn packets(packets: AudioPacketType) -> &'static str {
+    match packets {
+        AudioPacketType::Sample => "sample",
+        AudioPacketType::HighBitRate => "hbr",
+        _ => panic!("no text for the packets {packets:?}"),
+    }
+}
+
 /// The names of the flags set, joined by commas; `-` for none.
 fn assumptions(assumptions: Assumptions) -> String {
-    const NAMES: [(Assumptions, &str); 7] = [
+    const NAMES: [(Assumptions, &str); 6] = [
         (
             Assumptions::CHARS_PER_LINE_ROUNDING,
             "chars-per-line-rounding",
@@ -711,7 +859,6 @@ fn assumptions(assumptions: Assumptions) -> String {
         (Assumptions::OVERHEAD_TRUNCATION, "overhead-truncation"),
         (Assumptions::AUDIO_LAYOUT_SD_LINES, "audio-layout-sd-lines"),
         (Assumptions::HBR_RATE, "hbr-rate"),
-        (Assumptions::AUDIO_LOAD, "audio-load"),
         (Assumptions::DTD_BORDER_READING, "dtd-border-reading"),
     ];
     let mut unnamed = assumptions;
@@ -737,7 +884,6 @@ fn unverified(reason: FrlUnverified) -> String {
     match reason {
         FrlUnverified::NoBlanking => "no-blanking".to_owned(),
         FrlUnverified::NoPixelClock => "no-pixel-clock".to_owned(),
-        FrlUnverified::Tmds => "tmds".to_owned(),
         FrlUnverified::UnknownRate => "unknown-rate".to_owned(),
         FrlUnverified::UnsupportedEncoding => "unsupported-encoding".to_owned(),
         FrlUnverified::Dsc => "dsc".to_owned(),
@@ -1120,7 +1266,7 @@ fn a_cut_list_says_how_many_lines_follow() {
 fn each_warning_has_a_text_with_its_values() {
     let marginal = Warning::FrlCapacityMarginal {
         rate: FrlRate::Rate6Gbps3Lanes,
-        deciding: Assumptions::HBR_RATE | Assumptions::AUDIO_LOAD,
+        deciding: Assumptions::HBR_RATE | Assumptions::OVERHEAD_TRUNCATION,
         shortfall: FrlShortfall::AudioBlanking {
             needed: 224,
             available: 190,
@@ -1139,9 +1285,61 @@ fn each_warning_has_a_text_with_its_values() {
         (Warning::CableBandwidthMarginal, "cable-bandwidth-marginal"),
         (
             marginal,
-            "frl-marginal 6x3 audio-blanking 224>190 by hbr-rate,audio-load",
+            "frl-marginal 6x3 audio-blanking 224>190 by overhead-truncation,hbr-rate",
         ),
         (unverified, "frl-unverified 12x4 audio-unknown"),
+        (
+            Warning::AudioNotDeclared {
+                why: AudioUnsupported::Dvi,
+            },
+            "audio-not-declared dvi",
+        ),
+        (
+            Warning::AudioNotDeclared {
+                why: AudioUnsupported::Unknown,
+            },
+            "audio-not-declared unknown",
+        ),
+        (
+            Warning::AudioNotDeclared {
+                why: AudioUnsupported::NotDeclared,
+            },
+            "audio-not-declared not-declared",
+        ),
+        (
+            Warning::AudioNotDeclared {
+                why: AudioUnsupported::FormatNotListed,
+            },
+            "audio-not-declared format-not-listed",
+        ),
+        (
+            Warning::AudioExceedsLink {
+                rate: FrlRate::Rate3Gbps3Lanes,
+                fits: Some(AudioStream::new(AudioFormat::Lpcm, 2, 48_000)),
+            },
+            "audio-exceeds-link 3x3 fits=lpcm:2ch:48000Hz",
+        ),
+        (
+            Warning::AudioExceedsLink {
+                rate: FrlRate::Rate3Gbps3Lanes,
+                fits: None,
+            },
+            "audio-exceeds-link 3x3 fits=none",
+        ),
+        (
+            Warning::AudioReduced {
+                load: AudioLoad::BASIC,
+                unmet: true,
+            },
+            "audio-reduced 2ch 48000Hz sample unmet",
+        ),
+        (
+            Warning::AudioReduced {
+                load: AudioLoad::new(AudioPacketType::HighBitRate, 192_000, 8),
+                unmet: false,
+            },
+            "audio-reduced 8ch 192000Hz hbr",
+        ),
         (inverted, "refresh-range-inverted 76-56"),
         (Warning::RangeNotSignallable, "range-not-signallable"),
         (
@@ -1249,7 +1447,6 @@ fn each_reason_and_assumption_has_a_text() {
     for (reason, text) in [
         (FrlUnverified::NoBlanking, "no-blanking"),
         (FrlUnverified::NoPixelClock, "no-pixel-clock"),
-        (FrlUnverified::Tmds, "tmds"),
         (FrlUnverified::UnknownRate, "unknown-rate"),
         (FrlUnverified::UnsupportedEncoding, "unsupported-encoding"),
         (FrlUnverified::Dsc, "dsc"),
@@ -1273,7 +1470,7 @@ fn each_reason_and_assumption_has_a_text() {
     assert_eq!(
         assumptions(Assumptions::all()),
         "chars-per-line-rounding,margin-tolerance,overhead-truncation,audio-layout-sd-lines,\
-         hbr-rate,audio-load,dtd-border-reading"
+         hbr-rate,dtd-border-reading"
     );
 }
 

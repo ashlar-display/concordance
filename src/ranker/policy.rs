@@ -44,7 +44,10 @@ pub struct NegotiationPolicy {
     pub penalize_dsc: bool,
 
     /// FRL candidates that fit their rate under some readings of the capacity computation
-    /// only ([`Warning::FrlCapacityMarginal`][crate::Warning::FrlCapacityMarginal]).
+    /// only ([`Warning::FrlCapacityMarginal`][crate::Warning::FrlCapacityMarginal]), and
+    /// those whose rate does not carry the audio counted
+    /// ([`Warning::AudioExceedsLink`][crate::Warning::AudioExceedsLink]). One with both
+    /// warnings is handled once.
     /// Deserializing data without it gives the default policy's value.
     #[cfg_attr(feature = "serde", serde(default = "default_frl_marginal"))]
     pub frl_marginal: FrlCandidateHandling,

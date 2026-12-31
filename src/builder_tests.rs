@@ -1137,6 +1137,61 @@ fn resolve_gives_what_a_negotiation_gives() {
     assert_eq!(assert_resolve_agrees(inputs), counts);
 }
 
+/// The capacity rule's audio warnings, too, under each thing done with audio that does not
+/// fit.
+#[test]
+fn resolve_and_negotiate_agree_on_audio_that_does_not_fit() {
+    use crate::engine::checks::FrlAudioOverflow;
+    use display_types::FrlRate;
+    use display_types::cea861::{
+        AudioFormat, AudioFormatInfo, AudioSampleRates, HdmiForumFrl, ShortAudioDescriptor,
+    };
+
+    let listed = [VideoMode::new(3840, 2160, 120u32, false)
+        .with_pixel_clock(533_250)
+        .with_h_blank(95)];
+    let audio = [ShortAudioDescriptor::new(
+        AudioFormat::Lpcm,
+        8,
+        AudioSampleRates::HZ_192000,
+        AudioFormatInfo::Raw(0),
+    )];
+    let mut sink = rgb8_sink();
+    sink.modes = crate::SinkModes::listed(&listed);
+    sink.audio = Some(&audio);
+    let mut forum = crate::types::ForumFacts::new();
+    forum.max_frl_rate = HdmiForumFrl::Rate12Gbps4Lanes;
+    let sink = sink.with_forum(Some(forum));
+    let mut source = tmds_only_source();
+    source.max_frl_rate = Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes);
+    let cable = CableCapabilities::unconstrained();
+    for (overflow, kind) in [
+        (FrlAudioOverflow::Warn, "AudioExceedsLink"),
+        (FrlAudioOverflow::ReduceThenReject, "AudioReduced"),
+        (FrlAudioOverflow::Reject, ""),
+    ] {
+        let rules = RuleOptions::new().with_frl_audio_overflow(overflow);
+        let inputs = Inputs::new(&sink, &source, &cable).with_rules(&rules);
+        assert_resolve_agrees(inputs);
+        let at_the_top: Vec<_> = NegotiatorBuilder::default()
+            .negotiate(inputs)
+            .into_iter()
+            .filter(|config| {
+                config.resolved.link
+                    == LinkMode::Frl {
+                        rate: FrlRate::Rate12Gbps4Lanes,
+                        dsc: None,
+                    }
+            })
+            .collect();
+        assert_eq!(at_the_top.is_empty(), kind.is_empty(), "{overflow:?}");
+        for config in at_the_top {
+            let warnings = format!("{:?}", config.warnings);
+            assert!(warnings.contains(kind), "{overflow:?}: {warnings}");
+        }
+    }
+}
+
 /// With VRR asked for, of the three accepted the two the sink's range covers have it and the
 /// other says why not; a source whose VRR is unknown is relied on for the two.
 #[test]

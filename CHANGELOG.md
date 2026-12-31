@@ -343,11 +343,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   differ from every entry: find the declarations by `sources`, not by comparing modes.
 - **Of a mode's declarations only the first 128 can permit a configuration.** Each later one
   has a `DecisionStep::DeclarationLeftOut` with no violations.
+- **The audio counted against FRL capacity.** `FrlCapacityCheck` judged each candidate both
+  with and without the sink's audio and warned where only the audio decided. It now counts one
+  load, `RuleOptions::frl_audio_load`: the stream `SignalRequest::audio` states, else the
+  sink's highest channel count and highest sample rate. Where that does not fit and the video
+  does, `RuleOptions::frl_audio_overflow` decides: by default a stated stream rejects, and the
+  sink's load is accepted with `Warning::AudioExceedsLink` in place of the marginal warning.
+  A caller that filters on `FrlCapacityMarginal` matches `AudioExceedsLink` as well.
+  `Violation::FrlCapacityExceeded` has an `audio` field. In `frl`, `FrlAudio::Load` is new,
+  and `FrlAudio::AtMost` and `Assumptions::AUDIO_LOAD` are gone.
+- **`FrlCapacityInput::rate`, `new` and `from_mode` take an `FrlRate`**, not an
+  `HdmiForumFrl`, and `FrlUnverified::Tmds` is gone.
+- **A compressed format needs the sink's DSC flags.** 10, 12 and 16 bits need its DSC flag for
+  that depth and 4:2:0 its native 4:2:0 flag, else `Violation::DscFlagMissing`;
+  `RuleOptions::dsc_sink_flags` set to `DscSinkFlags::Ignored` asks for none. A compressed
+  link's rate is held to the sink's link maximum as well as to its DSC maximum.
 
 ### Added
 
+- `pcm_capabilities`, the PCM streams a sink takes, and `check_audio`, whether it takes one
+  stream, with `RuleOptions::audio_limits`, `pcm_channels` and `compressed_formats`. A
+  configuration carries `Warning::AudioNotDeclared` where the stream asked for does not pass.
+- `AudioLoad::from_stream`, the load of a stream the source sends.
 - `SignalRequest`, what the caller wants sent: `range`, `picture_aspect`,
-  `pixel_repetition`, `transfer`, `colorimetry`, `allm` and `vrr`. `Inputs` borrows one, and
+  `pixel_repetition`, `transfer`, `colorimetry`, `allm`, `vrr` and `audio`. `Inputs` borrows one, and
   `Inputs::with_request` sets it.
 - An HDR transfer function, BT.2020 and ALLM are sent only where the sink permits them; else
   the configuration has SDR, standard colorimetry or no ALLM, and a warning:

@@ -37,19 +37,20 @@
 //! # Audio
 //!
 //! Audio packets travel in the blanking, so the audio decides whether a short blanking
-//! fits. [`FrlAudio`] says what audio to count: none, a bound (`AtMost`, such as the
-//! sink's descriptors: the source may send any of them or none), or what the source may
-//! send (`OneOf`). Loads and descriptors are borrowed slices; nothing is allocated.
-//! [`AudioLoad::from_descriptor`] maps a Short Audio Descriptor to the heaviest load a
-//! source may send for it.
+//! fits. [`FrlAudio`] says what audio to count: none, one load, the heaviest of several, or
+//! the heaviest a sink's descriptors allow. Loads and descriptors are borrowed slices;
+//! nothing is allocated. [`AudioLoad::from_stream`] gives the load of a stream the source
+//! sends, and [`AudioLoad::from_descriptor`] the heaviest a source may send for a Short
+//! Audio Descriptor.
 //!
-//! The negotiation engine counts the sink's descriptors
-//! ([`SinkCapabilities::audio`][crate::SinkCapabilities::audio]) as
-//! [`FrlAudio::Descriptors`], in every build.
+//! Which audio the negotiation engine counts,
+//! [`RuleOptions::frl_audio_load`][crate::RuleOptions::frl_audio_load] says.
 
 use bitflags::bitflags;
-use display_types::cea861::{AudioFormat, AudioSampleRates, HdmiForumFrl, ShortAudioDescriptor};
-use display_types::{ColorBitDepth, ColorFormat, DtdBorderReading, VideoMode};
+use display_types::cea861::{AudioFormat, AudioSampleRates, ShortAudioDescriptor};
+use display_types::{
+    AudioStream, ColorBitDepth, ColorFormat, DtdBorderReading, FrlRate, VideoMode,
+};
 
 use crate::repetition::link_form;
 
@@ -57,6 +58,8 @@ use crate::repetition::link_form;
 const TB_BORROWED_MAX: u32 = 400;
 /// FRL characters per character block.
 const C_FRL_CB: u128 = 510;
+/// The channels of a compressed stream's carrier that goes in High Bit Rate packets.
+const HBR_CHANNELS: u8 = 8;
 
 bitflags! {
     /// Points where the public implementations disagree and neither is visibly wrong.
@@ -85,16 +88,12 @@ bitflags! {
         /// High Bit Rate audio packets come at four times the declared sample rate, or,
         /// when set, at the declared rate. Applies to HBR audio.
         const HBR_RATE = 1 << 4;
-        /// The audio is the input's [`audio`][FrlCapacityInput::audio], or, when set,
-        /// none (Audio Clock Regeneration packets still count). Applies when the input
-        /// has audio.
-        const AUDIO_LOAD = 1 << 5;
         /// A Detailed Timing Descriptor's blanking includes its borders (EDID 1.3, as EDIDs
         /// in practice are read), or, when set, excludes them (EDID 1.4): `h_blank` is
         /// then larger by both borders, at the same pixel clock. Applies when the input has
         /// borders and their reading was not settled
         /// ([`dtd_border_reading`][FrlCapacityInput::dtd_border_reading] is `None`).
-        const DTD_BORDER_READING = 1 << 6;
+        const DTD_BORDER_READING = 1 << 5;
     }
 }
 
@@ -135,6 +134,44 @@ impl AudioLoad {
             sample_rate_hz,
             channels,
         }
+    }
+
+    /// The load of a stream the source sends, at the stream's own channels and rate, which
+    /// are those of the link.
+    ///
+    /// DTS-HD and MLP/Dolby TrueHD with 8 channels travel in High Bit Rate packets, every
+    /// other modelled format, and those two with fewer channels, in Audio Sample Packets:
+    /// Linux's drivers choose High Bit Rate by the channel count (`4dce97c6c265`,
+    /// `sound/hda/codecs/hdmi/hdmi.c:679`–`:681`,
+    /// `drivers/gpu/drm/bridge/synopsys/dw-hdmi-qp.c:174`–`:186`,
+    /// `drivers/gpu/drm/vc4/vc4_hdmi.c:2148`–`:2152`).
+    ///
+    /// A format [`from_descriptor`][Self::from_descriptor] does not model is
+    /// [`AudioMapping::Unmodelled`]; this never gives [`AudioMapping::NoSampleRate`].
+    pub fn from_stream(stream: &AudioStream) -> AudioMapping {
+        let packet_type = match stream.format {
+            AudioFormat::DtsHd | AudioFormat::MlpTrueHd if stream.channels == HBR_CHANNELS => {
+                AudioPacketType::HighBitRate
+            }
+            AudioFormat::Lpcm
+            | AudioFormat::Ac3
+            | AudioFormat::Mpeg1
+            | AudioFormat::Mp3
+            | AudioFormat::Mpeg2Multichannel
+            | AudioFormat::AacLc
+            | AudioFormat::Dts
+            | AudioFormat::Atrac
+            | AudioFormat::WmaPro
+            | AudioFormat::EnhancedAc3
+            | AudioFormat::DtsHd
+            | AudioFormat::MlpTrueHd => AudioPacketType::Sample,
+            other => return AudioMapping::Unmodelled(UnmodelledAudio::Format(other)),
+        };
+        AudioMapping::Load(AudioLoad::new(
+            packet_type,
+            stream.sample_rate_hz,
+            stream.channels,
+        ))
     }
 
     /// The heaviest load a source may send for a Short Audio Descriptor.
@@ -198,20 +235,24 @@ impl AudioLoad {
     }
 }
 
+/// The sample rates a Short Audio Descriptor can state, each with its value in Hz, the
+/// highest first.
+pub(crate) const SAMPLE_RATES: [(AudioSampleRates, u32); 7] = [
+    (AudioSampleRates::HZ_192000, 192_000),
+    (AudioSampleRates::HZ_176400, 176_400),
+    (AudioSampleRates::HZ_96000, 96_000),
+    (AudioSampleRates::HZ_88200, 88_200),
+    (AudioSampleRates::HZ_48000, 48_000),
+    (AudioSampleRates::HZ_44100, 44_100),
+    (AudioSampleRates::HZ_32000, 32_000),
+];
+
 /// The highest sample rate in a descriptor's rate set, in Hz.
-fn highest_rate(rates: AudioSampleRates) -> Option<u32> {
-    [
-        (AudioSampleRates::HZ_192000, 192_000),
-        (AudioSampleRates::HZ_176400, 176_400),
-        (AudioSampleRates::HZ_96000, 96_000),
-        (AudioSampleRates::HZ_88200, 88_200),
-        (AudioSampleRates::HZ_48000, 48_000),
-        (AudioSampleRates::HZ_44100, 44_100),
-        (AudioSampleRates::HZ_32000, 32_000),
-    ]
-    .into_iter()
-    .find(|(flag, _)| rates.contains(*flag))
-    .map(|(_, hz)| hz)
+pub(crate) fn highest_rate(rates: AudioSampleRates) -> Option<u32> {
+    SAMPLE_RATES
+        .into_iter()
+        .find(|(flag, _)| rates.contains(*flag))
+        .map(|(_, hz)| hz)
 }
 
 /// Audio a sink accepts whose packet load no public implementation models; it cannot be
@@ -261,15 +302,13 @@ pub enum FrlAudio<'a> {
     /// No audio. Audio Clock Regeneration packets still count.
     #[default]
     None,
-    /// At most these loads, for example the sink's descriptors: the source may send any
-    /// of them, or none. The [`AUDIO_LOAD`][Assumptions::AUDIO_LOAD] assumption applies.
-    /// An empty slice is no audio.
-    AtMost(&'a [AudioLoad]),
-    /// One of these loads, for example what the source is configured to send. The
-    /// heaviest is counted, and [`AUDIO_LOAD`][Assumptions::AUDIO_LOAD] does not apply.
+    /// This load, for example the stream the source sends.
+    Load(AudioLoad),
+    /// One of these loads, for example what the source may be configured to send. The
+    /// heaviest is counted. An empty slice is no audio.
     OneOf(&'a [AudioLoad]),
-    /// At most what a sink's Short Audio Descriptors allow: counted as
-    /// [`AtMost`][Self::AtMost] over the load [`AudioLoad::from_descriptor`] gives each, with
+    /// The heaviest a sink's Short Audio Descriptors allow: counted as
+    /// [`OneOf`][Self::OneOf] over the load [`AudioLoad::from_descriptor`] gives each, with
     /// [`AudioLoad::BASIC`] where the sink declares basic audio. A descriptor that gives no
     /// load counts for none.
     Descriptors {
@@ -283,14 +322,19 @@ pub enum FrlAudio<'a> {
 impl<'a> FrlAudio<'a> {
     /// The loads, whichever kind; none for [`FrlAudio::None`]. A load can be named twice.
     pub fn loads(&self) -> impl Iterator<Item = AudioLoad> + Clone + use<'a> {
-        let (loads, descriptors, basic): (&[AudioLoad], &[ShortAudioDescriptor], bool) = match *self
-        {
-            FrlAudio::None => (&[], &[], false),
-            FrlAudio::AtMost(loads) | FrlAudio::OneOf(loads) => (loads, &[], false),
+        let (one, loads, descriptors, basic): (
+            Option<AudioLoad>,
+            &[AudioLoad],
+            &[ShortAudioDescriptor],
+            bool,
+        ) = match *self {
+            FrlAudio::None => (None, &[], &[], false),
+            FrlAudio::Load(load) => (Some(load), &[], &[], false),
+            FrlAudio::OneOf(loads) => (None, loads, &[], false),
             FrlAudio::Descriptors {
                 descriptors,
                 basic_audio,
-            } => (&[], descriptors, basic_audio),
+            } => (None, &[], descriptors, basic_audio),
         };
         let mapped = descriptors
             .iter()
@@ -302,12 +346,8 @@ impl<'a> FrlAudio<'a> {
             .then_some(AudioLoad::BASIC)
             .into_iter()
             .chain(mapped)
+            .chain(one)
             .chain(loads.iter().copied())
-    }
-
-    /// Whether the source may also send none of the loads.
-    const fn is_bound(&self) -> bool {
-        matches!(self, FrlAudio::AtMost(_) | FrlAudio::Descriptors { .. })
     }
 }
 
@@ -320,8 +360,6 @@ pub enum FrlUnverified {
     NoBlanking,
     /// The mode has no exact pixel clock ([`VideoMode::pixel_clock_khz`] is `None` or 0).
     NoPixelClock,
-    /// The candidate uses TMDS, not FRL.
-    Tmds,
     /// The FRL rate is one the computation does not know (a rate added after this
     /// release).
     UnknownRate,
@@ -343,7 +381,6 @@ impl core::fmt::Display for FrlUnverified {
         match self {
             Self::NoBlanking => f.write_str("the mode has no horizontal blanking"),
             Self::NoPixelClock => f.write_str("the mode has no exact pixel clock"),
-            Self::Tmds => f.write_str("the candidate uses TMDS"),
             Self::UnknownRate => f.write_str("the FRL rate is unknown to the computation"),
             Self::UnsupportedEncoding => {
                 f.write_str("the colour format is unknown to the computation")
@@ -365,7 +402,7 @@ impl core::fmt::Display for FrlUnverified {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FrlCapacityInput<'a> {
     /// The FRL rate (lanes and Gbps per lane).
-    pub rate: HdmiForumFrl,
+    pub rate: FrlRate,
     /// The pixel clock in kHz.
     pub pixel_clock_khz: u32,
     /// Active pixels per line, borders included: HDMI sends border pixels as video data.
@@ -395,7 +432,7 @@ pub struct FrlCapacityInput<'a> {
 impl<'a> FrlCapacityInput<'a> {
     /// An input with no borders and no audio; `v_active` is 0 until set.
     pub const fn new(
-        rate: HdmiForumFrl,
+        rate: FrlRate,
         pixel_clock_khz: u32,
         h_active: u16,
         h_blank: u16,
@@ -457,21 +494,17 @@ impl<'a> FrlCapacityInput<'a> {
     ///
     /// # Errors
     ///
-    /// [`FrlUnverified::Tmds`] for [`HdmiForumFrl::NotSupported`],
     /// [`FrlUnverified::UnknownRate`] for a rate added after this release,
     /// [`FrlUnverified::NoBlanking`] or [`FrlUnverified::NoPixelClock`] when the mode lacks
     /// them, [`FrlUnverified::UnsupportedEncoding`] for a colour format the computation
     /// does not know.
     pub fn from_mode(
         mode: &VideoMode,
-        rate: HdmiForumFrl,
+        rate: FrlRate,
         encoding: ColorFormat,
         depth: ColorBitDepth,
         audio: FrlAudio<'a>,
     ) -> Result<Self, FrlUnverified> {
-        if rate == HdmiForumFrl::NotSupported {
-            return Err(FrlUnverified::Tmds);
-        }
         if lanes_and_gbps(rate).is_none() {
             return Err(FrlUnverified::UnknownRate);
         }
@@ -508,11 +541,7 @@ impl<'a> FrlCapacityInput<'a> {
         let mut a = Assumptions::CHARS_PER_LINE_ROUNDING
             .union(Assumptions::MARGIN_TOLERANCE)
             .union(Assumptions::OVERHEAD_TRUNCATION);
-        let mut loads = self.audio.loads().peekable();
-        if self.audio.is_bound() && loads.peek().is_some() {
-            a |= Assumptions::AUDIO_LOAD;
-        }
-        for load in loads {
+        for load in self.audio.loads() {
             match load.packet_type {
                 AudioPacketType::Sample
                     if load.channels > 2 && self.v_active != 0 && self.v_active <= 576 =>
@@ -749,8 +778,8 @@ impl FrlCapacityReport {
 ///
 /// # Panics
 ///
-/// When `rate` is not a known FRL rate (it is [`HdmiForumFrl::NotSupported`], or a rate
-/// added after this release), the pixel clock is 0, or the colour format is not one the
+/// When `rate` is not a known FRL rate (a rate added after this release), the pixel clock
+/// is 0, or the colour format is not one the
 /// computation knows (RGB, YCbCr 4:4:4, 4:2:2, 4:2:0). [`FrlCapacityInput::from_mode`]
 /// rules out all three.
 pub fn frl_capacity(input: &FrlCapacityInput<'_>) -> FrlCapacityReport {
@@ -769,7 +798,7 @@ pub fn frl_capacity(input: &FrlCapacityInput<'_>) -> FrlCapacityReport {
     let applicable = input.applicable_assumptions();
     let mask = applicable.bits();
 
-    let mut passes = [false; 128];
+    let mut passes = [false; 64];
     let mut strict: Option<FrlEvaluation> = None;
     let mut permissive: Option<FrlEvaluation> = None;
     // Every subset of `mask`, including the empty one.
@@ -843,15 +872,15 @@ fn known_encoding(encoding: ColorFormat) -> bool {
     )
 }
 
-/// Lanes and Gbps per lane for an FRL rate; `None` for TMDS and unknown rates.
-fn lanes_and_gbps(rate: HdmiForumFrl) -> Option<(u128, u128)> {
+/// Lanes and Gbps per lane for an FRL rate; `None` for unknown rates.
+fn lanes_and_gbps(rate: FrlRate) -> Option<(u128, u128)> {
     match rate {
-        HdmiForumFrl::Rate3Gbps3Lanes => Some((3, 3)),
-        HdmiForumFrl::Rate6Gbps3Lanes => Some((3, 6)),
-        HdmiForumFrl::Rate6Gbps4Lanes => Some((4, 6)),
-        HdmiForumFrl::Rate8Gbps4Lanes => Some((4, 8)),
-        HdmiForumFrl::Rate10Gbps4Lanes => Some((4, 10)),
-        HdmiForumFrl::Rate12Gbps4Lanes => Some((4, 12)),
+        FrlRate::Rate3Gbps3Lanes => Some((3, 3)),
+        FrlRate::Rate6Gbps3Lanes => Some((3, 6)),
+        FrlRate::Rate6Gbps4Lanes => Some((4, 6)),
+        FrlRate::Rate8Gbps4Lanes => Some((4, 8)),
+        FrlRate::Rate10Gbps4Lanes => Some((4, 10)),
+        FrlRate::Rate12Gbps4Lanes => Some((4, 12)),
         _ => None,
     }
 }
@@ -915,12 +944,8 @@ fn evaluate(input: &FrlCapacityInput<'_>, alt: Assumptions) -> FrlEvaluation {
     // Audio: packets per second (ap per sample, plus two ACR packets' worth of 1500/s) at
     // +1000 ppm, over the line, for the heaviest load under these readings. `load4` is
     // four times the audio packets per second.
-    let counted = if input.audio.is_bound() && alt.contains(Assumptions::AUDIO_LOAD) {
-        FrlAudio::None
-    } else {
-        input.audio
-    };
-    let load4 = counted
+    let load4 = input
+        .audio
         .loads()
         .map(|a| {
             let rate = u128::from(a.sample_rate_hz);

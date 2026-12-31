@@ -7,13 +7,13 @@ use display_types::cea861::vic_to_mode;
 // above. That transcription also agreed with this module field by field on 3000 random
 // inputs (2026-10-25).
 
-const R3: HdmiForumFrl = HdmiForumFrl::Rate3Gbps3Lanes;
-const R6_3: HdmiForumFrl = HdmiForumFrl::Rate6Gbps3Lanes;
-const R6_4: HdmiForumFrl = HdmiForumFrl::Rate6Gbps4Lanes;
-const R12: HdmiForumFrl = HdmiForumFrl::Rate12Gbps4Lanes;
+const R3: FrlRate = FrlRate::Rate3Gbps3Lanes;
+const R6_3: FrlRate = FrlRate::Rate6Gbps3Lanes;
+const R6_4: FrlRate = FrlRate::Rate6Gbps4Lanes;
+const R12: FrlRate = FrlRate::Rate12Gbps4Lanes;
 
 fn rgb(
-    rate: HdmiForumFrl,
+    rate: FrlRate,
     p_khz: u32,
     ha: u16,
     hb: u16,
@@ -26,7 +26,7 @@ const EIGHT_192K: AudioLoad = AudioLoad::new(AudioPacketType::Sample, 192_000, 8
 const HBR_192K: AudioLoad = AudioLoad::new(AudioPacketType::HighBitRate, 192_000, 8);
 
 /// 3840×2160 @ 60 Hz (VIC 97: 594 MHz, h_blank 560), RGB 12-bit: the walkthrough mode.
-fn vic97_rgb12(rate: HdmiForumFrl) -> FrlCapacityReport {
+fn vic97_rgb12(rate: FrlRate) -> FrlCapacityReport {
     frl_capacity(&rgb(rate, 594_000, 3840, 560, ColorBitDepth::Depth12))
 }
 
@@ -65,17 +65,13 @@ fn walkthrough_mode_across_rates() {
     assert_eq!(r.strict.margin.ppm(), 81_177);
     assert!(r.deciding.is_empty());
 
-    for rate in [
-        HdmiForumFrl::Rate8Gbps4Lanes,
-        HdmiForumFrl::Rate10Gbps4Lanes,
-        R12,
-    ] {
+    for rate in [FrlRate::Rate8Gbps4Lanes, FrlRate::Rate10Gbps4Lanes, R12] {
         assert_eq!(vic97_rgb12(rate).verdict(), FrlVerdict::Fits, "{rate:?}");
     }
 }
 
 /// 3840×2160 @ 120 Hz (VIC 118: 1188 MHz, h_blank 560), no audio.
-fn vic118(rate: HdmiForumFrl, encoding: ColorFormat, depth: ColorBitDepth) -> FrlCapacityReport {
+fn vic118(rate: FrlRate, encoding: ColorFormat, depth: ColorBitDepth) -> FrlCapacityReport {
     frl_capacity(&FrlCapacityInput::new(
         rate, 1_188_000, 3840, 560, encoding, depth,
     ))
@@ -147,7 +143,7 @@ fn ycbcr422_is_24_bits_at_any_depth() {
     // 8 Gbps × 4: 6549 characters per line, 116 tribytes borrowed, margin
     // 18578447/239038500 ≈ +0.0777.
     for depth in [ColorBitDepth::Depth8, ColorBitDepth::Depth12] {
-        let r = vic118(HdmiForumFrl::Rate8Gbps4Lanes, ColorFormat::YCbCr422, depth);
+        let r = vic118(FrlRate::Rate8Gbps4Lanes, ColorFormat::YCbCr422, depth);
         assert_eq!(r.verdict(), FrlVerdict::Fits, "{depth:?}");
         assert_eq!(r.strict.chars_per_line, 6549);
         assert_eq!(r.strict.tribytes_active, 3840);
@@ -214,16 +210,17 @@ fn audio_blanking_boundary() {
     let input = |hb| {
         rgb(R12, 533_250, 3840, hb, ColorBitDepth::Depth8)
             .with_v_active(2160)
-            .with_audio(FrlAudio::AtMost(&[EIGHT_192K]))
+            .with_audio(FrlAudio::Load(EIGHT_192K))
     };
     let r = frl_capacity(&input(96));
     assert_eq!(r.verdict(), FrlVerdict::Fits);
     assert_eq!(r.strict.audio_packets_per_line, 2);
 
-    // One short: fails with the audio, fits without it (ACR packets only: 64).
+    // One short: fails with the audio, under every reading; fits without it (ACR packets
+    // only: 64).
     let r = frl_capacity(&input(95));
-    assert_eq!(r.verdict(), FrlVerdict::Marginal);
-    assert_eq!(r.deciding, Assumptions::AUDIO_LOAD);
+    assert_eq!(r.verdict(), FrlVerdict::Exceeded);
+    assert_eq!(r.deciding, Assumptions::empty());
     assert_eq!(
         r.strict.result,
         Err(FrlShortfall::AudioBlanking {
@@ -231,6 +228,8 @@ fn audio_blanking_boundary() {
             available: 95
         })
     );
+    let r = frl_capacity(&input(95).with_audio(FrlAudio::None));
+    assert_eq!(r.verdict(), FrlVerdict::Fits);
     assert_eq!(r.permissive.audio_packets_per_line, 1);
 }
 
@@ -268,12 +267,12 @@ fn chars_per_line_rounding_decides_with_the_margin_readings() {
 }
 
 #[test]
-fn sd_layout_decides_with_the_audio_load() {
+fn sd_layout_alone_decides() {
     // 720×576, 100 blanking tribytes, 8 channels at 192 kHz: layout 1 needs 224, layout 0
-    // fits; no audio fits too, so the audio load decides as well.
+    // fits.
     let input = rgb(R3, 27_000, 720, 100, ColorBitDepth::Depth8)
         .with_v_active(576)
-        .with_audio(FrlAudio::AtMost(&[EIGHT_192K]));
+        .with_audio(FrlAudio::Load(EIGHT_192K));
     assert!(
         input
             .applicable_assumptions()
@@ -281,10 +280,7 @@ fn sd_layout_decides_with_the_audio_load() {
     );
     let r = frl_capacity(&input);
     assert_eq!(r.verdict(), FrlVerdict::Marginal);
-    assert_eq!(
-        r.deciding,
-        Assumptions::AUDIO_LAYOUT_SD_LINES | Assumptions::AUDIO_LOAD
-    );
+    assert_eq!(r.deciding, Assumptions::AUDIO_LAYOUT_SD_LINES);
     assert_eq!(
         r.strict.result,
         Err(FrlShortfall::AudioBlanking {
@@ -295,14 +291,14 @@ fn sd_layout_decides_with_the_audio_load() {
 }
 
 #[test]
-fn hbr_rate_decides_with_the_audio_load() {
+fn hbr_rate_alone_decides() {
     // HBR at 4 × 192 kHz needs 224 blanking tribytes; at 192 kHz it fits in 96.
     let input = rgb(R12, 533_250, 3840, 96, ColorBitDepth::Depth8)
         .with_v_active(2160)
-        .with_audio(FrlAudio::AtMost(&[HBR_192K]));
+        .with_audio(FrlAudio::Load(HBR_192K));
     let r = frl_capacity(&input);
     assert_eq!(r.verdict(), FrlVerdict::Marginal);
-    assert_eq!(r.deciding, Assumptions::HBR_RATE | Assumptions::AUDIO_LOAD);
+    assert_eq!(r.deciding, Assumptions::HBR_RATE);
     assert_eq!(
         r.strict.result,
         Err(FrlShortfall::AudioBlanking {
@@ -349,9 +345,9 @@ fn applicable_assumptions() {
     assert_eq!(base.applicable_assumptions(), always);
     // Multichannel audio with the line count unknown: layout 1, no SD assumption.
     assert_eq!(
-        base.with_audio(FrlAudio::AtMost(&[EIGHT_192K]))
+        base.with_audio(FrlAudio::Load(EIGHT_192K))
             .applicable_assumptions(),
-        always | Assumptions::AUDIO_LOAD
+        always
     );
     assert_eq!(
         base.with_h_border(8).applicable_assumptions(),
@@ -376,7 +372,7 @@ fn interlaced_input(height: u16, v_border: u8) -> FrlCapacityInput<'static> {
         R3,
         ColorFormat::Rgb444,
         ColorBitDepth::Depth8,
-        FrlAudio::AtMost(&[EIGHT_192K]),
+        FrlAudio::Load(EIGHT_192K),
     )
     .unwrap()
 }
@@ -398,7 +394,7 @@ fn a_576i_mode_takes_the_sd_audio_layout_and_1080i_does_not() {
         R6_4,
         ColorFormat::Rgb444,
         ColorBitDepth::Depth8,
-        FrlAudio::AtMost(&[EIGHT_192K]),
+        FrlAudio::Load(EIGHT_192K),
     )
     .unwrap();
     assert_eq!(input.v_active, 1080);
@@ -482,10 +478,6 @@ fn from_mode() {
             FrlAudio::None,
         )
     };
-    assert_eq!(
-        try_mode(&mode, HdmiForumFrl::NotSupported),
-        Err(FrlUnverified::Tmds)
-    );
     let mut no_blank = mode.clone();
     no_blank.h_blank = None;
     assert_eq!(try_mode(&no_blank, R6_4), Err(FrlUnverified::NoBlanking));
@@ -531,21 +523,61 @@ fn heaviest_load_is_taken_per_reading() {
 #[test]
 fn audio_kinds() {
     let base = rgb(R12, 594_000, 3840, 560, ColorBitDepth::Depth8);
-    // What the source may send: counted, no AUDIO_LOAD assumption.
-    let one_of = base.with_audio(FrlAudio::OneOf(&[EIGHT_192K]));
-    assert!(
-        !one_of
-            .applicable_assumptions()
-            .contains(Assumptions::AUDIO_LOAD)
+    let one = base.with_audio(FrlAudio::Load(EIGHT_192K));
+    assert_eq!(frl_capacity(&one).permissive.audio_packets_per_line, 2);
+    assert_eq!(
+        frl_capacity(&one),
+        frl_capacity(&base.with_audio(FrlAudio::OneOf(&[EIGHT_192K])))
     );
-    assert_eq!(frl_capacity(&one_of).permissive.audio_packets_per_line, 2);
-    // An empty bound is no audio.
-    let empty = base.with_audio(FrlAudio::AtMost(&[]));
+    assert!(FrlAudio::Load(EIGHT_192K).loads().eq([EIGHT_192K]));
+    // No loads are no audio.
+    let empty = base.with_audio(FrlAudio::OneOf(&[]));
     assert_eq!(
         empty.applicable_assumptions(),
         base.applicable_assumptions()
     );
     assert_eq!(frl_capacity(&empty), frl_capacity(&base));
+}
+
+/// A stream is counted at its own channels and rate; DTS-HD and MLP on 8 channels in High
+/// Bit Rate packets, everything else modelled in sample packets.
+#[test]
+fn stream_mapping() {
+    use AudioPacketType::{HighBitRate, Sample};
+    use display_types::cea861::AudioFormat as F;
+
+    let modelled = [
+        (F::Lpcm, Sample),
+        (F::Ac3, Sample),
+        (F::Mpeg1, Sample),
+        (F::Mp3, Sample),
+        (F::Mpeg2Multichannel, Sample),
+        (F::AacLc, Sample),
+        (F::Dts, Sample),
+        (F::Atrac, Sample),
+        (F::WmaPro, Sample),
+        (F::EnhancedAc3, Sample),
+        (F::DtsHd, HighBitRate),
+        (F::MlpTrueHd, HighBitRate),
+    ];
+    for (format, at_eight) in modelled {
+        for (channels, packet_type) in [(2, Sample), (7, Sample), (8, at_eight)] {
+            assert_eq!(
+                AudioLoad::from_stream(&AudioStream::new(format, channels, 192_000)),
+                AudioMapping::Load(AudioLoad::new(packet_type, 192_000, channels)),
+                "{format:?} {channels}"
+            );
+        }
+    }
+    for format in [F::OneBitAudio, F::Dst, F::Extended(13), F::Reserved(0)] {
+        for channels in [2, 8] {
+            assert_eq!(
+                AudioLoad::from_stream(&AudioStream::new(format, channels, 48_000)),
+                AudioMapping::Unmodelled(UnmodelledAudio::Format(format)),
+                "{format:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -630,7 +662,7 @@ fn a_repeated_mode_is_taken_at_the_width_the_link_carries() {
     mode.v_blank = Some(22);
     let input = FrlCapacityInput::from_mode(
         &mode,
-        HdmiForumFrl::Rate3Gbps3Lanes,
+        FrlRate::Rate3Gbps3Lanes,
         ColorFormat::Rgb444,
         ColorBitDepth::Depth8,
         FrlAudio::None,
@@ -642,9 +674,9 @@ fn a_repeated_mode_is_taken_at_the_width_the_link_carries() {
     );
 }
 
-/// Descriptors count as the bound over their loads does.
+/// Descriptors count as their heaviest load does.
 #[test]
-fn descriptors_are_counted_as_a_bound_over_their_loads() {
+fn descriptors_are_counted_as_their_heaviest_load() {
     use display_types::cea861::{AudioFormat, AudioFormatInfo};
 
     let sad = |format, channels, rates| {
@@ -668,7 +700,7 @@ fn descriptors_are_counted_as_a_bound_over_their_loads() {
     let report = |audio| {
         let input = FrlCapacityInput::from_mode(
             &mode,
-            HdmiForumFrl::Rate12Gbps4Lanes,
+            FrlRate::Rate12Gbps4Lanes,
             ColorFormat::Rgb444,
             ColorBitDepth::Depth8,
             audio,
@@ -677,15 +709,13 @@ fn descriptors_are_counted_as_a_bound_over_their_loads() {
         (input.applicable_assumptions(), frl_capacity(&input))
     };
     let (assumptions, bounded) = report(of(false));
-    assert!(assumptions.contains(Assumptions::AUDIO_LOAD));
-    let (at_most_assumptions, at_most) = report(FrlAudio::AtMost(&[EIGHT_192K]));
-    assert_eq!(assumptions, at_most_assumptions);
-    assert_eq!(bounded.strict, at_most.strict);
-    assert_eq!(bounded.deciding, at_most.deciding);
-    // No load, no assumption about it.
+    let (one_assumptions, one) = report(FrlAudio::Load(EIGHT_192K));
+    assert_eq!(assumptions, one_assumptions);
+    assert_eq!(bounded, one);
+    // A descriptor without a load counts for none.
     let none = FrlAudio::Descriptors {
         descriptors: &descriptors[..1],
         basic_audio: false,
     };
-    assert!(!report(none).0.contains(Assumptions::AUDIO_LOAD));
+    assert_eq!(report(none), report(FrlAudio::None));
 }

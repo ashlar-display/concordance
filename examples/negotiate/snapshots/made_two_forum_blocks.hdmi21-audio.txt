@@ -1,0 +1,77 @@
+conversion warnings:
+
+rejections by first rule:
+color_encoding 24
+frl_capacity 2
+
+best_quality: 22
+2560x1440p 59.951 241500 rgb 8 tmds full [dtd:0:0] ! audio-not-declared not-declared
+1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [svd:1:0:v16] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 rgb 8 tmds limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 rgb 8 frl6x3 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 rgb 8 frl6x4 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 10 tmds limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 10 frl6x3 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 10 frl6x4 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 8 tmds limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 8 frl3x3 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 8 frl6x3 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 8 frl6x4 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 30.000 297000 rgb 8 tmds limited aspect=16:9 [svd:1:1:v95] ! audio-not-declared not-declared
+3840x2160p 30.000 297000 rgb 8 frl3x3 limited aspect=16:9 [svd:1:1:v95] ! audio-not-declared not-declared
+3840x2160p 30.000 297000 rgb 8 frl6x3 limited aspect=16:9 [svd:1:1:v95] ! audio-not-declared not-declared
+3840x2160p 30.000 297000 rgb 8 frl6x4 limited aspect=16:9 [svd:1:1:v95] ! audio-not-declared not-declared
+2560x1440p 59.951 241500 rgb 8 frl3x3 full [dtd:0:0] ! frl-marginal 3x3 audio-blanking 320>160 by hbr-rate ! audio-not-declared not-declared
+2560x1440p 59.951 241500 rgb 8 frl6x3 full [dtd:0:0] ! frl-marginal 6x3 audio-blanking 320>160 by hbr-rate ! audio-not-declared not-declared
+2560x1440p 59.951 241500 rgb 8 frl6x4 full [dtd:0:0] ! frl-marginal 6x4 audio-blanking 320>160 by hbr-rate ! audio-not-declared not-declared
+1920x1080p 60.000 148500 rgb 8 frl3x3 limited aspect=16:9 [svd:1:0:v16] ! frl-marginal 3x3 audio-blanking 416>280 by hbr-rate ! audio-not-declared not-declared
+1920x1080p 60.000 148500 rgb 8 frl6x3 limited aspect=16:9 [svd:1:0:v16] ! frl-marginal 6x3 audio-blanking 416>280 by hbr-rate ! audio-not-declared not-declared
+1920x1080p 60.000 148500 rgb 8 frl6x4 limited aspect=16:9 [svd:1:0:v16] ! frl-marginal 6x4 audio-blanking 416>280 by hbr-rate ! audio-not-declared not-declared
+
+best_performance: 22
+2560x1440p 59.951 241500 rgb 8 tmds full [dtd:0:0] ! audio-not-declared not-declared
+1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [svd:1:0:v16] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 10 tmds limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 10 frl6x3 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 10 frl6x4 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 rgb 8 tmds limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 rgb 8 frl6x3 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 rgb 8 frl6x4 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 8 tmds limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 8 frl3x3 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 8 frl6x3 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 8 frl6x4 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 30.000 297000 rgb 8 tmds limited aspect=16:9 [svd:1:1:v95] ! audio-not-declared not-declared
+3840x2160p 30.000 297000 rgb 8 frl3x3 limited aspect=16:9 [svd:1:1:v95] ! audio-not-declared not-declared
+3840x2160p 30.000 297000 rgb 8 frl6x3 limited aspect=16:9 [svd:1:1:v95] ! audio-not-declared not-declared
+3840x2160p 30.000 297000 rgb 8 frl6x4 limited aspect=16:9 [svd:1:1:v95] ! audio-not-declared not-declared
+2560x1440p 59.951 241500 rgb 8 frl3x3 full [dtd:0:0] ! frl-marginal 3x3 audio-blanking 320>160 by hbr-rate ! audio-not-declared not-declared
+2560x1440p 59.951 241500 rgb 8 frl6x3 full [dtd:0:0] ! frl-marginal 6x3 audio-blanking 320>160 by hbr-rate ! audio-not-declared not-declared
+2560x1440p 59.951 241500 rgb 8 frl6x4 full [dtd:0:0] ! frl-marginal 6x4 audio-blanking 320>160 by hbr-rate ! audio-not-declared not-declared
+1920x1080p 60.000 148500 rgb 8 frl3x3 limited aspect=16:9 [svd:1:0:v16] ! frl-marginal 3x3 audio-blanking 416>280 by hbr-rate ! audio-not-declared not-declared
+1920x1080p 60.000 148500 rgb 8 frl6x3 limited aspect=16:9 [svd:1:0:v16] ! frl-marginal 6x3 audio-blanking 416>280 by hbr-rate ! audio-not-declared not-declared
+1920x1080p 60.000 148500 rgb 8 frl6x4 limited aspect=16:9 [svd:1:0:v16] ! frl-marginal 6x4 audio-blanking 416>280 by hbr-rate ! audio-not-declared not-declared
+
+power_saving: 22
+2560x1440p 59.951 241500 rgb 8 tmds full [dtd:0:0] ! audio-not-declared not-declared
+1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [svd:1:0:v16] ! audio-not-declared not-declared
+3840x2160p 30.000 297000 rgb 8 tmds limited aspect=16:9 [svd:1:1:v95] ! audio-not-declared not-declared
+3840x2160p 30.000 297000 rgb 8 frl3x3 limited aspect=16:9 [svd:1:1:v95] ! audio-not-declared not-declared
+3840x2160p 30.000 297000 rgb 8 frl6x3 limited aspect=16:9 [svd:1:1:v95] ! audio-not-declared not-declared
+3840x2160p 30.000 297000 rgb 8 frl6x4 limited aspect=16:9 [svd:1:1:v95] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 8 tmds limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 8 frl3x3 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 8 frl6x3 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 8 frl6x4 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 rgb 8 tmds limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 rgb 8 frl6x3 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 rgb 8 frl6x4 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 10 tmds limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 10 frl6x3 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+3840x2160p 60.000 594000 ycc420 10 frl6x4 limited aspect=16:9 [svd:1:2:v97] ! audio-not-declared not-declared
+2560x1440p 59.951 241500 rgb 8 frl3x3 full [dtd:0:0] ! frl-marginal 3x3 audio-blanking 320>160 by hbr-rate ! audio-not-declared not-declared
+2560x1440p 59.951 241500 rgb 8 frl6x3 full [dtd:0:0] ! frl-marginal 6x3 audio-blanking 320>160 by hbr-rate ! audio-not-declared not-declared
+2560x1440p 59.951 241500 rgb 8 frl6x4 full [dtd:0:0] ! frl-marginal 6x4 audio-blanking 320>160 by hbr-rate ! audio-not-declared not-declared
+1920x1080p 60.000 148500 rgb 8 frl3x3 limited aspect=16:9 [svd:1:0:v16] ! frl-marginal 3x3 audio-blanking 416>280 by hbr-rate ! audio-not-declared not-declared
+1920x1080p 60.000 148500 rgb 8 frl6x3 limited aspect=16:9 [svd:1:0:v16] ! frl-marginal 6x3 audio-blanking 416>280 by hbr-rate ! audio-not-declared not-declared
+1920x1080p 60.000 148500 rgb 8 frl6x4 limited aspect=16:9 [svd:1:0:v16] ! frl-marginal 6x4 audio-blanking 416>280 by hbr-rate ! audio-not-declared not-declared
