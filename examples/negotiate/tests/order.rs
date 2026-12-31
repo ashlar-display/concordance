@@ -104,18 +104,22 @@ fn each_list_is_in_the_order_of_a_total_preorder() {
     for edid in edids() {
         with_sink(&edid, |sink| {
             for (name, source, request) in &sources {
+                let inputs = Inputs::new(sink, source, &cable).with_request(request);
+                // The order does not change which configurations are accepted, so one
+                // negotiation tells the length of the list under every policy.
+                let length = NegotiatorBuilder::default().negotiate(inputs).len();
+                if length > LONGEST {
+                    continue;
+                }
                 for preset in PRESETS {
                     for fidelity_order in [FidelityOrder::Desktop, FidelityOrder::DepthFirst] {
                         let mut policy = preset;
                         policy.fidelity_order = fidelity_order;
                         policy.prefer_vrr = request.vrr;
-                        let inputs = Inputs::new(sink, source, &cable).with_request(request);
                         let list = NegotiatorBuilder::default()
                             .with_policy(policy)
                             .negotiate(inputs);
-                        if list.len() > LONGEST {
-                            continue;
-                        }
+                        assert_eq!(list.len(), length);
                         compared += 1;
                         let context = RankingContext::new(
                             &policy,
