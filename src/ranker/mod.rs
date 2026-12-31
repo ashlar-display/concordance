@@ -16,6 +16,7 @@ use display_types::{ColorFormat, Eotf, LinkMode, ResolvedDisplayConfig, VideoMod
 #[cfg(any(feature = "alloc", feature = "std"))]
 use crate::diagnostic::ConfigWarning;
 use crate::diagnostic::RankFacts;
+use crate::frl::bits_per_pixel;
 #[cfg(any(feature = "alloc", feature = "std"))]
 use crate::output::config::NegotiatedConfig;
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -391,6 +392,10 @@ impl ConfigRanker for DefaultRanker {
         // Not below the floor first: false sorts before true.
         let floor = below_floor(a.config, policy).cmp(&below_floor(b.config, policy));
 
+        // Fewer bits on the link first.
+        let bits = |c: &ResolvedDisplayConfig| bits_per_pixel(c.color_encoding, c.bit_depth);
+        let bandwidth = bits(a.config).cmp(&bits(b.config));
+
         let dimension = if policy.prefer_color_fidelity {
             match policy.fidelity_order {
                 FidelityOrder::Desktop => progressive
@@ -405,19 +410,20 @@ impl ConfigRanker for DefaultRanker {
                 FidelityOrder::Desktop => refresh
                     .then(progressive)
                     .then(floor)
-                    .then(depth)
-                    .then(format),
+                    .then(format)
+                    .then(depth),
                 FidelityOrder::DepthFirst => refresh.then(depth).then(format),
             }
         } else {
-            // Power saving: lower refresh rate, lower bit depth, and simpler format are
-            // preferred.
+            // Power saving: lower refresh rate first. The desktop order then takes what
+            // needs the fewest bits, and of two that need the same, the less converted.
             match policy.fidelity_order {
                 FidelityOrder::Desktop => refresh
                     .reverse()
                     .then(floor)
-                    .then(depth.reverse())
-                    .then(format.reverse()),
+                    .then(bandwidth)
+                    .then(format)
+                    .then(depth.reverse()),
                 FidelityOrder::DepthFirst => refresh
                     .reverse()
                     .then(depth.reverse())

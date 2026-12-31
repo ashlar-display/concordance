@@ -2670,3 +2670,59 @@ fn compressed_native(depth: ColorBitDepth) -> NegotiatedConfig<Warning> {
     config.resolved.link = link(HdmiForumFrl::Rate12Gbps4Lanes, true);
     config
 }
+
+// ── colour under the desktop order ────────────────────────────────────────
+
+#[test]
+fn high_refresh_takes_fuller_color_before_more_depth() {
+    use ColorBitDepth::{Depth10, Depth12};
+    let rgb = picture(60, ColorFormat::Rgb444, Depth10);
+    let subsampled = picture(60, ColorFormat::YCbCr422, Depth12);
+    let desktop = NegotiationPolicy::BEST_PERFORMANCE;
+    assert_eq!(order_of(&rgb, &subsampled, &desktop), Ordering::Less);
+    let depth_first = NegotiationPolicy {
+        fidelity_order: FidelityOrder::DepthFirst,
+        ..desktop
+    };
+    assert_eq!(order_of(&subsampled, &rgb, &depth_first), Ordering::Less);
+    // In one encoding the deeper one still leads.
+    let deeper = picture(60, ColorFormat::Rgb444, Depth12);
+    assert_eq!(order_of(&deeper, &rgb, &desktop), Ordering::Less);
+}
+
+/// Each entry takes no more bits on the link than the next: 4:2:0 at 8 bits 12 and at 10
+/// bits 15, RGB and 4:4:4 at 8 bits 24, as 4:2:2 at any depth, and RGB at 10 bits 30.
+#[test]
+fn power_saving_takes_the_fewest_bits_and_then_the_fuller_color() {
+    use ColorBitDepth::{Depth8, Depth10, Depth12};
+    use ColorFormat::{Rgb444, YCbCr420, YCbCr422, YCbCr444};
+    let in_order = [
+        picture(60, YCbCr420, Depth8),
+        picture(60, YCbCr420, Depth10),
+        picture(60, Rgb444, Depth8),
+        picture(60, YCbCr444, Depth8),
+        picture(60, YCbCr422, Depth8),
+        picture(60, YCbCr422, Depth10),
+        picture(60, YCbCr422, Depth12),
+        picture(60, Rgb444, Depth10),
+    ];
+    let policy = NegotiationPolicy::POWER_SAVING;
+    for pair in in_order.windows(2) {
+        assert_eq!(
+            order_of(&pair[0], &pair[1], &policy),
+            Ordering::Less,
+            "{:?} and {:?}",
+            pair[0].resolved,
+            pair[1].resolved
+        );
+    }
+    // Earlier releases' order takes the shallower one, then the simpler format.
+    let depth_first = NegotiationPolicy {
+        fidelity_order: FidelityOrder::DepthFirst,
+        ..policy
+    };
+    assert_eq!(
+        order_of(&in_order[4], &in_order[2], &depth_first),
+        Ordering::Less
+    );
+}

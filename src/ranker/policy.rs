@@ -18,9 +18,13 @@ const HDR_DEPTH_FLOOR: u8 = 10;
 /// | `prefer_color_fidelity` | `prefer_high_refresh` | Ranking mode |
 /// |:-----------------------:|:---------------------:|--------------|
 /// | `true`                  | `false`               | **Color fidelity** — as [`fidelity_order`] says |
-/// | `false`                 | `true`                | **High refresh** — refresh rate → progressive → bit depth → color format (descending) |
+/// | `false`                 | `true`                | **High refresh** — refresh rate → progressive → color format → bit depth (descending) |
 /// | `true`                  | `true`                | **Color fidelity** — same as color-fidelity mode; fidelity takes precedence |
-/// | `false`                 | `false`               | **Power saving** — all three criteria reversed (ascending), minimising bandwidth |
+/// | `false`                 | `false`               | **Power saving** — lower refresh rate, then fewer bits per pixel on the link, then color format, then lower depth |
+///
+/// The orders above are those of [`FidelityOrder::Desktop`], without the depth floor (see
+/// [`hdr_depth_floor`][NegotiationPolicy::hdr_depth_floor]); [`FidelityOrder`] gives those of
+/// `DepthFirst`.
 ///
 /// [`prefer_color_fidelity`]: NegotiationPolicy::prefer_color_fidelity
 /// [`prefer_high_refresh`]: NegotiationPolicy::prefer_high_refresh
@@ -41,7 +45,7 @@ pub struct NegotiationPolicy {
     ///
     /// When both `prefer_color_fidelity` and `prefer_high_refresh` are `true`, color
     /// fidelity takes precedence. When both are `false`, the ranker enters power-saving
-    /// mode and reverses all three criteria to minimise bandwidth.
+    /// mode, which minimises bandwidth.
     pub prefer_high_refresh: bool,
 
     /// Where a compressed configuration stands beside an uncompressed one.
@@ -141,13 +145,18 @@ pub enum DscOrder {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FidelityOrder {
-    /// Progressive, color format, refresh rate, bit depth: full color before a deeper
-    /// subsampled one, and a faster RGB 8-bit before a slower RGB 12-bit.
+    /// Full color before a deeper subsampled one, once the depth is at its floor or above,
+    /// and a faster RGB 8-bit before a slower RGB 12-bit. Color fidelity: progressive, color
+    /// format, refresh rate, bit depth. High refresh: refresh rate, progressive, color
+    /// format, bit depth. Power saving: lower refresh rate, fewer bits per pixel on the
+    /// link, color format.
     #[default]
     Desktop,
     /// Bit depth, color format, refresh rate, the order of earlier releases. It also keeps
-    /// their place for progressive in the high-refresh mode: after bit depth and color
-    /// format, not right after the refresh rate.
+    /// their place for progressive in the high-refresh mode (after bit depth and color
+    /// format, not right after the refresh rate), their high refresh order (refresh rate,
+    /// bit depth, color format) and their power saving order (lower refresh rate, lower bit
+    /// depth, simpler color format).
     DepthFirst,
 }
 

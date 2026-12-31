@@ -845,11 +845,19 @@ which sub-criteria are applied and in what order, and `fidelity_order` which ord
 | Flags | `FidelityOrder::Desktop` (default) | `FidelityOrder::DepthFirst` |
 |---|---|---|
 | `prefer_color_fidelity` | progressive, depth floor, color format, refresh rate, bit depth | bit depth, color format, refresh rate |
-| `prefer_high_refresh` only | refresh rate, progressive, depth floor, bit depth, color format | refresh rate, bit depth, color format |
-| neither (power saving) | lower refresh rate, depth floor, lower bit depth, simpler color format | lower refresh rate, lower bit depth, simpler color format |
+| `prefer_high_refresh` only | refresh rate, progressive, depth floor, color format, bit depth | refresh rate, bit depth, color format |
+| neither (power saving) | lower refresh rate, depth floor, fewer bits per pixel on the link, color format, lower bit depth | lower refresh rate, lower bit depth, simpler color format |
 
 The first two rows are descending. Power saving prefers lower bandwidth and power draw, so it
-is ascending but for the floor.
+takes the lower refresh rate and, under `DepthFirst`, the lower depth and simpler format.
+
+**Under `Desktop`, color as sources weigh it.** Once a depth is at its floor or above, full
+color comes before more depth in high refresh too. Power saving takes the fewest bits per
+pixel on the link, counted without compression as the FRL capacity model counts them:
+`3 × bpc` for RGB and YCbCr 4:4:4, 24 for 4:2:2 at every depth, `3 × bpc / 2` for 4:2:0. So
+4:2:0 at 8 bits (12) stays first, and 4:2:2 (24) is taken neither for its lower chroma nor
+ahead of RGB at 8 bits, which takes as many and is converted less; of two that take as many,
+the higher color format quality comes first, then the lower depth.
 
 **Depth floor.** The floor is `hdr_depth_floor` bits per component (10 in every preset) for a
 configuration with an HDR transfer function, and 8 for SDR. A configuration below its floor
@@ -864,8 +872,9 @@ DepthFirst` and `prefer_preferred_refresh = false`.
 
 **Color format quality.** Ranked 3 → 0: `Rgb444` (3), `YCbCr444` (2), `YCbCr422` (1),
 `YCbCr420` (0). RGB ranks above YCbCr444 at the same chroma resolution because it requires
-no color-space conversion at the sink. In power-saving mode the order is reversed:
-`YCbCr420` is preferred because it carries the least chroma data.
+no color-space conversion at the sink. In power-saving mode under
+`DepthFirst` the order is reversed: `YCbCr420` comes first because it carries the least chroma
+data.
 
 **Compression (criteria 1, 2 and 11).** DSC is "visually lossless" but still lossy. Sources
 compress only when the uncompressed format does not fit, and do so before they lower the depth

@@ -186,7 +186,7 @@ fn first_picks(edid: &str, request: &SignalRequest) -> [Pick; 3] {
 /// A 4K television that takes 144 Hz, and RGB at 10 bits at that rate.
 #[test]
 fn each_preset_picks_its_first_for_a_television() {
-    use ColorBitDepth::{Depth8, Depth10, Depth12};
+    use ColorBitDepth::{Depth8, Depth10};
     use ColorFormat::{Rgb444, YCbCr422};
     let television = "lg_tv_sscr2_gsm.bin";
     assert_eq!(
@@ -194,18 +194,18 @@ fn each_preset_picks_its_first_for_a_television() {
         [
             // Full colour first, then the fastest, then the deepest that fits.
             (3840, 144, Rgb444, Depth10),
-            // The fastest, then the deepest, which only 4:2:2 reaches at that rate.
-            (3840, 144, YCbCr422, Depth12),
-            // The slowest, the shallowest, the simplest format: no 4:2:0 at 24 Hz.
-            (3840, 24, YCbCr422, Depth8),
+            // The fastest, then full colour before 4:2:2 at 12 bits.
+            (3840, 144, Rgb444, Depth10),
+            // The slowest, and RGB, which takes the bits 4:2:2 does: no 4:2:0 at 24 Hz.
+            (3840, 24, Rgb444, Depth8),
         ]
     );
     assert_eq!(
         first_picks(television, &hdr10()),
         [
             (3840, 144, Rgb444, Depth10),
-            (3840, 144, YCbCr422, Depth12),
-            // HDR is not sent below 10 bits.
+            (3840, 144, Rgb444, Depth10),
+            // HDR is not sent below 10 bits, where 4:2:2 takes fewer than RGB.
             (3840, 24, YCbCr422, Depth10),
         ]
     );
@@ -214,22 +214,22 @@ fn each_preset_picks_its_first_for_a_television() {
 /// A 2560x1440 monitor on TMDS.
 #[test]
 fn each_preset_picks_its_first_for_a_monitor() {
-    use ColorBitDepth::{Depth8, Depth10, Depth12};
+    use ColorBitDepth::{Depth8, Depth10};
     use ColorFormat::{Rgb444, YCbCr422};
     let monitor = "lg_ultragear_gsm.bin";
     assert_eq!(
         first_picks(monitor, &SignalRequest::new()),
         [
             (2560, 100, Rgb444, Depth10),
-            (2560, 100, YCbCr422, Depth12),
-            (2560, 60, YCbCr422, Depth8),
+            (2560, 100, Rgb444, Depth10),
+            (2560, 60, Rgb444, Depth8),
         ]
     );
     assert_eq!(
         first_picks(monitor, &hdr10()),
         [
             (2560, 100, Rgb444, Depth10),
-            (2560, 100, YCbCr422, Depth12),
+            (2560, 100, Rgb444, Depth10),
             (2560, 60, YCbCr422, Depth10),
         ]
     );
