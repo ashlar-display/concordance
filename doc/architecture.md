@@ -508,7 +508,7 @@ consistent reading is used (the blanking time counts one character per tribyte; 
 Audio Clock Regeneration packet is not compressible; the borrow limit applies). Where
 neither reading is visibly wrong, the point is an `Assumptions` flag (characters per line
 floored or rounded up, the margin's tolerance, the overhead's truncation, two audio
-layout and rate questions, which audio load is sent, and EDID 1.3 versus 1.4 for DTD borders).
+layout and rate questions, and EDID 1.3 versus 1.4 for DTD borders).
 
 **Evaluated at every reading.** `frl_capacity` evaluates every combination of the
 assumptions that apply and reports the worst (`strict`) and the best (`permissive`)
@@ -565,11 +565,10 @@ The settings that give what each driver does (citations on the types):
 | HiSilicon, Xilinx | `Stated`, with the stream stated | `Reject` |
 | Amlogic | `None` | not reached |
 
-`frl_capacity` borrows its audio through `FrlAudio`: `Load` for one load, `OneOf` for what
-the source may send (under either it may also send none, so the audio load is one of the
-assumptions), `Descriptors` for a sink's Short Audio Descriptors. Where a load has to come
-from the sink and its audio is unknown (`None`), each FRL candidate is reported unverified
-for audio.
+`frl_capacity` borrows its audio through `FrlAudio`: `None`, `Load` for one load, `OneOf`
+for the heaviest of several, and `Descriptors` for the heaviest a sink's Short Audio
+Descriptors allow. Where a load has to come from the sink and its audio is unknown (`None`),
+each FRL candidate is reported unverified for audio.
 
 **What the sink plays.** Apart from the link, `pcm_capabilities(sink, rules)` lists the PCM
 streams a sink takes and `check_audio(sink, stream, rules)` judges one stream; both are in

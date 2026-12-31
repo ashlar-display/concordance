@@ -209,6 +209,10 @@ fn carriers<'a>(
 /// The basic format comes with every HDMI sink, one whose audio is unknown too; a DVI sink
 /// gives nothing.
 ///
+/// Under [`AudioLimits::PerDescriptor`] the basic format comes first, then one entry for
+/// each descriptor that gives a rate, so entries can repeat or cover one another. Under
+/// [`AudioLimits::Unions`] there is one entry.
+///
 /// ```
 /// use concordance::{RuleOptions, SinkCapabilities, SinkModes, pcm_capabilities};
 /// use display_types::SinkInterface;

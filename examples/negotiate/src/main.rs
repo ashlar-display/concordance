@@ -231,12 +231,18 @@ fn main() -> ExitCode {
                 println!("  HDR:          static metadata present");
             }
 
+            // Entries can repeat; each line is printed once.
+            let mut lines = Vec::new();
             for pcm in pcm_capabilities(&sink, &RuleOptions::new()) {
-                println!(
-                    "  Audio:        PCM, up to {} channels at {} kHz",
+                let line = format!(
+                    "PCM, up to {} channels at {} kHz",
                     pcm.max_channels,
                     khz(pcm.sample_rates)
                 );
+                if !lines.contains(&line) {
+                    println!("  Audio:        {line}");
+                    lines.push(line);
+                }
             }
 
             let inputs = Inputs::new(&sink, &source, &cable).with_request(&request);

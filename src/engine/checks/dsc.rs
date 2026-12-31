@@ -12,7 +12,7 @@ use display_types::{ColorBitDepth, ColorFormat, LinkMode};
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum DscSinkFlags {
     /// 10, 12 and 16 bits per component need the sink's DSC flag for that depth, and
-    /// YCbCr 4:2:0 its native 4:2:0 DSC flag; 8 bits need none.
+    /// YCbCr 4:2:0 its native 4:2:0 DSC flag.
     ///
     /// NVIDIA's driver requires all of them (open-gpu-kernel-modules `a4b95f6a2db0`,
     /// `src/common/modeset/hdmipacket/nvhdmipkt_C671.c:607`–`:643`). AMD's takes the 10- and
@@ -21,6 +21,8 @@ pub enum DscSinkFlags {
     /// Amlogic's tests the 10- and 12-bit and 4:2:0 flags, and none for 16 bits
     /// (`CoreELEC/common_drivers` `44c281f03228`,
     /// `drivers/media/vout/hdmitx_common/hdmitx_check_valid.c:159`–`:174`).
+    ///
+    /// A depth with no flag of its own (6, 8 and 14 bits) needs none.
     #[default]
     Required,
     /// No flag beyond DSC 1.2: i915, compressing on a protocol converter, reads neither the
