@@ -46,6 +46,7 @@ fn the_defaults_are_those_of_the_types() {
         ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::default(),
         ycbcr422_depth: Ycbcr422Depth::default(),
         dvi_frl: DviFrl::default(),
+        dsc_sink_flags: DscSinkFlags::default(),
         aspect_choice: AspectChoice::default(),
         repetition_vic35: Vic35Repetitions::default(),
         rgb_range: RgbRange::default(),
@@ -99,6 +100,7 @@ fn every_setting_is_read_back() {
         .with_ycbcr422_sd_interlaced(Ycbcr422SdInterlaced::Refused)
         .with_ycbcr422_depth(Ycbcr422Depth::SourceLimit(ColorBitDepth::Depth10))
         .with_dvi_frl(DviFrl::AsStated)
+        .with_dsc_sink_flags(DscSinkFlags::Ignored)
         .with_aspect_choice(AspectChoice::LowerVic)
         .with_repetition_vic35(Vic35Repetitions::OneTwoOrThree)
         .with_rgb_range(RgbRange::FullWhenSelectable)
@@ -133,6 +135,7 @@ fn every_setting_is_read_back() {
         "ycbcr422_sd_interlaced": "Refused",
         "ycbcr422_depth": { "SourceLimit": "Depth10" },
         "dvi_frl": "AsStated",
+        "dsc_sink_flags": "Ignored",
         "aspect_choice": "LowerVic",
         "repetition_vic35": "OneTwoOrThree",
         "rgb_range": "FullWhenSelectable",
@@ -166,6 +169,9 @@ fn every_setting_is_read_back() {
 #[test]
 fn each_derived_value_setting_has_its_setter() {
     let new = RuleOptions::new();
+    let mut expected = new;
+    expected.dsc_sink_flags = DscSinkFlags::Ignored;
+    assert_eq!(new.with_dsc_sink_flags(DscSinkFlags::Ignored), expected);
     let mut expected = new;
     expected.aspect_choice = AspectChoice::LowerVic;
     assert_eq!(new.with_aspect_choice(AspectChoice::LowerVic), expected);

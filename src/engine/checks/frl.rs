@@ -52,6 +52,13 @@ pub enum DviFrl {
 /// the sink, source, and cable.
 ///
 /// TMDS candidates are not subject to this check.
+/// A compressed candidate is held to the lower of the sink's DSC maximum and its link maximum:
+/// NVIDIA's driver (open-gpu-kernel-modules `a4b95f6a2db0`,
+/// `src/common/modeset/hdmipacket/nvhdmipkt_C671.c:455`–`:459`), Amlogic's
+/// (`CoreELEC/common_drivers` `44c281f03228`,
+/// `drivers/media/vout/hdmitx_common/hdmitx_check_valid.c:188`–`:195`) and i915 on a
+/// protocol converter (Linux `4dce97c6c265`,
+/// `drivers/gpu/drm/i915/display/intel_dp.c:4146`–`:4163`) do so.
 /// A sink without an HF-SCDB declares no FRL support and imposes a ceiling of 0, as does a
 /// [DVI sink][SinkCapabilities::interface] unless
 /// [`RuleOptions::dvi_frl`][crate::RuleOptions::dvi_frl] says otherwise.
@@ -91,12 +98,14 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
             .filter(|_| !sink.is_dvi() || rules.dvi_frl == DviFrl::AsStated)
             .map_or(HdmiForumFrl::NotSupported, |hf| {
                 if dsc.is_some() {
-                    // DSC transport has its own FRL ceiling declared separately from the
-                    // non-DSC maximum. If the sink has no DSC section, DscCheck will reject
-                    // the candidate; treat the ceiling as 0 here for a consistent safe result.
-                    hf.dsc
+                    // Compressed transport is held to the sink's DSC maximum and to its link
+                    // maximum. If the sink has no DSC section, DscCheck will reject the
+                    // candidate; treat the ceiling as 0 here for a consistent safe result.
+                    let dsc_max = hf
+                        .dsc
                         .as_ref()
-                        .map_or(HdmiForumFrl::NotSupported, |d| d.max_frl_rate)
+                        .map_or(HdmiForumFrl::NotSupported, |d| d.max_frl_rate);
+                    core::cmp::min_by_key(dsc_max, hf.max_frl_rate, |&rate| frl_tier(rate))
                 } else {
                     hf.max_frl_rate
                 }

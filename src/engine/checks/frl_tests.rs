@@ -317,6 +317,34 @@ fn dsc_within_dsc_frl_ceiling_passes() {
     );
 }
 
+/// A compressed candidate is held to the lower of the DSC maximum and the link maximum,
+/// whichever way round they are.
+#[test]
+fn a_compressed_candidate_is_held_to_both_of_the_sinks_maxima() {
+    use FrlRate::{Rate6Gbps3Lanes, Rate6Gbps4Lanes, Rate8Gbps4Lanes};
+
+    let cable = CableCapabilities::unconstrained();
+    let source = source_with_frl(HdmiForumFrl::Rate12Gbps4Lanes);
+    let link = HdmiForumFrl::Rate6Gbps4Lanes;
+    for (dsc_max, held_to) in [
+        (HdmiForumFrl::Rate8Gbps4Lanes, Rate6Gbps4Lanes),
+        (HdmiForumFrl::Rate6Gbps4Lanes, Rate6Gbps4Lanes),
+        (HdmiForumFrl::Rate6Gbps3Lanes, Rate6Gbps3Lanes),
+    ] {
+        let sink = sink_with_dsc_frl(link, dsc_max);
+        for requested in [Rate6Gbps3Lanes, Rate6Gbps4Lanes, Rate8Gbps4Lanes] {
+            let found = check_dsc(&sink, &source, &cable, requested.into(), true);
+            let refused_at = match found {
+                None => None,
+                Some(Violation::FrlRateExceeded { limit, .. }) => Some(limit),
+                other => panic!("{other:?}"),
+            };
+            let expected = (requested > held_to).then_some(HdmiForumFrl::from(held_to));
+            assert_eq!(refused_at, expected, "DSC {dsc_max:?}, {requested:?}");
+        }
+    }
+}
+
 // --- LimitSource field tests ---
 
 #[test]

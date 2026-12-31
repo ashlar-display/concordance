@@ -216,6 +216,34 @@ impl core::fmt::Display for VrrObstacle {
     }
 }
 
+/// A flag of the sink's DSC declaration that a compressed format needs
+/// ([`DscSinkFlags`][crate::engine::checks::DscSinkFlags]).
+#[non_exhaustive]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DscSinkFlag {
+    /// Native YCbCr 4:2:0.
+    Native420,
+    /// 10 bits per component.
+    Bpc10,
+    /// 12 bits per component.
+    Bpc12,
+    /// 16 bits per component.
+    Bpc16,
+}
+
+/// The flag in words.
+impl core::fmt::Display for DscSinkFlag {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Native420 => "native 4:2:0",
+            Self::Bpc10 => "10-bit",
+            Self::Bpc12 => "12-bit",
+            Self::Bpc16 => "16-bit",
+        })
+    }
+}
+
 /// The type of [`TaggedViolation::rule`], behind an alias because serde's derive takes a
 /// field written `&'static str` to borrow from its input, and would then deserialize it,
 /// and every type holding it, from `'static` input only.
@@ -525,6 +553,14 @@ pub enum Violation {
     /// that it lacks it.
     #[error("DSC needs sink and source support")]
     DscUnsupported,
+
+    /// The candidate is compressed, and the sink's DSC declaration does not set a flag the
+    /// format needs ([`RuleOptions::dsc_sink_flags`][crate::RuleOptions::dsc_sink_flags]).
+    #[error("the sink's DSC declaration lacks the {flag} flag")]
+    DscFlagMissing {
+        /// The flag; 4:2:0's where a depth's is missing too.
+        flag: DscSinkFlag,
+    },
 
     /// The vertical refresh rate is outside the sink's declared range.
     #[error(

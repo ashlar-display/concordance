@@ -330,3 +330,18 @@ fn each_vrr_obstacle_is_named() {
         assert_eq!(alloc::format!("{obstacle}"), text);
     }
 }
+
+#[test]
+fn dsc_flag_messages() {
+    for (flag, text) in [
+        (DscSinkFlag::Native420, "native 4:2:0"),
+        (DscSinkFlag::Bpc10, "10-bit"),
+        (DscSinkFlag::Bpc12, "12-bit"),
+        (DscSinkFlag::Bpc16, "16-bit"),
+    ] {
+        assert_eq!(
+            format!("{}", Violation::DscFlagMissing { flag }),
+            format!("the sink's DSC declaration lacks the {text} flag")
+        );
+    }
+}

@@ -1,8 +1,9 @@
 //! The settings of the built-in rules.
 
 use crate::engine::checks::{
-    DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison, SCRAMBLING_THRESHOLD_MHZ,
-    ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
+    DscSinkFlags, DviFrl, InvertedRange, RangeLimitScope, RangeRateComparison,
+    SCRAMBLING_THRESHOLD_MHZ, ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced,
+    Ycbcr422SinkRate,
 };
 use crate::resolver::{
     AllmFollowsVrr, AspectChoice, Bt2020Gate, DviCeRange, HdrAt8Bits, HdrBt2020, HdrColorimetry,
@@ -99,6 +100,10 @@ pub struct RuleOptions {
     ///
     /// [`FrlCeilingCheck`][crate::engine::checks::FrlCeilingCheck] reads it.
     pub dvi_frl: DviFrl,
+    /// Which of the sink's DSC flags a compressed format needs.
+    ///
+    /// [`DscCheck`][crate::engine::checks::DscCheck] reads it.
+    pub dsc_sink_flags: DscSinkFlags,
     /// Which aspect is taken where a mode's permitting declarations state several and none
     /// is asked for.
     ///
@@ -206,6 +211,7 @@ impl RuleOptions {
             ycbcr422_sd_interlaced: Ycbcr422SdInterlaced::Allowed,
             ycbcr422_depth: Ycbcr422Depth::AsDeclared,
             dvi_frl: DviFrl::Refused,
+            dsc_sink_flags: DscSinkFlags::Required,
             aspect_choice: AspectChoice::Widescreen,
             repetition_vic35: Vic35Repetitions::OneTwoOrFour,
             rgb_range: RgbRange::FormatDefault,
@@ -303,6 +309,12 @@ impl RuleOptions {
     /// Sets [`dvi_frl`][Self::dvi_frl].
     pub const fn with_dvi_frl(mut self, dvi_frl: DviFrl) -> Self {
         self.dvi_frl = dvi_frl;
+        self
+    }
+
+    /// Sets [`dsc_sink_flags`][Self::dsc_sink_flags].
+    pub const fn with_dsc_sink_flags(mut self, dsc_sink_flags: DscSinkFlags) -> Self {
+        self.dsc_sink_flags = dsc_sink_flags;
         self
     }
 
