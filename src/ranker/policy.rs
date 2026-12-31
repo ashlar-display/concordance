@@ -106,7 +106,8 @@ pub struct NegotiationPolicy {
     /// The fewest bits per component an HDR picture should have. Under
     /// [`FidelityOrder::Desktop`] a configuration with an HDR transfer function and fewer bits
     /// comes after one that is not below its floor, the floor for SDR being 8; see
-    /// [`DefaultRanker`] for where. [`FidelityOrder::DepthFirst`] does not read it.
+    /// [`DefaultRanker`][crate::ranker::DefaultRanker] for where. [`FidelityOrder::DepthFirst`]
+    /// does not read it.
     /// Deserializing data without it gives 10.
     #[cfg_attr(feature = "serde", serde(default = "default_hdr_depth_floor"))]
     pub hdr_depth_floor: u8,
