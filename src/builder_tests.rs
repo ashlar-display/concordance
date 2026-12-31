@@ -4,7 +4,7 @@ use crate::engine::checks::RangeLimitScope;
 use crate::engine::{CheckResult, ConstraintEngine};
 use crate::enumerator::{DefaultEnumerator, SliceEnumerator};
 use crate::output::warning::{HdrMissing, Violation, Warning};
-use crate::ranker::{Ranked, RankingContext};
+use crate::ranker::{Preference, Ranked, RankingContext};
 use crate::resolver::RangeReason;
 use crate::types::forum::hf_vsdb_facts;
 use crate::types::sink::hdmi_sink;
@@ -1560,4 +1560,120 @@ fn resolve_agrees_over_split_declarations_and_a_widened_mode() {
         widened.resolved.pixel_repetition,
         display_types::PixelRepetition::new(1)
     );
+}
+
+// ── a ranker and a warning type of the caller's own ───────────────────────
+
+/// A fact of the caller's own, in the bits no built-in part sets or reads.
+const SHALLOW: RankFacts = RankFacts::from_bits_retain(1 << 24);
+
+#[derive(Debug)]
+enum DepthWarning {
+    Built(Warning),
+    Shallow,
+}
+
+impl From<Warning> for DepthWarning {
+    fn from(warning: Warning) -> Self {
+        Self::Built(warning)
+    }
+}
+
+impl core::fmt::Display for DepthWarning {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(self, f)
+    }
+}
+
+impl ConfigWarning for DepthWarning {
+    fn facts(&self) -> RankFacts {
+        match self {
+            Self::Built(warning) => warning.facts(),
+            Self::Shallow => SHALLOW,
+        }
+    }
+}
+
+/// Accepts everything, and warns of 8 bits.
+struct DepthEngine;
+
+impl ConstraintEngine for DepthEngine {
+    type Warning = DepthWarning;
+    type Violation = Violation;
+
+    fn check(
+        &self,
+        _: Inputs<'_>,
+        candidate: &CandidateConfig<'_>,
+    ) -> CheckResult<DepthWarning, Violation> {
+        let mut warnings = crate::engine::Warnings::new();
+        if candidate.bit_depth == ColorBitDepth::Depth8 {
+            warnings.push(DepthWarning::Shallow);
+        }
+        Ok(warnings)
+    }
+}
+
+/// The default order with the caller's fact first.
+struct ShallowFirst;
+
+impl ConfigRanker for ShallowFirst {
+    fn compare(&self, a: &Ranked<'_>, b: &Ranked<'_>, context: &RankingContext<'_>) -> Ordering {
+        let shallow = |r: &Ranked<'_>| r.facts.contains(SHALLOW);
+        shallow(b)
+            .cmp(&shallow(a))
+            .then_with(|| DefaultRanker.compare(a, b, context))
+    }
+
+    fn explain<V>(
+        &self,
+        config: &Ranked<'_>,
+        _: &RankingContext<'_>,
+        trace: &mut ReasoningTrace<V>,
+    ) {
+        if config.facts.contains(SHALLOW) {
+            trace.steps.push(DecisionStep::PreferenceApplied {
+                preference: Preference::Custom {
+                    name: "shallow first",
+                },
+            });
+        }
+    }
+}
+
+#[test]
+fn a_custom_ranker_reads_a_custom_fact_through_the_negotiator() {
+    let listed = [display_types::cea861::vic_to_mode(16).unwrap()];
+    let mut sink = rgb8_sink();
+    sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
+    sink.hdmi_vsdb = true;
+    sink.modes = crate::SinkModes::listed(&listed);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let builder = NegotiatorBuilder::default()
+        .with_engine(DepthEngine)
+        .with_resolver(DefaultResolver::new())
+        .with_ranker(ShallowFirst);
+    let configs = builder.negotiate(Inputs::new(&sink, &source, &cable));
+
+    let eight: Vec<bool> = configs
+        .iter()
+        .map(|config| config.resolved.bit_depth == ColorBitDepth::Depth8)
+        .collect();
+    let count = eight.iter().filter(|&&is| is).count();
+    assert!(count > 0 && count < eight.len(), "{eight:?}");
+    assert!(eight[..count].iter().all(|&is| is), "{eight:?}");
+    for (config, is_eight) in configs.iter().zip(eight) {
+        let said = config.trace.steps.iter().any(|step| {
+            matches!(
+                step,
+                DecisionStep::PreferenceApplied {
+                    preference: Preference::Custom {
+                        name: "shallow first"
+                    }
+                }
+            )
+        });
+        assert_eq!(said, is_eight);
+    }
 }
