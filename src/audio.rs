@@ -137,8 +137,12 @@ fn carrier(sad: &ShortAudioDescriptor) -> Option<PcmCapability> {
     use AudioSampleRates as Rates;
 
     let has = |family: Rates| sad.sample_rates.intersects(family);
-    let family_441 = Rates::HZ_44100 | Rates::HZ_88200 | Rates::HZ_176400;
-    let family_48 = Rates::HZ_48000 | Rates::HZ_96000 | Rates::HZ_192000;
+    let family_441 = Rates::HZ_44100
+        .union(Rates::HZ_88200)
+        .union(Rates::HZ_176400);
+    let family_48 = Rates::HZ_48000
+        .union(Rates::HZ_96000)
+        .union(Rates::HZ_192000);
     let mapped = |at_32, at_441, at_48| {
         let mut rates = Rates::empty();
         rates.set(at_32, has(Rates::HZ_32000));

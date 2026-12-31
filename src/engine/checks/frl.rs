@@ -338,12 +338,11 @@ fn fitting_stream(
     input: &FrlCapacityInput<'_>,
     video: FrlVerdict,
 ) -> Option<AudioStream> {
-    let fits = |stream: &AudioStream| match AudioLoad::from_stream(stream) {
-        AudioMapping::Load(load) => {
-            let verdict = frl_capacity(&input.with_audio(FrlAudio::Load(load))).verdict();
-            verdict == FrlVerdict::Fits || verdict == video
-        }
-        AudioMapping::Unmodelled(_) | AudioMapping::NoSampleRate => false,
+    // L-PCM travels in Audio Sample Packets.
+    let fits = |channels, hz| {
+        let load = AudioLoad::new(AudioPacketType::Sample, hz, channels);
+        let verdict = frl_capacity(&input.with_audio(FrlAudio::Load(load))).verdict();
+        verdict == FrlVerdict::Fits || verdict == video
     };
     // The basic format: every HDMI sink's.
     let basic = (!sink.is_dvi()).then_some((
@@ -356,18 +355,23 @@ fn fitting_stream(
         .iter()
         .filter(|sad| sad.format == AudioFormat::Lpcm)
         .map(|sad| (sad.max_channels, sad.sample_rates));
-    let mut best: Option<(u8, u32)> = None;
-    for (max_channels, rates) in basic.into_iter().chain(lpcm) {
-        for channels in 1..=max_channels {
-            for (flag, hz) in SAMPLE_RATES {
-                let stream = AudioStream::new(AudioFormat::Lpcm, channels, hz);
-                if rates.contains(flag) && best < Some((channels, hz)) && fits(&stream) {
-                    best = Some((channels, hz));
-                }
-            }
-        }
-    }
-    best.map(|(channels, hz)| AudioStream::new(AudioFormat::Lpcm, channels, hz))
+    basic
+        .into_iter()
+        .chain(lpcm)
+        // Each declaration's best: most channels first, and SAMPLE_RATES highest first.
+        .filter_map(|(max_channels, rates)| {
+            (1..=max_channels)
+                .rev()
+                .flat_map(|channels| {
+                    SAMPLE_RATES
+                        .into_iter()
+                        .filter(move |(flag, _)| rates.contains(*flag))
+                        .map(move |(_, hz)| (channels, hz))
+                })
+                .find(|&(channels, hz)| fits(channels, hz))
+        })
+        .max()
+        .map(|(channels, hz)| AudioStream::new(AudioFormat::Lpcm, channels, hz))
 }
 
 /// Whose audio is counted, which says what of it can be unverified.

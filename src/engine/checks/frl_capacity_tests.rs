@@ -975,3 +975,23 @@ fn the_stream_that_fits() {
     };
     assert_eq!(fitting(&hdmi(&eight), full(), FrlVerdict::Fits), None);
 }
+
+/// `report` is that of the video with the audio counted.
+#[test]
+fn the_report_counts_what_the_rule_counts() {
+    let audio = [lpcm(8, AudioSampleRates::HZ_192000)];
+    let sink = compressing_sink(&audio);
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let (mode, depth, rate) = video_fits();
+    let config = rgb(&mode, depth, rate);
+    for (load, verdict) in [
+        (FrlAudioLoad::SinkMaximaSample, FrlVerdict::Exceeded),
+        (FrlAudioLoad::None, FrlVerdict::Fits),
+    ] {
+        let rules = RuleOptions::new().with_frl_audio_load(load);
+        let inputs = Inputs::new(&sink, &source, &cable).with_rules(&rules);
+        let report = FrlCapacityCheck::report(inputs, &config).unwrap().unwrap();
+        assert_eq!(report.verdict(), verdict, "{load:?}");
+    }
+}
