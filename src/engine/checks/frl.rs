@@ -154,10 +154,11 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCeilingCheck {
 ///
 /// The *sink's maxima* are the highest sample rate and the highest channel count over its
 /// Short Audio Descriptors, each on its own, so that they need not be of one descriptor. A
-/// compressed format's values count as they stand, and extended and reserved format codes
-/// are left out. Where the sink declares basic audio, two channels at 48 kHz are part of
-/// them. NVIDIA's and AMD's drivers take the descriptors alone, which differs only for a sink
-/// that states basic audio and no descriptor as high.
+/// compressed format's values count as they stand. Extended and reserved format codes are
+/// left out of [`SinkMaxima`][Self::SinkMaxima] and count in
+/// [`SinkMaximaSample`][Self::SinkMaximaSample]. Where the sink declares basic audio, two
+/// channels at 48 kHz are part of them. NVIDIA's and AMD's drivers take the descriptors
+/// alone, which differs only for a sink that states basic audio and no descriptor as high.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -174,9 +175,10 @@ pub enum FrlAudioLoad {
     /// (open-gpu-kernel-modules `a4b95f6a2db0`,
     /// `src/common/modeset/hdmipacket/nvhdmipkt_C671.c:126`–`:172` and `:475`–`:478`).
     SinkMaxima,
-    /// The sink's maxima in Audio Sample Packets: AMD's driver (Linux `4dce97c6c265`,
-    /// `drivers/gpu/drm/amd/display/dc/core/dc_resource.c:5872`–`:5897`), which leaves
-    /// out no format code.
+    /// The sink's maxima over every descriptor, in Audio Sample Packets: AMD's driver, which
+    /// copies each descriptor and leaves out no format code (Linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_helpers.c:152`–`:160` and
+    /// `drivers/gpu/drm/amd/display/dc/core/dc_resource.c:5872`–`:5897`).
     SinkMaximaSample,
     /// The heaviest single descriptor, each as [`AudioLoad::from_descriptor`] maps it.
     PerDescriptor,
@@ -386,9 +388,11 @@ enum Counted {
     Nothing,
 }
 
-/// The sink's maxima (see [`FrlAudioLoad`]), in High Bit Rate packets where DTS-HD or MLP is
-/// listed if `hbr_where_listed`. `None` where the sink's audio is unknown or gives no rate.
-fn sink_maxima(sink: &SinkCapabilities<'_>, hbr_where_listed: bool) -> Option<AudioLoad> {
+/// The sink's maxima (see [`FrlAudioLoad`]): [`FrlAudioLoad::SinkMaxima`]'s if `as_nvidia`,
+/// which leaves extended and reserved format codes out and takes High Bit Rate packets where
+/// DTS-HD or MLP is listed, else [`FrlAudioLoad::SinkMaximaSample`]'s. `None` where the
+/// sink's audio is unknown or gives no rate.
+fn sink_maxima(sink: &SinkCapabilities<'_>, as_nvidia: bool) -> Option<AudioLoad> {
     let descriptors = sink.audio?;
     let mut packet_type = AudioPacketType::Sample;
     let (mut rate, mut channels) = if sink.basic_audio {
@@ -398,8 +402,8 @@ fn sink_maxima(sink: &SinkCapabilities<'_>, hbr_where_listed: bool) -> Option<Au
     };
     for sad in descriptors {
         match sad.format {
-            AudioFormat::Extended(_) | AudioFormat::Reserved(_) => continue,
-            AudioFormat::DtsHd | AudioFormat::MlpTrueHd if hbr_where_listed => {
+            AudioFormat::Extended(_) | AudioFormat::Reserved(_) if as_nvidia => continue,
+            AudioFormat::DtsHd | AudioFormat::MlpTrueHd if as_nvidia => {
                 packet_type = AudioPacketType::HighBitRate;
             }
             _ => {}
@@ -418,8 +422,8 @@ fn counted<'a>(inputs: Inputs<'a>) -> (FrlAudio<'a>, Counted) {
         rules,
         ..
     } = inputs;
-    let maxima = |hbr_where_listed| {
-        let audio = sink_maxima(sink, hbr_where_listed).map_or(FrlAudio::None, FrlAudio::Load);
+    let maxima = |as_nvidia| {
+        let audio = sink_maxima(sink, as_nvidia).map_or(FrlAudio::None, FrlAudio::Load);
         (audio, Counted::Sink)
     };
     match rules.frl_audio_load {

@@ -536,8 +536,8 @@ so a driver can compare it with its own vendor check, or replace the rule.
 | `FrlAudioLoad` | What is counted |
 |---|---|
 | `Stated` (default) | the stream `SignalRequest::audio` states, at its own channels and rate; with none, as `SinkMaxima` |
-| `SinkMaxima` | the sink's highest channel count and highest sample rate, each over all its descriptors, in High Bit Rate packets where DTS-HD or MLP is listed |
-| `SinkMaximaSample` | the same in Audio Sample Packets |
+| `SinkMaxima` | the sink's highest channel count and highest sample rate, each over all its descriptors, in High Bit Rate packets where DTS-HD or MLP is listed, extended and reserved format codes left out |
+| `SinkMaximaSample` | the same over every descriptor, extended and reserved codes too, in Audio Sample Packets |
 | `PerDescriptor` | the heaviest single descriptor (`AudioLoad::from_descriptor`, at IEC 61937 rates) |
 | `None` | nothing |
 

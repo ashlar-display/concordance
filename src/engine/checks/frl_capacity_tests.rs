@@ -365,7 +365,7 @@ fn each_load_of_a_sink() {
 }
 
 /// MLP listed makes High Bit Rate packets as DTS-HD does; a compressed format's values
-/// count as they stand; extended and reserved codes are left out.
+/// count as they stand; extended and reserved codes count only as sample packets.
 #[test]
 fn what_the_maxima_take() {
     use AudioPacketType::{HighBitRate, Sample};
@@ -387,12 +387,18 @@ fn what_the_maxima_take() {
             loads_under(&sink(&mlp), None, setting),
             [load(packets, 96_000, 6)]
         );
+    }
+    // Extended and reserved codes are left out of one and count in the other.
+    assert_eq!(
+        loads_under(&sink(&ac3), None, SinkMaxima),
+        [load(Sample, 96_000, 6)]
+    );
+    assert!(loads_under(&sink(&ac3[2..]), None, SinkMaxima).is_empty());
+    for audio in [&ac3[..], &ac3[2..]] {
         assert_eq!(
-            loads_under(&sink(&ac3), None, setting),
-            [load(Sample, 96_000, 6)]
+            loads_under(&sink(audio), None, SinkMaximaSample),
+            [load(Sample, 192_000, 32)]
         );
-        // Extended and reserved codes only: nothing.
-        assert!(loads_under(&sink(&ac3[2..]), None, setting).is_empty());
     }
 }
 
