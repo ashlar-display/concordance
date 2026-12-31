@@ -289,7 +289,7 @@ fn untrusted_compression(ranked: &Ranked<'_>, policy: &NegotiationPolicy) -> boo
 /// Whether `facts` hold an FRL capacity warning that `policy` deprioritizes.
 fn frl_deprioritized(facts: RankFacts, policy: &NegotiationPolicy) -> bool {
     (policy.frl_marginal == FrlCandidateHandling::Deprioritize
-        && facts.intersects(RankFacts::FRL_MARGINAL | RankFacts::AUDIO_EXCEEDS_LINK))
+        && facts.intersects(RankFacts::FRL_MARGINAL.union(RankFacts::AUDIO_EXCEEDS_LINK)))
         || (policy.frl_unverified == FrlCandidateHandling::Deprioritize
             && facts.contains(RankFacts::FRL_UNVERIFIED))
 }
