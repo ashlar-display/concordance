@@ -11,6 +11,12 @@
 //! sink's low latency mode, `--vrr` for a variable refresh rate. Each is kept only where the
 //! sink and the mode permit it, and a configuration says where it is not. A configuration that
 //! could run with a variable refresh rate says so, asked or not.
+//!
+//! `--audio <format>:<channels>:<rate>` states the audio stream to be sent, with the channels
+//! and the sample rate in Hz that the link carries: `--audio lpcm:8:192000` or
+//! `--audio truehd:8:192000`. The formats are `lpcm`, `ac3`, `eac3`, `dts`, `dts-hd` and
+//! `truehd`. On FRL the stream takes capacity, and a configuration says where the sink does
+//! not take it. The PCM streams each sink takes are printed either way.
 
 use std::fs;
 use std::path::Path;
@@ -19,13 +25,13 @@ use std::process::ExitCode;
 use concordance::output::trace::DecisionStep;
 use concordance::types::source::SourceVrr;
 use concordance::{
-    CableCapabilities, Inputs, Limit, NegotiatorBuilder, SignalRequest, SinkCapabilities,
-    SinkConversion, SourceCapabilities, Support,
+    CableCapabilities, Inputs, Limit, NegotiatorBuilder, RuleOptions, SignalRequest,
+    SinkCapabilities, SinkConversion, SourceCapabilities, Support, pcm_capabilities,
 };
-use display_types::cea861::{Cea861Capabilities, HdmiForumFrl};
+use display_types::cea861::{AudioFormat, AudioSampleRates, Cea861Capabilities, HdmiForumFrl};
 use display_types::{
-    ColorBitDepth, ColorBitDepths, ColorCapabilities, DisplayCapabilities, Eotf, LinkMode,
-    SignalColorimetry, SinkInterface, Vrr,
+    AudioStream, ColorBitDepth, ColorBitDepths, ColorCapabilities, DisplayCapabilities, Eotf,
+    LinkMode, SignalColorimetry, SinkInterface, Vrr,
 };
 use piaf::{ExtensionLibrary, capabilities_from_edid, parse_edid};
 
@@ -68,16 +74,59 @@ fn source_profile() -> SourceCapabilities {
         .with_vrr(Support::Yes(SourceVrr::new(None)))
 }
 
+/// The stream `<format>:<channels>:<rate>` names, if it names one.
+fn stream(text: &str) -> Option<AudioStream> {
+    let mut parts = text.split(':');
+    let format = match parts.next()? {
+        "lpcm" => AudioFormat::Lpcm,
+        "ac3" => AudioFormat::Ac3,
+        "eac3" => AudioFormat::EnhancedAc3,
+        "dts" => AudioFormat::Dts,
+        "dts-hd" => AudioFormat::DtsHd,
+        "truehd" => AudioFormat::MlpTrueHd,
+        _ => return None,
+    };
+    let channels = parts.next()?.parse().ok()?;
+    let rate = parts.next()?.parse().ok()?;
+    parts
+        .next()
+        .is_none()
+        .then(|| AudioStream::new(format, channels, rate))
+}
+
+/// The sample rates of a set, in kHz.
+fn khz(rates: AudioSampleRates) -> String {
+    [
+        (AudioSampleRates::HZ_32000, "32"),
+        (AudioSampleRates::HZ_44100, "44.1"),
+        (AudioSampleRates::HZ_48000, "48"),
+        (AudioSampleRates::HZ_88200, "88.2"),
+        (AudioSampleRates::HZ_96000, "96"),
+        (AudioSampleRates::HZ_176400, "176.4"),
+        (AudioSampleRates::HZ_192000, "192"),
+    ]
+    .into_iter()
+    .filter(|(rate, _)| rates.contains(*rate))
+    .map(|(_, khz)| khz)
+    .collect::<Vec<_>>()
+    .join(", ")
+}
+
 /// The request the arguments make, or the first one that is not known.
-fn request(arguments: impl Iterator<Item = String>) -> Result<SignalRequest, String> {
+fn request(mut arguments: impl Iterator<Item = String>) -> Result<SignalRequest, String> {
     let mut request = SignalRequest::new();
-    for argument in arguments {
+    while let Some(argument) = arguments.next() {
         request = match argument.as_str() {
             "--hdr10" => request
                 .with_transfer(Eotf::Pq)
                 .with_colorimetry(SignalColorimetry::Bt2020),
             "--allm" => request.with_allm(true),
             "--vrr" => request.with_vrr(true),
+            "--audio" => {
+                let value = arguments.next().unwrap_or_default();
+                let stream = stream(&value).ok_or(format!("{argument} {value}"))?;
+                request.with_audio(Some(stream))
+            }
             _ => return Err(argument),
         };
     }
@@ -88,7 +137,10 @@ fn main() -> ExitCode {
     let request = match request(std::env::args().skip(1)) {
         Ok(request) => request,
         Err(argument) => {
-            eprintln!("Error: unknown argument {argument}; --hdr10, --allm and --vrr are known.");
+            eprintln!(
+                "Error: unknown argument {argument}; --hdr10, --allm, --vrr and \
+                 --audio <format>:<channels>:<rate> are known."
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -177,6 +229,14 @@ fn main() -> ExitCode {
 
             if sink.hdr_static.is_some() {
                 println!("  HDR:          static metadata present");
+            }
+
+            for pcm in pcm_capabilities(&sink, &RuleOptions::new()) {
+                println!(
+                    "  Audio:        PCM, up to {} channels at {} kHz",
+                    pcm.max_channels,
+                    khz(pcm.sample_rates)
+                );
             }
 
             let inputs = Inputs::new(&sink, &source, &cable).with_request(&request);

@@ -71,11 +71,16 @@ const HDR10: &str = "hdmi21-hdr10";
 /// block states a VRR range only.
 const VRR: &str = "hdmi21-vrr";
 
+/// The name of the source that sends 8 channels of Dolby TrueHD. It is negotiated for the
+/// EDIDs whose HDMI Forum block states an FRL rate only, where audio takes link capacity.
+const AUDIO: &str = "hdmi21-audio";
+
 /// The sources negotiated for. Three state everything and do not compress: a name, the TMDS
 /// limit in kHz and the FRL rate. `frl24dsc` compresses and `unknown` states nothing; their
 /// lists are long and cut. `hdmi21-hdr10` is `hdmi21` asking for PQ, BT.2020 and ALLM, and
-/// `hdmi21-vrr` is `hdmi21` asking for VRR.
-fn sources() -> [Source; 7] {
+/// `hdmi21-vrr` is `hdmi21` asking for VRR. `hdmi21-audio` is `hdmi21` with a stream stated,
+/// its list cut.
+fn sources() -> [Source; 8] {
     let stating = |max_tmds_khz, max_frl| {
         SourceCapabilities::new(max_tmds_khz, max_frl)
             .with_formats(Limit::Known(every_format()))
@@ -116,6 +121,15 @@ fn sources() -> [Source; 7] {
         Source {
             request: SignalRequest::new().with_vrr(true),
             ..whole(VRR, 600_000, HdmiForumFrl::Rate12Gbps4Lanes)
+        },
+        Source {
+            request: SignalRequest::new().with_audio(Some(AudioStream::new(
+                AudioFormat::MlpTrueHd,
+                8,
+                192_000,
+            ))),
+            cut: Some(CUT),
+            ..whole(AUDIO, 600_000, HdmiForumFrl::Rate12Gbps4Lanes)
         },
     ]
 }
@@ -164,8 +178,14 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
         let states_vrr = sink
             .forum
             .is_some_and(|forum| forum.vrr_min_hz.is_some_and(|hz| hz > 0));
+        let states_frl = sink
+            .forum
+            .is_some_and(|forum| forum.max_frl_rate != HdmiForumFrl::NotSupported);
         for source in sources() {
-            if source.name == HDR10 && !declares_hdr || source.name == VRR && !states_vrr {
+            if source.name == HDR10 && !declares_hdr
+                || source.name == VRR && !states_vrr
+                || source.name == AUDIO && !states_frl
+            {
                 continue;
             }
             expected.insert(

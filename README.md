@@ -287,10 +287,15 @@ own variants with full type fidelity — no wrapping, no loss of structured info
 **FRL rates that can carry the mode.** An FRL rate within every ceiling is rejected when it
 cannot carry the timing: audio in the blanking, borrowing, and the line's characters with
 the link overhead. A candidate whose capacity cannot be checked (no blanking, DSC, unknown
-audio) is accepted with a warning saying so. The computation follows the public
+audio) is accepted with a warning saying so. The audio counted is the stream asked for or the
+sink's maxima, and audio that does not fit rejects a configuration or is warned of, both by
+`RuleOptions`. The computation follows the public
 implementations (amdgpu, i915) and evaluates every reading where they disagree, so a rate
 that fits under some readings only is accepted with a warning naming what decides, and
 `NegotiationPolicy` ranks it after the sure ones. See `doc/architecture.md`.
+
+**What audio a sink takes.** `pcm_capabilities` lists the PCM streams and `check_audio` judges
+one stream, from the sink's declarations.
 
 **Cable is a first-class constraint.** Link capability is determined by source, sink, *and*
 cable. A cable that cannot carry FRL or whose TMDS clock ceiling is too low produces a
