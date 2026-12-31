@@ -27,9 +27,8 @@ pub struct NegotiatedConfig<W = Warning, V = TaggedViolation<Violation>> {
     ///
     /// Contains the video mode, color encoding, bit depth, link (with compression) and
     /// quantization range, and the signalling fields. The resolver works out the values that
-    /// are not enumerated ([`DefaultResolver`][crate::DefaultResolver]). The
-    /// signalling fields stay at their defaults: VRR (`resolved.vrr`) is always `Vrr::No` in the
-    /// current release; see the roadmap.
+    /// are not enumerated ([`DefaultResolver`][crate::DefaultResolver]), among them whether
+    /// the configuration could run with a variable refresh rate (`resolved.vrr`).
     pub resolved: ResolvedDisplayConfig,
 
     /// The sources of the mode's declarations that permit this configuration, in the sink's

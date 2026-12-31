@@ -30,14 +30,19 @@ mod derived;
 mod range;
 mod repetition;
 mod transfer;
+pub(crate) mod vrr;
 
-pub use allm::AllmReason;
+pub use allm::{AllmFollowsVrr, AllmReason};
 pub use aspect::{AspectChoice, AspectReason};
 pub use colorimetry::{Bt2020Gate, ColorimetryReason, HdrColorimetry};
 pub use derived::Derived;
 pub use range::{DviCeRange, RangeReason, RgbRange, YcbcrRange};
 pub use repetition::RepetitionReason;
 pub use transfer::{HdrAt8Bits, HdrBt2020, HdrEotfGate, HdrMetadataType1, TransferReason};
+pub use vrr::{
+    VrrAboveMaximum, VrrAtMinimum, VrrBelow50Hz, VrrBelow720Lines, VrrInterlaced, VrrMargin,
+    VrrMinimum, VrrNoMaximum, VrrOnTmds, VrrRangeValues, VrrReason,
+};
 // The negotiator needs `alloc`, and asks.
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub(crate) use repetition::allows;
@@ -120,10 +125,22 @@ pub trait Recorder<W> {
 ///   A caller that wants both or neither reads [`Warning::HdrNotPermitted`] and asks again
 ///   without the colorimetry, or leaves the colorimetry standard and sets
 ///   [`HdrColorimetry::Bt2020`], which follows a kept transfer function only.
+/// - **VRR:** worked out whether or not asked for. Where the configuration can run with a
+///   variable refresh rate, [`Vrr::Enabled`][display_types::Vrr::Enabled] if asked for
+///   ([`SignalRequest::vrr`][crate::SignalRequest::vrr]), else
+///   [`Vrr::Permitted`][display_types::Vrr::Permitted], each with the range; where it cannot,
+///   [`Vrr::No`][display_types::Vrr::No], with [`Warning::VrrNotPossible`] if asked for. The
+///   conditions are those of [`VrrObstacle`][crate::VrrObstacle]; the range is from the
+///   sink's lowest rate, or what `vrr_minimum` makes of it, to the mode's rate. A source
+///   whose [`vrr`][crate::SourceCapabilities::vrr] is unknown is taken to have it, so
+///   `Permitted` says nothing of the source and comes with no warning; only `Enabled` carries
+///   [`Warning::SourceUnknown`].
 /// - **ALLM:** off, unless it is asked for
 ///   ([`SignalRequest::allm`][crate::SignalRequest::allm]) and an HDMI sink declares it
 ///   ([`ForumFacts::allm`][crate::ForumFacts::allm]); asked for and not declared, off with
-///   [`Warning::AllmNotDeclared`].
+///   [`Warning::AllmNotDeclared`]. Where VRR is enabled and
+///   [`RuleOptions::allm_follows_vrr`][crate::RuleOptions::allm_follows_vrr] says ALLM follows
+///   it, it is on too where the sink declares it, with no warning where it does not.
 ///
 /// # Without `alloc`
 ///
@@ -206,7 +223,8 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
             record,
         );
         let colorimetry = colorimetry::derive(inputs, candidate.color_encoding, transfer, record);
-        let allm = allm::derive(inputs, record);
+        let vrr = vrr::derive(inputs, &mode, candidate.link, record);
+        let allm = allm::derive(inputs, vrr, record);
         ResolvedDisplayConfig::new(
             mode,
             candidate.color_encoding,
@@ -217,6 +235,7 @@ impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
         .with_transfer(transfer)
         .with_colorimetry(colorimetry)
         .with_allm(allm)
+        .with_vrr(vrr)
         .with_pixel_repetition(repetition)
     }
 }

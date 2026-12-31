@@ -98,6 +98,27 @@ impl DscCapabilities {
     }
 }
 
+/// How a source runs a variable refresh rate (VRR).
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SourceVrr {
+    /// The most lines a frame can have, which bounds how low the rate of a mode can go.
+    /// `None` and `Some(0)` state no limit.
+    pub max_v_total: Option<u32>,
+}
+
+impl SourceVrr {
+    /// VRR with frames of up to `max_v_total` lines, `None` for no stated limit.
+    pub const fn new(max_v_total: Option<u32>) -> Self {
+        Self { max_v_total }
+    }
+}
+
 /// Capabilities of the source (GPU or other HDMI transmitter).
 ///
 /// The caller fills this struct in. Populating it from actual GPU hardware is the concern
@@ -150,6 +171,16 @@ pub struct SourceCapabilities {
     /// Source Display Stream Compression capabilities.
     pub dsc: Support<DscCapabilities>,
 
+    /// Whether the source can run a variable refresh rate, and how far.
+    ///
+    /// An [`Unknown`][Support::Unknown] one is taken to have it: a configuration's
+    /// `resolved.vrr` can be [`Vrr::Permitted`][display_types::Vrr::Permitted] with no warning.
+    /// Only where VRR is asked for, and the configuration is
+    /// [`Vrr::Enabled`][display_types::Vrr::Enabled], does it carry
+    /// [`Warning::SourceUnknown`][crate::Warning::SourceUnknown]. A caller that offers VRR for
+    /// a configuration that is `Permitted` has to know that its source has it.
+    pub vrr: Support<SourceVrr>,
+
     /// Whether the source can scramble a TMDS link. `true` unless stated otherwise.
     pub scrambling: bool,
 
@@ -172,7 +203,7 @@ impl Default for SourceCapabilities {
 }
 
 impl SourceCapabilities {
-    /// A source with the two link rates known, and its formats and DSC unknown. It
+    /// A source with the two link rates known, and its formats, DSC and VRR unknown. It
     /// scrambles, outputs interlaced modes, signals no stereo and has no quirks.
     pub const fn new(max_tmds_clock_khz: u32, max_frl_rate: HdmiForumFrl) -> Self {
         let mut source = Self::unknown();
@@ -181,7 +212,7 @@ impl SourceCapabilities {
         source
     }
 
-    /// A source of which nothing is known: every limit and DSC are unknown. It is taken to
+    /// A source of which nothing is known: every limit, DSC and VRR are unknown. It is taken to
     /// scramble and to output interlaced modes, and to signal no stereo.
     ///
     /// Nothing is refused for a limit that is unknown, so **the first entry of a ranked list
@@ -194,6 +225,7 @@ impl SourceCapabilities {
             max_frl_rate: Limit::Unknown,
             formats: Limit::Unknown,
             dsc: Support::Unknown,
+            vrr: Support::Unknown,
             scrambling: true,
             stereo: false,
             interlace: true,
@@ -210,6 +242,12 @@ impl SourceCapabilities {
     /// This source with `dsc` in place of what it has.
     pub const fn with_dsc(mut self, dsc: Support<DscCapabilities>) -> Self {
         self.dsc = dsc;
+        self
+    }
+
+    /// This source with `vrr` in place of what it has.
+    pub const fn with_vrr(mut self, vrr: Support<SourceVrr>) -> Self {
+        self.vrr = vrr;
         self
     }
 

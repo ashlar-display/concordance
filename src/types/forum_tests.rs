@@ -155,3 +155,43 @@ fn facts_round_trip_and_take_their_defaults() {
         ForumFacts::default()
     );
 }
+
+#[test]
+fn the_vrr_range_is_both_ends_of_one_block() {
+    let with = |minimum, maximum| {
+        let mut block = block(0, LOW, false, None);
+        block.vrr_min_hz = minimum;
+        block.vrr_max_hz = maximum;
+        block
+    };
+    let scdb = with(Some(40), Some(100));
+    let vsdb = with(Some(48), Some(120));
+    let zero = with(Some(0), Some(144));
+    let unstated = with(None, None);
+    // HF-SCDB, HF-VSDB, then what Merge, PreferScdb and PreferVsdb give.
+    let from_scdb = (Some(40), Some(100));
+    let from_vsdb = (Some(48), Some(120));
+    let zeroed = (Some(0), Some(144));
+    let none = (None, None);
+    for (scdb, vsdb, expected) in [
+        (Some(&scdb), None, [from_scdb; 3]),
+        (None, Some(&vsdb), [from_vsdb; 3]),
+        (Some(&scdb), Some(&vsdb), [from_scdb, from_scdb, from_vsdb]),
+        (Some(&zero), Some(&vsdb), [from_vsdb, zeroed, from_vsdb]),
+        (Some(&unstated), Some(&vsdb), [from_vsdb, none, from_vsdb]),
+        (Some(&scdb), Some(&zero), [from_scdb, from_scdb, zeroed]),
+        (Some(&zero), Some(&unstated), [zeroed, zeroed, none]),
+        (Some(&unstated), Some(&zero), [none, none, zeroed]),
+    ] {
+        let rules = [
+            ForumBlocks::Merge,
+            ForumBlocks::PreferScdb,
+            ForumBlocks::PreferVsdb,
+        ];
+        for (rule, expected) in rules.into_iter().zip(expected) {
+            let facts = ForumFacts::from_blocks(scdb, vsdb, rule).unwrap();
+            let found = (facts.vrr_min_hz, facts.vrr_max_hz);
+            assert_eq!(found, expected, "{scdb:?} {vsdb:?} {rule:?}");
+        }
+    }
+}

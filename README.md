@@ -19,14 +19,16 @@ on this display, in what priority order, using what color format and bit depth?"
 
 The library takes three caller-supplied structs — `SinkCapabilities`, `SourceCapabilities`,
 and `CableCapabilities` — and runs them through a pipeline: enumerate all candidate
-configurations, check each against HDMI constraints, complete each accepted one with what is
-not enumerated (quantization range, pixel repetition, picture aspect, transfer function,
-colorimetry, ALLM), and rank them according to a policy. A `SignalRequest` says what the
-caller wants sent: range, picture aspect, pixel repetition, an HDR transfer function,
-colorimetry and the sink's low latency mode (ALLM). An HDR transfer function, BT.2020 and
-ALLM are sent only where the sink permits them, and a configuration says where not. The
-output is a ranked `Vec<NegotiatedConfig>`, each entry carrying the resolved mode, color
-format, FRL tier, the sources of the sink's declarations that permit it, and any non-fatal
+configurations, check each against HDMI constraints, complete each accepted one with what
+is not enumerated (quantization range, pixel repetition, picture aspect, transfer function,
+colorimetry, ALLM, variable refresh rate), and rank them according to a policy. A
+`SignalRequest` says what the caller wants sent: range, picture aspect, pixel repetition,
+an HDR transfer function, colorimetry, the sink's low latency mode (ALLM) and a variable
+refresh rate (VRR). An HDR transfer function, BT.2020, ALLM and VRR are sent only where the
+sink permits them, and a configuration says where not. Every configuration says whether it
+could run with a variable refresh rate, and between which rates, asked or not. The output
+is a ranked `Vec<NegotiatedConfig>`, each entry carrying the resolved mode, color format,
+FRL tier, the sources of the sink's declarations that permit it, and any non-fatal
 warnings. A sink that declares one timing several times gets one candidate for it, and the
 entry's `ReasoningTrace` says which declarations do not permit the configuration, and why.
 

@@ -89,17 +89,20 @@ bitflags::bitflags! {
         const DSC = 1 << 2;
         /// The encodings and depths the source outputs, for anything but RGB at 8 bits.
         const FORMATS = 1 << 3;
+        /// Whether the source has VRR, where it is asked for and possible.
+        const VRR = 1 << 4;
     }
 }
 
 /// The limits in words, separated by commas.
 impl core::fmt::Display for UnknownLimits {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        const NAMES: [(UnknownLimits, &str); 4] = [
+        const NAMES: [(UnknownLimits, &str); 5] = [
             (UnknownLimits::TMDS_RATE, "maximum TMDS rate"),
             (UnknownLimits::FRL_RATE, "maximum FRL rate"),
             (UnknownLimits::DSC, "DSC support"),
             (UnknownLimits::FORMATS, "output formats"),
+            (UnknownLimits::VRR, "VRR support"),
         ];
         let mut separator = "";
         for (limit, name) in NAMES {
@@ -153,6 +156,63 @@ impl core::fmt::Display for HdrMissing {
             }
         }
         Ok(())
+    }
+}
+
+/// Why a configuration cannot run with a variable refresh rate: the first condition that
+/// fails, in the order of the variants.
+///
+/// The settings named are those of [`RuleOptions`][crate::RuleOptions].
+#[non_exhaustive]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum VrrObstacle {
+    /// The sink is a DVI one.
+    Dvi,
+    /// The source states that it has no VRR
+    /// ([`SourceCapabilities::vrr`][crate::SourceCapabilities::vrr]).
+    Source,
+    /// The sink's HDMI Forum block states no minimum rate, or 0, or the sink has no such
+    /// block.
+    NoRange,
+    /// A value of the block's range is one `vrr_range_values` refuses.
+    RangeValues,
+    /// The link is TMDS, and `vrr_on_tmds` gives VRR to FRL only.
+    TmdsLink,
+    /// The mode is interlaced (`vrr_interlaced`).
+    Interlaced,
+    /// The mode has fewer than 720 active lines, and `vrr_below_720_lines` refuses that.
+    FewLines,
+    /// The mode states no refresh rate.
+    NoRate,
+    /// The mode's rate is below 50 Hz (`vrr_below_50_hz`).
+    LowRate,
+    /// The mode's rate is below the sink's minimum, or is the minimum and `vrr_at_minimum`
+    /// refuses that.
+    AtMinimum,
+    /// The mode's rate is above the sink's maximum, and `vrr_above_maximum` refuses that.
+    AboveMaximum,
+    /// The sink's range is too narrow (`vrr_margin`).
+    Narrow,
+}
+
+/// The condition in words.
+impl core::fmt::Display for VrrObstacle {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Dvi => "a DVI sink",
+            Self::Source => "the source has no VRR",
+            Self::NoRange => "the sink states no minimum rate",
+            Self::RangeValues => "the sink's range has a value out of the usual range",
+            Self::TmdsLink => "a TMDS link",
+            Self::Interlaced => "an interlaced mode",
+            Self::FewLines => "fewer than 720 lines",
+            Self::NoRate => "the mode states no refresh rate",
+            Self::LowRate => "a rate below 50 Hz",
+            Self::AtMinimum => "a rate not above the sink's minimum",
+            Self::AboveMaximum => "a rate above the sink's maximum",
+            Self::Narrow => "the sink's range is too narrow",
+        })
     }
 }
 
@@ -336,6 +396,13 @@ pub enum Warning {
     /// ALLM was asked for and the sink does not declare it, or is a DVI sink, so it is off.
     #[error("ALLM asked for and not declared by the sink; off")]
     AllmNotDeclared,
+
+    /// VRR was asked for and the configuration cannot run so.
+    #[error("VRR not possible: {why}")]
+    VrrNotPossible {
+        /// The first condition that fails.
+        why: VrrObstacle,
+    },
 }
 
 /// A constraint violation produced when a candidate configuration is rejected.

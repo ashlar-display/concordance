@@ -5,8 +5,10 @@ use crate::engine::checks::{
     ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::resolver::{
-    AspectChoice, Bt2020Gate, DviCeRange, HdrAt8Bits, HdrBt2020, HdrColorimetry, HdrEotfGate,
-    HdrMetadataType1, RgbRange, YcbcrRange,
+    AllmFollowsVrr, AspectChoice, Bt2020Gate, DviCeRange, HdrAt8Bits, HdrBt2020, HdrColorimetry,
+    HdrEotfGate, HdrMetadataType1, RgbRange, VrrAboveMaximum, VrrAtMinimum, VrrBelow50Hz,
+    VrrBelow720Lines, VrrInterlaced, VrrMargin, VrrMinimum, VrrNoMaximum, VrrOnTmds,
+    VrrRangeValues, YcbcrRange,
 };
 use display_types::Vic35Repetitions;
 
@@ -143,6 +145,50 @@ pub struct RuleOptions {
     ///
     /// [`DefaultResolver`][crate::DefaultResolver] reads it.
     pub hdr_colorimetry: HdrColorimetry,
+    /// What a sink's VRR range with a value out of the usual range does.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub vrr_range_values: VrrRangeValues,
+    /// Whether a TMDS link takes VRR.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub vrr_on_tmds: VrrOnTmds,
+    /// Whether an interlaced mode gets VRR.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub vrr_interlaced: VrrInterlaced,
+    /// Whether a mode with fewer than 720 active lines gets VRR.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub vrr_below_720_lines: VrrBelow720Lines,
+    /// Whether a mode below 50 Hz gets VRR.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub vrr_below_50_hz: VrrBelow50Hz,
+    /// Whether a mode at the sink's lowest rate gets VRR.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub vrr_at_minimum: VrrAtMinimum,
+    /// Whether a mode above the sink's highest rate gets VRR.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub vrr_above_maximum: VrrAboveMaximum,
+    /// How wide a VRR range has to be.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub vrr_margin: VrrMargin,
+    /// The highest rate of a sink whose HDMI Forum block states none.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub vrr_no_maximum: VrrNoMaximum,
+    /// The lowest rate of a VRR range.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub vrr_minimum: VrrMinimum,
+    /// Whether ALLM is on where VRR is enabled and ALLM was not asked for.
+    ///
+    /// [`DefaultResolver`][crate::DefaultResolver] reads it.
+    pub allm_follows_vrr: AllmFollowsVrr,
 }
 
 impl RuleOptions {
@@ -171,6 +217,17 @@ impl RuleOptions {
             hdr_at_8_bits: HdrAt8Bits::Permitted,
             bt2020_gate: Bt2020Gate::Declared,
             hdr_colorimetry: HdrColorimetry::AsAsked,
+            vrr_range_values: VrrRangeValues::AsStated,
+            vrr_on_tmds: VrrOnTmds::Permitted,
+            vrr_interlaced: VrrInterlaced::Refused,
+            vrr_below_720_lines: VrrBelow720Lines::Permitted,
+            vrr_below_50_hz: VrrBelow50Hz::Permitted,
+            vrr_at_minimum: VrrAtMinimum::Permitted,
+            vrr_above_maximum: VrrAboveMaximum::Permitted,
+            vrr_margin: VrrMargin::Over10Hz,
+            vrr_no_maximum: VrrNoMaximum::ModeRate,
+            vrr_minimum: VrrMinimum::Declared,
+            allm_follows_vrr: AllmFollowsVrr::No,
         }
     }
 
@@ -312,6 +369,72 @@ impl RuleOptions {
     /// Sets [`hdr_colorimetry`][Self::hdr_colorimetry].
     pub const fn with_hdr_colorimetry(mut self, hdr_colorimetry: HdrColorimetry) -> Self {
         self.hdr_colorimetry = hdr_colorimetry;
+        self
+    }
+
+    /// Sets [`vrr_range_values`][Self::vrr_range_values].
+    pub const fn with_vrr_range_values(mut self, vrr_range_values: VrrRangeValues) -> Self {
+        self.vrr_range_values = vrr_range_values;
+        self
+    }
+
+    /// Sets [`vrr_on_tmds`][Self::vrr_on_tmds].
+    pub const fn with_vrr_on_tmds(mut self, vrr_on_tmds: VrrOnTmds) -> Self {
+        self.vrr_on_tmds = vrr_on_tmds;
+        self
+    }
+
+    /// Sets [`vrr_interlaced`][Self::vrr_interlaced].
+    pub const fn with_vrr_interlaced(mut self, vrr_interlaced: VrrInterlaced) -> Self {
+        self.vrr_interlaced = vrr_interlaced;
+        self
+    }
+
+    /// Sets [`vrr_below_720_lines`][Self::vrr_below_720_lines].
+    pub const fn with_vrr_below_720_lines(mut self, vrr_below_720_lines: VrrBelow720Lines) -> Self {
+        self.vrr_below_720_lines = vrr_below_720_lines;
+        self
+    }
+
+    /// Sets [`vrr_below_50_hz`][Self::vrr_below_50_hz].
+    pub const fn with_vrr_below_50_hz(mut self, vrr_below_50_hz: VrrBelow50Hz) -> Self {
+        self.vrr_below_50_hz = vrr_below_50_hz;
+        self
+    }
+
+    /// Sets [`vrr_at_minimum`][Self::vrr_at_minimum].
+    pub const fn with_vrr_at_minimum(mut self, vrr_at_minimum: VrrAtMinimum) -> Self {
+        self.vrr_at_minimum = vrr_at_minimum;
+        self
+    }
+
+    /// Sets [`vrr_above_maximum`][Self::vrr_above_maximum].
+    pub const fn with_vrr_above_maximum(mut self, vrr_above_maximum: VrrAboveMaximum) -> Self {
+        self.vrr_above_maximum = vrr_above_maximum;
+        self
+    }
+
+    /// Sets [`vrr_margin`][Self::vrr_margin].
+    pub const fn with_vrr_margin(mut self, vrr_margin: VrrMargin) -> Self {
+        self.vrr_margin = vrr_margin;
+        self
+    }
+
+    /// Sets [`vrr_no_maximum`][Self::vrr_no_maximum].
+    pub const fn with_vrr_no_maximum(mut self, vrr_no_maximum: VrrNoMaximum) -> Self {
+        self.vrr_no_maximum = vrr_no_maximum;
+        self
+    }
+
+    /// Sets [`vrr_minimum`][Self::vrr_minimum].
+    pub const fn with_vrr_minimum(mut self, vrr_minimum: VrrMinimum) -> Self {
+        self.vrr_minimum = vrr_minimum;
+        self
+    }
+
+    /// Sets [`allm_follows_vrr`][Self::allm_follows_vrr].
+    pub const fn with_allm_follows_vrr(mut self, allm_follows_vrr: AllmFollowsVrr) -> Self {
+        self.allm_follows_vrr = allm_follows_vrr;
         self
     }
 }

@@ -6,15 +6,18 @@
 //!
 //! Run with: `cargo run`
 //!
-//! What is asked to be sent is taken from the command line: `cargo run -- --hdr10 --allm`.
-//! `--hdr10` asks for PQ with BT.2020, `--allm` for the sink's low latency mode. Each is kept
-//! only where the sink permits it, and a configuration says where it is not.
+//! What is asked to be sent is taken from the command line:
+//! `cargo run -- --hdr10 --allm --vrr`. `--hdr10` asks for PQ with BT.2020, `--allm` for the
+//! sink's low latency mode, `--vrr` for a variable refresh rate. Each is kept only where the
+//! sink and the mode permit it, and a configuration says where it is not. A configuration that
+//! could run with a variable refresh rate says so, asked or not.
 
 use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
 use concordance::output::trace::DecisionStep;
+use concordance::types::source::SourceVrr;
 use concordance::{
     CableCapabilities, Inputs, Limit, NegotiatorBuilder, SignalRequest, SinkCapabilities,
     SinkConversion, SourceCapabilities, Support,
@@ -22,7 +25,7 @@ use concordance::{
 use display_types::cea861::{Cea861Capabilities, HdmiForumFrl};
 use display_types::{
     ColorBitDepth, ColorBitDepths, ColorCapabilities, DisplayCapabilities, Eotf, LinkMode,
-    SignalColorimetry, SinkInterface,
+    SignalColorimetry, SinkInterface, Vrr,
 };
 use piaf::{ExtensionLibrary, capabilities_from_edid, parse_edid};
 
@@ -57,10 +60,12 @@ fn source_profile() -> SourceCapabilities {
     formats.ycbcr444 = depths;
     formats.ycbcr422 = depths;
     formats.ycbcr420 = depths;
-    // 600 MHz on TMDS, the full 48 Gbps on FRL, no DSC.
+    // 600 MHz on TMDS, the full 48 Gbps on FRL, no DSC, and VRR with no stated limit on how
+    // long a frame can get.
     SourceCapabilities::new(600_000, HdmiForumFrl::Rate12Gbps4Lanes)
         .with_formats(Limit::Known(formats))
         .with_dsc(Support::No)
+        .with_vrr(Support::Yes(SourceVrr::new(None)))
 }
 
 /// The request the arguments make, or the first one that is not known.
@@ -72,6 +77,7 @@ fn request(arguments: impl Iterator<Item = String>) -> Result<SignalRequest, Str
                 .with_transfer(Eotf::Pq)
                 .with_colorimetry(SignalColorimetry::Bt2020),
             "--allm" => request.with_allm(true),
+            "--vrr" => request.with_vrr(true),
             _ => return Err(argument),
         };
     }
@@ -82,7 +88,7 @@ fn main() -> ExitCode {
     let request = match request(std::env::args().skip(1)) {
         Ok(request) => request,
         Err(argument) => {
-            eprintln!("Error: unknown argument {argument}; --hdr10 and --allm are known.");
+            eprintln!("Error: unknown argument {argument}; --hdr10, --allm and --vrr are known.");
             return ExitCode::FAILURE;
         }
     };
@@ -215,6 +221,16 @@ fn main() -> ExitCode {
                         .map_or(0, |copies| copies.get());
                     if repetition > 0 {
                         println!("       each pixel sent {} times", u16::from(repetition) + 1);
+                    }
+                    match cfg.resolved.vrr {
+                        Vrr::Permitted(range) => println!(
+                            "       VRR possible: {} to {} Hz",
+                            range.min_hz, range.max_hz
+                        ),
+                        Vrr::Enabled(range) => {
+                            println!("       VRR: {} to {} Hz", range.min_hz, range.max_hz)
+                        }
+                        _ => {}
                     }
                     for step in &cfg.trace.steps {
                         if let DecisionStep::Derived(derived) = step {

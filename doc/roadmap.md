@@ -15,7 +15,7 @@ and pipeline invariants under adversarial input.
 ### Broader constraint coverage
 
 Additional built-in `ConstraintRule` implementations covering edge cases currently left to
-callers: VRR range validation, Deep Color bandwidth margins, ALLM and QMS interaction checks.
+callers: Deep Color bandwidth margins and QMS interaction checks.
 
 ### Compositor policy knobs
 
@@ -34,7 +34,7 @@ per-output policy need finer control without replacing the full ranker. Planned 
 - Soft color format preference — within a given resolution and refresh, prefer RGB over YCbCr
   for compositing efficiency. Currently `allow_ycbcr` is a hard on/off; a soft signal is
   more flexible when YCbCr is acceptable but not preferred.
-- `prefer_vrr: bool` — prefer VRR-applicable modes once VRR constraint checking lands (I1).
+- `prefer_vrr: bool` — prefer configurations that can run with a variable refresh rate.
 
 Hard go/no-go filters (resolution floor, aspect ratio, refresh ceiling) are already
 expressible today via `with_extra_rule`; that pattern is documented in
@@ -59,13 +59,6 @@ compositor use cases require cross-output reasoning that the current model canno
 These are scope expansions rather than policy knob additions and are tracked separately.
 The right solution likely involves a multi-output negotiation entry point that receives all
 active sink/source/cable triples and returns a jointly valid configuration set.
-
-### VRR constraint implementation
-
-`NegotiatedConfig.resolved.vrr` is always `Vrr::No` today. Completing this requires
-implementing VRR range validation (min/max refresh from the sink's VRR range descriptor) as a
-`ConstraintRule` and setting `vrr` in the builder to reflect the result. Until then the
-field's doc comment documents it as always `No`.
 
 ### DSC parameter resolution
 

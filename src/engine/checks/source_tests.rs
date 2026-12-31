@@ -1,8 +1,8 @@
 use super::*;
 use crate::output::warning::Violation;
 use crate::types::sink::hdmi_sink;
-use crate::types::source::{DscCapabilities, tmds_only_source};
-use crate::types::{CableCapabilities, SourceCapabilities};
+use crate::types::source::{DscCapabilities, SourceVrr, tmds_only_source};
+use crate::types::{CableCapabilities, ForumFacts, SignalRequest, SourceCapabilities};
 use display_types::{DscConfig, FrlRate, VideoMode};
 
 const TMDS: LinkMode = LinkMode::Tmds;
@@ -328,4 +328,43 @@ fn a_known_source_format_list_refuses_what_it_lacks() {
     ));
     let name: &dyn ConstraintRule<Violation> = &SourceFormatCheck;
     assert_eq!(name.display_name(), "source_format");
+}
+
+/// The limits warned of for RGB at 8 bits on TMDS, for a sink with a VRR range of 40 to 120 Hz
+/// and a mode at `hertz`, from a source whose other limits are known.
+fn unknown_of_vrr(vrr: Support<SourceVrr>, hertz: u16, asked: bool) -> Option<UnknownLimits> {
+    let mut forum = ForumFacts::new();
+    forum.vrr_min_hz = Some(40);
+    forum.vrr_max_hz = Some(120);
+    let sink = hdmi_sink().with_forum(Some(forum));
+    let source = tmds_only_source().with_vrr(vrr);
+    let cable = CableCapabilities::unconstrained();
+    let request = SignalRequest::new().with_vrr(asked);
+    let mode = VideoMode::new(1920, 1080, hertz, false);
+    let config = CandidateConfig::new(&mode, ColorFormat::Rgb444, ColorBitDepth::Depth8, TMDS);
+    let mut found = None;
+    ConstraintRule::<Violation>::warnings(
+        &SourceUnknownCheck,
+        Inputs::new(&sink, &source, &cable).with_request(&request),
+        &config,
+        &mut |warning| {
+            let Warning::SourceUnknown { limits } = warning else {
+                panic!("another warning: {warning:?}");
+            };
+            found = Some(limits);
+        },
+    );
+    found
+}
+
+#[test]
+fn unknown_vrr_is_relied_on_where_it_is_asked_for_and_possible() {
+    let unknown = Support::Unknown;
+    assert_eq!(unknown_of_vrr(unknown, 60, true), Some(UnknownLimits::VRR));
+    assert_eq!(unknown_of_vrr(unknown, 60, false), None);
+    // Below the sink's minimum.
+    assert_eq!(unknown_of_vrr(unknown, 30, true), None);
+    assert_eq!(unknown_of_vrr(Support::No, 60, true), None);
+    let stated = Support::Yes(SourceVrr::default());
+    assert_eq!(unknown_of_vrr(stated, 60, true), None);
 }

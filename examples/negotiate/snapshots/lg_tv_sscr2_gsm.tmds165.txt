@@ -5,469 +5,469 @@ color_encoding 62
 tmds_clock_ceiling 240
 
 best_quality: 154
-1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080p 60.000 148500 ycc444 8 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080p 60.000 148500 ycc422 12 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080p 60.000 148500 ycc422 10 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080p 60.000 148500 ycc422 8 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080p 50.000 148500 rgb 8 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080p 30.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 25.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 24.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 50.000 148500 ycc444 8 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080p 30.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 25.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 24.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 50.000 148500 ycc422 12 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080p 50.000 148500 ycc422 10 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080p 50.000 148500 ycc422 8 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080p 30.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 25.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 24.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080i 60.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 50.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 60.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 50.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 60.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 50.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1280x1024p 60.000 108000 rgb 12 tmds full aspect=5:4 [std:4]
-1280x1024p 60.000 108000 rgb 10 tmds full aspect=5:4 [std:4]
-1280x1024p 60.000 108000 rgb 8 tmds full aspect=5:4 [std:4]
-1280x1024p 60.000 108000 ycc444 12 tmds limited aspect=5:4 [std:4]
-1280x1024p 60.000 108000 ycc444 10 tmds limited aspect=5:4 [std:4]
-1280x1024p 60.000 108000 ycc444 8 tmds limited aspect=5:4 [std:4]
-1280x1024p 60.000 108000 ycc422 12 tmds limited aspect=5:4 [std:4]
-1280x1024p 60.000 108000 ycc422 10 tmds limited aspect=5:4 [std:4]
-1280x1024p 60.000 108000 ycc422 8 tmds limited aspect=5:4 [std:4]
-1152x864p 60.000 - rgb 12 tmds full aspect=4:3 [std:3] ! timing-estimated
-1152x864p 60.000 - rgb 10 tmds full aspect=4:3 [std:3] ! timing-estimated
-1152x864p 60.000 - rgb 8 tmds full aspect=4:3 [std:3] ! timing-estimated
-1152x864p 60.000 - ycc444 12 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1152x864p 60.000 - ycc444 10 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1152x864p 60.000 - ycc444 8 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1152x864p 60.000 - ycc422 12 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1152x864p 60.000 - ycc422 10 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1152x864p 60.000 - ycc422 8 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:10:v4]
-1280x720p 60.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:10:v4]
-1280x720p 60.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:10:v4]
-1280x720p 60.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:10:v4]
-1280x720p 60.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:10:v4]
-1280x720p 60.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:10:v4]
-1280x720p 60.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:10:v4]
-1280x720p 60.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:10:v4]
-1280x720p 60.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 rgb 12 tmds full aspect=4:3 [est:24.3 std:2]
-1024x768p 60.000 65000 rgb 10 tmds full aspect=4:3 [est:24.3 std:2]
-1024x768p 60.000 65000 rgb 8 tmds full aspect=4:3 [est:24.3 std:2]
-1024x768p 60.000 65000 ycc444 12 tmds limited aspect=4:3 [est:24.3 std:2]
-1024x768p 60.000 65000 ycc444 10 tmds limited aspect=4:3 [est:24.3 std:2]
-1024x768p 60.000 65000 ycc444 8 tmds limited aspect=4:3 [est:24.3 std:2]
-1024x768p 60.000 65000 ycc422 12 tmds limited aspect=4:3 [est:24.3 std:2]
-1024x768p 60.000 65000 ycc422 10 tmds limited aspect=4:3 [est:24.3 std:2]
-1024x768p 60.000 65000 ycc422 8 tmds limited aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 rgb 12 tmds full aspect=4:3 [est:23.0 std:1]
-800x600p 60.000 40000 rgb 10 tmds full aspect=4:3 [est:23.0 std:1]
-800x600p 60.000 40000 rgb 8 tmds full aspect=4:3 [est:23.0 std:1]
-800x600p 60.000 40000 ycc444 12 tmds limited aspect=4:3 [est:23.0 std:1]
-800x600p 60.000 40000 ycc444 10 tmds limited aspect=4:3 [est:23.0 std:1]
-800x600p 60.000 40000 ycc444 8 tmds limited aspect=4:3 [est:23.0 std:1]
-800x600p 60.000 40000 ycc422 12 tmds limited aspect=4:3 [est:23.0 std:1]
-800x600p 60.000 40000 ycc422 10 tmds limited aspect=4:3 [est:23.0 std:1]
-800x600p 60.000 40000 ycc422 8 tmds limited aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 rgb 12 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-720x480p 60.000 27000 rgb 10 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-720x480p 60.000 27000 rgb 8 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-720x480p 60.000 27000 ycc444 12 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-720x480p 60.000 27000 ycc444 10 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-720x480p 60.000 27000 ycc444 8 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-720x480p 60.000 27000 ycc422 12 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-720x480p 60.000 27000 ycc422 10 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-720x480p 60.000 27000 ycc422 8 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 rgb 12 tmds full aspect=4:3 [est:23.5 std:0]
-640x480p 60.000 25175 rgb 10 tmds full aspect=4:3 [est:23.5 std:0]
-640x480p 60.000 25175 rgb 8 tmds full aspect=4:3 [est:23.5 std:0]
-640x480p 60.000 25175 ycc444 12 tmds limited aspect=4:3 [est:23.5 std:0]
-640x480p 60.000 25175 ycc444 10 tmds limited aspect=4:3 [est:23.5 std:0]
-640x480p 60.000 25175 ycc444 8 tmds limited aspect=4:3 [est:23.5 std:0]
-640x480p 60.000 25175 ycc422 12 tmds limited aspect=4:3 [est:23.5 std:0]
-640x480p 60.000 25175 ycc422 10 tmds limited aspect=4:3 [est:23.5 std:0]
-640x480p 60.000 25175 ycc422 8 tmds limited aspect=4:3 [est:23.5 std:0]
-720x400p 70.000 - rgb 12 tmds full [est:23.7] ! timing-estimated
-720x400p 70.000 - rgb 10 tmds full [est:23.7] ! timing-estimated
-720x400p 70.000 - rgb 8 tmds full [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc444 12 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc444 10 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc444 8 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc422 12 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc422 10 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc422 8 tmds limited [est:23.7] ! timing-estimated
-1280x720p 50.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:11:v19]
-1280x720p 50.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:11:v19]
-1280x720p 50.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:11:v19]
-1280x720p 50.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:11:v19]
-1280x720p 50.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:11:v19]
-1280x720p 50.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:11:v19]
-1280x720p 50.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:11:v19]
-1280x720p 50.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:11:v19]
-1280x720p 50.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 rgb 12 tmds limited aspect=16:9 [svd:2:16:v18]
-720x576p 50.000 27000 rgb 10 tmds limited aspect=16:9 [svd:2:16:v18]
-720x576p 50.000 27000 rgb 8 tmds limited aspect=16:9 [svd:2:16:v18]
-720x576p 50.000 27000 ycc444 12 tmds limited aspect=16:9 [svd:2:16:v18]
-720x576p 50.000 27000 ycc444 10 tmds limited aspect=16:9 [svd:2:16:v18]
-720x576p 50.000 27000 ycc444 8 tmds limited aspect=16:9 [svd:2:16:v18]
-720x576p 50.000 27000 ycc422 12 tmds limited aspect=16:9 [svd:2:16:v18]
-720x576p 50.000 27000 ycc422 10 tmds limited aspect=16:9 [svd:2:16:v18]
-720x576p 50.000 27000 ycc422 8 tmds limited aspect=16:9 [svd:2:16:v18]
-1440x576i 50.000 27000 rgb 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 rgb 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 rgb 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc444 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc444 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc444 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc422 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc422 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc422 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
+1920x1080p 60.000 148500 rgb 8 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080p 60.000 148500 ycc444 8 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080p 60.000 148500 ycc422 12 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080p 60.000 148500 ycc422 10 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080p 60.000 148500 ycc422 8 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080p 50.000 148500 rgb 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080p 30.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 50.000 148500 ycc444 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080p 30.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 50.000 148500 ycc422 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080p 50.000 148500 ycc422 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080p 50.000 148500 ycc422 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080p 30.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080i 60.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1280x1024p 60.000 108000 rgb 12 tmds full vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 rgb 10 tmds full vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 rgb 8 tmds full vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc444 12 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc444 10 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc444 8 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc422 12 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc422 10 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc422 8 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - rgb 12 tmds full vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - rgb 10 tmds full vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - rgb 8 tmds full vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc444 12 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc444 10 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc444 8 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc422 12 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc422 10 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc422 8 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 rgb 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 rgb 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 rgb 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc444 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc444 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc444 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc422 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc422 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc422 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 rgb 12 tmds full vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 rgb 10 tmds full vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 rgb 8 tmds full vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc444 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc444 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc444 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc422 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc422 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc422 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 rgb 12 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 rgb 10 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 rgb 8 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc444 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc444 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc444 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc422 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc422 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc422 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 rgb 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 rgb 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 rgb 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc444 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc444 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc444 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc422 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc422 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc422 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 rgb 12 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 rgb 10 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 rgb 8 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc444 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc444 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc444 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc422 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc422 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc422 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+720x400p 70.000 - rgb 12 tmds full vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - rgb 10 tmds full vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - rgb 8 tmds full vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc444 12 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc444 10 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc444 8 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc422 12 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc422 10 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc422 8 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+1280x720p 50.000 74250 rgb 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 rgb 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 rgb 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 ycc444 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 ycc444 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 ycc444 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 ycc422 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 ycc422 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 ycc422 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 rgb 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 rgb 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 rgb 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc444 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc444 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc444 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc422 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc422 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc422 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1440x576i 50.000 27000 rgb 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 rgb 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 rgb 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 ycc444 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 ycc444 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 ycc444 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 ycc422 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 ycc422 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 ycc422 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
 
 best_performance: 154
-1920x1080p 60.000 148500 ycc422 12 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080p 60.000 148500 ycc422 10 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080p 60.000 148500 ycc444 8 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080p 60.000 148500 ycc422 8 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080i 60.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080p 50.000 148500 ycc422 12 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080p 50.000 148500 ycc422 10 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080p 50.000 148500 rgb 8 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080p 50.000 148500 ycc444 8 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080p 50.000 148500 ycc422 8 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080i 50.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080p 30.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 25.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 24.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:17:v32]
-720x400p 70.000 - rgb 12 tmds full [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc444 12 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc422 12 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - rgb 10 tmds full [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc444 10 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc422 10 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - rgb 8 tmds full [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc444 8 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc422 8 tmds limited [est:23.7] ! timing-estimated
-1280x1024p 60.000 108000 rgb 12 tmds full aspect=5:4 [std:4]
-1152x864p 60.000 - rgb 12 tmds full aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 rgb 12 tmds full aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 rgb 12 tmds full aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 rgb 12 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 rgb 12 tmds full aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 ycc444 12 tmds limited aspect=5:4 [std:4]
-1152x864p 60.000 - ycc444 12 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 ycc444 12 tmds limited aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 ycc444 12 tmds limited aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 ycc444 12 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 ycc444 12 tmds limited aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 ycc422 12 tmds limited aspect=5:4 [std:4]
-1152x864p 60.000 - ycc422 12 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 ycc422 12 tmds limited aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 ycc422 12 tmds limited aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 ycc422 12 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 ycc422 12 tmds limited aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 rgb 10 tmds full aspect=5:4 [std:4]
-1152x864p 60.000 - rgb 10 tmds full aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 rgb 10 tmds full aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 rgb 10 tmds full aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 rgb 10 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 rgb 10 tmds full aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 ycc444 10 tmds limited aspect=5:4 [std:4]
-1152x864p 60.000 - ycc444 10 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 ycc444 10 tmds limited aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 ycc444 10 tmds limited aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 ycc444 10 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 ycc444 10 tmds limited aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 ycc422 10 tmds limited aspect=5:4 [std:4]
-1152x864p 60.000 - ycc422 10 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 ycc422 10 tmds limited aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 ycc422 10 tmds limited aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 ycc422 10 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 ycc422 10 tmds limited aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 rgb 8 tmds full aspect=5:4 [std:4]
-1152x864p 60.000 - rgb 8 tmds full aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 rgb 8 tmds full aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 rgb 8 tmds full aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 rgb 8 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 rgb 8 tmds full aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 ycc444 8 tmds limited aspect=5:4 [std:4]
-1152x864p 60.000 - ycc444 8 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 ycc444 8 tmds limited aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 ycc444 8 tmds limited aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 ycc444 8 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 ycc444 8 tmds limited aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 ycc422 8 tmds limited aspect=5:4 [std:4]
-1152x864p 60.000 - ycc422 8 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 ycc422 8 tmds limited aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 ycc422 8 tmds limited aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 ycc422 8 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 ycc422 8 tmds limited aspect=4:3 [est:23.5 std:0]
-1280x720p 50.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 rgb 12 tmds limited aspect=16:9 [svd:2:16:v18]
-1280x720p 50.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 ycc444 12 tmds limited aspect=16:9 [svd:2:16:v18]
-1280x720p 50.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 ycc422 12 tmds limited aspect=16:9 [svd:2:16:v18]
-1280x720p 50.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 rgb 10 tmds limited aspect=16:9 [svd:2:16:v18]
-1280x720p 50.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 ycc444 10 tmds limited aspect=16:9 [svd:2:16:v18]
-1280x720p 50.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 ycc422 10 tmds limited aspect=16:9 [svd:2:16:v18]
-1280x720p 50.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 rgb 8 tmds limited aspect=16:9 [svd:2:16:v18]
-1280x720p 50.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 ycc444 8 tmds limited aspect=16:9 [svd:2:16:v18]
-1280x720p 50.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 ycc422 8 tmds limited aspect=16:9 [svd:2:16:v18]
-1440x576i 50.000 27000 rgb 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc444 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc422 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 rgb 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc444 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc422 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 rgb 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc444 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1440x576i 50.000 27000 ycc422 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
+1920x1080p 60.000 148500 ycc422 12 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080p 60.000 148500 ycc422 10 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080p 60.000 148500 rgb 8 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080p 60.000 148500 ycc444 8 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080p 60.000 148500 ycc422 8 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080i 60.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080p 50.000 148500 ycc422 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080p 50.000 148500 ycc422 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080p 50.000 148500 rgb 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080p 50.000 148500 ycc444 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080p 50.000 148500 ycc422 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080i 50.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080p 30.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+720x400p 70.000 - rgb 12 tmds full vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc444 12 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc422 12 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - rgb 10 tmds full vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc444 10 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc422 10 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - rgb 8 tmds full vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc444 8 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc422 8 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+1280x1024p 60.000 108000 rgb 12 tmds full vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - rgb 12 tmds full vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 rgb 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 rgb 12 tmds full vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 rgb 12 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 rgb 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 rgb 12 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc444 12 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc444 12 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc444 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc444 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc444 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc444 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc444 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc422 12 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc422 12 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc422 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc422 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc422 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc422 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc422 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 rgb 10 tmds full vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - rgb 10 tmds full vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 rgb 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 rgb 10 tmds full vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 rgb 10 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 rgb 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 rgb 10 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc444 10 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc444 10 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc444 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc444 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc444 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc444 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc444 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc422 10 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc422 10 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc422 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc422 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc422 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc422 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc422 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 rgb 8 tmds full vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - rgb 8 tmds full vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 rgb 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 rgb 8 tmds full vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 rgb 8 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 rgb 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 rgb 8 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc444 8 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc444 8 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc444 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc444 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc444 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc444 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc444 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc422 8 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc422 8 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc422 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc422 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc422 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc422 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc422 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x720p 50.000 74250 rgb 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 rgb 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 ycc444 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc444 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 ycc422 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc422 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 rgb 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 rgb 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 ycc444 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc444 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 ycc422 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc422 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 rgb 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 rgb 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 ycc444 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc444 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1280x720p 50.000 74250 ycc422 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc422 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1440x576i 50.000 27000 rgb 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 ycc444 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 ycc422 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 rgb 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 ycc444 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 ycc422 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 rgb 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 ycc444 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1440x576i 50.000 27000 ycc422 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
 
 power_saving: 154
-1920x1080p 24.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 24.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:17:v32]
-1920x1080p 25.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 25.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:18:v33]
-1920x1080p 30.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 30.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:19:v34]
-1920x1080p 50.000 148500 ycc422 8 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080i 50.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080p 50.000 148500 ycc444 8 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080i 50.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080p 50.000 148500 rgb 8 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080i 50.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080p 50.000 148500 ycc422 10 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080i 50.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080p 50.000 148500 ycc422 12 tmds limited aspect=16:9 [svd:2:9:v31]
-1920x1080i 50.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080i 50.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:13:v20]
-1920x1080p 60.000 148500 ycc422 8 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080i 60.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080p 60.000 148500 ycc444 8 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080i 60.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080p 60.000 148500 rgb 8 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080i 60.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080p 60.000 148500 ycc422 10 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080i 60.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080p 60.000 148500 ycc422 12 tmds limited aspect=16:9 [std:5 svd:2:8:v16]
-1920x1080i 60.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:12:v5]
-1920x1080i 60.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:12:v5]
-1280x720p 50.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 ycc422 8 tmds limited aspect=16:9 [svd:2:16:v18]
-1440x576i 50.000 27000 ycc422 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1280x720p 50.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 ycc444 8 tmds limited aspect=16:9 [svd:2:16:v18]
-1440x576i 50.000 27000 ycc444 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1280x720p 50.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 rgb 8 tmds limited aspect=16:9 [svd:2:16:v18]
-1440x576i 50.000 27000 rgb 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1280x720p 50.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 ycc422 10 tmds limited aspect=16:9 [svd:2:16:v18]
-1440x576i 50.000 27000 ycc422 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1280x720p 50.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 ycc444 10 tmds limited aspect=16:9 [svd:2:16:v18]
-1440x576i 50.000 27000 ycc444 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1280x720p 50.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 rgb 10 tmds limited aspect=16:9 [svd:2:16:v18]
-1440x576i 50.000 27000 rgb 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1280x720p 50.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 ycc422 12 tmds limited aspect=16:9 [svd:2:16:v18]
-1440x576i 50.000 27000 ycc422 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1280x720p 50.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 ycc444 12 tmds limited aspect=16:9 [svd:2:16:v18]
-1440x576i 50.000 27000 ycc444 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1280x720p 50.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:11:v19]
-720x576p 50.000 27000 rgb 12 tmds limited aspect=16:9 [svd:2:16:v18]
-1440x576i 50.000 27000 rgb 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21]
-1280x1024p 60.000 108000 ycc422 8 tmds limited aspect=5:4 [std:4]
-1152x864p 60.000 - ycc422 8 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 ycc422 8 tmds limited aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 ycc422 8 tmds limited aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 ycc422 8 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 ycc422 8 tmds limited aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 ycc444 8 tmds limited aspect=5:4 [std:4]
-1152x864p 60.000 - ycc444 8 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 ycc444 8 tmds limited aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 ycc444 8 tmds limited aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 ycc444 8 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 ycc444 8 tmds limited aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 rgb 8 tmds full aspect=5:4 [std:4]
-1152x864p 60.000 - rgb 8 tmds full aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 rgb 8 tmds full aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 rgb 8 tmds full aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 rgb 8 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 rgb 8 tmds full aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 ycc422 10 tmds limited aspect=5:4 [std:4]
-1152x864p 60.000 - ycc422 10 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 ycc422 10 tmds limited aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 ycc422 10 tmds limited aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 ycc422 10 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 ycc422 10 tmds limited aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 ycc444 10 tmds limited aspect=5:4 [std:4]
-1152x864p 60.000 - ycc444 10 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 ycc444 10 tmds limited aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 ycc444 10 tmds limited aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 ycc444 10 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 ycc444 10 tmds limited aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 rgb 10 tmds full aspect=5:4 [std:4]
-1152x864p 60.000 - rgb 10 tmds full aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 rgb 10 tmds full aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 rgb 10 tmds full aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 rgb 10 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 rgb 10 tmds full aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 ycc422 12 tmds limited aspect=5:4 [std:4]
-1152x864p 60.000 - ycc422 12 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 ycc422 12 tmds limited aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 ycc422 12 tmds limited aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 ycc422 12 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 ycc422 12 tmds limited aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 ycc444 12 tmds limited aspect=5:4 [std:4]
-1152x864p 60.000 - ycc444 12 tmds limited aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 ycc444 12 tmds limited aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 ycc444 12 tmds limited aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 ycc444 12 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 ycc444 12 tmds limited aspect=4:3 [est:23.5 std:0]
-1280x1024p 60.000 108000 rgb 12 tmds full aspect=5:4 [std:4]
-1152x864p 60.000 - rgb 12 tmds full aspect=4:3 [std:3] ! timing-estimated
-1280x720p 60.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:10:v4]
-1024x768p 60.000 65000 rgb 12 tmds full aspect=4:3 [est:24.3 std:2]
-800x600p 60.000 40000 rgb 12 tmds full aspect=4:3 [est:23.0 std:1]
-720x480p 60.000 27000 rgb 12 tmds limited aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen
-640x480p 60.000 25175 rgb 12 tmds full aspect=4:3 [est:23.5 std:0]
-720x400p 70.000 - ycc422 8 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc444 8 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - rgb 8 tmds full [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc422 10 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc444 10 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - rgb 10 tmds full [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc422 12 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - ycc444 12 tmds limited [est:23.7] ! timing-estimated
-720x400p 70.000 - rgb 12 tmds full [est:23.7] ! timing-estimated
+1920x1080p 24.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 24.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:17:v32] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 25.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:18:v33] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 30.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:19:v34] derived=vrr:no:refused:at-minimum
+1920x1080p 50.000 148500 ycc422 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080i 50.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080p 50.000 148500 ycc444 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080i 50.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080p 50.000 148500 rgb 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080i 50.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080p 50.000 148500 ycc422 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080i 50.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080p 50.000 148500 ycc422 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:9:v31] derived=vrr:permitted:40-50:not-requested
+1920x1080i 50.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080i 50.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:13:v20] derived=vrr:no:refused:interlaced
+1920x1080p 60.000 148500 ycc422 8 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080i 60.000 74250 ycc422 8 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080p 60.000 148500 ycc444 8 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080i 60.000 74250 ycc444 8 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080p 60.000 148500 rgb 8 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080i 60.000 74250 rgb 8 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080p 60.000 148500 ycc422 10 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080i 60.000 74250 ycc422 10 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc444 10 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 rgb 10 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080p 60.000 148500 ycc422 12 tmds limited vrr=permitted:40-60 aspect=16:9 [std:5 svd:2:8:v16] derived=vrr:permitted:40-60:not-requested
+1920x1080i 60.000 74250 ycc422 12 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 ycc444 12 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1920x1080i 60.000 74250 rgb 12 tmds limited aspect=16:9 [svd:2:12:v5] derived=vrr:no:refused:interlaced
+1280x720p 50.000 74250 ycc422 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc422 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1440x576i 50.000 27000 ycc422 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1280x720p 50.000 74250 ycc444 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc444 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1440x576i 50.000 27000 ycc444 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1280x720p 50.000 74250 rgb 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 rgb 8 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1440x576i 50.000 27000 rgb 8 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1280x720p 50.000 74250 ycc422 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc422 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1440x576i 50.000 27000 ycc422 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1280x720p 50.000 74250 ycc444 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc444 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1440x576i 50.000 27000 ycc444 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1280x720p 50.000 74250 rgb 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 rgb 10 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1440x576i 50.000 27000 rgb 10 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1280x720p 50.000 74250 ycc422 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc422 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1440x576i 50.000 27000 ycc422 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1280x720p 50.000 74250 ycc444 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 ycc444 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1440x576i 50.000 27000 ycc444 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1280x720p 50.000 74250 rgb 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:11:v19] derived=vrr:permitted:40-50:not-requested
+720x576p 50.000 27000 rgb 12 tmds limited vrr=permitted:40-50 aspect=16:9 [svd:2:16:v18] derived=vrr:permitted:40-50:not-requested
+1440x576i 50.000 27000 rgb 12 tmds limited repetition=1 aspect=4:3 [svd:2:20:v21] derived=vrr:no:refused:interlaced
+1280x1024p 60.000 108000 ycc422 8 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc422 8 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc422 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc422 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc422 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc422 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc422 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc444 8 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc444 8 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc444 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc444 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc444 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc444 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc444 8 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 rgb 8 tmds full vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - rgb 8 tmds full vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 rgb 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 rgb 8 tmds full vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 rgb 8 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 rgb 8 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 rgb 8 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc422 10 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc422 10 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc422 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc422 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc422 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc422 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc422 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc444 10 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc444 10 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc444 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc444 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc444 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc444 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc444 10 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 rgb 10 tmds full vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - rgb 10 tmds full vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 rgb 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 rgb 10 tmds full vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 rgb 10 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 rgb 10 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 rgb 10 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc422 12 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc422 12 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc422 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc422 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc422 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc422 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc422 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 ycc444 12 tmds limited vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - ycc444 12 tmds limited vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 ycc444 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 ycc444 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 ycc444 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 ycc444 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 ycc444 12 tmds limited vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+1280x1024p 60.000 108000 rgb 12 tmds full vrr=permitted:40-60 aspect=5:4 [std:4] derived=vrr:permitted:40-60:not-requested
+1152x864p 60.000 - rgb 12 tmds full vrr=permitted:40-60 aspect=4:3 [std:3] ! timing-estimated derived=vrr:permitted:40-60:not-requested
+1280x720p 60.000 74250 rgb 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:10:v4] derived=vrr:permitted:40-60:not-requested
+1024x768p 60.000 65000 rgb 12 tmds full vrr=permitted:40-60 aspect=4:3 [est:24.3 std:2] derived=vrr:permitted:40-60:not-requested
+800x600p 60.000 40000 rgb 12 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.0 std:1] derived=vrr:permitted:40-60:not-requested
+720x480p 60.000 27000 rgb 12 tmds limited vrr=permitted:40-60 aspect=16:9 [svd:2:14:v3 svd:2:15:v2] derived=aspect:16:9:widescreen derived=vrr:permitted:40-60:not-requested
+640x480p 60.000 25175 rgb 12 tmds full vrr=permitted:40-60 aspect=4:3 [est:23.5 std:0] derived=vrr:permitted:40-60:not-requested
+720x400p 70.000 - ycc422 8 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc444 8 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - rgb 8 tmds full vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc422 10 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc444 10 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - rgb 10 tmds full vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc422 12 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - ycc444 12 tmds limited vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested
+720x400p 70.000 - rgb 12 tmds full vrr=permitted:40-70 [est:23.7] ! timing-estimated derived=vrr:permitted:40-70:not-requested

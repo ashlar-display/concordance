@@ -333,6 +333,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   A function generic over the builder's components adds
   `E::Warning: From<Warning>` and `Re: ConfigResolver<Warning = E::Warning>` to its bounds.
+- **`resolved.vrr` is no longer always `Vrr::No`.** Every configuration says whether it could
+  run with a variable refresh rate: `Vrr::Permitted` with the range, or `Vrr::Enabled` where
+  `SignalRequest::vrr` asks. A caller that programs VRR acts on `Enabled` only.
 - **A configuration states its pixel repetition and its picture aspect.**
   `resolved.pixel_repetition` is always `Some`, 0 where each pixel is sent once. The aspect
   in `resolved.mode()` is the one asked for, else what the declarations that permit the
@@ -344,7 +347,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `SignalRequest`, what the caller wants sent: `range`, `picture_aspect`,
-  `pixel_repetition`, `transfer`, `colorimetry` and `allm`. `Inputs` borrows one, and
+  `pixel_repetition`, `transfer`, `colorimetry`, `allm` and `vrr`. `Inputs` borrows one, and
   `Inputs::with_request` sets it.
 - An HDR transfer function, BT.2020 and ALLM are sent only where the sink permits them; else
   the configuration has SDR, standard colorimetry or no ALLM, and a warning:
@@ -353,7 +356,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `hdr_bt2020`, `hdr_metadata_type1`, `hdr_at_8_bits`, `bt2020_gate` and `hdr_colorimetry`.
 - `Warning::ColorimetryUndeclared`, `ColorimetryNotOfFormat` and `ColorimetryNotSignallable`,
   on a requested colorimetry that is kept.
-- `ForumFacts::allm`.
+- `ForumFacts::allm`, `vrr_min_hz` and `vrr_max_hz`.
+- `SourceCapabilities::vrr` (`Support<SourceVrr>`) and `with_vrr`: whether the source can vary
+  the refresh rate, and the most lines it gives a frame.
+- `Warning::VrrNotPossible`, with the `VrrObstacle`, and `UnknownLimits::VRR`, where VRR is
+  asked for.
+- The settings `RuleOptions::vrr_range_values`, `vrr_on_tmds`, `vrr_interlaced`,
+  `vrr_below_720_lines`, `vrr_below_50_hz`, `vrr_at_minimum`, `vrr_above_maximum`,
+  `vrr_margin`, `vrr_no_maximum`, `vrr_minimum` and `allm_follows_vrr`.
 - `ConfigResolver`, `DefaultResolver`, `Recorder` and `Derived`, with the reasons in
   `resolver`: `DecisionStep::Derived` says why a derived value is what it is.
 - `NegotiatorBuilder::check` and `resolve`, which judge and complete one configuration by the

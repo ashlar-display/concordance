@@ -1,9 +1,10 @@
 //! Why a derived value is what it is.
 
-use display_types::{Eotf, PictureAspect, PixelRepetition, SignalColorimetry, SignalRange};
+use display_types::{Eotf, PictureAspect, PixelRepetition, SignalColorimetry, SignalRange, Vrr};
 
 use super::{
     AllmReason, AspectReason, ColorimetryReason, RangeReason, RepetitionReason, TransferReason,
+    VrrReason,
 };
 
 /// A value a [`ConfigResolver`][super::ConfigResolver] derived, and why.
@@ -52,5 +53,12 @@ pub enum Derived {
         value: bool,
         /// Why.
         reason: AllmReason,
+    },
+    /// Whether the refresh rate varies or could.
+    Vrr {
+        /// The range, if any.
+        value: Vrr,
+        /// Why.
+        reason: VrrReason,
     },
 }

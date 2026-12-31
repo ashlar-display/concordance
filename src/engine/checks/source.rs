@@ -6,6 +6,7 @@ use crate::diagnostic::Diagnostic;
 use crate::engine::checks::timing::tmds_rate_khz;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{UnknownLimits, Violation, Warning};
+use crate::resolver::vrr;
 use crate::types::{CandidateConfig, Inputs, Limit, Support};
 
 /// Refuses an interlaced mode for a source whose
@@ -118,8 +119,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for SourceFormatCheck {
 /// state, in one [`Warning::SourceUnknown`]. It refuses nothing.
 ///
 /// A candidate depends on the maximum TMDS rate if it is on TMDS, on the maximum FRL rate if
-/// it is on FRL, on DSC if it is compressed, and on the output formats unless it is RGB at
-/// 8 bits.
+/// it is on FRL, on DSC if it is compressed, on the output formats unless it is RGB at
+/// 8 bits, and on VRR where that is asked for and the configuration could otherwise run so.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SourceUnknownCheck;
 
@@ -151,6 +152,12 @@ impl SourceUnknownCheck {
         limits.set(
             UnknownLimits::FORMATS,
             !rgb8 && source.formats == Limit::Unknown,
+        );
+        limits.set(
+            UnknownLimits::VRR,
+            inputs.request.vrr
+                && source.vrr == Support::Unknown
+                && vrr::possible(inputs, config.mode, config.link).is_ok(),
         );
         limits
     }

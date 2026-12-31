@@ -15,12 +15,13 @@ use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio
 use concordance::output::trace::DecisionStep;
 use concordance::resolver::{
     AllmReason, AspectReason, ColorimetryReason, RangeReason, RepetitionReason, TransferReason,
+    VrrReason,
 };
-use concordance::types::source::DscCapabilities;
+use concordance::types::source::{DscCapabilities, SourceVrr};
 use concordance::{
     CableCapabilities, Derived, HdrMissing, Inputs, Limit, NegotiatorBuilder, SignalRequest,
     SinkBuildWarning, SinkCapabilities, SinkConversion, SourceCapabilities, Support, UnknownLimits,
-    Warning, ranker::policy::NegotiationPolicy,
+    VrrObstacle, Warning, ranker::policy::NegotiationPolicy,
 };
 use display_types::SinkInterface;
 use display_types::cea861::{
@@ -62,14 +63,20 @@ struct Source {
 /// declare an HDR transfer function only.
 const HDR10: &str = "hdmi21-hdr10";
 
+/// The name of the source that asks for VRR. It is negotiated for the EDIDs whose HDMI Forum
+/// block states a VRR range only.
+const VRR: &str = "hdmi21-vrr";
+
 /// The sources negotiated for. Three state everything and do not compress: a name, the TMDS
 /// limit in kHz and the FRL rate. `frl24dsc` compresses and `unknown` states nothing; their
-/// lists are long and cut. `hdmi21-hdr10` is `hdmi21` asking for PQ, BT.2020 and ALLM.
-fn sources() -> [Source; 6] {
+/// lists are long and cut. `hdmi21-hdr10` is `hdmi21` asking for PQ, BT.2020 and ALLM, and
+/// `hdmi21-vrr` is `hdmi21` asking for VRR.
+fn sources() -> [Source; 7] {
     let stating = |max_tmds_khz, max_frl| {
         SourceCapabilities::new(max_tmds_khz, max_frl)
             .with_formats(Limit::Known(every_format()))
             .with_dsc(Support::No)
+            .with_vrr(Support::Yes(SourceVrr::new(None)))
     };
     let whole = |name, max_tmds_khz, max_frl| Source {
         name,
@@ -101,6 +108,10 @@ fn sources() -> [Source; 6] {
         Source {
             request: hdr10,
             ..whole(HDR10, 600_000, HdmiForumFrl::Rate12Gbps4Lanes)
+        },
+        Source {
+            request: SignalRequest::new().with_vrr(true),
+            ..whole(VRR, 600_000, HdmiForumFrl::Rate12Gbps4Lanes)
         },
     ]
 }
@@ -146,8 +157,11 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
         let declares_hdr = sink
             .hdr_static
             .is_some_and(|block| block.eotf.intersects(hdr));
+        let states_vrr = sink
+            .forum
+            .is_some_and(|forum| forum.vrr_min_hz.is_some_and(|hz| hz > 0));
         for source in sources() {
-            if source.name == HDR10 && !declares_hdr {
+            if source.name == HDR10 && !declares_hdr || source.name == VRR && !states_vrr {
                 continue;
             }
             expected.insert(
@@ -489,9 +503,19 @@ fn derived(step: Derived) -> String {
             let reason = match reason {
                 AllmReason::Requested => "requested",
                 AllmReason::Refused => "refused",
+                AllmReason::FollowsVrr => "follows-vrr",
                 _ => panic!("no text for the reason {reason:?}"),
             };
             format!("allm:{value}:{reason}")
+        }
+        Derived::Vrr { value, reason } => {
+            let reason = match reason {
+                VrrReason::Requested => "requested".to_owned(),
+                VrrReason::NotRequested => "not-requested".to_owned(),
+                VrrReason::Refused(why) => format!("refused:{}", obstacle(why)),
+                _ => panic!("no text for the reason {reason:?}"),
+            };
+            format!("vrr:{}:{reason}", vrr(value))
         }
         _ => panic!("no text for the derived value {step:?}"),
     }
@@ -597,7 +621,26 @@ fn warning(warning: &Warning) -> String {
         Warning::ColorimetryNotOfFormat => "colorimetry-not-of-format".into(),
         Warning::ColorimetryNotSignallable => "colorimetry-not-signallable".into(),
         Warning::AllmNotDeclared => "allm-not-declared".into(),
+        Warning::VrrNotPossible { why } => format!("vrr-not-possible {}", obstacle(why)),
         _ => panic!("no text for the warning {warning:?}"),
+    }
+}
+
+fn obstacle(why: VrrObstacle) -> &'static str {
+    match why {
+        VrrObstacle::Dvi => "dvi",
+        VrrObstacle::Source => "source",
+        VrrObstacle::NoRange => "no-range",
+        VrrObstacle::RangeValues => "range-values",
+        VrrObstacle::TmdsLink => "tmds-link",
+        VrrObstacle::Interlaced => "interlaced",
+        VrrObstacle::FewLines => "few-lines",
+        VrrObstacle::NoRate => "no-rate",
+        VrrObstacle::LowRate => "low-rate",
+        VrrObstacle::AtMinimum => "at-minimum",
+        VrrObstacle::AboveMaximum => "above-maximum",
+        VrrObstacle::Narrow => "narrow",
+        _ => panic!("no text for the obstacle {why:?}"),
     }
 }
 
@@ -624,11 +667,12 @@ fn hdr_missing(missing: HdrMissing) -> String {
 
 /// The names of the limits set, joined by commas.
 fn unknown(limits: UnknownLimits) -> String {
-    const NAMES: [(UnknownLimits, &str); 4] = [
+    const NAMES: [(UnknownLimits, &str); 5] = [
         (UnknownLimits::TMDS_RATE, "tmds-rate"),
         (UnknownLimits::FRL_RATE, "frl-rate"),
         (UnknownLimits::DSC, "dsc"),
         (UnknownLimits::FORMATS, "formats"),
+        (UnknownLimits::VRR, "vrr"),
     ];
     let mut unnamed = limits;
     let mut names = Vec::new();
@@ -1116,7 +1160,7 @@ fn each_warning_has_a_text_with_its_values() {
             Warning::SourceUnknown {
                 limits: UnknownLimits::all(),
             },
-            "source-unknown tmds-rate,frl-rate,dsc,formats",
+            "source-unknown tmds-rate,frl-rate,dsc,formats,vrr",
         ),
         (
             Warning::HdrNotPermitted {
@@ -1132,6 +1176,12 @@ fn each_warning_has_a_text_with_its_values() {
             "colorimetry-not-signallable",
         ),
         (Warning::AllmNotDeclared, "allm-not-declared"),
+        (
+            Warning::VrrNotPossible {
+                why: VrrObstacle::Narrow,
+            },
+            "vrr-not-possible narrow",
+        ),
     ] {
         assert_eq!(warning(&given), text);
     }
@@ -1152,6 +1202,46 @@ fn each_shortfall_has_a_text_with_its_numbers() {
     assert_eq!(shortfall(FrlShortfall::Borrow), "borrow");
     assert_eq!(shortfall(limit), "borrow-limit 412>400");
     assert_eq!(shortfall(utilisation), "utilisation -1250ppm");
+}
+
+#[test]
+fn each_vrr_obstacle_and_reason_has_a_text() {
+    for (why, text) in [
+        (VrrObstacle::Dvi, "dvi"),
+        (VrrObstacle::Source, "source"),
+        (VrrObstacle::NoRange, "no-range"),
+        (VrrObstacle::RangeValues, "range-values"),
+        (VrrObstacle::TmdsLink, "tmds-link"),
+        (VrrObstacle::Interlaced, "interlaced"),
+        (VrrObstacle::FewLines, "few-lines"),
+        (VrrObstacle::NoRate, "no-rate"),
+        (VrrObstacle::LowRate, "low-rate"),
+        (VrrObstacle::AtMinimum, "at-minimum"),
+        (VrrObstacle::AboveMaximum, "above-maximum"),
+        (VrrObstacle::Narrow, "narrow"),
+    ] {
+        assert_eq!(obstacle(why), text);
+    }
+    let range = display_types::VrrRange::new(40, 120);
+    for (value, reason, text) in [
+        (
+            Vrr::Enabled(range),
+            VrrReason::Requested,
+            "vrr:enabled:40-120:requested",
+        ),
+        (
+            Vrr::Permitted(range),
+            VrrReason::NotRequested,
+            "vrr:permitted:40-120:not-requested",
+        ),
+        (
+            Vrr::No,
+            VrrReason::Refused(VrrObstacle::Dvi),
+            "vrr:no:refused:dvi",
+        ),
+    ] {
+        assert_eq!(derived(Derived::Vrr { value, reason }), text);
+    }
 }
 
 #[test]
