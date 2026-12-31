@@ -2,10 +2,10 @@ conversion warnings:
 
 rejections by first rule:
 color_encoding 627
-frl_capacity 382
+frl_capacity 274
 tmds_clock_ceiling 85
 
-best_quality: 2098
+best_quality: 2206
 3840x2160p 60.000 594000 rgb 12 frl6x4 limited vrr=permitted:40-60 aspect=16:9 [dtd:0:0 svd:2:0:v97] derived=vrr:permitted:40-60:not-requested
 3840x2160p 60.000 594000 rgb 10 frl6x4 limited vrr=permitted:40-60 aspect=16:9 [dtd:0:0 svd:2:0:v97] derived=vrr:permitted:40-60:not-requested
 3840x2160p 60.000 594000 rgb 8 tmds limited vrr=permitted:40-60 aspect=16:9 [dtd:0:0 svd:2:0:v97] derived=vrr:permitted:40-60:not-requested
@@ -66,9 +66,9 @@ best_quality: 2098
 3840x2160p 25.000 297000 rgb 12 frl6x4 limited aspect=16:9 [svd:2:22:v94] derived=vrr:no:refused:at-minimum
 3840x2160p 25.000 297000 rgb 10 tmds limited aspect=16:9 [svd:2:22:v94] derived=vrr:no:refused:at-minimum
 3840x2160p 25.000 297000 rgb 10 frl6x3 limited aspect=16:9 [svd:2:22:v94] derived=vrr:no:refused:at-minimum
-... 2038 more
+... 2146 more
 
-best_performance: 2098
+best_performance: 2206
 3840x2160p 143.988 1332750 rgb 12 frl3x3+dsc full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 3x3 dsc derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 rgb 12 frl6x3+dsc full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x3 dsc derived=vrr:permitted:40-144:not-requested
 3840x2160p 143.988 1332750 rgb 12 frl6x4+dsc full vrr=permitted:40-144 aspect=16:9 [did1:3:0] ! frl-unverified 6x4 dsc derived=vrr:permitted:40-144:not-requested
@@ -129,9 +129,9 @@ best_performance: 2098
 3840x2160p 120.000 1188000 ycc444 8 frl6x3+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x3 dsc derived=vrr:permitted:40-120:not-requested
 3840x2160p 120.000 1188000 ycc444 8 frl6x4+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 6x4 dsc derived=vrr:permitted:40-120:not-requested
 3840x2160p 120.000 1188000 ycc422 8 frl3x3+dsc limited vrr=permitted:40-120 aspect=16:9 [svd:2:2:v118] ! frl-unverified 3x3 dsc derived=vrr:permitted:40-120:not-requested
-... 2038 more
+... 2146 more
 
-power_saving: 2098
+power_saving: 2206
 3840x2160p 24.000 297000 ycc422 8 tmds limited aspect=16:9 [svd:2:21:v93] derived=vrr:no:refused:at-minimum
 3840x2160p 24.000 297000 ycc422 8 frl3x3 limited aspect=16:9 [svd:2:21:v93] derived=vrr:no:refused:at-minimum
 3840x2160p 24.000 297000 ycc422 8 frl6x3 limited aspect=16:9 [svd:2:21:v93] derived=vrr:no:refused:at-minimum
@@ -192,4 +192,4 @@ power_saving: 2098
 3840x2160p 25.000 297000 ycc422 12 frl6x4 limited aspect=16:9 [svd:2:22:v94] derived=vrr:no:refused:at-minimum
 3840x2160p 25.000 297000 ycc444 12 tmds limited aspect=16:9 [svd:2:22:v94] derived=vrr:no:refused:at-minimum
 3840x2160p 25.000 297000 ycc444 12 frl6x3 limited aspect=16:9 [svd:2:22:v94] derived=vrr:no:refused:at-minimum
-... 2038 more
+... 2146 more

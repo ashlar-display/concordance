@@ -423,7 +423,7 @@ fn compressed<V>(config: &NegotiatedConfig<Warning, V>) -> bool {
 /// Whether `config` carries an FRL capacity warning that `policy` deprioritizes.
 fn frl_deprioritized<V>(config: &NegotiatedConfig<Warning, V>, policy: &NegotiationPolicy) -> bool {
     config.warnings.iter().any(|w| match w {
-        Warning::FrlCapacityMarginal { .. } => {
+        Warning::FrlCapacityMarginal { .. } | Warning::AudioExceedsLink { .. } => {
             policy.frl_marginal == FrlCandidateHandling::Deprioritize
         }
         Warning::FrlCapacityUnverified { .. } => {

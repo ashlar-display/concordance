@@ -11,7 +11,10 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use concordance::frl::{Assumptions, FrlShortfall, FrlUnverified, UnmodelledAudio};
+use concordance::engine::checks::FrlAudioLoad;
+use concordance::frl::{
+    Assumptions, AudioLoad, AudioPacketType, FrlShortfall, FrlUnverified, UnmodelledAudio,
+};
 use concordance::output::trace::DecisionStep;
 use concordance::resolver::{
     AllmReason, AspectReason, ColorimetryReason, RangeReason, RepetitionReason, TransferReason,
@@ -19,9 +22,9 @@ use concordance::resolver::{
 };
 use concordance::types::source::{DscCapabilities, SourceVrr};
 use concordance::{
-    CableCapabilities, Derived, HdrMissing, Inputs, Limit, NegotiatorBuilder, SignalRequest,
-    SinkBuildWarning, SinkCapabilities, SinkConversion, SourceCapabilities, Support, UnknownLimits,
-    VrrObstacle, Warning, ranker::policy::NegotiationPolicy,
+    CableCapabilities, Derived, HdrMissing, Inputs, Limit, NegotiatorBuilder, RuleOptions,
+    SignalRequest, SinkBuildWarning, SinkCapabilities, SinkConversion, SourceCapabilities, Support,
+    UnknownLimits, VrrObstacle, Warning, ranker::policy::NegotiationPolicy,
 };
 use display_types::SinkInterface;
 use display_types::cea861::{
@@ -29,7 +32,7 @@ use display_types::cea861::{
     ShortAudioDescriptor,
 };
 use display_types::{
-    ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DescriptorPlace,
+    AudioStream, ColorBitDepth, ColorBitDepths, ColorCapabilities, ColorFormat, DescriptorPlace,
     DisplayIdContainer, DisplayIdTiming, DscConfig, DtdArea, Eotf, FrlRate, LinkMode, ModeSource,
     PictureAspect, ResolvedDisplayConfig, Scan, SignalColorimetry, SignalRange, StereoMode,
     TimingCode, VideoMode, Vrr,
@@ -214,6 +217,90 @@ fn the_negotiation_of_each_edid_matches_its_snapshot() {
         failures.is_empty(),
         "\n{failures}\nTo rewrite the snapshots: {UPDATE_COMMAND}\n"
     );
+}
+
+/// The stream an `AudioExceedsLink` warning says fits, asked for, gives the same
+/// configuration with no warning that the video alone does not have.
+#[test]
+fn the_stream_said_to_fit_does_fit() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let cable = CableCapabilities::unconstrained();
+    let mut checked = 0;
+    for edid in files(&root.join("edids")) {
+        if edid.extension().is_none_or(|extension| extension != "bin") {
+            continue;
+        }
+        let library = ExtensionLibrary::with_standard_handlers();
+        let bytes = fs::read(&edid).expect("readable EDID");
+        let parsed = parse_edid(&bytes, &library).expect("a parsable EDID");
+        let caps = capabilities_from_edid(&parsed, &library);
+        let (sink, _) =
+            SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
+        for rate in [
+            HdmiForumFrl::Rate3Gbps3Lanes,
+            HdmiForumFrl::Rate6Gbps4Lanes,
+            HdmiForumFrl::Rate12Gbps4Lanes,
+        ] {
+            let source = SourceCapabilities::new(600_000, rate)
+                .with_formats(Limit::Known(every_format()))
+                .with_dsc(Support::No);
+            checked += said_to_fit(&sink, &source, &cable);
+        }
+    }
+    assert!(checked > 0, "no EDID gives a stream that fits");
+}
+
+/// Checks each stream said to fit between these ends; returns how many configurations name
+/// one.
+fn said_to_fit(
+    sink: &SinkCapabilities,
+    source: &SourceCapabilities,
+    cable: &CableCapabilities,
+) -> usize {
+    let inputs = Inputs::new(sink, source, cable);
+    let negotiate = |inputs: Inputs<'_>| NegotiatorBuilder::default().negotiate_with_log(inputs).0;
+    let mut said: BTreeMap<(u8, u32), Vec<String>> = BTreeMap::new();
+    for config in negotiate(inputs) {
+        for warning in &config.warnings {
+            if let Warning::AudioExceedsLink {
+                fits: Some(stream), ..
+            } = warning
+            {
+                said.entry((stream.channels, stream.sample_rate_hz))
+                    .or_default()
+                    .push(format!("{:?}", config.resolved));
+            }
+        }
+    }
+    let texts = |inputs: Inputs<'_>| -> BTreeMap<String, BTreeSet<String>> {
+        negotiate(inputs)
+            .iter()
+            .map(|config| {
+                let warnings = config.warnings.iter().map(warning).collect();
+                (format!("{:?}", config.resolved), warnings)
+            })
+            .collect()
+    };
+    let none = RuleOptions::new().with_frl_audio_load(FrlAudioLoad::None);
+    let video = texts(inputs.with_rules(&none));
+    let mut checked = 0;
+    for ((channels, rate), configs) in said {
+        let stream = AudioStream::new(AudioFormat::Lpcm, channels, rate);
+        let request = SignalRequest::new().with_audio(Some(stream));
+        let asked = texts(inputs.with_request(&request));
+        for config in configs {
+            let warnings = asked
+                .get(&config)
+                .unwrap_or_else(|| panic!("{channels}ch {rate}Hz is refused: {config}"));
+            assert!(
+                warnings.is_subset(&video[&config]),
+                "{channels}ch {rate}Hz: {warnings:?} against {:?}",
+                video[&config]
+            );
+            checked += 1;
+        }
+    }
+    checked
 }
 
 /// Every encoding at every depth.
@@ -598,6 +685,18 @@ fn warning(warning: &Warning) -> String {
             shortfall(short),
             assumptions(deciding)
         ),
+        Warning::AudioExceedsLink { rate, fits } => format!(
+            "audio-exceeds-link {} fits={}",
+            frl_rate(rate),
+            fits.map_or("none".to_owned(), stream)
+        ),
+        Warning::AudioReduced { load, unmet } => format!(
+            "audio-reduced {}ch {}Hz {}{}",
+            load.channels,
+            load.sample_rate_hz,
+            packets(load.packet_type),
+            if unmet { " unmet" } else { "" }
+        ),
         Warning::FrlCapacityUnverified { rate, reason } => {
             format!("frl-unverified {} {}", frl_rate(rate), unverified(reason))
         }
@@ -697,6 +796,23 @@ fn shortfall(shortfall: FrlShortfall) -> String {
         }
         FrlShortfall::Utilisation { margin_ppm } => format!("utilisation {margin_ppm}ppm"),
         _ => panic!("no text for the shortfall {shortfall:?}"),
+    }
+}
+
+fn stream(stream: AudioStream) -> String {
+    format!(
+        "{}:{}ch:{}Hz",
+        audio_format(stream.format),
+        stream.channels,
+        stream.sample_rate_hz
+    )
+}
+
+fn packets(packets: AudioPacketType) -> &'static str {
+    match packets {
+        AudioPacketType::Sample => "sample",
+        AudioPacketType::HighBitRate => "hbr",
+        _ => panic!("no text for the packets {packets:?}"),
     }
 }
 
@@ -1140,6 +1256,34 @@ fn each_warning_has_a_text_with_its_values() {
             "frl-marginal 6x3 audio-blanking 224>190 by overhead-truncation,hbr-rate",
         ),
         (unverified, "frl-unverified 12x4 audio-unknown"),
+        (
+            Warning::AudioExceedsLink {
+                rate: FrlRate::Rate3Gbps3Lanes,
+                fits: Some(AudioStream::new(AudioFormat::Lpcm, 2, 48_000)),
+            },
+            "audio-exceeds-link 3x3 fits=lpcm:2ch:48000Hz",
+        ),
+        (
+            Warning::AudioExceedsLink {
+                rate: FrlRate::Rate3Gbps3Lanes,
+                fits: None,
+            },
+            "audio-exceeds-link 3x3 fits=none",
+        ),
+        (
+            Warning::AudioReduced {
+                load: AudioLoad::BASIC,
+                unmet: true,
+            },
+            "audio-reduced 2ch 48000Hz sample unmet",
+        ),
+        (
+            Warning::AudioReduced {
+                load: AudioLoad::new(AudioPacketType::HighBitRate, 192_000, 8),
+                unmet: false,
+            },
+            "audio-reduced 8ch 192000Hz hbr",
+        ),
         (inverted, "refresh-range-inverted 76-56"),
         (Warning::RangeNotSignallable, "range-not-signallable"),
         (

@@ -1,14 +1,18 @@
 use super::*;
+use crate::engine::checks::DscSinkFlags;
 use crate::engine::{ConstraintEngine, DefaultConstraintEngine};
 use crate::frl::{Assumptions, AudioPacketType, FrlShortfall, UnmodelledAudio};
 use crate::output::warning::TaggedViolation;
 use crate::types::sink::hdmi_sink;
-use crate::types::source::tmds_only_source;
-use crate::types::{CableCapabilities, Inputs, RuleOptions, SignalRequest};
+use crate::types::source::{DscCapabilities, tmds_only_source};
+use crate::types::{
+    CableCapabilities, ForumFacts, Inputs, RuleOptions, SignalRequest, SourceCapabilities, Support,
+};
 use alloc::vec::Vec;
 use display_types::cea861::vic_to_mode;
 use display_types::cea861::{AudioFormat, AudioFormatInfo, AudioSampleRates, ShortAudioDescriptor};
-use display_types::{AudioStream, ColorBitDepth, ColorFormat, VideoMode};
+use display_types::cea861::{HdmiDscMaxSlices, HdmiForumDsc};
+use display_types::{AudioStream, ColorBitDepth, ColorFormat, SinkInterface, VideoMode};
 use display_types::{DscConfig, FrlRate, LinkMode};
 
 fn rule_check(sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> Option<Violation> {
@@ -107,7 +111,7 @@ fn marginal_rate_is_accepted_with_a_warning() {
 }
 
 #[test]
-fn sink_audio_that_does_not_fit_is_rejected() {
+fn a_sinks_audio_that_does_not_fit_is_warned_of() {
     // Blanking 95 at 8 bpc holds the ACR packets, not 8-channel 192 kHz audio
     // (see frl::tests::audio_blanking_boundary).
     let mode = VideoMode::new(3840, 2160, 120u32, false)
@@ -118,15 +122,19 @@ fn sink_audio_that_does_not_fit_is_rejected() {
     let config = rgb(&mode, ColorBitDepth::Depth8, HdmiForumFrl::Rate12Gbps4Lanes);
     assert!(rule_check(&sink, &config).is_none());
     sink.audio = Some(&eight_at_192k);
+    // The load is the sink's, not a stated stream's: it warns, and names what fits of
+    // the one rate declared.
+    assert!(rule_check(&sink, &config).is_none());
     assert!(matches!(
-        rule_check(&sink, &config),
-        Some(Violation::FrlCapacityExceeded {
-            shortfall: FrlShortfall::AudioBlanking {
-                needed: 96,
-                available: 95
-            },
-            ..
-        })
+        rule_warnings(&sink, &config)[..],
+        [Warning::AudioExceedsLink {
+            rate: FrlRate::Rate12Gbps4Lanes,
+            fits: Some(AudioStream {
+                channels: 2,
+                sample_rate_hz: 192_000,
+                ..
+            }),
+        }]
     ));
 }
 
@@ -509,4 +517,461 @@ fn what_is_unverified_follows_what_is_counted() {
             );
         }
     }
+}
+
+// Timings for audio that does not fit. 8-channel sample packets at 192 kHz take 2 packets
+// a line of each of the first two.
+
+/// The video fits under every reading, and 95 blanking tribytes hold 1 packet, not 2.
+fn video_fits() -> (VideoMode, ColorBitDepth, HdmiForumFrl) {
+    let mode = VideoMode::new(3840, 2160, 120u32, false)
+        .with_pixel_clock(533_250)
+        .with_h_blank(95);
+    (mode, ColorBitDepth::Depth8, HdmiForumFrl::Rate12Gbps4Lanes)
+}
+
+/// The video is marginal (a margin of about -0.6%), and a second packet takes it past
+/// -1%.
+fn video_marginal() -> (VideoMode, ColorBitDepth, HdmiForumFrl) {
+    let mode = VideoMode::new(1920, 1080, 120u32, false)
+        .with_pixel_clock(290_350)
+        .with_h_blank(280);
+    (mode, ColorBitDepth::Depth10, HdmiForumFrl::Rate3Gbps3Lanes)
+}
+
+/// 3840x2160 at 60 Hz in 12 bits does not fit 3 Gbps on 3 lanes.
+fn video_exceeded() -> (VideoMode, ColorBitDepth, HdmiForumFrl) {
+    let mode = vic_to_mode(97).unwrap();
+    (mode, ColorBitDepth::Depth12, HdmiForumFrl::Rate3Gbps3Lanes)
+}
+
+const EIGHT_AT_192K: AudioLoad = AudioLoad::new(AudioPacketType::Sample, 192_000, 8);
+const PCM_8_192K: AudioStream = AudioStream::new(AudioFormat::Lpcm, 8, 192_000);
+
+fn lpcm(channels: u8, rates: AudioSampleRates) -> ShortAudioDescriptor {
+    sad(AudioFormat::Lpcm, channels, rates)
+}
+
+/// A sink that can take any format compressed, with `audio`.
+fn compressing_sink(audio: &[ShortAudioDescriptor]) -> SinkCapabilities<'_> {
+    let dsc = HdmiForumDsc::new(
+        true,
+        true,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        HdmiForumFrl::Rate12Gbps4Lanes,
+        HdmiDscMaxSlices::Slices4,
+        0,
+    );
+    SinkCapabilities {
+        audio: Some(audio),
+        forum: Some(ForumFacts {
+            dsc: Some(dsc),
+            ..ForumFacts::new()
+        }),
+        ..hdmi_sink()
+    }
+}
+
+fn source_with_dsc(dsc: Support<DscCapabilities>) -> SourceCapabilities {
+    tmds_only_source().with_dsc(dsc)
+}
+
+const fn compresses() -> Support<DscCapabilities> {
+    Support::Yes(DscCapabilities::new(true, 8, 192))
+}
+
+/// The violation and the warnings of the capacity rule.
+fn judged(
+    sink: &SinkCapabilities<'_>,
+    source: &SourceCapabilities,
+    stream: Option<AudioStream>,
+    rules: RuleOptions,
+    timing: &(VideoMode, ColorBitDepth, HdmiForumFrl),
+) -> (Option<Violation>, Vec<Warning>) {
+    let (mode, depth, rate) = timing;
+    let config = rgb(mode, *depth, *rate);
+    let request = SignalRequest::new().with_audio(stream);
+    let cable = CableCapabilities::unconstrained();
+    let inputs = Inputs::new(sink, source, &cable)
+        .with_request(&request)
+        .with_rules(&rules);
+    let violation =
+        <FrlCapacityCheck as ConstraintRule<Violation>>::check(&FrlCapacityCheck, inputs, &config);
+    let mut warnings = Vec::new();
+    <FrlCapacityCheck as ConstraintRule<Violation>>::warnings(
+        &FrlCapacityCheck,
+        inputs,
+        &config,
+        &mut |w| warnings.push(w),
+    );
+    (violation, warnings)
+}
+
+/// What became of a candidate, in short.
+#[derive(Debug, PartialEq)]
+enum Outcome {
+    /// Refused, naming this load.
+    Refused(Option<AudioLoad>),
+    ExceedsLink {
+        marginal: bool,
+    },
+    Reduced {
+        unmet: bool,
+        marginal: bool,
+    },
+}
+
+fn outcome((violation, warnings): (Option<Violation>, Vec<Warning>)) -> Outcome {
+    match violation {
+        Some(Violation::FrlCapacityExceeded { audio, .. }) => Outcome::Refused(audio),
+        Some(other) => panic!("{other:?}"),
+        None => {
+            let marginal = |rest: &[Warning]| match rest {
+                [] => false,
+                [Warning::FrlCapacityMarginal { .. }] => true,
+                other => panic!("{other:?}"),
+            };
+            match &warnings[..] {
+                [Warning::AudioExceedsLink { .. }, rest @ ..] => Outcome::ExceedsLink {
+                    marginal: marginal(rest),
+                },
+                [Warning::AudioReduced { load, unmet }, rest @ ..] => {
+                    assert_eq!(*load, AudioLoad::BASIC);
+                    Outcome::Reduced {
+                        unmet: *unmet,
+                        marginal: marginal(rest),
+                    }
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn the_timings_are_as_said() {
+    for (timing, video) in [
+        (video_fits(), FrlVerdict::Fits),
+        (video_marginal(), FrlVerdict::Marginal),
+        (video_exceeded(), FrlVerdict::Exceeded),
+    ] {
+        let (mode, depth, rate) = timing;
+        let verdict = |audio| {
+            let input = FrlCapacityInput::from_mode(
+                &mode,
+                FrlRate::try_from(rate).unwrap(),
+                ColorFormat::Rgb444,
+                depth,
+                audio,
+            )
+            .unwrap();
+            frl_capacity(&input).verdict()
+        };
+        assert_eq!(verdict(FrlAudio::None), video);
+        assert_eq!(verdict(FrlAudio::Load(EIGHT_AT_192K)), FrlVerdict::Exceeded);
+        assert_eq!(verdict(FrlAudio::Load(AudioLoad::BASIC)), video);
+    }
+}
+
+#[test]
+fn each_overflow_of_a_stream_and_of_a_sinks_load() {
+    use FrlAudioOverflow::{ReduceThenReject, Reject, RejectStated, Warn};
+
+    let audio = [lpcm(8, AudioSampleRates::HZ_192000)];
+    let sink = compressing_sink(&audio);
+    let refused = || Outcome::Refused(Some(EIGHT_AT_192K));
+    // Compression available, unavailable and unknown.
+    let sources = [
+        (source_with_dsc(compresses()), true),
+        (source_with_dsc(Support::No), false),
+        (source_with_dsc(Support::Unknown), false),
+    ];
+    for (source, compressible) in &sources {
+        for stream in [Some(PCM_8_192K), None] {
+            let stated = stream.is_some();
+            for overflow in [RejectStated, Reject, ReduceThenReject, Warn] {
+                let rules = RuleOptions::new().with_frl_audio_overflow(overflow);
+                for (timing, marginal) in [(video_fits(), false), (video_marginal(), true)] {
+                    let expected = match overflow {
+                        Reject => refused(),
+                        RejectStated if stated => refused(),
+                        RejectStated | Warn => Outcome::ExceedsLink { marginal },
+                        ReduceThenReject if *compressible => refused(),
+                        ReduceThenReject => Outcome::Reduced {
+                            unmet: stated,
+                            marginal,
+                        },
+                    };
+                    let found = outcome(judged(&sink, source, stream, rules, &timing));
+                    assert_eq!(found, expected, "{overflow:?} {stated} {marginal}");
+                }
+                // The video alone does not fit: refused whatever is set, naming no audio.
+                let found = outcome(judged(&sink, source, stream, rules, &video_exceeded()));
+                assert_eq!(found, Outcome::Refused(None), "{overflow:?}");
+            }
+        }
+    }
+}
+
+/// A warned marginal state is that of what the candidate is accepted with: the video alone
+/// under `AudioExceedsLink`.
+#[test]
+fn the_marginal_warning_beside_exceeds_link_is_the_videos() {
+    let audio = [lpcm(8, AudioSampleRates::HZ_192000)];
+    let sink = compressing_sink(&audio);
+    let source = source_with_dsc(Support::No);
+    let timing = video_marginal();
+    let none = RuleOptions::new().with_frl_audio_load(FrlAudioLoad::None);
+    let (_, video) = judged(&sink, &source, None, none, &timing);
+    let (_, found) = judged(&sink, &source, None, RuleOptions::new(), &timing);
+    let parts = |warning: &Warning| match warning {
+        Warning::FrlCapacityMarginal {
+            deciding,
+            shortfall,
+            ..
+        } => (*deciding, *shortfall),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(found.len(), 2);
+    assert_eq!(parts(&found[1]), parts(&video[0]));
+}
+
+/// The formats that cannot be compressed: a sink without the flag or without a DSC rate, a
+/// source without DSC 1.2.
+#[test]
+fn what_cannot_be_compressed_is_reduced() {
+    let audio = [lpcm(8, AudioSampleRates::HZ_192000)];
+    let rules = RuleOptions::new().with_frl_audio_overflow(FrlAudioOverflow::ReduceThenReject);
+    let source = source_with_dsc(compresses());
+    let timing = video_marginal();
+    let reduced = |sink: &SinkCapabilities<'_>, source: &SourceCapabilities, rules| match outcome(
+        judged(sink, source, None, rules, &timing),
+    ) {
+        Outcome::Refused(_) => false,
+        Outcome::Reduced { .. } => true,
+        other => panic!("{other:?}"),
+    };
+    let all = compressing_sink(&audio);
+    assert!(!reduced(&all, &source, rules));
+    let old = source_with_dsc(Support::Yes(DscCapabilities::new(false, 8, 192)));
+    assert!(reduced(&all, &old, rules));
+
+    let with = |change: fn(&mut HdmiForumDsc)| {
+        let mut sink = all;
+        change(sink.forum.as_mut().unwrap().dsc.as_mut().unwrap());
+        sink
+    };
+    // The timing is 10-bit.
+    let no_flag = with(|dsc| dsc.bpc10 = false);
+    assert!(reduced(&no_flag, &source, rules));
+    let ignored = rules.with_dsc_sink_flags(DscSinkFlags::Ignored);
+    assert!(!reduced(&no_flag, &source, ignored));
+    assert!(reduced(
+        &with(|dsc| dsc.max_frl_rate = HdmiForumFrl::NotSupported),
+        &source,
+        rules
+    ));
+    assert!(reduced(&with(|dsc| dsc.dsc_1p2 = false), &source, rules));
+    let none = SinkCapabilities { forum: None, ..all };
+    assert!(reduced(&none, &source, rules));
+}
+
+/// The stream asked for is unmet where it has more channels or a higher rate than what is
+/// counted in its place.
+#[test]
+fn when_the_stream_asked_for_is_unmet() {
+    let audio = [lpcm(8, AudioSampleRates::HZ_192000)];
+    let sink = compressing_sink(&audio);
+    let source = source_with_dsc(Support::No);
+    let rules = RuleOptions::new()
+        .with_frl_audio_load(FrlAudioLoad::SinkMaxima)
+        .with_frl_audio_overflow(FrlAudioOverflow::ReduceThenReject);
+    for (channels, rate, unmet) in [
+        (2, 48_000, false),
+        (1, 44_100, false),
+        (3, 48_000, true),
+        (2, 96_000, true),
+    ] {
+        let stream = AudioStream::new(AudioFormat::Lpcm, channels, rate);
+        let found = outcome(judged(&sink, &source, Some(stream), rules, &video_fits()));
+        assert_eq!(
+            found,
+            Outcome::Reduced {
+                unmet,
+                marginal: false
+            },
+            "{channels} {rate}"
+        );
+    }
+}
+
+/// A line of 90 us: 80 blanking tribytes hold the clock regeneration packet and not the two
+/// packets of two channels at 48 kHz.
+fn long_line() -> (VideoMode, ColorBitDepth, HdmiForumFrl) {
+    let mode = VideoMode::new(820, 600, 18u32, false)
+        .with_pixel_clock(10_000)
+        .with_h_blank(80);
+    (mode, ColorBitDepth::Depth8, HdmiForumFrl::Rate3Gbps3Lanes)
+}
+
+#[test]
+fn a_reduced_load_that_does_not_fit_either_refuses() {
+    let audio = [lpcm(8, AudioSampleRates::HZ_192000)];
+    let sink = compressing_sink(&audio);
+    let source = source_with_dsc(Support::No);
+    let rules = RuleOptions::new().with_frl_audio_overflow(FrlAudioOverflow::ReduceThenReject);
+    let (violation, warnings) = judged(&sink, &source, None, rules, &long_line());
+    assert!(matches!(
+        violation,
+        Some(Violation::FrlCapacityExceeded {
+            audio: Some(AudioLoad::BASIC),
+            shortfall: FrlShortfall::AudioBlanking {
+                needed: 96,
+                available: 80
+            },
+            ..
+        })
+    ));
+    assert!(warnings.is_empty());
+
+    // 32 kHz is one packet there, 44.1 kHz two.
+    let warn = RuleOptions::new().with_frl_audio_overflow(FrlAudioOverflow::Warn);
+    let (_, warnings) = judged(&sink, &source, None, warn, &long_line());
+    assert!(matches!(
+        warnings[..],
+        [Warning::AudioExceedsLink {
+            fits: Some(AudioStream {
+                channels: 2,
+                sample_rate_hz: 32_000,
+                ..
+            }),
+            ..
+        }]
+    ));
+}
+
+/// Under `PerDescriptor` the violation names the heaviest descriptor, the first of equals.
+#[test]
+fn the_load_named_is_the_heaviest() {
+    use AudioSampleRates as Rates;
+
+    let rules = RuleOptions::new()
+        .with_frl_audio_load(FrlAudioLoad::PerDescriptor)
+        .with_frl_audio_overflow(FrlAudioOverflow::Reject);
+    let light = lpcm(2, Rates::HZ_48000);
+    let heavy = lpcm(8, Rates::HZ_192000);
+    let as_heavy = lpcm(6, Rates::HZ_192000);
+    let six = AudioLoad::new(AudioPacketType::Sample, 192_000, 6);
+    for (audio, named) in [
+        ([light.clone(), heavy.clone()], EIGHT_AT_192K),
+        ([heavy.clone(), light], EIGHT_AT_192K),
+        ([heavy.clone(), as_heavy.clone()], EIGHT_AT_192K),
+        ([as_heavy, heavy], six),
+    ] {
+        let sink = compressing_sink(&audio);
+        let source = source_with_dsc(Support::No);
+        let found = outcome(judged(&sink, &source, None, rules, &video_fits()));
+        assert_eq!(found, Outcome::Refused(Some(named)));
+    }
+}
+
+/// The stream that fits: the most channels, then the highest rate, of the L-PCM
+/// descriptors and the basic format, no worse than the video alone.
+#[test]
+fn the_stream_that_fits() {
+    use AudioSampleRates as Rates;
+
+    let fitting = |sink: &SinkCapabilities<'_>, timing: (VideoMode, _, _), video| {
+        let (mode, depth, rate) = timing;
+        let input = FrlCapacityInput::from_mode(
+            &mode,
+            FrlRate::try_from(rate).unwrap(),
+            ColorFormat::Rgb444,
+            depth,
+            FrlAudio::None,
+        )
+        .unwrap();
+        fitting_stream(sink, &input, video).map(|stream| {
+            assert_eq!(stream.format, AudioFormat::Lpcm);
+            (stream.channels, stream.sample_rate_hz)
+        })
+    };
+    let hdmi = |audio| SinkCapabilities {
+        audio: Some(audio),
+        ..hdmi_sink()
+    };
+    let dvi = |audio| SinkCapabilities {
+        interface: SinkInterface::Dvi,
+        ..hdmi(audio)
+    };
+    let eight = [lpcm(8, Rates::HZ_192000 | Rates::HZ_48000)];
+    // 8 channels fit at 48 kHz and not at 192 kHz: the channels come before the rate.
+    assert_eq!(
+        fitting(&hdmi(&eight), video_fits(), FrlVerdict::Fits),
+        Some((8, 48_000))
+    );
+    // At 192 kHz alone, only 2 channels do.
+    let fast = [lpcm(8, Rates::HZ_192000)];
+    assert_eq!(
+        fitting(&hdmi(&fast), video_fits(), FrlVerdict::Fits),
+        Some((2, 192_000))
+    );
+    // Where all fits, the most channels, then the highest rate.
+    let roomy = || {
+        let mode = vic_to_mode(97).unwrap();
+        (mode, ColorBitDepth::Depth8, HdmiForumFrl::Rate12Gbps4Lanes)
+    };
+    let many_slow_or_few_fast = [
+        lpcm(2, Rates::HZ_192000),
+        lpcm(6, Rates::HZ_44100 | Rates::HZ_96000),
+    ];
+    let mut reversed = many_slow_or_few_fast.clone();
+    reversed.reverse();
+    for audio in [&many_slow_or_few_fast, &reversed] {
+        assert_eq!(
+            fitting(&hdmi(audio), roomy(), FrlVerdict::Fits),
+            Some((6, 96_000))
+        );
+    }
+    // The basic format, with no descriptor, unknown audio, or only compressed ones.
+    let compressed = [sad(AudioFormat::Ac3, 8, Rates::HZ_192000)];
+    for sink in [hdmi(&[]), hdmi_sink(), hdmi(&compressed)] {
+        assert_eq!(fitting(&sink, roomy(), FrlVerdict::Fits), Some((2, 48_000)));
+    }
+    // A DVI sink has no basic format.
+    assert_eq!(fitting(&dvi(&[]), roomy(), FrlVerdict::Fits), None);
+    assert_eq!(
+        fitting(&dvi(&eight), roomy(), FrlVerdict::Fits),
+        Some((8, 192_000))
+    );
+    // 576 lines with 100 blanking tribytes: 8 channels at 192 kHz fit under one reading of
+    // the layout only, which is no worse than a marginal video and worse than one that
+    // fits.
+    let sd = || {
+        let mode = VideoMode::new(720, 576, 50u32, false)
+            .with_pixel_clock(27_000)
+            .with_h_blank(100);
+        (mode, ColorBitDepth::Depth8, HdmiForumFrl::Rate3Gbps3Lanes)
+    };
+    assert_eq!(
+        fitting(&hdmi(&fast), sd(), FrlVerdict::Fits),
+        Some((2, 192_000))
+    );
+    assert_eq!(
+        fitting(&hdmi(&fast), sd(), FrlVerdict::Marginal),
+        Some((8, 192_000))
+    );
+    // Nothing fits a line without room for any audio packet but the clock's.
+    let full = || {
+        let mode = VideoMode::new(3840, 2160, 120u32, false)
+            .with_pixel_clock(533_250)
+            .with_h_blank(63);
+        (mode, ColorBitDepth::Depth8, HdmiForumFrl::Rate12Gbps4Lanes)
+    };
+    assert_eq!(fitting(&hdmi(&eight), full(), FrlVerdict::Fits), None);
 }

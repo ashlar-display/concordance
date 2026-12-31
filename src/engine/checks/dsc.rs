@@ -1,7 +1,8 @@
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{DscSinkFlag, Violation};
-use crate::types::{CandidateConfig, Inputs, RuleOptions, SinkCapabilities};
+use crate::types::{CandidateConfig, Inputs, RuleOptions, SinkCapabilities, Support};
+use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorBitDepth, ColorFormat, LinkMode};
 
 /// What compressed transport needs of the sink beyond its DSC 1.2 declaration, for a depth
@@ -65,6 +66,29 @@ pub(crate) fn dsc_block(
         _ => return None,
     };
     (!set).then_some(DscBlock::FlagMissing(flag))
+}
+
+/// Whether `encoding` at `depth` can be compressed between these ends: nothing
+/// [`dsc_block`] names keeps it from it, and the sink states a rate for compressed
+/// transport. A source whose DSC is unknown does not count as compressing.
+pub(crate) fn can_compress(
+    inputs: Inputs<'_>,
+    encoding: ColorFormat,
+    depth: ColorBitDepth,
+) -> bool {
+    let Inputs {
+        sink,
+        source,
+        rules,
+        ..
+    } = inputs;
+    let source_compresses = matches!(source.dsc, Support::Yes(dsc) if dsc.dsc_1p2);
+    let has_rate = sink
+        .forum
+        .as_ref()
+        .and_then(|f| f.dsc.as_ref())
+        .is_some_and(|d| d.max_frl_rate != HdmiForumFrl::NotSupported);
+    has_rate && dsc_block(sink, source_compresses, encoding, depth, rules).is_none()
 }
 
 /// Checks that a compressed candidate is one the sink declares DSC 1.2 for, that the source

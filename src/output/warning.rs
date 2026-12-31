@@ -29,6 +29,64 @@ impl core::fmt::Display for Mhz {
     }
 }
 
+/// An audio load as a message shows it.
+struct Load(crate::frl::AudioLoad);
+
+impl core::fmt::Display for Load {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let packets = match self.0.packet_type {
+            crate::frl::AudioPacketType::Sample => "sample",
+            crate::frl::AudioPacketType::HighBitRate => "high bit rate",
+        };
+        write!(
+            f,
+            "{} channels at {} Hz in {packets} packets",
+            self.0.channels, self.0.sample_rate_hz
+        )
+    }
+}
+
+/// What a message about a capacity shortfall adds for the audio that causes it.
+struct WithAudio(Option<crate::frl::AudioLoad>);
+
+impl core::fmt::Display for WithAudio {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.0 {
+            Some(load) => write!(f, " with {}", Load(load)),
+            None => Ok(()),
+        }
+    }
+}
+
+/// The stream a message says fits, if any.
+struct Fits(Option<display_types::AudioStream>);
+
+impl core::fmt::Display for Fits {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.0 {
+            Some(stream) => write!(
+                f,
+                "PCM with {} channels at {} Hz fits",
+                stream.channels, stream.sample_rate_hz
+            ),
+            None => f.write_str("no PCM stream fits"),
+        }
+    }
+}
+
+/// What a message about reduced audio adds where the stream asked for is not carried.
+struct Unmet(bool);
+
+impl core::fmt::Display for Unmet {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        if self.0 {
+            f.write_str(", less than asked for")
+        } else {
+            Ok(())
+        }
+    }
+}
+
 /// Identifies which party imposed the binding limit in a bandwidth violation.
 ///
 /// When a bandwidth check fails, this value tells the caller *which* end of the
@@ -313,6 +371,8 @@ pub enum Warning {
 
     /// The FRL rate carries the timing under some readings of the public capacity
     /// computation and not under others; `deciding` names the assumptions that decide.
+    /// The audio counted against the rate is part of the timing judged; beside
+    /// [`AudioExceedsLink`][Self::AudioExceedsLink] the warning is about the video alone.
     ///
     /// The full report, with every intermediate value, is
     /// [`FrlCapacityCheck::report`][crate::engine::checks::FrlCapacityCheck::report].
@@ -326,6 +386,39 @@ pub enum Warning {
         deciding: crate::frl::Assumptions,
         /// What the strict evaluation fails on.
         shortfall: crate::frl::FrlShortfall,
+    },
+
+    /// The FRL rate carries the video and not the video with the audio counted against it,
+    /// and the candidate is accepted
+    /// ([`RuleOptions::frl_audio_overflow`][crate::RuleOptions::frl_audio_overflow]). A
+    /// [`FrlCapacityMarginal`][Self::FrlCapacityMarginal] beside it is about the video
+    /// alone.
+    #[error(
+        "FRL rate {rate:?} carries the video and not the audio counted; {}",
+        Fits(*fits)
+    )]
+    AudioExceedsLink {
+        /// The candidate's FRL rate.
+        rate: display_types::FrlRate,
+        /// Of the PCM streams the sink declares, the one with the most channels, then the
+        /// highest rate, that fits no worse than the video alone: asked for, it gives no
+        /// violation and no warning the video alone does not have. `None`: not even the
+        /// basic format fits.
+        fits: Option<display_types::AudioStream>,
+    },
+
+    /// The audio counted against the FRL rate does not fit, and the candidate is accepted
+    /// with less counted
+    /// ([`FrlAudioOverflow::ReduceThenReject`][crate::engine::checks::FrlAudioOverflow::ReduceThenReject]).
+    /// The source has to send no more than this. A
+    /// [`FrlCapacityMarginal`][Self::FrlCapacityMarginal] beside it is about the video with
+    /// this load.
+    #[error("FRL audio reduced to {}{}", Load(*load), Unmet(*unmet))]
+    AudioReduced {
+        /// What fits.
+        load: crate::frl::AudioLoad,
+        /// The stream asked for has more channels or a higher rate than this.
+        unmet: bool,
     },
 
     /// The FRL capacity could not be checked, or not fully: the candidate is accepted
@@ -581,16 +674,19 @@ pub enum Violation {
     },
 
     /// The FRL rate cannot carry the timing under any reading of the public capacity
-    /// computation (see [`frl`][crate::frl]).
+    /// computation (see [`frl`][crate::frl]): the video alone, or the video with the audio
+    /// counted.
     ///
     /// The full report, with every intermediate value, is
     /// [`FrlCapacityCheck::report`][crate::engine::checks::FrlCapacityCheck::report].
-    #[error("FRL rate {rate:?} cannot carry the timing: {shortfall}")]
+    #[error("FRL rate {rate:?} cannot carry the timing{}: {shortfall}", WithAudio(*audio))]
     FrlCapacityExceeded {
         /// The candidate's FRL rate.
         rate: display_types::FrlRate,
         /// The condition the strict evaluation failed.
         shortfall: crate::frl::FrlShortfall,
+        /// The audio load that makes it fail; `None` where the video alone does.
+        audio: Option<crate::frl::AudioLoad>,
     },
 }
 

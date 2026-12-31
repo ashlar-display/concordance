@@ -7,7 +7,7 @@ mod timing;
 
 pub use color::{BitDepthCheck, ColorEncodingCheck, Ycbcr422Depth, Ycbcr422SdInterlaced};
 pub use dsc::{DscCheck, DscSinkFlags};
-pub use frl::{DviFrl, FrlAudioLoad, FrlCapacityCheck, FrlCeilingCheck};
+pub use frl::{DviFrl, FrlAudioLoad, FrlAudioOverflow, FrlCapacityCheck, FrlCeilingCheck};
 pub use listed::ModeListedCheck;
 pub use source::{
     InterlaceCheck, ScramblingCheck, SourceFormatCheck, SourceUnknownCheck, StereoCheck,

@@ -235,20 +235,24 @@ impl AudioLoad {
     }
 }
 
+/// The sample rates a Short Audio Descriptor can state, each with its value in Hz, the
+/// highest first.
+pub(crate) const SAMPLE_RATES: [(AudioSampleRates, u32); 7] = [
+    (AudioSampleRates::HZ_192000, 192_000),
+    (AudioSampleRates::HZ_176400, 176_400),
+    (AudioSampleRates::HZ_96000, 96_000),
+    (AudioSampleRates::HZ_88200, 88_200),
+    (AudioSampleRates::HZ_48000, 48_000),
+    (AudioSampleRates::HZ_44100, 44_100),
+    (AudioSampleRates::HZ_32000, 32_000),
+];
+
 /// The highest sample rate in a descriptor's rate set, in Hz.
 pub(crate) fn highest_rate(rates: AudioSampleRates) -> Option<u32> {
-    [
-        (AudioSampleRates::HZ_192000, 192_000),
-        (AudioSampleRates::HZ_176400, 176_400),
-        (AudioSampleRates::HZ_96000, 96_000),
-        (AudioSampleRates::HZ_88200, 88_200),
-        (AudioSampleRates::HZ_48000, 48_000),
-        (AudioSampleRates::HZ_44100, 44_100),
-        (AudioSampleRates::HZ_32000, 32_000),
-    ]
-    .into_iter()
-    .find(|(flag, _)| rates.contains(*flag))
-    .map(|(_, hz)| hz)
+    SAMPLE_RATES
+        .into_iter()
+        .find(|(flag, _)| rates.contains(*flag))
+        .map(|(_, hz)| hz)
 }
 
 /// Audio a sink accepts whose packet load no public implementation models; it cannot be

@@ -1,9 +1,9 @@
 //! The settings of the built-in rules.
 
 use crate::engine::checks::{
-    DscSinkFlags, DviFrl, FrlAudioLoad, InvertedRange, RangeLimitScope, RangeRateComparison,
-    SCRAMBLING_THRESHOLD_MHZ, ScdcRequirement, TmdsRateChoice, Ycbcr422Depth, Ycbcr422SdInterlaced,
-    Ycbcr422SinkRate,
+    DscSinkFlags, DviFrl, FrlAudioLoad, FrlAudioOverflow, InvertedRange, RangeLimitScope,
+    RangeRateComparison, SCRAMBLING_THRESHOLD_MHZ, ScdcRequirement, TmdsRateChoice, Ycbcr422Depth,
+    Ycbcr422SdInterlaced, Ycbcr422SinkRate,
 };
 use crate::resolver::{
     AllmFollowsVrr, AspectChoice, Bt2020Gate, DviCeRange, HdrAt8Bits, HdrBt2020, HdrColorimetry,
@@ -108,6 +108,11 @@ pub struct RuleOptions {
     ///
     /// [`FrlCapacityCheck`][crate::engine::checks::FrlCapacityCheck] reads it.
     pub frl_audio_load: FrlAudioLoad,
+    /// What is done where an FRL rate carries the video and not the video with the audio
+    /// counted.
+    ///
+    /// [`FrlCapacityCheck`][crate::engine::checks::FrlCapacityCheck] reads it.
+    pub frl_audio_overflow: FrlAudioOverflow,
     /// Which aspect is taken where a mode's permitting declarations state several and none
     /// is asked for.
     ///
@@ -217,6 +222,7 @@ impl RuleOptions {
             dvi_frl: DviFrl::Refused,
             dsc_sink_flags: DscSinkFlags::Required,
             frl_audio_load: FrlAudioLoad::Stated,
+            frl_audio_overflow: FrlAudioOverflow::RejectStated,
             aspect_choice: AspectChoice::Widescreen,
             repetition_vic35: Vic35Repetitions::OneTwoOrFour,
             rgb_range: RgbRange::FormatDefault,
@@ -326,6 +332,12 @@ impl RuleOptions {
     /// Sets [`frl_audio_load`][Self::frl_audio_load].
     pub const fn with_frl_audio_load(mut self, frl_audio_load: FrlAudioLoad) -> Self {
         self.frl_audio_load = frl_audio_load;
+        self
+    }
+
+    /// Sets [`frl_audio_overflow`][Self::frl_audio_overflow].
+    pub const fn with_frl_audio_overflow(mut self, frl_audio_overflow: FrlAudioOverflow) -> Self {
+        self.frl_audio_overflow = frl_audio_overflow;
         self
     }
 

@@ -1,11 +1,13 @@
-use display_types::LinkMode;
-use display_types::cea861::{AudioFormat, HdmiForumFrl};
+use display_types::cea861::{AudioFormat, AudioSampleRates, HdmiForumFrl};
+use display_types::{AudioStream, LinkMode};
 
 use crate::diagnostic::Diagnostic;
+use crate::engine::checks::dsc::can_compress;
 use crate::engine::rule::ConstraintRule;
 use crate::frl::{
-    AudioLoad, AudioMapping, AudioPacketType, FrlAudio, FrlCapacityInput, FrlCapacityReport,
-    FrlUnverified, FrlVerdict, UnmodelledAudio, frl_capacity, highest_rate,
+    Assumptions, AudioLoad, AudioMapping, AudioPacketType, FrlAudio, FrlCapacityInput,
+    FrlCapacityReport, FrlShortfall, FrlUnverified, FrlVerdict, SAMPLE_RATES, UnmodelledAudio,
+    frl_capacity, highest_rate,
 };
 use crate::output::warning::{Violation, Warning};
 use crate::types::{CandidateConfig, Inputs, SinkCapabilities};
@@ -182,6 +184,191 @@ pub enum FrlAudioLoad {
     None,
 }
 
+/// What [`FrlCapacityCheck`] does where an FRL rate carries the video and not the video
+/// with the audio counted: [`RuleOptions::frl_audio_overflow`][crate::RuleOptions::frl_audio_overflow].
+///
+/// Where the rate does not carry the video alone, the candidate is rejected whatever is
+/// set here.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum FrlAudioOverflow {
+    /// A stream asked for that was counted ([`FrlAudioLoad::Stated`]) rejects the candidate
+    /// ([`Violation::FrlCapacityExceeded`]). A load taken from the sink's declarations
+    /// accepts it with [`Warning::AudioExceedsLink`]: the source may send less than the sink
+    /// declares. With no stream asked for, this departs from AMD's and NVIDIA's drivers,
+    /// which reject on the sink's maxima.
+    #[default]
+    RejectStated,
+    /// The candidate is rejected, whatever was counted: AMD's driver (Linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/amd/display/dc/link/link_validation.c:411`–`:413` and
+    /// `:560`–`:575`), HiSilicon's (`1ee91262fff0`, `drv_hdmi_dfm.c:225` and `:274`) and
+    /// Xilinx's (embeddedsw `5aebf0defbcc`,
+    /// `XilinxProcessorIPLib/drivers/v_hdmitxss1/src/xv_hdmitxss1_frl.c:729`–`:757`).
+    Reject,
+    /// NVIDIA's driver (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/common/modeset/hdmipacket/nvhdmipkt_C671.c:1137`–`:1149`): where the format
+    /// cannot be compressed between these ends, two channels at 48 kHz in Audio Sample
+    /// Packets are counted instead, accepting the candidate with [`Warning::AudioReduced`]
+    /// or, where that does not fit either, rejecting it. Where it can, the candidate is
+    /// rejected. A source whose DSC is unknown counts as not compressing.
+    ReduceThenReject,
+    /// The candidate is accepted with [`Warning::AudioExceedsLink`], whatever was counted.
+    Warn,
+}
+
+/// What an FRL rate does with a candidate's video and the audio counted against it.
+#[derive(Debug, Clone, Copy)]
+enum Judged {
+    /// It does not carry it.
+    Refused {
+        shortfall: FrlShortfall,
+        /// The load that makes it fail, `None` where the video alone does.
+        audio: Option<AudioLoad>,
+    },
+    /// The candidate is accepted.
+    Accepted {
+        /// What decides, where the load it is accepted with fits under some readings only.
+        marginal: Option<(Assumptions, FrlShortfall)>,
+        /// What happens to audio that does not fit.
+        overflow: Option<Overflow>,
+    },
+}
+
+/// Audio that does not fit, on an accepted candidate.
+#[derive(Debug, Clone, Copy)]
+enum Overflow {
+    /// It is not carried; `video` is the verdict on the video alone.
+    ExceedsLink { video: FrlVerdict },
+    /// Two channels at 48 kHz are counted in its place.
+    Reduced { unmet: bool },
+}
+
+/// The shortfall of a timing that fits under no reading.
+fn exceeded(report: &FrlCapacityReport) -> Option<FrlShortfall> {
+    match (report.verdict(), report.strict.result) {
+        (FrlVerdict::Exceeded, Err(shortfall)) => Some(shortfall),
+        _ => None,
+    }
+}
+
+/// An accepted candidate whose marginal state is that of `report`.
+fn accepted(report: &FrlCapacityReport, overflow: Option<Overflow>) -> Judged {
+    let marginal = match (report.verdict(), report.strict.result) {
+        (FrlVerdict::Marginal, Err(shortfall)) => Some((report.deciding, shortfall)),
+        _ => None,
+    };
+    Judged::Accepted { marginal, overflow }
+}
+
+/// The load of `audio` that takes the most packets under the strict reading, the first of
+/// equals.
+fn heaviest_load(input: &FrlCapacityInput<'_>) -> Option<AudioLoad> {
+    let packets = |load| {
+        frl_capacity(&input.with_audio(FrlAudio::Load(load)))
+            .strict
+            .audio_packets_per_line
+    };
+    input
+        .audio
+        .loads()
+        .map(|load| (load, packets(load)))
+        .reduce(|heaviest, next| if next.1 > heaviest.1 { next } else { heaviest })
+        .map(|(load, _)| load)
+}
+
+/// Judges `input`, the candidate's with the audio counted.
+fn judge(inputs: Inputs<'_>, config: &CandidateConfig<'_>, input: &FrlCapacityInput<'_>) -> Judged {
+    let report = frl_capacity(input);
+    let Some(shortfall) = exceeded(&report) else {
+        return accepted(&report, None);
+    };
+    let video = frl_capacity(&input.with_audio(FrlAudio::None));
+    if let Some(shortfall) = exceeded(&video) {
+        return Judged::Refused {
+            shortfall,
+            audio: None,
+        };
+    }
+    let refused = Judged::Refused {
+        shortfall,
+        audio: heaviest_load(input),
+    };
+    let exceeds_link = accepted(
+        &video,
+        Some(Overflow::ExceedsLink {
+            video: video.verdict(),
+        }),
+    );
+    match inputs.rules.frl_audio_overflow {
+        FrlAudioOverflow::RejectStated => match counted(inputs).1 {
+            Counted::Stream(_) => refused,
+            Counted::Sink | Counted::Nothing => exceeds_link,
+        },
+        FrlAudioOverflow::Reject => refused,
+        FrlAudioOverflow::ReduceThenReject => {
+            if can_compress(inputs, config.color_encoding, config.bit_depth) {
+                return refused;
+            }
+            // Two channels at 48 kHz in Audio Sample Packets.
+            let load = AudioLoad::BASIC;
+            let reduced = frl_capacity(&input.with_audio(FrlAudio::Load(load)));
+            if let Some(shortfall) = exceeded(&reduced) {
+                return Judged::Refused {
+                    shortfall,
+                    audio: Some(load),
+                };
+            }
+            // A stream in High Bit Rate packets has 8 channels, so the channels tell it.
+            let unmet = inputs.request.audio.is_some_and(|stream| {
+                stream.channels > load.channels || stream.sample_rate_hz > load.sample_rate_hz
+            });
+            accepted(&reduced, Some(Overflow::Reduced { unmet }))
+        }
+        FrlAudioOverflow::Warn => exceeds_link,
+    }
+}
+
+/// Of the PCM streams the sink's L-PCM descriptors declare, and the basic format for an HDMI
+/// sink, the one with the most channels, then the highest rate, that `input`'s rate carries
+/// no worse than the video alone, whose verdict is `video`.
+fn fitting_stream(
+    sink: &SinkCapabilities<'_>,
+    input: &FrlCapacityInput<'_>,
+    video: FrlVerdict,
+) -> Option<AudioStream> {
+    let fits = |stream: &AudioStream| match AudioLoad::from_stream(stream) {
+        AudioMapping::Load(load) => {
+            let verdict = frl_capacity(&input.with_audio(FrlAudio::Load(load))).verdict();
+            verdict == FrlVerdict::Fits || verdict == video
+        }
+        AudioMapping::Unmodelled(_) | AudioMapping::NoSampleRate => false,
+    };
+    // The basic format: every HDMI sink's.
+    let basic = (!sink.is_dvi()).then_some((
+        AudioLoad::BASIC.channels,
+        AudioSampleRates::HZ_32000 | AudioSampleRates::HZ_44100 | AudioSampleRates::HZ_48000,
+    ));
+    let lpcm = sink
+        .audio
+        .unwrap_or_default()
+        .iter()
+        .filter(|sad| sad.format == AudioFormat::Lpcm)
+        .map(|sad| (sad.max_channels, sad.sample_rates));
+    let mut best: Option<(u8, u32)> = None;
+    for (max_channels, rates) in basic.into_iter().chain(lpcm) {
+        for channels in 1..=max_channels {
+            for (flag, hz) in SAMPLE_RATES {
+                let stream = AudioStream::new(AudioFormat::Lpcm, channels, hz);
+                if rates.contains(flag) && best < Some((channels, hz)) && fits(&stream) {
+                    best = Some((channels, hz));
+                }
+            }
+        }
+    }
+    best.map(|(channels, hz)| AudioStream::new(AudioFormat::Lpcm, channels, hz))
+}
+
 /// Whose audio is counted, which says what of it can be unverified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Counted {
@@ -257,7 +444,10 @@ fn counted<'a>(inputs: Inputs<'a>) -> (FrlAudio<'a>, Counted) {
 /// Checks that the candidate's FRL rate can carry its timing ([`frl_capacity`]).
 ///
 /// Rejects a candidate only when the timing fits under no reading of the public capacity
-/// computation ([`Violation::FrlCapacityExceeded`]). A timing that fits under some
+/// computation ([`Violation::FrlCapacityExceeded`]). Where the video alone fits and the
+/// video with the audio counted does not,
+/// [`RuleOptions::frl_audio_overflow`][crate::RuleOptions::frl_audio_overflow] says whether
+/// that rejects the candidate, warns of it or counts less audio. A timing that fits under some
 /// readings is accepted with [`Warning::FrlCapacityMarginal`]; whether to keep it is the
 /// caller's policy. When the capacity cannot be checked (no blanking or pixel clock, DSC)
 /// or not fully (an unmodelled audio format, or unknown audio), the
@@ -302,16 +492,28 @@ impl FrlCapacityCheck {
         }
     }
 
-    /// The capacity report this rule bases its outcome on, with every intermediate
-    /// value: `None` for TMDS candidates, `Err` when the capacity cannot be checked.
+    /// The capacity report for the video with the audio counted
+    /// ([`RuleOptions::frl_audio_load`][crate::RuleOptions::frl_audio_load]), with every
+    /// intermediate value: `None` for TMDS candidates, `Err` when the capacity cannot be
+    /// checked. Under [`FrlAudioLoad::None`] it is that of the video alone.
     ///
     /// The rule's violation and warnings carry only what explains the outcome (the
     /// shortfall, the deciding assumptions), to keep them small; this gives the rest, and
-    /// is deterministic, so it reproduces exactly what the rule saw.
+    /// is deterministic. Where the audio counted does not fit and the candidate is accepted,
+    /// its marginal state is that of the video alone, or of the reduced load
+    /// ([`FrlAudioOverflow`]), not of this report.
     pub fn report(
         inputs: Inputs<'_>,
         config: &CandidateConfig<'_>,
     ) -> Option<Result<FrlCapacityReport, FrlUnverified>> {
+        Self::input(inputs, config).map(|input| input.map(|input| frl_capacity(&input)))
+    }
+
+    /// The input of [`report`][Self::report].
+    fn input<'a>(
+        inputs: Inputs<'a>,
+        config: &CandidateConfig<'_>,
+    ) -> Option<Result<FrlCapacityInput<'a>, FrlUnverified>> {
         let LinkMode::Frl { rate, dsc } = config.link else {
             return None;
         };
@@ -320,16 +522,13 @@ impl FrlCapacityCheck {
         }
         // Audio that cannot be counted is left out, and `warnings` reports it.
         let (audio, _) = counted(inputs);
-        Some(
-            FrlCapacityInput::from_mode(
-                config.mode,
-                rate,
-                config.color_encoding,
-                config.bit_depth,
-                audio,
-            )
-            .map(|input| frl_capacity(&input)),
-        )
+        Some(FrlCapacityInput::from_mode(
+            config.mode,
+            rate,
+            config.color_encoding,
+            config.bit_depth,
+            audio,
+        ))
     }
 }
 
@@ -339,15 +538,21 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCapacityCheck {
     }
 
     fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
-        let report = Self::report(inputs, config)?.ok()?;
-        if report.verdict() != FrlVerdict::Exceeded {
-            return None;
-        }
-        let shortfall = report.strict.result.err()?;
         let LinkMode::Frl { rate, .. } = config.link else {
             return None;
         };
-        Some(Violation::FrlCapacityExceeded { rate, shortfall }.into())
+        let input = Self::input(inputs, config)?.ok()?;
+        match judge(inputs, config, &input) {
+            Judged::Refused { shortfall, audio } => Some(
+                Violation::FrlCapacityExceeded {
+                    rate,
+                    shortfall,
+                    audio,
+                }
+                .into(),
+            ),
+            Judged::Accepted { .. } => None,
+        }
     }
 
     fn warnings(
@@ -360,13 +565,13 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCapacityCheck {
         let LinkMode::Frl { rate, .. } = config.link else {
             return;
         };
-        let report = match Self::report(inputs, config) {
+        let input = match Self::input(inputs, config) {
             None => return,
             Some(Err(reason)) => {
                 warn(Warning::FrlCapacityUnverified { rate, reason });
                 return;
             }
-            Some(Ok(report)) => report,
+            Some(Ok(input)) => input,
         };
         let mut unverified = |reason| warn(Warning::FrlCapacityUnverified { rate, reason });
         match counted(inputs).1 {
@@ -385,10 +590,24 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for FrlCapacityCheck {
             }
             Counted::Nothing => {}
         }
-        if let (FrlVerdict::Marginal, Err(shortfall)) = (report.verdict(), report.strict.result) {
+        let Judged::Accepted { marginal, overflow } = judge(inputs, config, &input) else {
+            return;
+        };
+        match overflow {
+            Some(Overflow::ExceedsLink { video }) => warn(Warning::AudioExceedsLink {
+                rate,
+                fits: fitting_stream(sink, &input, video),
+            }),
+            Some(Overflow::Reduced { unmet }) => warn(Warning::AudioReduced {
+                load: AudioLoad::BASIC,
+                unmet,
+            }),
+            None => {}
+        }
+        if let Some((deciding, shortfall)) = marginal {
             warn(Warning::FrlCapacityMarginal {
                 rate,
-                deciding: report.deciding,
+                deciding,
                 shortfall,
             });
         }

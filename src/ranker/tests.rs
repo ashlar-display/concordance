@@ -1070,6 +1070,60 @@ fn power_saving_equal_quality_falls_through_to_progressive() {
     );
 }
 
+/// Audio the link does not carry ranks as a marginal rate does, once where a configuration
+/// has both; reduced audio moves nothing.
+#[test]
+fn audio_the_link_does_not_carry_ranks_as_marginal() {
+    use crate::ranker::policy::FrlCandidateHandling::{Deprioritize, Keep};
+
+    let exceeds = || Warning::AudioExceedsLink {
+        rate: FrlRate::Rate6Gbps4Lanes,
+        fits: None,
+    };
+    let reduced = || Warning::AudioReduced {
+        load: crate::frl::AudioLoad::BASIC,
+        unmet: true,
+    };
+    let with = |warnings: Vec<Warning>| {
+        let mut cfg = frl(ColorBitDepth::Depth10, HdmiForumFrl::Rate6Gbps4Lanes);
+        cfg.warnings.extend(warnings);
+        cfg
+    };
+    let mut policy = NegotiationPolicy::BEST_QUALITY;
+    policy.frl_marginal = Deprioritize;
+    assert!(super::frl_deprioritized(
+        &with(Vec::from([exceeds()])),
+        &policy
+    ));
+    assert!(!super::frl_deprioritized(
+        &with(Vec::from([reduced()])),
+        &policy
+    ));
+    assert_eq!(
+        compare_configs(
+            &with(Vec::from([exceeds()])),
+            &with(Vec::from([exceeds(), marginal()])),
+            &policy,
+            &NATIVE
+        ),
+        Ordering::Equal
+    );
+    assert_eq!(
+        compare_configs(
+            &with(Vec::from([reduced()])),
+            &with(Vec::new()),
+            &policy,
+            &NATIVE
+        ),
+        Ordering::Equal
+    );
+    policy.frl_marginal = Keep;
+    assert!(!super::frl_deprioritized(
+        &with(Vec::from([exceeds()])),
+        &policy
+    ));
+}
+
 #[test]
 fn a_warning_other_than_frl_capacity_does_not_deprioritize() {
     use crate::ranker::policy::FrlCandidateHandling::Deprioritize;
