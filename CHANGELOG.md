@@ -11,9 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **High refresh and power saving weigh color as the desktop order does**, under
   `FidelityOrder::Desktop`. `BEST_PERFORMANCE` takes the fuller color before the deeper one,
-  once the depth is at its floor: RGB at 10 bits before 4:2:2 at 12. `POWER_SAVING` takes, at the lowest refresh rate,
-  what needs the fewest bits per pixel on the link and then RGB first: RGB at 8 bits before
-  4:2:2, which takes the same. `FidelityOrder::DepthFirst` keeps the previous order of both.
+  once the depth is at its floor: RGB at 10 bits before 4:2:2 at 12. `POWER_SAVING` takes, at
+  the lowest refresh rate, what needs the fewest bits per pixel on the link and then RGB first:
+  RGB at 8 bits before 4:2:2, which takes the same. `FidelityOrder::DepthFirst` keeps the previous order of both.
 - **The default order has a depth floor**, under `FidelityOrder::Desktop`: a configuration with
   an HDR transfer function and fewer than `hdr_depth_floor` bits per component (10), or an SDR
   one with fewer than 8, comes after one that is not below its floor. `BEST_QUALITY` and

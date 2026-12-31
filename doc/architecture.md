@@ -851,8 +851,8 @@ which sub-criteria are applied and in what order, and `fidelity_order` which ord
 The first two rows are descending. Power saving prefers lower bandwidth and power draw, so it
 takes the lower refresh rate and, under `DepthFirst`, the lower depth and simpler format.
 
-**High refresh and power saving under `Desktop`** weigh color as the desktop order does. Once a depth is at its floor or above, full
-color comes before more depth in high refresh too. Power saving takes the fewest bits per
+**High refresh and power saving under `Desktop`** weigh color as the desktop order does.
+Once a depth is at its floor or above, full color comes before more depth in high refresh too. Power saving takes the fewest bits per
 pixel on the link, counted without compression as the FRL capacity model counts them:
 `3 × bpc` for RGB and YCbCr 4:4:4, 24 for 4:2:2 at every depth, `3 × bpc / 2` for 4:2:0. So
 4:2:0 at 8 bits (12) stays first, and 4:2:2 (24) is taken neither for its lower chroma nor
