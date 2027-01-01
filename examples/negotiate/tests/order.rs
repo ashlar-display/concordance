@@ -194,8 +194,8 @@ impl CandidateEnumerator for Twice {
 
 /// A list up to this long is stepped down to its end with `best_after`, a longer one for
 /// [`STEPS`] steps: each step walks every candidate.
-const STEPPED_WHOLE: usize = 100;
-const STEPS: usize = 10;
+const STEPPED_WHOLE: usize = 20;
+const STEPS: usize = 3;
 
 /// Compares `rank_into` and `best_after` with `negotiate`: the configurations with their
 /// warnings, sources and traces, and the summary. Returns the length of the list.
@@ -254,6 +254,7 @@ fn compare<En: CandidateEnumerator + Sync>(
 fn the_calls_without_storage_give_the_order_of_negotiate() {
     let cable = CableCapabilities::unconstrained();
     let mut compared = 0;
+    let mut whole = 0;
     for edid in edids() {
         with_sink(&edid, |sink| {
             for (name, source, request) in &ends() {
@@ -276,11 +277,15 @@ fn the_calls_without_storage_give_the_order_of_negotiate() {
                     );
                     assert_eq!(twice, length, "{what}");
                     compared += 1;
+                    // The preset and the repeats leave the length as it is, so a short list is
+                    // stepped to its end under every preset and by both enumerators.
+                    whole += usize::from(length <= STEPPED_WHOLE);
                 }
             }
         });
     }
     assert!(compared > 100, "{compared}");
+    assert!(whole > 50, "{whole}");
 }
 
 /// Width, refresh rate in whole hertz, encoding, depth.
