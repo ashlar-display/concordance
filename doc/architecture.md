@@ -42,7 +42,8 @@ The following are out of scope:
 - `SourceCapabilities` — a struct defined in this library, filled in by the caller
 - `CableCapabilities` — a struct defined in this library, filled in by the caller
 
-**Output:** A ranked list of `NegotiatedConfig`, each entry containing:
+**Output:** A `Negotiation`: a [`Summary`](#summary) and `configs`, a ranked list of
+`NegotiatedConfig`, each entry containing:
 - `resolved: ResolvedDisplayConfig` — the hardware-ready output: `VideoMode` with its picture
   aspect, color format and bit depth, link (TMDS, or an FRL rate with or without DSC),
   quantization range, pixel repetition, transfer function, colorimetry, ALLM, and whether
@@ -671,7 +672,7 @@ A platform-specific caller writes only their rule and passes it in:
 # let limits = 594_000u32;
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(PlatformBandwidthRule::new(limits))
-    .negotiate(Inputs::new(&sink, &source, &cable));
+    .negotiate(Inputs::new(&sink, &source, &cable)).configs;
 # }
 ```
 
@@ -717,7 +718,7 @@ impl ConstraintRule<MyViolation> for NoInterlacedRule {
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(MinResolutionRule { min_pixels: 1920 * 1080 })
     .with_extra_rule(NoInterlacedRule)
-    .negotiate(Inputs::new(&sink, &source, &cable));
+    .negotiate(Inputs::new(&sink, &source, &cable)).configs;
 ```
 
 Soft preferences — preferring a specific refresh rate, or ranking RGB above YCbCr within the
@@ -1103,6 +1104,37 @@ Warnings are attached to accepted configurations — they do not prevent a mode 
 offered, but give the caller enough information to surface concerns to the user or log them.
 Diagnostics are first-class and machine-readable. A compositor can ignore both; a driver or
 diagnostic tool needs them.
+
+## Summary
+
+`negotiate` returns `Negotiation { configs, summary }`, and `negotiate_with_log` that with the
+rejected candidates. `Summary` is there with an empty list too, which is when a caller most
+needs to know why:
+
+```text
+pub struct Summary<V = TaggedViolation<Violation>> {
+    pub accepted: usize,            // candidates, several of which can give one configuration
+    pub rejected: usize,
+    pub preferred: PreferredMode<V>,
+}
+
+pub enum PreferredMode<V> {
+    NotDeclared,                    // the sink states no preferred mode
+    Accepted,                       // a candidate of it is accepted
+    Rejected { violation: V },      // every candidate of it is rejected
+    NotListed,                      // the enumerator offered no candidate of it
+}
+```
+
+A candidate is one of the preferred mode where its mode is one mode with it under the
+enumerator's grouping rule, the preferred mode taken as it would be driven.
+
+The violation is the first one of the least demanding rejected candidate: among those whose
+encoding and depth the built-in checks say the sink takes for the mode (among all, if there
+are none), the one with the fewest bits per pixel, uncompressed; then RGB, YCbCr 4:4:4, 4:2:2,
+4:2:0; then the lower depth; the higher FRL rate, TMDS last; uncompressed. Of several such,
+the first enumerated. No ranker takes part, so a custom ranker or another order of
+enumeration names the same violation, but for that last tie.
 
 ## Error Handling
 

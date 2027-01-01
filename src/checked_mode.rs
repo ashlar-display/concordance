@@ -36,6 +36,11 @@ impl Driven {
         Self { changed, widened }
     }
 
+    /// The mode that is driven for `mode`, which this was made of.
+    pub(crate) fn mode<'a>(&'a self, mode: &'a VideoMode) -> &'a VideoMode {
+        self.changed.as_ref().unwrap_or(mode)
+    }
+
     /// `mode`, which this was made of, prepared: the mode that is driven, and the
     /// declarations that speak for it.
     pub(crate) fn prepare<'a>(
@@ -45,7 +50,7 @@ impl Driven {
         mode: &'a VideoMode,
         one_mode: &'a (dyn Fn(&VideoMode, &VideoMode) -> bool + Sync),
     ) -> Prepared<'a> {
-        let driven = self.changed.as_ref().unwrap_or(mode);
+        let driven = self.mode(mode);
         Prepared {
             mode: driven,
             declarations: Declarations::matching(modes, slots, driven, one_mode),

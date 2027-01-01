@@ -179,7 +179,7 @@ let source = SourceCapabilities::new(600_000, HdmiForumFrl::NotSupported)
     .with_dsc(Support::No);
 
 let configs = NegotiatorBuilder::default()
-    .negotiate(Inputs::new(&sink, &source, &cable));
+    .negotiate(Inputs::new(&sink, &source, &cable)).configs;
 
 for cfg in &configs {
     let mode = cfg.resolved.mode();
@@ -212,7 +212,7 @@ use concordance::{Inputs, NegotiatorBuilder, SourceCapabilities, Warning};
 
 let source = SourceCapabilities::unknown();
 let configs = NegotiatorBuilder::default()
-    .negotiate(Inputs::new(&sink, &source, &cable));
+    .negotiate(Inputs::new(&sink, &source, &cable)).configs;
 
 for warning in configs[0].warnings.iter() {
     if let Warning::SourceUnknown { limits } = warning {
@@ -249,7 +249,7 @@ use concordance::{Inputs, NegotiatorBuilder};
 
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(PlatformBandwidthRule::new(limits))
-    .negotiate(Inputs::new(&sink, &source, &cable));
+    .negotiate(Inputs::new(&sink, &source, &cable)).configs;
 # }
 ```
 

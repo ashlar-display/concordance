@@ -5,6 +5,9 @@ use alloc::vec;
 #[cfg(any(feature = "alloc", feature = "std"))]
 use alloc::vec::Vec;
 
+#[cfg(any(feature = "alloc", feature = "std"))]
+use core::ops::ControlFlow;
+
 use display_types::VideoMode;
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -15,6 +18,8 @@ use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
 use crate::engine::{CheckResult, ConstraintEngine, DefaultConstraintEngine, Violations, Warnings};
 use crate::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use crate::output::config::NegotiatedConfig;
+#[cfg(any(feature = "alloc", feature = "std"))]
+use crate::output::negotiation::Negotiation;
 #[cfg(any(feature = "alloc", feature = "std"))]
 use crate::output::rejection::RejectedConfig;
 use crate::output::sources::PermittingSources;
@@ -27,7 +32,7 @@ use crate::types::slot::VicPair;
 
 /// Return type of [`NegotiatorBuilder::negotiate_with_log`].
 #[cfg(any(feature = "alloc", feature = "std"))]
-pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W, V>>, Vec<RejectedConfig<V>>);
+pub type NegotiationLog<W, V> = (Negotiation<W, V>, Vec<RejectedConfig<V>>);
 #[cfg(any(feature = "alloc", feature = "std"))]
 use crate::ranker::order;
 use crate::ranker::policy::NegotiationPolicy;
@@ -35,9 +40,20 @@ use crate::ranker::{ConfigRanker, DefaultRanker};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use crate::resolver::allows;
 use crate::resolver::{ConfigResolver, DefaultResolver, Derived, Recorder};
+#[cfg(any(feature = "alloc", feature = "std"))]
+use crate::types::SignalRequest;
 use crate::types::{CandidateConfig, Declarations, Inputs};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use crate::types::{ModeSlot, SinkCapabilities};
+
+#[cfg(any(feature = "alloc", feature = "std"))]
+mod tally;
+#[cfg(any(feature = "alloc", feature = "std"))]
+use tally::Tally;
+
+/// An accepted candidate's warnings, and the request its resolver reads.
+#[cfg(any(feature = "alloc", feature = "std"))]
+type Judged<W, V> = Result<(Warnings<W>, SignalRequest), Violations<V>>;
 
 /// Wires the four pipeline components together and drives the negotiation run.
 ///
@@ -54,7 +70,7 @@ use crate::types::{ModeSlot, SinkCapabilities};
 /// # let source = SourceCapabilities::default();
 /// # let cable = CableCapabilities::default();
 /// let configs = NegotiatorBuilder::default()
-///     .negotiate(Inputs::new(&sink, &source, &cable));
+///     .negotiate(Inputs::new(&sink, &source, &cable)).configs;
 /// # }
 /// ```
 pub struct NegotiatorBuilder<
@@ -263,6 +279,64 @@ where
         })
     }
 
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    /// Calls `visit` with each candidate of `inputs`, prepared as it is checked, and its
+    /// place in the enumeration, until `visit` says to stop. `slots` are those the enumerator
+    /// filled for the sink's list.
+    fn walk(
+        &self,
+        inputs: Inputs<'_>,
+        slots: &[ModeSlot],
+        mut visit: impl FnMut(usize, &CandidateConfig<'_>) -> ControlFlow<()>,
+    ) {
+        let modes = inputs.sink.modes;
+        let enumerator = &self.enumerator;
+        let one_mode = |a: &VideoMode, b: &VideoMode| enumerator.one_mode(a, b);
+        let mut candidates = self.enumerator.enumerate(inputs, slots).peekable();
+        let mut position = 0;
+        // An enumerator yields a mode's candidates together, so the mode that is checked and
+        // its declarations are worked out once for each run of them.
+        while let Some(first) = candidates.next() {
+            let mode = first.mode;
+            let driven = Driven::of(modes, Some(slots), mode, &one_mode);
+            let prepared = driven.prepare(modes, Some(slots), mode, &one_mode);
+            let mut next = Some(first);
+            while let Some(candidate) = next {
+                if visit(position, &prepared.apply(&candidate)).is_break() {
+                    return;
+                }
+                position += 1;
+                next = candidates.next_if(|candidate| core::ptr::eq(candidate.mode, mode));
+            }
+        }
+    }
+
+    /// The engine's verdict on `config`, a prepared candidate, with the request its resolver
+    /// reads.
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    fn judge(
+        &self,
+        inputs: Inputs<'_>,
+        config: &CandidateConfig<'_>,
+    ) -> Judged<E::Warning, E::Violation>
+    where
+        E::Warning: From<Warning>,
+    {
+        let mut warnings = self.engine.check(inputs, config)?;
+        // One request stands for every mode: a repetition applies to the modes whose VIC
+        // allows it, and the resolver does not see it for the others.
+        let mut request = *inputs.request;
+        let vic35 = inputs.rules.repetition_vic35;
+        let refused = request
+            .pixel_repetition
+            .filter(|&repetition| !allows(VicPair::of(config.mode).vic(), repetition, vic35));
+        if let Some(repetition) = refused {
+            request.pixel_repetition = None;
+            warnings.push(Warning::RepetitionNotAllowed { repetition }.into());
+        }
+        Ok((warnings, request))
+    }
+
     /// The declarations of `config`, an accepted candidate, that the engine also accepts on
     /// their own; each other declaration is pushed to `trace` with why not. A declaration
     /// that says nothing about the driven signal is taken without a check. For a mode the sink
@@ -345,20 +419,21 @@ where
     R: ConfigRanker,
     Re: ConfigResolver<Warning = E::Warning>,
 {
-    /// Runs the negotiation pipeline and returns a ranked list of viable configurations.
+    /// Runs the negotiation pipeline and returns the viable configurations, the most
+    /// preferred first, with a [`Summary`][crate::Summary] of all the candidates.
     ///
     /// Candidates are enumerated, validated by the constraint engine, deduplicated,
     /// and ranked according to the policy.
     ///
     /// To also capture why each rejected candidate failed, use
     /// [`negotiate_with_log`][Self::negotiate_with_log] instead.
-    pub fn negotiate(&self, inputs: Inputs<'_>) -> Vec<NegotiatedConfig<E::Warning, E::Violation>> {
-        let (accepted, _) = self.negotiate_inner(inputs, false);
-        accepted
+    pub fn negotiate(&self, inputs: Inputs<'_>) -> Negotiation<E::Warning, E::Violation> {
+        let (negotiation, _) = self.negotiate_inner(inputs, false);
+        negotiation
     }
 
-    /// Runs the negotiation pipeline and returns both the accepted configurations and a
-    /// per-candidate rejection log.
+    /// Runs the negotiation pipeline and returns both what [`negotiate`][Self::negotiate]
+    /// returns and a per-candidate rejection log.
     ///
     /// The rejection log contains one [`RejectedConfig`] entry for every candidate that
     /// failed the constraint engine, in enumeration order. Each entry records the same
@@ -392,62 +467,55 @@ where
         // Taken by itself, so that only the enumerator need be `Sync`.
         let enumerator = &self.enumerator;
         let one_mode = |a: &VideoMode, b: &VideoMode| enumerator.one_mode(a, b);
-        let mut candidates = self.enumerator.enumerate(inputs, &slots).peekable();
-        // An enumerator yields a mode's candidates together, so the mode that is checked and
-        // its declarations are worked out once for each run of them.
-        while let Some(first) = candidates.next() {
-            let mode = first.mode;
-            let driven = Driven::of(sink.modes, Some(&slots), mode, &one_mode);
-            let prepared = driven.prepare(sink.modes, Some(&slots), mode, &one_mode);
-            let mut next = Some(first);
-            while let Some(candidate) = next {
-                let config = prepared.apply(&candidate);
-                match self.engine.check(inputs, &config) {
-                    Ok(warnings) => {
-                        let mut warnings = warnings;
-                        // One request stands for every mode: a repetition applies to the
-                        // modes whose VIC allows it, and the resolver does not see it for
-                        // the others.
-                        let mut request = *inputs.request;
-                        let vic35 = inputs.rules.repetition_vic35;
-                        let refused = request.pixel_repetition.filter(|&repetition| {
-                            !allows(VicPair::of(config.mode).vic(), repetition, vic35)
-                        });
-                        if let Some(repetition) = refused {
-                            request.pixel_repetition = None;
-                            warnings.push(Warning::RepetitionNotAllowed { repetition }.into());
-                        }
-                        let negotiated =
-                            self.complete(inputs, inputs.with_request(&request), &config, warnings);
+        let mut tally = Tally::new(inputs, &slots, &one_mode);
+        self.walk(inputs, &slots, |_, config| {
+            match self.judge(inputs, config) {
+                Ok((warnings, request)) => {
+                    tally.accept(config.mode, &one_mode);
+                    let negotiated =
+                        self.complete(inputs, inputs.with_request(&request), config, warnings);
 
-                        // O(n²) dedup — candidate lists are small enough that this is
-                        // acceptable.
-                        let is_dup = accepted.iter().any(|c| c.resolved == negotiated.resolved);
-                        if !is_dup {
-                            accepted.push(negotiated);
-                        }
+                    // O(n²) dedup — candidate lists are small enough that this is
+                    // acceptable.
+                    let is_dup = accepted.iter().any(|c| c.resolved == negotiated.resolved);
+                    if !is_dup {
+                        accepted.push(negotiated);
                     }
-                    Err(violations) => {
-                        if collect_rejections {
-                            rejected.push(RejectedConfig {
-                                mode: config.mode.clone(),
-                                color_encoding: config.color_encoding,
-                                bit_depth: config.bit_depth,
-                                link: config.link,
-                                violations: violations.into_vec(),
-                                sources: listed(&config.declarations)
-                                    .filter_map(|declaration| declaration.source)
-                                    .collect(),
-                            });
+                }
+                Err(violations) => {
+                    let wanted = tally.reject(inputs, config, &one_mode);
+                    if !collect_rejections {
+                        if let Some(demand) = wanted {
+                            tally.keep(demand, violations);
+                        }
+                        return ControlFlow::Continue(());
+                    }
+                    rejected.push(RejectedConfig {
+                        mode: config.mode.clone(),
+                        color_encoding: config.color_encoding,
+                        bit_depth: config.bit_depth,
+                        link: config.link,
+                        violations: violations.into_vec(),
+                        sources: listed(&config.declarations)
+                            .filter_map(|declaration| declaration.source)
+                            .collect(),
+                    });
+                    // The log holds the violations, so the summary asks for its own.
+                    if let Some(demand) = wanted {
+                        if let Err(again) = self.engine.check(inputs, config) {
+                            tally.keep(demand, again);
                         }
                     }
                 }
-                next = candidates.next_if(|candidate| core::ptr::eq(candidate.mode, mode));
             }
-        }
+            ControlFlow::Continue(())
+        });
 
-        let ranked = order(&self.ranker, accepted, &self.policy, sink);
-        (ranked, rejected)
+        let negotiation = Negotiation {
+            configs: order(&self.ranker, accepted, &self.policy, sink),
+            summary: tally.summary(),
+        };
+        (negotiation, rejected)
     }
 }
 

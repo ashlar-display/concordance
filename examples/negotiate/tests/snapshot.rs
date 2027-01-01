@@ -22,9 +22,9 @@ use concordance::resolver::{
 };
 use concordance::types::source::{DscCapabilities, SourceVrr};
 use concordance::{
-    AudioUnsupported, CableCapabilities, Derived, HdrMissing, Inputs, Limit, NegotiatorBuilder,
-    RuleOptions, SignalRequest, SinkBuildWarning, SinkCapabilities, SinkConversion,
-    SourceCapabilities, Support, UnknownLimits, VrrObstacle, Warning,
+    AudioUnsupported, CableCapabilities, Derived, HdrMissing, Inputs, Limit, Negotiation,
+    NegotiatorBuilder, RuleOptions, SignalRequest, SinkBuildWarning, SinkCapabilities,
+    SinkConversion, SourceCapabilities, Support, UnknownLimits, VrrObstacle, Warning,
     ranker::policy::NegotiationPolicy,
 };
 use display_types::SinkInterface;
@@ -279,7 +279,12 @@ fn said_to_fit(
     cable: &CableCapabilities,
 ) -> usize {
     let inputs = Inputs::new(sink, source, cable);
-    let negotiate = |inputs: Inputs<'_>| NegotiatorBuilder::default().negotiate_with_log(inputs).0;
+    let negotiate = |inputs: Inputs<'_>| {
+        NegotiatorBuilder::default()
+            .negotiate_with_log(inputs)
+            .0
+            .configs
+    };
     let mut said: BTreeMap<(u8, u32), Vec<String>> = BTreeMap::new();
     for config in negotiate(inputs) {
         for warning in config.warnings.iter() {
@@ -408,7 +413,12 @@ fn snapshot(sink: &SinkCapabilities, warnings: &[SinkBuildWarning], source: &Sou
     let mut rejections = None;
     let mut lists = String::new();
     for (name, policy) in PRESETS {
-        let (accepted, rejected) = NegotiatorBuilder::default()
+        let (
+            Negotiation {
+                configs: accepted, ..
+            },
+            rejected,
+        ) = NegotiatorBuilder::default()
             .with_policy(policy)
             .negotiate_with_log(
                 Inputs::new(sink, &source.capabilities, &cable).with_request(&source.request),

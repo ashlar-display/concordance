@@ -129,6 +129,13 @@ impl<V> Violations<V> {
         &self.first
     }
 
+    /// The first violation, by value.
+    // The negotiation's summary takes it.
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    pub(crate) fn into_first(mut self) -> V {
+        self.items.swap_remove(0)
+    }
+
     /// The stored violations, in the order they were found.
     pub fn iter(&self) -> impl Iterator<Item = &V> {
         #[cfg(any(feature = "alloc", feature = "std"))]

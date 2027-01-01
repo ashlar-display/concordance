@@ -246,7 +246,7 @@ fn main() -> ExitCode {
             }
 
             let inputs = Inputs::new(&sink, &source, &cable).with_request(&request);
-            let configs = NegotiatorBuilder::default().negotiate(inputs);
+            let configs = NegotiatorBuilder::default().negotiate(inputs).configs;
 
             if configs.is_empty() {
                 println!("  Negotiated:   no configurations");

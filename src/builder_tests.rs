@@ -10,6 +10,8 @@ use crate::diagnostic::{ConfigWarning, RankFacts};
 use crate::engine::checks::RangeLimitScope;
 use crate::engine::{CheckResult, ConstraintEngine};
 use crate::enumerator::{DefaultEnumerator, SliceEnumerator};
+#[cfg(any(feature = "alloc", feature = "std"))]
+use crate::output::negotiation::Negotiation;
 use crate::output::trace::MAX_TRACE_STEPS;
 use crate::output::warning::{HdrMissing, Violation, Warning};
 use crate::ranker::policy::NegotiationPolicy;
@@ -122,7 +124,8 @@ fn with_enumerator_overrides_sink_modes() {
 
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert_eq!(configs.len(), 1);
     assert_eq!(configs[0].resolved.mode().width, 1920);
@@ -146,7 +149,8 @@ fn with_engine_accept_all_overrides_default_rejection() {
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_engine(AcceptAllEngine)
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert_eq!(
         configs.len(),
@@ -168,7 +172,8 @@ fn with_engine_replaces_constraint_check() {
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_engine(RejectAllEngine)
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert!(
         configs.is_empty(),
@@ -198,7 +203,8 @@ fn with_ranker_replaces_ordering() {
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&modes))
         .with_ranker(ReverseRanker)
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert_eq!(configs.len(), 2);
     assert_eq!(
@@ -228,7 +234,8 @@ fn the_ranker_reads_the_sink_it_negotiates_for() {
             &sink,
             &tmds_only_source(),
             &CableCapabilities::unconstrained(),
-        ));
+        ))
+        .configs;
 
     assert_eq!(configs[0].resolved.mode().width, 2560);
 }
@@ -246,7 +253,8 @@ fn with_extra_rule_applies_additional_constraint() {
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_extra_rule(AlwaysRejectRule)
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert!(
         configs.is_empty(),
@@ -294,7 +302,12 @@ fn negotiate_with_log_captures_rejections() {
 
     // SliceEnumerator × rgb8_sink will enumerate RGB 8 bpc (accepted) and other
     // encodings (rejected). Use RejectAllEngine to force every candidate into the log.
-    let (accepted, rejected) = NegotiatorBuilder::default()
+    let (
+        Negotiation {
+            configs: accepted, ..
+        },
+        rejected,
+    ) = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_engine(RejectAllEngine)
         .negotiate_with_log(Inputs::new(&sink, &source, &cable));
@@ -363,7 +376,12 @@ fn negotiation_rejects_frl_rates_too_slow_for_the_timing() {
         ..tmds_only_source()
     };
     let cable = CableCapabilities::unconstrained();
-    let (accepted, rejected) = NegotiatorBuilder::default()
+    let (
+        Negotiation {
+            configs: accepted, ..
+        },
+        rejected,
+    ) = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
         .negotiate_with_log(Inputs::new(&sink, &source, &cable));
 
@@ -409,9 +427,16 @@ fn negotiate_and_negotiate_with_log_agree_on_accepted() {
 
     let accepted_plain = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
-    let (accepted_log, _) = NegotiatorBuilder::default()
+    let (
+        Negotiation {
+            configs: accepted_log,
+            ..
+        },
+        _,
+    ) = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .negotiate_with_log(Inputs::new(&sink, &source, &cable));
 
@@ -434,7 +459,8 @@ fn negotiate_without_log_does_not_panic() {
     let _ = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_engine(RejectAllEngine)
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 }
 
 /// The pipeline deduplicates candidates that are identical across all five
@@ -522,7 +548,8 @@ fn negotiate_dedup_removes_identical_candidates() {
 
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode.clone(), mode]))
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert_eq!(
         configs.len(),
@@ -595,7 +622,8 @@ fn compressed_configurations_are_on_frl_only() {
             &sink,
             &source,
             &CableCapabilities::unconstrained(),
-        ));
+        ))
+        .configs;
 
     let compressed: Vec<HdmiForumFrl> = configs
         .iter()
@@ -622,7 +650,8 @@ fn the_range_follows_the_sinks_interface() {
                 sink,
                 &tmds_only_source(),
                 &CableCapabilities::unconstrained(),
-            ))[0]
+            ))
+            .configs[0]
             .resolved
             .range
     };
@@ -654,7 +683,8 @@ fn the_range_follows_the_encoding() {
                 &sink,
                 &tmds_only_source(),
                 &CableCapabilities::unconstrained(),
-            ));
+            ))
+            .configs;
         [ColorFormat::Rgb444, ColorFormat::YCbCr444].map(|encoding| {
             configs
                 .iter()
@@ -688,6 +718,7 @@ fn deep_ycbcr422_is_listed() {
             &tmds_only_source(),
             &CableCapabilities::unconstrained(),
         ))
+        .configs
         .iter()
         .filter(|c| c.resolved.color_encoding == ColorFormat::YCbCr422)
         .map(|c| c.resolved.bit_depth)
@@ -725,7 +756,8 @@ fn a_dvi_sink_is_offered_rgb_8_bit_on_tmds() {
             &sink,
             &tmds_only_source(),
             &CableCapabilities::unconstrained(),
-        ));
+        ))
+        .configs;
     assert_eq!(configs.len(), 1);
     let resolved = &configs[0].resolved;
     assert_eq!(resolved.color_encoding, ColorFormat::Rgb444);
@@ -786,7 +818,7 @@ fn an_added_rule_reads_the_callers_rules() {
     let builder = NegotiatorBuilder::default().with_extra_rule(ReadsTheRules { refused: second });
     let inputs = Inputs::new(&sink, &source, &cable);
 
-    let (configs, rejected) = builder.negotiate_with_log(inputs);
+    let (Negotiation { configs, .. }, rejected) = builder.negotiate_with_log(inputs);
     assert!(rejected.is_empty());
     assert_eq!(configs.len(), 1);
     assert!(configs[0].sources.iter().eq(&[first, second]));
@@ -797,7 +829,8 @@ fn an_added_rule_reads_the_callers_rules() {
     ));
 
     let rules = RuleOptions::new().with_pixel_clock_scope(RangeLimitScope::All);
-    let (configs, rejected) = builder.negotiate_with_log(inputs.with_rules(&rules));
+    let (Negotiation { configs, .. }, rejected) =
+        builder.negotiate_with_log(inputs.with_rules(&rules));
     assert!(rejected.is_empty());
     assert_eq!(configs.len(), 1);
     assert!(configs[0].sources.iter().eq(&[first]));
@@ -816,7 +849,7 @@ fn an_added_rule_reads_the_callers_rules() {
     let mut alone = sink;
     let second_alone = [declared(EstablishedTiming::M640x480At67)];
     alone.modes = crate::SinkModes::listed(&second_alone);
-    let (configs, rejected) =
+    let (Negotiation { configs, .. }, rejected) =
         builder.negotiate_with_log(Inputs::new(&alone, &source, &cable).with_rules(&rules));
     assert!(configs.is_empty());
     assert_eq!(rejected.len(), 1);
@@ -844,7 +877,9 @@ fn declarations_past_the_128th_are_left_out() {
     sink.modes = crate::SinkModes::listed(&listed);
     let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
     assert_eq!(configs.len(), 1);
     assert_eq!(configs[0].sources.len(), 128);
     assert_eq!(
@@ -964,7 +999,7 @@ fn a_resolver_and_a_warning_type_of_the_callers_own_are_used() {
     let builder = NegotiatorBuilder::default()
         .with_engine(OwnEngine)
         .with_ranker(OwnRanker);
-    let configs = builder.with_resolver(OwnResolver).negotiate(inputs);
+    let configs = builder.with_resolver(OwnResolver).negotiate(inputs).configs;
     assert_eq!(configs.len(), 1);
     assert_eq!(configs[0].resolved.range, SignalRange::Full);
     assert!(matches!(
@@ -992,7 +1027,8 @@ fn a_resolver_and_a_warning_type_of_the_callers_own_are_used() {
         .with_engine(OwnEngine)
         .with_ranker(OwnRanker)
         .with_resolver(DefaultResolver::new())
-        .negotiate(inputs);
+        .negotiate(inputs)
+        .configs;
     assert_eq!(configs[0].resolved.range, SignalRange::Limited);
 }
 
@@ -1016,6 +1052,7 @@ fn a_requested_repetition_applies_to_the_modes_that_allow_it() {
             .with_pixel_repetition(copies.and_then(PixelRepetition::new));
         let mut seen: Vec<(u16, u8, Option<u8>)> = NegotiatorBuilder::default()
             .negotiate(inputs.with_request(&request))
+            .configs
             .iter()
             .map(|config| {
                 let refused = config.warnings.iter().find_map(|warning| match warning {
@@ -1102,7 +1139,13 @@ fn enumerated<'a, E, R, Re>(
 /// Returns how many it accepts, and how many candidates are refused.
 fn assert_resolve_agrees(inputs: Inputs<'_>) -> (usize, usize) {
     let builder = NegotiatorBuilder::default();
-    let (negotiated, rejected) = builder.negotiate_with_log(inputs);
+    let (
+        Negotiation {
+            configs: negotiated,
+            ..
+        },
+        rejected,
+    ) = builder.negotiate_with_log(inputs);
     let mut slots = Vec::new();
     let mut alone: Vec<NegotiatedConfig> = Vec::new();
     let mut refused = 0;
@@ -1228,6 +1271,7 @@ fn resolve_and_negotiate_agree_on_audio_that_does_not_fit() {
         assert_resolve_agrees(inputs);
         let at_the_top: Vec<_> = NegotiatorBuilder::default()
             .negotiate(inputs)
+            .configs
             .into_iter()
             .filter(|config| {
                 config.resolved.link
@@ -1266,7 +1310,7 @@ fn resolve_and_negotiate_agree_on_vrr() {
     let request = SignalRequest::new().with_vrr(true);
     let inputs = Inputs::new(&sink, &source, &cable).with_request(&request);
     assert_eq!(assert_resolve_agrees(inputs), (3, 1));
-    let configs = NegotiatorBuilder::default().negotiate(inputs);
+    let configs = NegotiatorBuilder::default().negotiate(inputs).configs;
     for config in &configs {
         let warned = config
             .warnings
@@ -1308,7 +1352,7 @@ fn a_negotiation_keeps_and_refuses_hdr_in_one_mode() {
     let inputs = Inputs::new(&sink, &source, &cable)
         .with_request(&request)
         .with_rules(&rules);
-    let configs = NegotiatorBuilder::default().negotiate(inputs);
+    let configs = NegotiatorBuilder::default().negotiate(inputs).configs;
     assert!(!configs.is_empty());
     let mut missing_seen = Vec::new();
     for config in &configs {
@@ -1423,7 +1467,7 @@ fn check_and_resolve_use_the_negotiators_rules() {
     }
     // A negotiation asks for none.
     #[cfg(any(feature = "alloc", feature = "std"))]
-    assert!(!builder.negotiate(inputs).is_empty());
+    assert!(!builder.negotiate(inputs).configs.is_empty());
 }
 
 /// Every mode is one.
@@ -1560,7 +1604,7 @@ fn the_aspect_is_read_from_the_permitting_declarations() {
     let cable = CableCapabilities::unconstrained();
     let inputs = Inputs::new(&sink, &source, &cable);
     let builder = NegotiatorBuilder::default();
-    let negotiated = builder.negotiate(inputs);
+    let negotiated = builder.negotiate(inputs).configs;
 
     let mut mode = display_types::cea861::vic_to_mode(97).unwrap();
     mode.picture_aspect = None;
@@ -1603,6 +1647,7 @@ fn resolve_agrees_over_split_declarations_and_a_widened_mode() {
     let builder = NegotiatorBuilder::default();
     let widened = builder
         .negotiate(inputs)
+        .configs
         .into_iter()
         .find(|config| config.resolved.mode().width == 1440)
         .expect("offered");
@@ -1705,7 +1750,9 @@ fn a_custom_ranker_reads_a_custom_fact_through_the_negotiator() {
         .with_engine(DepthEngine)
         .with_resolver(DefaultResolver::new())
         .with_ranker(ShallowFirst);
-    let configs = builder.negotiate(Inputs::new(&sink, &source, &cable));
+    let configs = builder
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     let eight: Vec<bool> = configs
         .iter()

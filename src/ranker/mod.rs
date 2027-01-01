@@ -224,7 +224,7 @@ pub(crate) fn order<R: ConfigRanker, W: ConfigWarning, V>(
 /// `Rgb444` ranks above `YCbCr444` at the same chroma resolution because it requires no
 /// color-space conversion at the sink. In power-saving mode the caller inverts this value
 /// to prefer simpler (lower-bandwidth) formats instead.
-fn color_format_quality(fmt: ColorFormat) -> u8 {
+pub(crate) fn color_format_quality(fmt: ColorFormat) -> u8 {
     match fmt {
         ColorFormat::Rgb444 => 3,
         ColorFormat::YCbCr444 => 2,

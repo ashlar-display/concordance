@@ -86,8 +86,11 @@ pub use builder::NegotiationLog;
 pub use builder::NegotiatorBuilder;
 pub use output::config::NegotiatedConfig;
 #[cfg(any(feature = "alloc", feature = "std"))]
+pub use output::negotiation::Negotiation;
+#[cfg(any(feature = "alloc", feature = "std"))]
 pub use output::rejection::RejectedConfig;
 pub use output::sources::{MAX_PERMITTING_SOURCES, PermittingSources};
+pub use output::summary::{PreferredMode, Summary};
 pub use output::trace::{MAX_TRACE_STEPS, ReasoningTrace};
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use types::{

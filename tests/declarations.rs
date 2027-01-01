@@ -13,7 +13,7 @@ use concordance::enumerator::{
 use concordance::output::trace::DecisionStep;
 use concordance::types::source::QuirkFlags;
 use concordance::{
-    CableCapabilities, CandidateConfig, Inputs, Limit, ModeSlot, NegotiatedConfig,
+    CableCapabilities, CandidateConfig, Inputs, Limit, ModeSlot, NegotiatedConfig, Negotiation,
     NegotiatorBuilder, RuleOptions, SinkCapabilities, SinkConversion, SourceCapabilities, Support,
     TaggedViolation, Violation, is_config_viable,
 };
@@ -104,11 +104,13 @@ fn sink(modes: Vec<VideoMode>, mut cea: Cea861Capabilities) -> SinkCapabilities<
 /// Asserts that negotiation accepts the sink's one timing in exactly the color encodings
 /// `expected`.
 fn assert_encodings(sink: &SinkCapabilities<'_>, expected: &[ColorFormat]) {
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
-        sink,
-        &tmds_only_source(),
-        &CableCapabilities::unconstrained(),
-    ));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(
+            sink,
+            &tmds_only_source(),
+            &CableCapabilities::unconstrained(),
+        ))
+        .configs;
     let mut accepted: Vec<ColorFormat> = Vec::new();
     for config in &configs {
         if !accepted.contains(&config.resolved.color_encoding) {
@@ -136,11 +138,13 @@ fn one_timing_declared_twice_is_ranked_once() {
     cea.vics = vec![(16, false)];
     let sink = sink(vec![dtd(16), svd(0, 16)], cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
-        &sink,
-        &tmds_only_source(),
-        &CableCapabilities::unconstrained(),
-    ));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(
+            &sink,
+            &tmds_only_source(),
+            &CableCapabilities::unconstrained(),
+        ))
+        .configs;
     let mut seen = Vec::new();
     for config in &configs {
         let mut resolved = config.resolved.clone();
@@ -351,11 +355,13 @@ fn a_configuration_names_the_declarations_that_permit_it() {
     let sources: Vec<ModeSource> = declared.iter().filter_map(|mode| mode.source).collect();
     let sink = sink(declared, cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
-        &sink,
-        &tmds_only_source(),
-        &CableCapabilities::unconstrained(),
-    ));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(
+            &sink,
+            &tmds_only_source(),
+            &CableCapabilities::unconstrained(),
+        ))
+        .configs;
     assert!(!configs.is_empty());
     for config in &configs {
         let expected = match config.resolved.color_encoding {
@@ -385,11 +391,13 @@ fn the_trace_records_the_group_and_what_was_left_out() {
     cea.y420_vics = vec![69];
     let sink = sink(vec![svd(0, 4), y420_vdb(0, 69)], cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
-        &sink,
-        &tmds_only_source(),
-        &CableCapabilities::unconstrained(),
-    ));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(
+            &sink,
+            &tmds_only_source(),
+            &CableCapabilities::unconstrained(),
+        ))
+        .configs;
     let rgb = configs
         .iter()
         .find(|c| c.resolved.color_encoding == ColorFormat::Rgb444)
@@ -450,11 +458,13 @@ fn a_declaration_without_a_timing_does_not_decide_a_driven_timings_colour() {
     let vic_63 = vec![standard.source.unwrap(), y420_vdb(0, 63).source.unwrap()];
     let sink = sink(vec![standard, reduced, y420_vdb(0, 63)], cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
-        &sink,
-        &tmds_only_source(),
-        &CableCapabilities::unconstrained(),
-    ));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(
+            &sink,
+            &tmds_only_source(),
+            &CableCapabilities::unconstrained(),
+        ))
+        .configs;
     assert!(!configs.is_empty());
     for config in &configs {
         let (clock, sources) = match config.resolved.color_encoding {
@@ -480,11 +490,13 @@ fn assert_not_vic_4(other: VideoMode) {
     let own = vec![other.source.expect("a source")];
     let sink = sink(vec![y420_vdb(0, 4), other], cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
-        &sink,
-        &tmds_only_source(),
-        &CableCapabilities::unconstrained(),
-    ));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(
+            &sink,
+            &tmds_only_source(),
+            &CableCapabilities::unconstrained(),
+        ))
+        .configs;
     assert!(configs.iter().any(|c| sources_of(c) == own), "{configs:?}");
     for config in &configs {
         let expected = match config.resolved.color_encoding {
@@ -533,11 +545,13 @@ fn the_detailed_timing_is_driven_though_listed_after_its_svd() {
     let driven = dtd(4).source;
     let sink = sink(vec![svd(0, 4), dtd(4)], cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
-        &sink,
-        &tmds_only_source(),
-        &CableCapabilities::unconstrained(),
-    ));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(
+            &sink,
+            &tmds_only_source(),
+            &CableCapabilities::unconstrained(),
+        ))
+        .configs;
     assert!(!configs.is_empty());
     for config in &configs {
         assert_eq!(config.resolved.mode().source, driven);
@@ -553,11 +567,13 @@ fn a_y420_flag_on_one_mode_offers_no_other() {
     cea.vics = vec![(4, false), (16, false)];
     let sink = sink(vec![flagged, svd(1, 16)], cea);
 
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(
-        &sink,
-        &tmds_only_source(),
-        &CableCapabilities::unconstrained(),
-    ));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(
+            &sink,
+            &tmds_only_source(),
+            &CableCapabilities::unconstrained(),
+        ))
+        .configs;
     let mut heights: Vec<u16> = configs
         .iter()
         .filter(|c| c.resolved.color_encoding == ColorFormat::YCbCr420)
@@ -665,7 +681,7 @@ fn an_unrepeated_sd_mode_is_driven_repeated() {
     let sink = sink(vec![narrow_480i()], cea);
     let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
-    let (configs, rejected) =
+    let (Negotiation { configs, .. }, rejected) =
         NegotiatorBuilder::default().negotiate_with_log(Inputs::new(&sink, &source, &cable));
     assert!(!configs.is_empty());
     let driven = configs
@@ -725,7 +741,8 @@ fn a_custom_mode_names_no_sources() {
     let mut source = tmds_only_source();
     let builder = || NegotiatorBuilder::default().with_enumerator(SliceEnumerator::new(&custom));
 
-    let (configs, rejected) = builder().negotiate_with_log(Inputs::new(&sink, &source, &cable));
+    let (Negotiation { configs, .. }, rejected) =
+        builder().negotiate_with_log(Inputs::new(&sink, &source, &cable));
     assert!(configs.is_empty() && !rejected.is_empty());
     for rejection in rejected {
         assert!(rejection.sources.is_empty());
@@ -738,7 +755,9 @@ fn a_custom_mode_names_no_sources() {
     }
 
     source.quirks = QuirkFlags::ACCEPT_UNLISTED_MODES;
-    let configs = builder().negotiate(Inputs::new(&sink, &source, &cable));
+    let configs = builder()
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
     assert!(!configs.is_empty());
     assert!(configs.iter().all(|config| config.sources.is_empty()));
 }
@@ -764,7 +783,8 @@ fn the_checked_mode_is_the_one_reported() {
     let source = tmds_only_source();
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&untimed))
-        .negotiate(Inputs::new(&listed, &source, &cable));
+        .negotiate(Inputs::new(&listed, &source, &cable))
+        .configs;
     assert!(!configs.is_empty());
     for config in configs {
         assert_eq!(config.resolved.mode().pixel_clock_khz, Some(148_500));
@@ -806,7 +826,8 @@ fn a_negotiation_matches_the_driven_mode() {
             &sink,
             &tmds_only_source(),
             &CableCapabilities::unconstrained(),
-        ));
+        ))
+        .configs;
     let taken: Vec<_> = configs
         .iter()
         .filter(|config| config.resolved.mode().source == untimed.source)

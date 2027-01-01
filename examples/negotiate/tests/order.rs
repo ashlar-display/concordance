@@ -107,7 +107,7 @@ fn each_list_is_in_the_order_of_a_total_preorder() {
                 let inputs = Inputs::new(sink, source, &cable).with_request(request);
                 // The order does not change which configurations are accepted, so one
                 // negotiation tells the length of the list under every policy.
-                let length = NegotiatorBuilder::default().negotiate(inputs).len();
+                let length = NegotiatorBuilder::default().negotiate(inputs).configs.len();
                 if length > LONGEST {
                     continue;
                 }
@@ -118,7 +118,8 @@ fn each_list_is_in_the_order_of_a_total_preorder() {
                         policy.prefer_vrr = request.vrr;
                         let list = NegotiatorBuilder::default()
                             .with_policy(policy)
-                            .negotiate(inputs);
+                            .negotiate(inputs)
+                            .configs;
                         assert_eq!(list.len(), length);
                         compared += 1;
                         let context = RankingContext::new(
@@ -173,7 +174,8 @@ fn first_picks(edid: &str, request: &SignalRequest) -> [Pick; 3] {
             let inputs = Inputs::new(sink, &source, &cable).with_request(request);
             let list = NegotiatorBuilder::default()
                 .with_policy(preset)
-                .negotiate(inputs);
+                .negotiate(inputs)
+                .configs;
             let first = &list[0].resolved;
             let mode = first.mode();
             picks.push((

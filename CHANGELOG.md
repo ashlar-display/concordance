@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **`negotiate` returns a `Negotiation`**: the configurations, now `configs`, and a `summary`.
+
+  | 0.6.0 | Now |
+  |---|---|
+  | `let configs = builder.negotiate(..);` | `let configs = builder.negotiate(..).configs;` |
+  | `for config in builder.negotiate(..)` | `for config in builder.negotiate(..).configs`, or `.configs.iter()` |
+  | `let (configs, rejected) = builder.negotiate_with_log(..);` | `let (negotiation, rejected) = ..;` and `negotiation.configs` |
+
+  `Summary` has the number of candidates accepted and rejected, and in `preferred`
+  (`PreferredMode`) what became of the sink's preferred mode: not declared, accepted, not
+  offered, or rejected, with a violation of its least demanding candidate.
 - **`NegotiatorBuilder`, `resolve` and `ConfigRanker::explain` are in every build.** A ranker
   of your own implements `explain` without alloc too, and records with `trace.push`.
 - **`NegotiatedConfig` is the same type in every build**, and its lists have private storage,
@@ -103,7 +114,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   builder.negotiate(&sink, &source, &cable);
   is_config_viable(&sink, &source, &cable, &config);
   // after
-  builder.negotiate(Inputs::new(&sink, &source, &cable));
+  let configs = builder.negotiate(Inputs::new(&sink, &source, &cable)).configs;
   is_config_viable(Inputs::new(&sink, &source, &cable), &config);
   ```
 
