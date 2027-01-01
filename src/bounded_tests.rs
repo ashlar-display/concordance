@@ -42,3 +42,10 @@ fn a_list_of_none_that_dropped_is_not_empty() {
     assert!(!list.is_empty());
     assert_eq!((list.len(), list.dropped()), (0, 1));
 }
+
+#[cfg(feature = "serde")]
+#[test]
+fn what_is_read_is_a_sequence() {
+    let refused = serde_json::from_str::<Bounded<u8, 2>>("1").unwrap_err();
+    assert!(alloc::format!("{refused}").contains("expected a sequence"));
+}

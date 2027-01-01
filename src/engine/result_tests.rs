@@ -27,6 +27,7 @@ fn warnings_keep_order_and_count() {
     assert_eq!(w.facts(), RankFacts::empty());
     w.push(plain(1));
     w.push(plain(2));
+    assert!(!w.is_empty());
     assert!(w.iter().map(|w| w.0).eq([1, 2]));
     assert_eq!((w.len(), w.dropped()), (2, 0));
     assert_eq!(w.facts(), RankFacts::empty());

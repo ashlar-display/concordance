@@ -15,8 +15,9 @@ use crate::engine::{CheckResult, ConstraintEngine, MAX_WARNINGS, Warnings};
 use crate::enumerator::SliceEnumerator;
 use crate::output::config::NegotiatedConfig;
 use crate::output::summary::PreferredMode;
+use crate::output::trace::DecisionStep;
 use crate::output::warning::Warning;
-use crate::ranker::{ConfigRanker, Ranked, RankingContext};
+use crate::ranker::{ConfigRanker, Preference, Ranked, RankingContext};
 use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{
@@ -201,6 +202,35 @@ fn a_repeat_has_equal_facts_too() {
         first().warnings.iter().count()
     );
     assert!(!same(stood, other));
+}
+
+/// Whether the trace says the ranker put the configuration at the native size.
+fn says_native<W, V>(config: &NegotiatedConfig<W, V>) -> bool {
+    config.trace.iter().any(|step| {
+        matches!(
+            step,
+            DecisionStep::PreferenceApplied {
+                preference: Preference::NativeResolution
+            }
+        )
+    })
+}
+
+#[test]
+fn the_ranked_calls_record_what_the_ranker_applied() {
+    let listed = modes();
+    let sink = sink(&listed);
+    let (source, cable) = (tmds_only_source(), CableCapabilities::unconstrained());
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let builder = NegotiatorBuilder::default().with_enumerator(SliceEnumerator::new(&listed));
+    let mut slots = [ModeSlot::EMPTY; 2];
+    let mut out = [const { None }; 4];
+    builder.rank_into(inputs, &mut slots, &mut out).unwrap();
+    // The two of 1920x1080, which is the native size.
+    let native = out.iter().flatten().map(says_native);
+    assert!(native.eq([true, true, false, false]));
+    let first = builder.best_after(inputs, &mut slots, None).unwrap();
+    assert!(says_native(&first.next.unwrap().0));
 }
 
 /// Steps down `builder`'s order with `best_after` until it ends.

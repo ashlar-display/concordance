@@ -245,7 +245,7 @@ where
             // Among equal ones the enumeration orders. One that is the cursor's again, or
             // that an earlier candidate gave, has been had.
             Ordering::Equal => {
-                position > cursor.position
+                position.cmp(&cursor.position).is_gt()
                     && !(new.resolved == cursor.config && new.warnings.facts() == cursor.facts)
                     && !self.given_before(inputs, slots, cursor.position, new)
             }
