@@ -2,11 +2,14 @@
 //! `examples/negotiate/tests/order.rs` compares them with `negotiate` over whole EDIDs.
 
 use core::cmp::Ordering;
+use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use display_types::cea861::vic_to_mode;
 use display_types::{ColorBitDepth, ColorBitDepths, LinkMode, PictureAspect, VideoMode};
 
 use super::{insert, same};
+#[cfg(feature = "serde")]
+use crate::Cursor;
 use crate::builder::NegotiatorBuilder;
 use crate::engine::{CheckResult, ConstraintEngine, MAX_WARNINGS, Warnings};
 use crate::enumerator::SliceEnumerator;
@@ -198,6 +201,157 @@ fn a_repeat_has_equal_facts_too() {
         first().warnings.iter().count()
     );
     assert!(!same(stood, other));
+}
+
+/// Steps down `builder`'s order with `best_after` until it ends.
+fn steps<E, R, const N: usize>(
+    builder: &NegotiatorBuilder<E, SliceEnumerator<'_>, R>,
+    inputs: Inputs<'_>,
+) -> [Option<(u16, ColorBitDepth)>; N]
+where
+    E: ConstraintEngine<Warning = Warning>,
+    R: ConfigRanker,
+{
+    let mut slots = [ModeSlot::EMPTY; 4];
+    let mut cursor = None;
+    let mut steps = [None; N];
+    for step in &mut steps {
+        let after = builder
+            .best_after(inputs, &mut slots, cursor.as_ref())
+            .unwrap();
+        let Some((config, next)) = after.next else {
+            break;
+        };
+        *step = Some(pick(&config));
+        cursor = Some(next);
+    }
+    steps
+}
+
+#[test]
+fn best_after_steps_down_the_order() {
+    let listed = modes();
+    let mut sink = sink(&listed);
+    sink.preference.preferred = listed.first();
+    let (source, cable) = (tmds_only_source(), CableCapabilities::unconstrained());
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let builder = NegotiatorBuilder::default().with_enumerator(SliceEnumerator::new(&listed));
+    let [a, b, c, d] = ORDER.map(Some);
+    assert_eq!(steps(&builder, inputs), [a, b, c, d, None]);
+
+    // The summary is of all the candidates at every step, the one past the end too.
+    let mut slots = [ModeSlot::EMPTY; 2];
+    let mut cursor = None;
+    for step in 0..=4 {
+        let after = builder
+            .best_after(inputs, &mut slots, cursor.as_ref())
+            .unwrap();
+        assert_eq!((after.summary.accepted, after.summary.rejected), (4, 0));
+        assert!(matches!(after.summary.preferred, PreferredMode::Accepted));
+        match after.next {
+            Some((_, next)) => cursor = Some(next),
+            None => assert_eq!(step, 4),
+        }
+    }
+}
+
+#[test]
+fn best_after_takes_equal_ones_in_the_order_of_enumeration() {
+    let listed = modes();
+    let sink = sink(&listed);
+    let (source, cable) = (tmds_only_source(), CableCapabilities::unconstrained());
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let builder = NegotiatorBuilder::default()
+        .with_enumerator(SliceEnumerator::new(&listed))
+        .with_ranker(AllEqual);
+    let [a, b, c, d] = ENUMERATED.map(Some);
+    assert_eq!(steps(&builder, inputs), [a, b, c, d, None]);
+}
+
+/// A repeat of a configuration that has been given is not given again, whether it is the
+/// cursor's own or an earlier one's.
+#[test]
+fn best_after_gives_a_repeated_configuration_once() {
+    let [narrow, wide] = modes();
+    let twice = [wide.clone(), narrow.clone(), wide, narrow];
+    let sink = sink(&twice[..2]);
+    let (source, cable) = (tmds_only_source(), CableCapabilities::unconstrained());
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let builder = NegotiatorBuilder::default().with_enumerator(SliceEnumerator::new(&twice));
+    let [a, b, c, d] = ORDER.map(Some);
+    assert_eq!(steps(&builder, inputs), [a, b, c, d, None]);
+    let builder = builder.with_ranker(AllEqual);
+    let [c, d, a, b] = ENUMERATED.map(Some);
+    assert_eq!(steps(&builder, inputs), [a, b, c, d, None]);
+}
+
+/// Accepts everything and counts what it is asked.
+struct Counted(AtomicUsize);
+
+impl ConstraintEngine for &Counted {
+    type Warning = Warning;
+    type Violation = crate::Violation;
+
+    fn check(
+        &self,
+        _: Inputs<'_>,
+        _: &CandidateConfig<'_>,
+    ) -> CheckResult<Warning, crate::Violation> {
+        self.0.fetch_add(1, Relaxed);
+        Ok(Warnings::new())
+    }
+}
+
+#[test]
+fn a_call_with_a_cursor_walks_the_candidates_once() {
+    let listed = modes();
+    let sink = sink(&listed);
+    let (source, cable) = (tmds_only_source(), CableCapabilities::unconstrained());
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let asked = Counted(AtomicUsize::new(0));
+    let builder = NegotiatorBuilder::default()
+        .with_enumerator(SliceEnumerator::new(&listed))
+        .with_engine(&asked);
+    let mut slots = [ModeSlot::EMPTY; 2];
+    let first = builder.best_after(inputs, &mut slots, None).unwrap();
+    assert_eq!(asked.0.swap(0, Relaxed), 8);
+    let (_, cursor) = first.next.unwrap();
+    builder
+        .best_after(inputs, &mut slots, Some(&cursor))
+        .unwrap();
+    assert_eq!(asked.0.load(Relaxed), 4);
+}
+
+#[test]
+fn best_after_says_how_many_slots_it_needs() {
+    let listed = modes();
+    let sink = sink(&listed);
+    let (source, cable) = (tmds_only_source(), CableCapabilities::unconstrained());
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let refused = NegotiatorBuilder::default().best_after(inputs, &mut [], None);
+    assert_eq!(
+        refused.map(|after| after.summary.accepted),
+        Err(SlotsTooSmall::new(2))
+    );
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn a_cursor_that_was_written_out_continues() {
+    let listed = modes();
+    let sink = sink(&listed);
+    let (source, cable) = (tmds_only_source(), CableCapabilities::unconstrained());
+    let inputs = Inputs::new(&sink, &source, &cable);
+    let builder = NegotiatorBuilder::default().with_enumerator(SliceEnumerator::new(&listed));
+    let mut slots = [ModeSlot::EMPTY; 2];
+    let first = builder.best_after(inputs, &mut slots, None).unwrap();
+    let (_, cursor) = first.next.unwrap();
+    let written = serde_json::to_string(&cursor).unwrap();
+    let read: Cursor = serde_json::from_str(&written).unwrap();
+    assert_eq!(read, cursor);
+    let second = builder.best_after(inputs, &mut slots, Some(&read)).unwrap();
+    let (config, _) = second.next.unwrap();
+    assert_eq!(pick(&config), ORDER[1]);
 }
 
 /// The warnings an engine stores no more of still count in the order.

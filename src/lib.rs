@@ -24,9 +24,10 @@
 //! be driven, and [`resolve`] also completes it.
 //!
 //! Without `alloc`, [`is_config_viable`], [`NegotiatorBuilder`] with its
-//! [`check`][NegotiatorBuilder::check], [`resolve`][NegotiatorBuilder::resolve] and
+//! [`check`][NegotiatorBuilder::check], [`resolve`][NegotiatorBuilder::resolve],
 //! [`rank_into`][NegotiatorBuilder::rank_into], which writes the best configurations into the
-//! caller's slice, the
+//! caller's slice, and [`best_after`][NegotiatorBuilder::best_after], which steps down the
+//! order, the
 //! resolver ([`ConfigResolver`]), the ranker ([`ConfigRanker`][ranker::ConfigRanker]) and the
 //! enumerators ([`DefaultEnumerator`][enumerator::DefaultEnumerator], which works on the
 //! caller's [`ModeSlot`]s, and [`SliceEnumerator`][enumerator::SliceEnumerator]) are
@@ -86,6 +87,7 @@ pub use types::{
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use builder::NegotiationLog;
 pub use builder::NegotiatorBuilder;
+pub use output::best_after::{BestAfter, Cursor};
 pub use output::config::NegotiatedConfig;
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use output::negotiation::Negotiation;

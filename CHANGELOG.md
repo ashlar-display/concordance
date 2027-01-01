@@ -465,6 +465,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `NegotiatorBuilder::rank_into`, in every build: writes the first configurations of the order
   into a slice of the caller's, and returns the `Summary`. With an empty slice it gives the
   summary alone. It takes the slots for the sink's mode list.
+- `NegotiatorBuilder::best_after`, in every build: the configuration that follows a `Cursor`
+  in the order, or the first without one, as a `BestAfter` with the next cursor and the
+  `Summary`. It steps down the order with no storage but the slots.
 - `NegotiationPolicy::hdr_depth_floor`, 10 in every preset.
 - `NegotiationPolicy::prefer_vrr`, off in every preset: configurations that could run with a
   variable refresh rate come first.

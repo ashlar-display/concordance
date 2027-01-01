@@ -191,7 +191,12 @@ impl CandidateEnumerator for Twice {
     }
 }
 
-/// Compares `rank_into` with `negotiate`: the configurations with their warnings, sources
+/// A list up to this long is stepped down to its end with `best_after`, a longer one for
+/// [`STEPS`] steps: each step walks every candidate.
+const STEPPED_WHOLE: usize = 100;
+const STEPS: usize = 10;
+
+/// Compares `rank_into` and `best_after` with `negotiate`: the configurations with their warnings, sources
 /// and traces, and the summary. Returns the length of the list.
 fn compare<En: CandidateEnumerator + Sync>(
     builder: &NegotiatorBuilder<concordance::engine::DefaultConstraintEngine, En>,
@@ -217,6 +222,29 @@ fn compare<En: CandidateEnumerator + Sync>(
             held.eq(all.iter().take(room).cloned()),
             "{what} room {room}"
         );
+    }
+    let steps = if all.len() <= STEPPED_WHOLE {
+        // One past the end, which gives none.
+        all.len() + 1
+    } else {
+        STEPS
+    };
+    let mut cursor = None;
+    for step in 0..steps {
+        let after = builder
+            .best_after(inputs, &mut slots, cursor.as_ref())
+            .expect("a slot for each mode");
+        assert_eq!(
+            format!("{:?}", after.summary),
+            summary,
+            "{what} step {step}"
+        );
+        let config = after.next.as_ref().map(|(config, _)| format!("{config:?}"));
+        assert_eq!(config.as_ref(), all.get(step), "{what} step {step}");
+        cursor = after.next.map(|(_, cursor)| cursor);
+        if cursor.is_none() {
+            break;
+        }
     }
     all.len()
 }

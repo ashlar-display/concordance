@@ -10,12 +10,16 @@ use super::tally::Tally;
 use super::{Judged, NegotiatorBuilder};
 use crate::engine::{ConstraintEngine, Warnings};
 use crate::enumerator::CandidateEnumerator;
+use crate::output::best_after::{BestAfter, Cursor};
 use crate::output::config::NegotiatedConfig;
 use crate::output::summary::Summary;
 use crate::output::warning::Warning;
-use crate::ranker::{ConfigRanker, NativeFold, NativeSizeFound, RankingContext, ranked};
+use crate::ranker::{ConfigRanker, NativeFold, NativeSizeFound, Ranked, RankingContext, ranked};
 use crate::resolver::ConfigResolver;
 use crate::types::{CandidateConfig, Inputs, ModeSlot, SignalRequest, SlotsTooSmall};
+
+/// A configuration with its candidate's place in the enumeration.
+type Placed<W, V> = (usize, NegotiatedConfig<W, V>);
 
 /// Whether two accepted candidates are one configuration: what is driven is the same, and
 /// so is what ranking knows of their warnings. The first enumerated stands for both.
@@ -128,6 +132,149 @@ where
             self.explain(config, &context);
         }
         Ok(summary)
+    }
+
+    /// The configuration that follows `previous` in the order, or the first without one, with
+    /// its cursor and the [`Summary`] of all the candidates. It needs no storage but the
+    /// caller's slots.
+    ///
+    /// Called again with each cursor it returns, it gives the configurations of `negotiate`'s
+    /// list in order, traces included, and then none: the way to step down the order where a
+    /// sink or a source refuses a configuration. A [`Cursor`] belongs to the inputs and the
+    /// negotiator it was made with.
+    ///
+    /// A call with a cursor walks the candidates once, and the first call twice. A candidate
+    /// the ranker calls equal to the cursor's and that is enumerated after it costs a further
+    /// walk, which tells a repeat of an earlier configuration from a new one. A ranker that
+    /// calls many configurations equal therefore makes a call slow.
+    ///
+    /// ```
+    /// use concordance::{CableCapabilities, Inputs, ModeSlot, NegotiatorBuilder};
+    /// use concordance::{SinkCapabilities, SinkModes, SlotsTooSmall, SourceCapabilities};
+    /// use display_types::cea861::vic_to_mode;
+    /// use display_types::{ColorBitDepths, SinkInterface};
+    ///
+    /// let listed = [vic_to_mode(16).unwrap(), vic_to_mode(4).unwrap()];
+    /// let mut sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::listed(&listed));
+    /// sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8;
+    /// let source = SourceCapabilities::default();
+    /// let cable = CableCapabilities::unconstrained();
+    /// let inputs = Inputs::new(&sink, &source, &cable);
+    ///
+    /// let builder = NegotiatorBuilder::default();
+    /// let mut slots = [ModeSlot::EMPTY; 8];
+    /// let mut cursor = None;
+    /// let mut widths = [0; 2];
+    /// for width in &mut widths {
+    ///     let step = builder.best_after(inputs, &mut slots, cursor.as_ref())?;
+    ///     let (config, next) = step.next.expect("a configuration");
+    ///     *width = config.resolved.mode().width;
+    ///     cursor = Some(next);
+    /// }
+    /// assert_eq!(widths, [1920, 1280]);
+    /// assert!(builder.best_after(inputs, &mut slots, cursor.as_ref())?.next.is_none());
+    /// # Ok::<(), SlotsTooSmall>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`SlotsTooSmall`] where there are fewer slots than the sink has modes.
+    pub fn best_after(
+        &self,
+        inputs: Inputs<'_>,
+        slots: &mut [ModeSlot],
+        previous: Option<&Cursor>,
+    ) -> Result<BestAfter<E::Warning, E::Violation>, SlotsTooSmall> {
+        self.enumerator.group(inputs.sink.modes, slots)?;
+        let native = match previous {
+            Some(cursor) => cursor.native,
+            None => self.survey(inputs, slots, true).1,
+        };
+        let context = self.context(inputs, native);
+        let enumerator = &self.enumerator;
+        let one_mode = |a: &VideoMode, b: &VideoMode| enumerator.one_mode(a, b);
+        let mut tally = Tally::new(inputs, slots, &one_mode);
+        let mut best: Option<Placed<E::Warning, E::Violation>> = None;
+        self.walk(inputs, slots, |position, config| {
+            let Some(judged) = self.count(inputs, config, &mut tally, &one_mode) else {
+                return ControlFlow::Continue(());
+            };
+            let new = self.finish(inputs, config, judged);
+            let better = best
+                .as_ref()
+                .is_none_or(|(_, best)| self.compare(&new, best, &context) == Ordering::Less);
+            if better
+                && previous.is_none_or(|cursor| {
+                    self.follows(inputs, slots, (position, &new), cursor, &context)
+                })
+            {
+                best = Some((position, new));
+            }
+            ControlFlow::Continue(())
+        });
+        let next = best.map(|(position, mut config)| {
+            self.explain(&mut config, &context);
+            let cursor = Cursor {
+                config: config.resolved.clone(),
+                facts: config.warnings.facts(),
+                position,
+                native,
+            };
+            (config, cursor)
+        });
+        Ok(BestAfter {
+            next,
+            summary: tally.summary(),
+        })
+    }
+
+    /// Whether `new`, the configuration of the candidate at `position`, comes after `cursor`
+    /// and is not one that the order had before it.
+    fn follows(
+        &self,
+        inputs: Inputs<'_>,
+        slots: &[ModeSlot],
+        (position, new): (usize, &NegotiatedConfig<E::Warning, E::Violation>),
+        cursor: &Cursor,
+        context: &RankingContext<'_>,
+    ) -> bool {
+        let at_cursor = Ranked::new(&cursor.config, cursor.facts);
+        match self.ranker.compare(&ranked(new), &at_cursor, context) {
+            Ordering::Less => false,
+            Ordering::Greater => true,
+            // Among equal ones the enumeration orders. One that is the cursor's again, or
+            // that an earlier candidate gave, has been had.
+            Ordering::Equal => {
+                position > cursor.position
+                    && !(new.resolved == cursor.config && new.warnings.facts() == cursor.facts)
+                    && !self.given_before(inputs, slots, cursor.position, new)
+            }
+        }
+    }
+
+    /// Whether a candidate before `end` in the enumeration gives the configuration `new`.
+    fn given_before(
+        &self,
+        inputs: Inputs<'_>,
+        slots: &[ModeSlot],
+        end: usize,
+        new: &NegotiatedConfig<E::Warning, E::Violation>,
+    ) -> bool {
+        let mut given = false;
+        self.walk(inputs, slots, |position, config| {
+            if position >= end {
+                return ControlFlow::Break(());
+            }
+            if let Ok(judged) = self.judge(inputs, config) {
+                given = same(&self.finish(inputs, config, judged), new);
+            }
+            if given {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        });
+        given
     }
 
     /// The summary of every candidate and, where `find_native` says to, the native size of

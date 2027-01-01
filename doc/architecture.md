@@ -470,6 +470,23 @@ pub fn rank_into(&self, inputs: Inputs<'_>, slots: &mut [ModeSlot],
 candidates are walked twice, once for the counts and the native size the ranker reads, and
 once to fill `out`; once where `out` is empty.
 
+`best_after` gives one configuration at a time, with no output slice:
+
+```text
+pub fn best_after(&self, inputs: Inputs<'_>, slots: &mut [ModeSlot], previous: Option<&Cursor>)
+    -> Result<BestAfter, SlotsTooSmall>;
+
+pub struct BestAfter { pub next: Option<(NegotiatedConfig, Cursor)>, pub summary: Summary }
+```
+
+Without a cursor it gives the first of the order, with one the configuration that follows, so
+that repeated calls give `negotiate`'s list and then `None`. It is the step for a sink or a
+source that refuses a configuration. A `Cursor` holds the configuration's `resolved`, its
+facts, its place in the enumeration (which orders equal ones) and the native size, so a call
+with one walks the candidates once. A candidate called equal to the cursor's and enumerated
+after it costs one more walk, up to the cursor, which tells a repeat from a new
+configuration. A cursor belongs to the inputs and the negotiator it was made with.
+
 #### Constructing a `VideoMode` on firmware targets
 
 `is_config_viable` requires a `CandidateConfig` holding a `&VideoMode`. Firmware that does
@@ -1231,7 +1248,7 @@ the previous optimistic behavior.
 - **Tiered resource model** — three audiences are explicitly supported, each with its own
   build profile:
   - `no_std`, no alloc — grouping into the caller's slots, enumeration, `is_config_viable`,
-    and `NegotiatorBuilder`'s `check`, `resolve` and `rank_into` borrow all inputs and use no
+    and `NegotiatorBuilder`'s `check`, `resolve`, `rank_into` and `best_after` borrow all inputs and use no
     heap. A configuration holds its lists in arrays. Targets firmware and embedded consumers.
   - `no_std + alloc` — the calls that return a list, `negotiate` and `negotiate_with_log`,
     require allocation; inputs are still borrowed throughout.
