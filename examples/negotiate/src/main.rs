@@ -298,12 +298,12 @@ fn main() -> ExitCode {
                         }
                         _ => {}
                     }
-                    for step in &cfg.trace.steps {
+                    for step in cfg.trace.iter() {
                         if let DecisionStep::Derived(derived) = step {
                             println!("       derived: {derived:?}");
                         }
                     }
-                    for w in &cfg.warnings {
+                    for w in cfg.warnings.iter() {
                         println!("       warning: {w}");
                     }
                 }

@@ -195,14 +195,6 @@ const SDR_DEPTH_FLOOR: u8 = 8;
 #[derive(Debug, Default)]
 pub struct DefaultRanker;
 
-/// What ranking knows of `warnings`.
-#[cfg(any(feature = "alloc", feature = "std"))]
-fn facts<W: ConfigWarning>(warnings: &[W]) -> RankFacts {
-    warnings
-        .iter()
-        .fold(RankFacts::empty(), |all, warning| all | warning.facts())
-}
-
 /// `configs` in `ranker`'s order, each with what it says it applied.
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub(crate) fn order<R: ConfigRanker, W: ConfigWarning, V>(
@@ -214,7 +206,7 @@ pub(crate) fn order<R: ConfigRanker, W: ConfigWarning, V>(
     let context = RankingContext::new(policy, sink, configs.iter().map(|c| &c.resolved));
     let mut configs: Vec<_> = configs
         .into_iter()
-        .map(|config| (facts(&config.warnings), config))
+        .map(|config| (config.warnings.facts(), config))
         .collect();
     // Stable, so that equal ones stay in the order of enumeration.
     configs.sort_by(|(a_facts, a), (b_facts, b)| {
@@ -450,9 +442,7 @@ impl ConfigRanker for DefaultRanker {
         let policy = context.policy;
         let mode = config.config.mode();
         let mut applied = |preference| {
-            trace
-                .steps
-                .push(DecisionStep::PreferenceApplied { preference });
+            trace.push(DecisionStep::PreferenceApplied { preference });
         };
         if untrusted_compression(config, policy) {
             applied(Preference::DscUnverified);

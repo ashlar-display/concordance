@@ -340,7 +340,7 @@ fn an_unknown_source_ranks_as_a_capable_one_does() {
         assert_eq!(known.resolved, unknown.resolved);
         assert_eq!(unknown.warnings.len(), known.warnings.len() + 1);
         assert!(matches!(
-            unknown.warnings.last(),
+            unknown.warnings.iter().last(),
             Some(Warning::SourceUnknown { .. })
         ));
     }

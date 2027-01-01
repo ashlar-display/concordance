@@ -59,14 +59,12 @@ fn a_trace_of_preferences_reads_back() {
 
     let mut trace: ReasoningTrace = ReasoningTrace::new();
     for (preference, _) in CASES {
-        trace
-            .steps
-            .push(DecisionStep::PreferenceApplied { preference });
+        trace.push(DecisionStep::PreferenceApplied { preference });
     }
     let json = serde_json::to_string(&trace).unwrap();
     let read: ReasoningTrace = serde_json::from_str(&json).unwrap();
-    assert_eq!(read.steps.len(), CASES.len());
-    for (step, (preference, _)) in read.steps.iter().zip(CASES) {
+    assert_eq!(read.len(), CASES.len());
+    for (step, (preference, _)) in read.iter().zip(CASES) {
         let DecisionStep::PreferenceApplied { preference: read } = step else {
             panic!("{step:?}");
         };

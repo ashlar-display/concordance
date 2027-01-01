@@ -1033,8 +1033,8 @@ the default engine:
 ```text
 pub struct NegotiatedConfig<W = Warning, V = TaggedViolation<Violation>> {
     pub resolved: ResolvedDisplayConfig,
-    pub sources: Vec<ModeSource>,
-    pub warnings: Vec<W>,
+    pub sources: PermittingSources,
+    pub warnings: Warnings<W>,
     pub trace: ReasoningTrace<V>,
 }
 
@@ -1059,15 +1059,25 @@ impl Diagnostic for Warning {}
 
 pub enum DecisionStep<V = TaggedViolation<Violation>> {
     Grouped { rule: MatchKind, order: OrderKind, declarations: usize },
-    DeclarationLeftOut { source: Option<ModeSource>, violations: Vec<V> },
+    DeclarationLeftOut { source: Option<ModeSource>, violations: Option<Violations<V>> },
     Derived(Derived),
     PreferenceApplied { preference: Preference },
 }
 
-pub struct ReasoningTrace<V = TaggedViolation<Violation>> {
-    pub steps: Vec<DecisionStep<V>>,
-}
+pub struct ReasoningTrace<V = TaggedViolation<Violation>> { /* private */ }
 ```
+
+The type is the same in every build. Its three lists have private storage, with `iter`,
+`len`, `is_empty`, `push` and `dropped`. With alloc they hold everything. Without, each is an
+array and counts what does not fit:
+
+| List | Entries stored without alloc |
+|---|---|
+| `sources` | `MAX_PERMITTING_SOURCES` (8), the first in the sink's list order |
+| `warnings` | `MAX_WARNINGS` (8); `Warnings::facts` covers the dropped ones too |
+| `trace` | `MAX_TRACE_STEPS` (20): what one configuration can have where no declaration is left out |
+
+An overflow never changes the order, since ranking reads the facts and no list.
 
 The default pipeline records `Grouped`, `DeclarationLeftOut` and `Derived`, and
 `DefaultRanker` adds `PreferenceApplied`.
@@ -1193,8 +1203,9 @@ the previous optimistic behavior.
 - **Serde on the data types** — behind a `serde` feature flag, the data that owns its
   values (capabilities, settings, policy and results) derives `Serialize` and
   `Deserialize`. A value that only borrows is not deserialized, and the components are not
-  serialized. The `Warnings` and `Violations` a check returns are not serialized, while a
-  negotiated configuration's warnings and a rejection's violations are. Enables diagnostic
+  serialized. The lists of a configuration (`Warnings`, `ReasoningTrace`,
+  `PermittingSources`) and `Violations` are written as their entries with the number dropped,
+  and `Warnings` with its facts, in the same shape in every build. Enables diagnostic
   tooling, config persistence, and test fixtures without making serde a required dependency.
 - **Attested releases.** From 0.2.0, every release is published through a GitHub Actions
   workflow, with crates.io trusted publishing, that signs the `.crate` package with

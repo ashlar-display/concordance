@@ -17,17 +17,19 @@ use crate::types::sink::hdmi_sink;
 use crate::types::{SinkCapabilities, SinkModes, SinkPreference};
 
 use crate::diagnostic::RankFacts;
+use crate::engine::Warnings;
+use crate::output::sources::PermittingSources;
 use crate::output::trace::DecisionStep;
 use crate::ranker::DefaultRanker;
 
 use super::{
     ConfigRanker, NativeFrom, NativeSizeFound, Preference, Ranked, RankingContext,
-    color_format_quality, compressed, facts, order, pixel_area, size,
+    color_format_quality, compressed, order, pixel_area, size,
 };
 
 /// `config` as a ranker sees it.
 fn seen(config: &NegotiatedConfig<Warning>) -> Ranked<'_> {
-    Ranked::new(&config.resolved, facts(&config.warnings))
+    Ranked::new(&config.resolved, config.warnings.facts())
 }
 
 /// The context of a list whose native size is `native`, for a sink preferring nothing.
@@ -53,12 +55,12 @@ fn record_preferences(
     policy: &NegotiationPolicy,
     native: &NativeSizeFound,
 ) {
-    let ranked = Ranked::new(&config.resolved, facts(&config.warnings));
+    let ranked = Ranked::new(&config.resolved, config.warnings.facts());
     DefaultRanker.explain(&ranked, &context(policy, native), &mut config.trace);
 }
 
 fn frl_deprioritized(config: &NegotiatedConfig<Warning>, policy: &NegotiationPolicy) -> bool {
-    super::frl_deprioritized(facts(&config.warnings), policy)
+    super::frl_deprioritized(config.warnings.facts(), policy)
 }
 
 fn dsc(config: &NegotiatedConfig<Warning>) -> bool {
@@ -121,8 +123,8 @@ fn config(
             link(frl_rate, dsc_required),
             SignalRange::Full,
         ),
-        sources: Vec::new(),
-        warnings: Vec::new(),
+        sources: PermittingSources::new(),
+        warnings: Warnings::new(),
         trace: ReasoningTrace::new(),
     }
 }
@@ -741,9 +743,7 @@ fn resolution_area_tiebreak() {
 
 fn has_preference(config: &NegotiatedConfig<Warning>, rule: &str) -> bool {
     config
-        .trace
-        .steps
-        .iter()
+        .trace.iter()
         .any(|step| matches!(step, DecisionStep::PreferenceApplied { preference } if preference.to_string() == rule))
 }
 
@@ -883,7 +883,7 @@ fn rank_single_config_appends_trace() {
     let configs = alloc::vec![base()];
     let result = rank(configs, &NegotiationPolicy::BEST_QUALITY);
     assert_eq!(result.len(), 1);
-    assert!(!result[0].trace.steps.is_empty());
+    assert!(!result[0].trace.is_empty());
 }
 
 #[test]
@@ -1040,13 +1040,13 @@ fn marginal_frl_ranks_after_a_sure_config() {
 
     let ranked = rank(Vec::from([deep, sure]), &policy);
     assert_eq!(ranked[0].resolved.bit_depth, ColorBitDepth::Depth10);
-    assert!(ranked[1].trace.steps.iter().any(|s| matches!(
+    assert!(ranked[1].trace.iter().any(|s| matches!(
         s,
         DecisionStep::PreferenceApplied {
             preference: Preference::FrlDeprioritized
         }
     )));
-    assert!(!ranked[0].trace.steps.iter().any(|s| matches!(
+    assert!(!ranked[0].trace.iter().any(|s| matches!(
         s,
         DecisionStep::PreferenceApplied {
             preference: Preference::FrlDeprioritized
@@ -1175,7 +1175,9 @@ fn audio_the_link_does_not_carry_ranks_as_marginal() {
     let reduced = || cut(false);
     let with = |warnings: Vec<Warning>| {
         let mut cfg = frl(ColorBitDepth::Depth10, HdmiForumFrl::Rate6Gbps4Lanes);
-        cfg.warnings.extend(warnings);
+        warnings
+            .into_iter()
+            .for_each(|warning| cfg.warnings.push(warning));
         cfg
     };
     let mut policy = NegotiationPolicy::BEST_QUALITY;
@@ -1935,7 +1937,7 @@ fn no_size_is_traced_as_moved_back_when_native_resolution_is_not_preferred() {
         &preferring(QHD, 60),
     );
     assert!(ranked.iter().all(|c| {
-        !c.trace.steps.iter().any(|step| {
+        !c.trace.iter().any(|step| {
             matches!(
                 step,
                 DecisionStep::PreferenceApplied {
@@ -2082,7 +2084,7 @@ fn without_a_native_size_no_size_is_moved_back() {
         &mut explained.trace,
     );
     assert!(!has_preference(&explained, "native resolution preferred"));
-    assert!(!explained.trace.steps.iter().any(|step| matches!(
+    assert!(!explained.trace.iter().any(|step| matches!(
         step,
         DecisionStep::PreferenceApplied {
             preference: Preference::TallerThanNative(_) | Preference::NativeSize(_)
@@ -2135,7 +2137,7 @@ trait CloneConfig {
 
 impl CloneConfig for NegotiatedConfig<Warning> {
     fn clone_config(&self) -> Self {
-        assert!(self.warnings.is_empty() && self.trace.steps.is_empty());
+        assert!(self.warnings.is_empty() && self.trace.is_empty());
         let mut copy = base();
         copy.resolved = self.resolved.clone();
         copy

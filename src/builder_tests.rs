@@ -13,6 +13,7 @@ use crate::types::{CableCapabilities, CandidateConfig, RuleOptions, SourceCapabi
 use crate::types::{Limit, Support};
 use alloc::format;
 use alloc::string::String;
+use alloc::vec::Vec;
 use core::cmp::Ordering;
 use display_types::cea861::{ColorimetryBlock, ColorimetryFlags, HdrEotf, HdrStaticMetadata};
 use display_types::{
@@ -758,10 +759,10 @@ fn an_added_rule_reads_the_callers_rules() {
     let (configs, rejected) = builder.negotiate_with_log(inputs);
     assert!(rejected.is_empty());
     assert_eq!(configs.len(), 1);
-    assert_eq!(configs[0].sources, [first, second]);
+    assert!(configs[0].sources.iter().eq(&[first, second]));
     // Established timings without a clock, so the rates are estimates.
     assert!(matches!(
-        configs[0].warnings[..],
+        configs[0].warnings.iter().collect::<Vec<_>>()[..],
         [Warning::TimingEstimated]
     ));
 
@@ -769,15 +770,16 @@ fn an_added_rule_reads_the_callers_rules() {
     let (configs, rejected) = builder.negotiate_with_log(inputs.with_rules(&rules));
     assert!(rejected.is_empty());
     assert_eq!(configs.len(), 1);
-    assert_eq!(configs[0].sources, [first]);
+    assert!(configs[0].sources.iter().eq(&[first]));
     assert!(matches!(
-        configs[0].warnings[..],
+        configs[0].warnings.iter().collect::<Vec<_>>()[..],
         [Warning::TimingEstimated, Warning::CableBandwidthMarginal]
     ));
-    assert!(configs[0].trace.steps.iter().any(|step| matches!(
+    assert!(configs[0].trace.iter().any(|step| matches!(
         step,
         DecisionStep::DeclarationLeftOut { source, violations, .. }
-            if *source == Some(second) && violations[0].rule == "reads_the_rules"
+            if *source == Some(second)
+                && violations.as_ref().is_some_and(|v| v.first().rule == "reads_the_rules")
     )));
 
     // Alone, the declaration's candidate is refused outright.
@@ -814,19 +816,24 @@ fn declarations_past_the_128th_are_left_out() {
     let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
     assert_eq!(configs.len(), 1);
     assert_eq!(configs[0].sources.len(), 128);
-    assert_eq!(configs[0].sources.last(), listed[127].source.as_ref());
+    assert_eq!(
+        configs[0].sources.iter().last(),
+        listed[127].source.as_ref()
+    );
     let left_out: Vec<_> = configs[0]
         .trace
-        .steps
         .iter()
         .filter_map(|step| match step {
             DecisionStep::DeclarationLeftOut {
                 source, violations, ..
-            } => Some((*source, violations.len())),
+            } => Some((*source, violations.is_some())),
             _ => None,
         })
         .collect();
-    assert_eq!(left_out, [(listed[128].source, 0), (listed[129].source, 0)]);
+    assert_eq!(
+        left_out,
+        [(listed[128].source, false), (listed[129].source, false)]
+    );
 }
 
 /// A warning type of the caller's own.
@@ -929,21 +936,24 @@ fn a_resolver_and_a_warning_type_of_the_callers_own_are_used() {
     assert_eq!(configs.len(), 1);
     assert_eq!(configs[0].resolved.range, SignalRange::Full);
     assert!(matches!(
-        configs[0].warnings[..],
+        configs[0].warnings.iter().collect::<Vec<_>>()[..],
         [
             OwnWarning::Built(Warning::DscActive),
             OwnWarning::Resolved(2)
         ]
     ));
     assert!(matches!(
-        configs[0].trace.steps.last(),
+        configs[0].trace.iter().last(),
         Some(DecisionStep::Derived(Derived::Range {
             value: SignalRange::Full,
             ..
         }))
     ));
 
-    assert_eq!(format!("{}", configs[0].warnings[1]), "Resolved(2)");
+    assert_eq!(
+        format!("{}", configs[0].warnings.iter().nth(1).unwrap()),
+        "Resolved(2)"
+    );
 
     // The built-in resolver, for the caller's warning type.
     let configs = NegotiatorBuilder::default()
@@ -1091,7 +1101,6 @@ fn assert_resolve_agrees(inputs: Inputs<'_>) -> (usize, usize) {
             .map(|config| {
                 let steps: Vec<_> = config
                     .trace
-                    .steps
                     .iter()
                     .filter(|step| !matches!(step, DecisionStep::PreferenceApplied { .. }))
                     .collect();
@@ -1424,14 +1433,14 @@ fn resolve_uses_the_negotiators_grouping_rule_and_resolver() {
     // Every entry but the mode without a timing speaks for it, and it too.
     assert_eq!(config.sources.len(), 5);
     assert!(matches!(
-        config.warnings[..],
+        config.warnings.iter().collect::<Vec<_>>()[..],
         [
             OwnWarning::Built(Warning::DscActive),
             OwnWarning::Resolved(_)
         ]
     ));
     assert!(matches!(
-        config.trace.steps.first(),
+        config.trace.iter().next(),
         Some(DecisionStep::Grouped {
             rule: MatchKind::Custom(None),
             declarations: 7,
@@ -1531,10 +1540,10 @@ fn the_aspect_is_read_from_the_permitting_declarations() {
         for config in [found, &alone] {
             assert_eq!(config.resolved.mode().picture_aspect, Some(aspect));
             assert_eq!(config.sources.len(), sources);
-            let stepped =
-                config.trace.steps.iter().any(|step| {
-                    matches!(step, DecisionStep::Derived(Derived::PictureAspect { .. }))
-                });
+            let stepped = config
+                .trace
+                .iter()
+                .any(|step| matches!(step, DecisionStep::Derived(Derived::PictureAspect { .. })));
             assert_eq!(stepped, derived, "{encoding:?}");
         }
     }
@@ -1632,7 +1641,7 @@ impl ConfigRanker for ShallowFirst {
         trace: &mut ReasoningTrace<V>,
     ) {
         if config.facts.contains(SHALLOW) {
-            trace.steps.push(DecisionStep::PreferenceApplied {
+            trace.push(DecisionStep::PreferenceApplied {
                 preference: Preference::Custom {
                     name: "shallow first",
                 },
@@ -1664,7 +1673,7 @@ fn a_custom_ranker_reads_a_custom_fact_through_the_negotiator() {
     assert!(count > 0 && count < eight.len(), "{eight:?}");
     assert!(eight[..count].iter().all(|&is| is), "{eight:?}");
     for (config, is_eight) in configs.iter().zip(eight) {
-        let said = config.trace.steps.iter().any(|step| {
+        let said = config.trace.iter().any(|step| {
             matches!(
                 step,
                 DecisionStep::PreferenceApplied {

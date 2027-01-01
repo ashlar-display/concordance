@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **`NegotiatedConfig` is the same type in every build**, and its lists have private storage,
+  so that it can be held without alloc:
+
+  | Before | Now |
+  |---|---|
+  | `sources: Vec<ModeSource>` | `sources: PermittingSources` |
+  | `warnings: Vec<W>` | `warnings: Warnings<W>` |
+  | `&config.warnings`, `config.warnings[0]` | `config.warnings.iter()`, `config.warnings.iter().next()` |
+  | `trace.steps`, `trace.steps.push(step)` | `trace.iter()`, `trace.push(step)` |
+
+  Each has `iter`, `len`, `is_empty`, `push` and `dropped`. With alloc they hold everything;
+  without, 8 sources, 8 warnings and `MAX_TRACE_STEPS` steps, and count the rest. A caller
+  that needs a `Vec` or a slice writes `config.sources.iter().copied().collect::<Vec<_>>()`.
+- **`DecisionStep::DeclarationLeftOut::violations` is an `Option<Violations<V>>`**, not a
+  `Vec<V>`: `None` where the declaration is not rejected but is past the 128th, and
+  `violations.iter()` over the `Some`.
+- **The serialized shape of a configuration changed**: `sources`, `warnings` and the trace are
+  each their entries with a `dropped` count (`{"sources": [..], "dropped": 0}`), the warnings
+  also with their facts, and the violations of a left-out declaration are written with
+  `dropped` and `complete`. `Warnings` and `Violations` serialize, which they did not.
 - **`Warnings` keeps what ranking knows of its warnings**, as `Warnings::facts()`, also of those
   that do not fit without alloc, so that an overflow never changes the order. `Warnings::push`
   asks for a `ConfigWarning` for that: give a warning type of your own the impl below.

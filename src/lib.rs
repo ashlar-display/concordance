@@ -15,9 +15,9 @@
 //! - **`alloc`** — enables the ranked iterator and `ReasoningTrace`.
 //! - **`serde`** — the data that owns its values (capabilities, settings, policy and
 //!   results) derives `Serialize` and `Deserialize`. A value that only borrows is not
-//!   deserialized, and the components are not serialized. The `Warnings` and `Violations`
-//!   a check returns are not serialized, while a negotiated configuration's warnings and
-//!   a rejection's violations are.
+//!   deserialized, and the components are not serialized. The lists of a configuration,
+//!   [`Warnings`], [`ReasoningTrace`] and [`PermittingSources`], and [`Violations`] are
+//!   written as their entries with the number dropped, in every build.
 //!
 //! For one configuration, rather than the ranked list: [`is_config_viable`] says whether it can
 //! be driven, and `resolve` (with `alloc`) also completes it.
@@ -42,6 +42,7 @@ extern crate alloc;
 extern crate std;
 
 pub mod audio;
+mod bounded;
 pub mod diagnostic;
 pub mod engine;
 pub mod error;
@@ -82,12 +83,11 @@ pub use types::{
 
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use builder::{NegotiationLog, NegotiatorBuilder};
-#[cfg(any(feature = "alloc", feature = "std"))]
 pub use output::config::NegotiatedConfig;
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use output::rejection::RejectedConfig;
-#[cfg(any(feature = "alloc", feature = "std"))]
-pub use output::trace::ReasoningTrace;
+pub use output::sources::{MAX_PERMITTING_SOURCES, PermittingSources};
+pub use output::trace::{MAX_TRACE_STEPS, ReasoningTrace};
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use types::{
     ColorDepthSource, OwnedSinkCapabilities, OwnedSinkPreference, SinkBuildWarning, SinkConversion,

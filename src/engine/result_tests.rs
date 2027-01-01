@@ -75,3 +75,67 @@ fn violations_first_and_completeness() {
     assert_eq!((v.len(), v.dropped()), (1, 1));
     assert!(!Violations::new('a').stopped_early().is_complete());
 }
+
+#[cfg(feature = "serde")]
+mod wire {
+    use super::*;
+    use serde_json::{Value, json};
+
+    /// Whether this build stores every entry.
+    const ALL_STORED: bool = cfg!(any(feature = "alloc", feature = "std"));
+
+    #[test]
+    fn warnings_are_written_with_the_count_and_the_facts() {
+        let mut warnings: Warnings<u8> = Warnings::new();
+        assert_eq!(
+            serde_json::to_value(&warnings).unwrap(),
+            json!({ "warnings": [], "dropped": 0, "facts": serde_json::to_value(RankFacts::empty()).unwrap() })
+        );
+        // The facts are read as written, whatever the entries.
+        let facts = RankFacts::HDR_NOT_MET.union(RankFacts::CUSTOM);
+        let json = json!({
+            "warnings": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+            "dropped": 1,
+            "facts": serde_json::to_value(facts).unwrap(),
+        });
+        warnings = serde_json::from_value(json).unwrap();
+        assert_eq!(warnings.facts(), facts);
+        let (kept, dropped) = if ALL_STORED { (10, 1) } else { (8, 3) };
+        assert_eq!((warnings.len(), warnings.dropped()), (kept, dropped));
+        assert!(warnings.iter().copied().eq((1..=10).take(kept)));
+        let back = serde_json::to_value(&warnings).unwrap();
+        assert_eq!(back["dropped"], dropped);
+    }
+
+    /// One bit of the caller's own comes back as it was.
+    #[test]
+    fn a_custom_fact_reads_back() {
+        let facts = RankFacts::from_bits_retain(1 << 30).union(RankFacts::FRL_MARGINAL);
+        let json = serde_json::to_string(&facts).unwrap();
+        assert_eq!(serde_json::from_str::<RankFacts>(&json).unwrap(), facts);
+    }
+
+    #[test]
+    fn violations_are_written_with_the_count_and_whether_they_are_all() {
+        let one = Violations::new(7u8).stopped_early();
+        let json = serde_json::to_value(&one).unwrap();
+        assert_eq!(
+            json,
+            json!({ "violations": [7], "dropped": 0, "complete": false })
+        );
+        assert_eq!(serde_json::from_value::<Violations<u8>>(json).unwrap(), one);
+
+        let json = json!({ "violations": [7, 8, 9], "dropped": 2, "complete": true });
+        let read: Violations<u8> = serde_json::from_value(json).unwrap();
+        let (kept, dropped) = if ALL_STORED { (3, 2) } else { (1, 4) };
+        assert_eq!((read.len(), read.dropped()), (kept, dropped));
+        assert_eq!(*read.first(), 7);
+        assert!(read.is_complete());
+    }
+
+    #[test]
+    fn a_rejection_without_a_violation_is_refused() {
+        let json: Value = json!({ "violations": [], "dropped": 0, "complete": true });
+        assert!(serde_json::from_value::<Violations<u8>>(json).is_err());
+    }
+}

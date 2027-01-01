@@ -6,11 +6,13 @@ use alloc::vec::Vec;
 use display_types::VideoMode;
 
 use crate::checked_mode::{Driven, for_one_mode};
+use crate::diagnostic::ConfigWarning;
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
-use crate::engine::{CheckResult, ConstraintEngine, DefaultConstraintEngine, Violations};
+use crate::engine::{CheckResult, ConstraintEngine, DefaultConstraintEngine, Violations, Warnings};
 use crate::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use crate::output::config::NegotiatedConfig;
 use crate::output::rejection::RejectedConfig;
+use crate::output::sources::PermittingSources;
 use crate::output::trace::{DecisionStep, ReasoningTrace};
 use crate::output::warning::{TaggedViolation, Warning};
 use crate::types::slot::VicPair;
@@ -154,17 +156,17 @@ impl<E, En, R, Re> NegotiatorBuilder<E, En, R, Re> {
 
 /// The warnings and the trace of a configuration, for the resolver to add to.
 struct Record<'a, W, V> {
-    warnings: Vec<W>,
-    steps: &'a mut Vec<DecisionStep<V>>,
+    warnings: Warnings<W>,
+    trace: &'a mut ReasoningTrace<V>,
 }
 
-impl<W, V> Recorder<W> for Record<'_, W, V> {
+impl<W: ConfigWarning, V> Recorder<W> for Record<'_, W, V> {
     fn warn(&mut self, warning: W) {
         self.warnings.push(warning);
     }
 
     fn derived(&mut self, step: Derived) {
-        self.steps.push(DecisionStep::Derived(step));
+        self.trace.push(DecisionStep::Derived(step));
     }
 }
 
@@ -240,7 +242,7 @@ where
         let one_mode = |a: &VideoMode, b: &VideoMode| enumerator.one_mode(a, b);
         for_one_mode(inputs, candidate, &one_mode, |inputs, candidate| {
             let warnings = self.engine.check(inputs, candidate)?;
-            Ok(self.complete(inputs, inputs, candidate, warnings.into_vec()))
+            Ok(self.complete(inputs, inputs, candidate, warnings))
         })
     }
 
@@ -270,9 +272,9 @@ where
             match (refused, Declarations::mask_bit(position)) {
                 // A bit of its own for each entry, so adding sets it.
                 (None, Some(bit)) => mask += bit,
-                (refused, _) => trace.steps.push(DecisionStep::DeclarationLeftOut {
+                (refused, _) => trace.push(DecisionStep::DeclarationLeftOut {
                     source: declaration.source,
-                    violations: refused.map_or_else(Vec::new, Violations::into_vec),
+                    violations: refused,
                 }),
             }
         }
@@ -286,23 +288,24 @@ where
         inputs: Inputs<'_>,
         for_resolver: Inputs<'_>,
         config: &CandidateConfig<'_>,
-        warnings: Vec<E::Warning>,
+        warnings: Warnings<E::Warning>,
     ) -> NegotiatedConfig<E::Warning, E::Violation> {
         let mut trace = ReasoningTrace::new();
         if let Some((rule, order)) = self.enumerator.grouping() {
-            trace.steps.push(DecisionStep::Grouped {
+            trace.push(DecisionStep::Grouped {
                 rule,
                 order,
                 declarations: listed(&config.declarations).count(),
             });
         }
         let permitting = self.permitting(inputs, config, &mut trace);
-        let sources = listed(&permitting)
+        let mut sources = PermittingSources::new();
+        listed(&permitting)
             .filter_map(|declaration| declaration.source)
-            .collect();
+            .for_each(|source| sources.push(source));
         let mut record = Record {
             warnings,
-            steps: &mut trace.steps,
+            trace: &mut trace,
         };
         let resolved = self
             .resolver
@@ -383,7 +386,7 @@ where
                 let config = prepared.apply(&candidate);
                 match self.engine.check(inputs, &config) {
                     Ok(warnings) => {
-                        let mut warnings = warnings.into_vec();
+                        let mut warnings = warnings;
                         // One request stands for every mode: a repetition applies to the
                         // modes whose VIC allows it, and the resolver does not see it for
                         // the others.
