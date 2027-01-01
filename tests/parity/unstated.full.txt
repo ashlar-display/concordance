@@ -1,0 +1,25 @@
+== candidates
+3840x2160p60.000 594000kHz Rgb444 Depth8
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 594000, limit_khz: 340000, limit_source: SinkAssumed } }
+1920x1080p60.000 148500kHz Rgb444 Depth8
+  tmds: accepted RankFacts(0x0)
+1024x768p60.000 -kHz Rgb444 Depth8
+  tmds: accepted RankFacts(TIMING_ESTIMATED)
+== order
+accepted 2, rejected 1, preferred NotDeclared
+1 1920x1080p60.000 148500kHz Rgb444 Depth8 tmds Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Svd { block: 1, index: 1, vic: Vic(16) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (1920, 1080), from: Largest })
+  - preference ColorFidelity
+  - preference Progressive
+2 1024x768p60.000 -kHz Rgb444 Depth8 tmds Full
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect None
+  from Standard { place: None, index: 0, dmt_id: None }
+  ! TimingEstimated
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference EstimatedTiming
+  - preference ColorFidelity
+  - preference Progressive
