@@ -9,8 +9,7 @@ use core::ops::ControlFlow;
 
 use display_types::VideoMode;
 
-use crate::checked_mode::Driven;
-use crate::checked_mode::for_one_mode;
+use crate::checked_mode::{Driven, for_one_mode};
 use crate::diagnostic::ConfigWarning;
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
 use crate::engine::{CheckResult, ConstraintEngine, DefaultConstraintEngine, Violations, Warnings};
@@ -22,27 +21,25 @@ use crate::output::negotiation::Negotiation;
 use crate::output::rejection::RejectedConfig;
 use crate::output::sources::PermittingSources;
 use crate::output::trace::{DecisionStep, ReasoningTrace};
-use crate::output::warning::TaggedViolation;
-use crate::output::warning::Warning;
-use crate::types::slot::VicPair;
-
-/// Return type of [`NegotiatorBuilder::negotiate_with_log`].
-#[cfg(any(feature = "alloc", feature = "std"))]
-pub type NegotiationLog<W, V> = (Negotiation<W, V>, Vec<RejectedConfig<V>>);
+use crate::output::warning::{TaggedViolation, Warning};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use crate::ranker::order;
 use crate::ranker::policy::NegotiationPolicy;
 use crate::ranker::{ConfigRanker, DefaultRanker};
-use crate::resolver::allows;
-use crate::resolver::{ConfigResolver, DefaultResolver, Derived, Recorder};
+use crate::resolver::{ConfigResolver, DefaultResolver, Derived, Recorder, allows};
 #[cfg(any(feature = "alloc", feature = "std"))]
 use crate::types::SinkCapabilities;
+use crate::types::slot::VicPair;
 use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SignalRequest};
 
 mod ranked;
 mod tally;
 #[cfg(any(feature = "alloc", feature = "std"))]
 use tally::Tally;
+
+/// Return type of [`NegotiatorBuilder::negotiate_with_log`].
+#[cfg(any(feature = "alloc", feature = "std"))]
+pub type NegotiationLog<W, V> = (Negotiation<W, V>, Vec<RejectedConfig<V>>);
 
 /// An accepted candidate's warnings, and the request its resolver reads.
 type Judged<W, V> = Result<(Warnings<W>, SignalRequest), Violations<V>>;

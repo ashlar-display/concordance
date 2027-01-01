@@ -14,7 +14,9 @@ use crate::output::best_after::{BestAfter, Cursor};
 use crate::output::config::NegotiatedConfig;
 use crate::output::summary::Summary;
 use crate::output::warning::Warning;
-use crate::ranker::{ConfigRanker, NativeFold, NativeSizeFound, Ranked, RankingContext, ranked};
+use crate::ranker::{
+    ConfigRanker, NativeFold, NativeSizeFound, Ranked, RankingContext, explain, ranked,
+};
 use crate::resolver::ConfigResolver;
 use crate::types::{CandidateConfig, Inputs, ModeSlot, SignalRequest, SlotsTooSmall};
 
@@ -129,7 +131,7 @@ where
             ControlFlow::Continue(())
         });
         for config in out.iter_mut().flatten() {
-            self.explain(config, &context);
+            explain(&self.ranker, config, &context);
         }
         Ok(summary)
     }
@@ -213,7 +215,7 @@ where
             ControlFlow::Continue(())
         });
         let next = best.map(|(position, mut config)| {
-            self.explain(&mut config, &context);
+            explain(&self.ranker, &mut config, &context);
             let cursor = Cursor {
                 config: config.resolved.clone(),
                 facts: config.warnings.facts(),
@@ -356,17 +358,6 @@ where
         context: &RankingContext<'_>,
     ) -> Ordering {
         self.ranker.compare(&ranked(a), &ranked(b), context)
-    }
-
-    /// Records in the trace of `config` what the ranker applied to it.
-    fn explain(
-        &self,
-        config: &mut NegotiatedConfig<E::Warning, E::Violation>,
-        context: &RankingContext<'_>,
-    ) {
-        let facts = config.warnings.facts();
-        let seen = crate::ranker::Ranked::new(&config.resolved, facts);
-        self.ranker.explain(&seen, context, &mut config.trace);
     }
 }
 

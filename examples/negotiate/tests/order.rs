@@ -11,9 +11,9 @@ use concordance::ranker::policy::{FidelityOrder, NegotiationPolicy};
 use concordance::ranker::{ConfigRanker, DefaultRanker, Ranked, RankingContext};
 use concordance::types::source::{DscCapabilities, SourceVrr};
 use concordance::{
-    CableCapabilities, CandidateConfig, ConfigWarning, Inputs, Limit, ModeSlot, NegotiatedConfig,
-    NegotiatorBuilder, RankFacts, SignalRequest, SinkCapabilities, SinkConversion, SinkModes,
-    SlotsTooSmall, SourceCapabilities, Support,
+    CableCapabilities, CandidateConfig, ConfigWarning, Inputs, Limit, ModeSlot, NegotiatorBuilder,
+    RankFacts, SignalRequest, SinkCapabilities, SinkConversion, SinkModes, SlotsTooSmall,
+    SourceCapabilities, Support,
 };
 use display_types::cea861::HdmiForumFrl;
 use display_types::{
@@ -78,13 +78,6 @@ fn hdr10() -> SignalRequest {
         .with_colorimetry(SignalColorimetry::Bt2020)
 }
 
-fn facts(config: &NegotiatedConfig) -> RankFacts {
-    config
-        .warnings
-        .iter()
-        .fold(RankFacts::empty(), |all, warning| all | warning.facts())
-}
-
 #[test]
 fn each_list_is_in_the_order_of_a_total_preorder() {
     let cable = CableCapabilities::unconstrained();
@@ -109,6 +102,14 @@ fn each_list_is_in_the_order_of_a_total_preorder() {
                             .negotiate(inputs)
                             .configs;
                         assert_eq!(list.len(), length);
+                        // With alloc every warning is stored, so they give the facts.
+                        for config in &list {
+                            let stored = config
+                                .warnings
+                                .iter()
+                                .fold(RankFacts::empty(), |all, warning| all | warning.facts());
+                            assert_eq!(config.warnings.facts(), stored);
+                        }
                         compared += 1;
                         let context = RankingContext::new(
                             &policy,
@@ -117,7 +118,7 @@ fn each_list_is_in_the_order_of_a_total_preorder() {
                         );
                         let ranked: Vec<Ranked<'_>> = list
                             .iter()
-                            .map(|config| Ranked::new(&config.resolved, facts(config)))
+                            .map(|config| Ranked::new(&config.resolved, config.warnings.facts()))
                             .collect();
                         for (place, earlier) in ranked.iter().enumerate() {
                             for later in &ranked[place..] {
@@ -196,8 +197,8 @@ impl CandidateEnumerator for Twice {
 const STEPPED_WHOLE: usize = 100;
 const STEPS: usize = 10;
 
-/// Compares `rank_into` and `best_after` with `negotiate`: the configurations with their warnings, sources
-/// and traces, and the summary. Returns the length of the list.
+/// Compares `rank_into` and `best_after` with `negotiate`: the configurations with their
+/// warnings, sources and traces, and the summary. Returns the length of the list.
 fn compare<En: CandidateEnumerator + Sync>(
     builder: &NegotiatorBuilder<concordance::engine::DefaultConstraintEngine, En>,
     inputs: Inputs<'_>,

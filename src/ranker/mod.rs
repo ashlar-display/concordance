@@ -13,9 +13,7 @@ use core::cmp::Ordering;
 use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorFormat, Eotf, LinkMode, ResolvedDisplayConfig, VideoMode, Vrr};
 
-#[cfg(any(feature = "alloc", feature = "std", test))]
-use crate::diagnostic::ConfigWarning;
-use crate::diagnostic::RankFacts;
+use crate::diagnostic::{ConfigWarning, RankFacts};
 use crate::frl::bits_per_pixel;
 use crate::output::config::NegotiatedConfig;
 use crate::output::trace::{DecisionStep, ReasoningTrace};
@@ -190,25 +188,29 @@ pub(crate) fn ranked<W, V>(config: &NegotiatedConfig<W, V>) -> Ranked<'_> {
     Ranked::new(&config.resolved, config.warnings.facts())
 }
 
+/// Records in the trace of `config` what `ranker` applied to it.
+pub(crate) fn explain<R: ConfigRanker, W: ConfigWarning, V>(
+    ranker: &R,
+    config: &mut NegotiatedConfig<W, V>,
+    context: &RankingContext<'_>,
+) {
+    let seen = Ranked::new(&config.resolved, config.warnings.facts());
+    ranker.explain(&seen, context, &mut config.trace);
+}
+
 /// `configs` in `ranker`'s order, each with what it says it applied.
 #[cfg(any(feature = "alloc", feature = "std", test))]
 pub(crate) fn order<R: ConfigRanker, W: ConfigWarning, V>(
     ranker: &R,
-    configs: Vec<NegotiatedConfig<W, V>>,
+    mut configs: Vec<NegotiatedConfig<W, V>>,
     policy: &NegotiationPolicy,
     sink: &SinkCapabilities<'_>,
 ) -> Vec<NegotiatedConfig<W, V>> {
     let context = RankingContext::new(policy, sink, configs.iter().map(|c| &c.resolved));
-    let mut configs = configs;
     // Stable, so that equal ones stay in the order of enumeration.
     configs.sort_by(|a, b| ranker.compare(&ranked(a), &ranked(b), &context));
     for config in &mut configs {
-        let facts = config.warnings.facts();
-        ranker.explain(
-            &Ranked::new(&config.resolved, facts),
-            &context,
-            &mut config.trace,
-        );
+        explain(ranker, config, &context);
     }
     configs
 }
