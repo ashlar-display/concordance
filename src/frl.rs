@@ -56,6 +56,24 @@ use crate::repetition::link_form;
 
 /// Maximum tribytes the active video may borrow from the blanking.
 const TB_BORROWED_MAX: u32 = 400;
+/// Color components of a pixel.
+const COMPONENTS: u32 = 3;
+/// Bits of a pixel of 4:2:2, which takes the same on the link at every depth.
+const YCC422_BITS: u32 = 24;
+/// Pixels of 4:2:0 that share what one pixel of 4:4:4 takes.
+const YCC420_SHARE: u32 = 2;
+
+/// Bits that one pixel of `encoding` at `depth` takes on the link, uncompressed: as the
+/// capacity model counts them (see the module documentation for where that comes from).
+pub(crate) fn bits_per_pixel(encoding: ColorFormat, depth: ColorBitDepth) -> u32 {
+    let full = COMPONENTS * u32::from(depth.bits_per_primary());
+    match encoding {
+        ColorFormat::YCbCr422 => YCC422_BITS,
+        ColorFormat::YCbCr420 => full / YCC420_SHARE,
+        _ => full,
+    }
+}
+
 /// FRL characters per character block.
 const C_FRL_CB: u128 = 510;
 /// The channels of a compressed stream's carrier that goes in High Bit Rate packets.
@@ -969,8 +987,8 @@ fn evaluate(input: &FrlCapacityInput<'_>, alt: Assumptions) -> FrlEvaluation {
     );
     let blank_audio_min = 32 + 32 * audio_packets;
 
-    // Tribytes: bits per pixel 24 · k_cd / k_420, with k_cd = bpc/8 (1 for 4:2:2) and
-    // k_420 = 2 for 4:2:0.
+    // Tribytes: the blanking is scaled by k_cd / k_420, with k_cd = bpc/8 (1 for 4:2:2)
+    // and k_420 = 2 for 4:2:0.
     let bpc = u128::from(input.depth.bits_per_primary());
     let k_420: u128 = if input.encoding == ColorFormat::YCbCr420 {
         2
@@ -982,7 +1000,7 @@ fn evaluate(input: &FrlCapacityInput<'_>, alt: Assumptions) -> FrlEvaluation {
     } else {
         (bpc, 8)
     };
-    let bpp = 24 * kcd_n / (kcd_d * k_420);
+    let bpp = u128::from(bits_per_pixel(input.encoding, input.depth));
     let tb_active = div_ceil(bpp * ha, 24);
     let tb_blank = div_ceil(hb * kcd_n, kcd_d * k_420);
 

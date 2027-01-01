@@ -9,11 +9,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **High refresh and power saving weigh color as the desktop order does**, under
+  `FidelityOrder::Desktop`. `BEST_PERFORMANCE` takes the fuller color before the deeper one,
+  once the depth is at its floor: RGB at 10 bits before 4:2:2 at 12. `POWER_SAVING` takes, at
+  the lowest refresh rate, what needs the fewest bits per pixel on the link and then RGB first:
+  RGB at 8 bits before 4:2:2, which takes the same. `FidelityOrder::DepthFirst` keeps the previous order of both.
+- **The default order has a depth floor**, under `FidelityOrder::Desktop`: a configuration with
+  an HDR transfer function and fewer than `hdr_depth_floor` bits per component (10), or an SDR
+  one with fewer than 8, comes after one that is not below its floor. `BEST_QUALITY` and
+  `POWER_SAVING` no longer pick HDR at 8 bits where 10 fit, nor `BEST_QUALITY` 6-bit RGB ahead
+  of 8-bit YCbCr.
+- **The default order puts a stated timing before an estimated one, and fewer unmet requests
+  first**, under every policy: after the preferred refresh rate and before the order of the
+  sizes other than the native one. An estimated timing is one with `Warning::TimingEstimated`;
+  the requests are colorimetry, HDR, ALLM, VRR and audio. So the first entry can be a smaller
+  or slower mode that sends what was asked for.
+- **`NegotiationPolicy::penalize_dsc` is gone**: `dsc_order` (`DscOrder`) and
+  `trust_unverified_dsc` take its place. `penalize_dsc: true` was close to
+  `DscOrder::UncompressedFirst`, `false` to `CompeteWhenVerified`. A compressed configuration
+  whose capacity is unverified now comes after every other one, under every preset, and with
+  the built-in checks that is every compressed configuration: set `trust_unverified_dsc` if you
+  compute the capacity yourself. So `BEST_PERFORMANCE` no longer puts a compressed mode ahead of
+  an uncompressed one. A saved policy without the new fields reads as `UncompressedFirst` and
+  `false`, whatever its `penalize_dsc` was.
+- **A `ConfigRanker` compares two configurations.** `rank` is gone:
+
+  ```text
+  // before
+  fn rank<V>(&self, configs: Vec<NegotiatedConfig<Self::Warning, V>>,
+             policy: &NegotiationPolicy) -> Vec<NegotiatedConfig<Self::Warning, V>>;
+  // after: the negotiator sorts
+  fn compare(&self, a: &Ranked<'_>, b: &Ranked<'_>, context: &RankingContext<'_>) -> Ordering;
+  fn explain<V>(&self, config: &Ranked<'_>, context: &RankingContext<'_>,
+                trace: &mut ReasoningTrace<V>);
+  ```
+
+  `compare` is a total preorder, `Less` first; equal configurations stay in the order of
+  enumeration. A ranker that wrapped `DefaultRanker` forwards both and reorders in `compare`.
+  A caller that called `rank` makes a `RankingContext::new(&policy, &sink, accepted)` and sorts
+  by `compare`; there is no order without the sink.
+- **`DecisionStep::PreferenceApplied` holds a `Preference`**, not a `String`: `rule` is now
+  `preference`, and its `Display` gives the same text. A ranker of your own records
+  `Preference::Custom { name }`.
+- **A warning type of your own is a `ConfigWarning`**: it states what ranking must know of each
+  warning, as `RankFacts`. `ConstraintEngine::Warning` and `ConfigResolver::Warning` are bounded
+  by it, and `ConfigRanker` has no `Warning` type: it reads the facts alone. There is no default,
+  so that a type wrapping `Warning` forwards it:
+
+  ```text
+  impl ConfigWarning for MyWarning {
+      fn facts(&self) -> RankFacts {
+          match self {
+              Self::BuiltIn(warning) => warning.facts(),
+              Self::Mine => RankFacts::empty(),
+          }
+      }
+  }
+  ```
+
 - **The sink, source and cable are one `Inputs` value.** `is_config_viable`,
   `NegotiatorBuilder::negotiate` and `negotiate_with_log`, `ConstraintEngine::check`,
   `ConstraintRule::check` and `warnings`, `CandidateEnumerator::enumerate` and
   `FrlCapacityCheck::report` take `Inputs` in place of the three references (`report` took the
-  sink alone). `ConfigRanker` is unchanged. A call:
+  sink alone). A call:
 
   ```text
   // before
@@ -219,10 +277,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now comes right after the refresh rate. `BEST_PERFORMANCE` and `POWER_SAVING` picks change
   too, through the native size and the taller sizes. For the previous order set
   `native_size` to `NativeSize::LargestAccepted`, `fidelity_order` to
-  `FidelityOrder::DepthFirst` and `prefer_preferred_refresh` to `false`.
-- **A `NegotiationPolicy` serialized by an earlier release keeps that release's order**:
-  without the new fields it takes `NativeSize::LargestAccepted`, `FidelityOrder::DepthFirst`
-  and `prefer_preferred_refresh` off. Save it again from a preset to get the new order.
+  `FidelityOrder::DepthFirst` and `prefer_preferred_refresh` to `false`. That does not undo
+  the criteria that no setting turns off (a stated timing before an estimated one, fewer
+  unmet requests first), nor the place of an unverified compressed configuration, which only
+  `trust_unverified_dsc` changes (above).
+- **A `NegotiationPolicy` serialized by an earlier release keeps that release's settings**:
+  without the new fields it takes `NativeSize::LargestAccepted`, `FidelityOrder::DepthFirst`,
+  `prefer_preferred_refresh` off and `DscOrder::UncompressedFirst`. The criteria no setting
+  turns off apply to it too. Save it again from a preset to get the new order.
 - **`SinkCapabilities` and `NegotiationPolicy` have new fields**, which a positional format
   (postcard) does not read from data saved by an earlier release.
 - **The range limits no longer remove a mode the sink lists.** `RefreshRateCheck` and
@@ -361,6 +423,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `NegotiationPolicy::hdr_depth_floor`, 10 in every preset.
+- `NegotiationPolicy::prefer_vrr`, off in every preset: configurations that could run with a
+  variable refresh rate come first.
 - `pcm_capabilities`, the PCM streams a sink takes, and `check_audio`, whether it takes one
   stream, with `RuleOptions::audio_limits`, `pcm_channels` and `compressed_formats`. A
   configuration carries `Warning::AudioNotDeclared` where the stream asked for does not pass.
@@ -411,10 +476,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the native size), which `SinkCapabilities::from_display` fills.
 - `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the
   DisplayID timings marked preferred.
-- `ConfigRanker::rank_for_sink`, which the builder calls, so that a ranker reads what the sink
-  states. By default it calls `rank`. **A ranker that wraps `DefaultRanker` must forward
-  it**: through `rank` alone the sink's preferred refresh rate is unknown, and a 4K
-  television on a 340 MHz link gets RGB at 30 Hz rather than 4:2:0 at 60.
+- `ranker::Ranked`, `RankingContext`, `NativeSizeFound`, `NativeFrom` and `Preference`. A
+  caller with a list of its own, built with `resolve`, orders it with these and
+  `ConfigRanker::compare`; `compare` and `RankingContext::new` need no `alloc`.
 - `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
   `fidelity_order` (`FidelityOrder`).
 - `Inputs` and `RuleOptions` (both above). `RuleOptions` has these settings that 0.6.0 had

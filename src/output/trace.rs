@@ -1,11 +1,11 @@
 //! Reasoning trace types attached to negotiated configurations.
 
-use alloc::string::String;
 use alloc::vec::Vec;
 
 use display_types::{MatchKind, ModeSource, OrderKind};
 
 use crate::output::warning::{TaggedViolation, Violation};
+use crate::ranker::Preference;
 use crate::resolver::Derived;
 
 /// A single step in the reasoning trace for a negotiated configuration.
@@ -37,8 +37,8 @@ pub enum DecisionStep<V = TaggedViolation<Violation>> {
     Derived(Derived),
     /// A ranking preference was applied.
     PreferenceApplied {
-        /// Description of the preference rule applied.
-        rule: String,
+        /// The preference.
+        preference: Preference,
     },
 }
 

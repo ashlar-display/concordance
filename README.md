@@ -280,9 +280,11 @@ touching crate source. For the common case of adding a rule on top of the defaul
 `with_extra_rule` injects a single `ConstraintRule` without reimplementing everything else.
 
 **Custom violation and warning types.** `ConstraintEngine` declares associated `Warning`
-and `Violation` types bounded by `Diagnostic`, `ConfigRanker` a `Warning` type, and a
-`ConstraintRule` can report warnings of its engine's type. A custom component emits its
-own variants with full type fidelity — no wrapping, no loss of structured information.
+and `Violation` types, `ConfigResolver` a `Warning` type, and a `ConstraintRule` can report
+warnings of its engine's type. A custom component emits its own variants with full type
+fidelity — no wrapping, no loss of structured information. A warning type is a
+`ConfigWarning`: it states, as `RankFacts`, what ranking must know of each warning, which is
+all a ranker reads of them.
 
 **FRL rates that can carry the mode.** An FRL rate within every ceiling is rejected when it
 cannot carry the timing: audio in the blanking, borrowing, and the line's characters with

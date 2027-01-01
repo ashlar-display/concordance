@@ -293,7 +293,7 @@ default implementation — via a `ConstraintRule` trait and a `Layered` combinat
 ```text
 pub trait ConstraintEngine { ... }
 pub trait CandidateEnumerator { ... }
-pub trait ConfigRanker { ... }
+pub trait ConfigRanker { ... }      // see "Ranker"
 pub trait ConfigResolver { ... }
 ```
 
@@ -585,7 +585,7 @@ the stream asked for does not pass; nothing is rejected for it.
 Sample sizes are not judged.
 
 Which of the rates that fit to prefer, and what to do with marginal or unverified
-candidates, is the ranker's and `NegotiationPolicy`'s (see criterion 1b below).
+candidates, is the ranker's and `NegotiationPolicy`'s (see criterion 3 below).
 
 #### Rule injection
 
@@ -748,9 +748,27 @@ dimensions, pre-filtering optimisation, and iterator implementation.
 
 Orders the validated candidates according to a `NegotiationPolicy`. The default policy
 encodes a sensible preference (the native size, the sink's preferred refresh rate, then full
-color before refresh rate before bit depth), but the caller can supply an override. The
-builder calls `ConfigRanker::rank_for_sink`, whose default calls `rank`; a ranker that reads
-what the sink states overrides it.
+color before refresh rate before bit depth), but the caller can supply an override.
+
+A `ConfigRanker` compares two configurations. It sees each as a `Ranked`, the
+`ResolvedDisplayConfig` and the `RankFacts` of its warnings, and reads a `RankingContext`: the
+policy, the sink's preferred mode and the native size. It reads no list and no warning:
+
+```text
+pub trait ConfigRanker {
+    fn compare(&self, a: &Ranked<'_>, b: &Ranked<'_>, context: &RankingContext<'_>) -> Ordering;
+    fn explain<V>(&self, config: &Ranked<'_>, context: &RankingContext<'_>,
+                  trace: &mut ReasoningTrace<V>);        // with `alloc`
+}
+```
+
+`compare` is a total preorder, `Less` first; configurations that compare equal stay in the
+order of enumeration. `explain` records in a configuration's trace what was applied to it.
+
+`RankingContext::new` takes the policy, the sink and the accepted configurations, which it
+reads once, without storage, for the native size. `negotiate` does this and sorts; a caller
+with a list of its own, built with `resolve`, does the same before it compares any two.
+`compare` and `RankingContext::new` need no `alloc`.
 
 Named policy presets (`BestQuality`, `BestPerformance`, `PowerSaving`) are a thin layer on
 top of the same ranked iterator. Custom `NegotiationPolicy` implementations can encode
@@ -775,68 +793,111 @@ configs. Higher-ranked configs appear earlier in the output.
 - `Preferred`: the preferred mode's size if accepted, else the largest accepted.
 - `LargestAccepted`: the largest accepted pixel count.
 
-The largest accepted is a pixel count, so two sizes that share it are both native. `rank`
-receives no sink, so through it every setting takes the largest accepted size as the native
-one; only `LargestAccepted` also leaves taller sizes where they are.
+The largest accepted is a pixel count, so two sizes that share it are both native. With no
+accepted configuration there is no native size: the size criteria of a comparison then treat
+every size as one no taller than the native one. Only `LargestAccepted` leaves taller sizes
+where they are.
 
 **Sort criteria, in order:**
 
 | # | Criterion                     | Direction         | Controlled by                                  |
 |---|-------------------------------|-------------------|------------------------------------------------|
-| 1 | DSC required                  | `false` first     | `penalize_dsc`                                 |
-| 1b | FRL capacity warning         | without first     | `frl_marginal`, `frl_unverified`               |
-| 2 | Size class                    | native, then no taller, then taller (smaller area first) | `prefer_native_resolution`, `native_size` |
-| 2b | Preferred refresh rate       | at least it first | `prefer_preferred_refresh`                     |
-| 2c | Other sizes no taller        | progressive, then larger area | `prefer_preferred_refresh` with `prefer_native_resolution` |
-| 3 | Quality/performance dimension | see below         | `prefer_color_fidelity`, `prefer_high_refresh`, `fidelity_order` |
-| 4 | Interlaced                    | progressive first | always                                         |
-| 5 | FRL rate                      | lower first       | always                                         |
-| 6 | Resolution area               | larger first      | always (tiebreaker)                            |
+| 1 | Compressed, capacity unverified | without last    | unless `trust_unverified_dsc`                  |
+| 2 | Compressed                    | uncompressed first | `dsc_order = UncompressedFirst`               |
+| 3 | FRL capacity warning          | without first     | `frl_marginal`, `frl_unverified`               |
+| 4 | Size class                    | native, then no taller, then taller (smaller area first) | `prefer_native_resolution`, `native_size` |
+| 5 | Preferred refresh rate        | at least it first | `prefer_preferred_refresh`                     |
+| 6 | Estimated timing              | stated first      | always                                         |
+| 7 | Requests not met              | fewer first       | always                                         |
+| 8 | Variable refresh rate possible | possible first   | `prefer_vrr`                                   |
+| 9 | Other sizes no taller         | progressive, then larger area | `prefer_preferred_refresh` with `prefer_native_resolution` |
+| 10 | Quality/performance dimension | see below        | `prefer_color_fidelity`, `prefer_high_refresh`, `fidelity_order` |
+| 11 | Scan, compression, FRL rate, area | progressive, uncompressed, lower rate, larger area | always |
 
-**Size class (criterion 2).** A size taller than the native one has the source render more for
+**Size class (criterion 4).** A size taller than the native one has the source render more for
 the sink to scale down, so it follows the others. Height decides, because a native size can
 be narrower than the panel. Under `LargestAccepted` nothing is moved back.
 
-**Preferred refresh rate (criteria 2b and 2c).** A candidate meets it at the preferred mode's
+**Preferred refresh rate (criteria 5 and 9).** A candidate meets it at the preferred mode's
 rate or faster, compared in whole hertz; an interlaced one does not meet a progressive
 preference. It is a threshold, not "the preferred mode first": a 144 Hz monitor that prefers
 60 Hz still gets 144. It keeps a slow mode of another size, or 4K RGB at 30 Hz on a
-television preferring 60, from leading on fidelity. Criterion 2c keeps a small mode with a
+television preferring 60, from leading on fidelity. Criterion 9 keeps a small mode with a
 high refresh rate, 640×480 at 75 Hz say, behind the larger sizes. Both need the sink and a
 preferred mode with a rate. `BEST_QUALITY` sets `prefer_preferred_refresh`; the other two
 presets do not.
 
-**Quality/performance dimension (criterion 3).** The two policy flags jointly determine
+**Timing and requests (criteria 6 to 8).** A configuration checked at an estimate of its
+timing (`TimingEstimated`) follows the stated ones that the criteria above leave level with it.
+Then fewer requests not met come first: one each for colorimetry (`ColorimetryRefused`,
+`ColorimetryNotOfFormat`), HDR (`HdrNotPermitted`), ALLM (`AllmNotDeclared`), VRR
+(`VrrNotPossible`) and audio (`AudioNotDeclared`, and `AudioReduced` with `unmet`). No other
+warning counts: `AspectNotListed` and `RepetitionNotAllowed` say how one mode is signalled,
+and ranking on them would put a small mode above a large one; with `ColorimetryUndeclared`
+and `RangeNotSignallable` the request is sent as asked. With `prefer_vrr`, off in every preset,
+configurations that could run with a variable refresh rate (`Vrr::Permitted` or
+`Vrr::Enabled`) then come first. All three come before criterion 9, so among the sizes no
+taller than the native one a smaller mode that meets them leads a larger one that does not.
+
+**Quality/performance dimension (criterion 10).** The two policy flags jointly determine
 which sub-criteria are applied and in what order, and `fidelity_order` which order they take:
 
 | Flags | `FidelityOrder::Desktop` (default) | `FidelityOrder::DepthFirst` |
 |---|---|---|
-| `prefer_color_fidelity` | progressive, color format, refresh rate, bit depth | bit depth, color format, refresh rate |
-| `prefer_high_refresh` only | refresh rate, progressive, bit depth, color format | refresh rate, bit depth, color format |
+| `prefer_color_fidelity` | progressive, depth floor, color format, refresh rate, bit depth | bit depth, color format, refresh rate |
+| `prefer_high_refresh` only | refresh rate, progressive, depth floor, color format, bit depth | refresh rate, bit depth, color format |
+| neither (power saving) | lower refresh rate, depth floor, fewer bits per pixel on the link, color format, lower bit depth | lower refresh rate, lower bit depth, simpler color format |
 
-All descending. With both flags false (power saving): refresh rate, bit depth, color format
-quality, all ascending (the simpler format first), whatever `fidelity_order` says. Lower
-bandwidth and power draw are preferred.
+The first two rows are descending. Power saving prefers lower bandwidth and power draw, so it
+takes the lower refresh rate and, under `DepthFirst`, the lower depth and simpler format.
+
+**High refresh and power saving under `Desktop`** weigh color as the desktop order does.
+Once a depth is at its floor or above, full color comes before more depth in high refresh too. Power saving takes the fewest bits per
+pixel on the link, counted without compression as the FRL capacity model counts them:
+`3 × bpc` for RGB and YCbCr 4:4:4, 24 for 4:2:2 at every depth, `3 × bpc / 2` for 4:2:0. So
+4:2:0 at 8 bits (12) stays first, and 4:2:2 (24) is taken neither for its lower chroma nor
+ahead of RGB at 8 bits, which takes as many and is converted less; of two that take as many,
+the higher color format quality comes first, then the lower depth.
+
+**Depth floor.** The floor is `hdr_depth_floor` bits per component (10 in every preset) for a
+configuration with an HDR transfer function, and 8 for SDR. A configuration below its floor
+comes after one that is not, so that an HDR request is not answered at 8 bits where 10 fit,
+nor an SDR picture at 6 where 8 fit. `DepthFirst` does not read it.
 
 `DepthFirst` puts 4:2:0 at 12 bits above RGB at 8 bits, and RGB 12-bit at 60 Hz above RGB
 8-bit at 144 Hz. These are preferences, not behaviour a standard or a sink depends on.
 
-**The order of earlier releases** is `native_size = LargestAccepted`, `fidelity_order =
-DepthFirst` and `prefer_preferred_refresh = false`.
+**The order of earlier releases** takes `native_size = LargestAccepted`, `fidelity_order =
+DepthFirst`, `prefer_preferred_refresh = false` and, for what was `penalize_dsc`, `dsc_order`.
+No setting turns off what else is new: a stated timing before an estimated one (criterion 6),
+fewer unmet requests first (criterion 7), and of two otherwise equal the uncompressed one first
+(criterion 11). The place of an unverified compressed configuration (criterion 1) stays unless
+`trust_unverified_dsc` is set.
 
 **Color format quality.** Ranked 3 → 0: `Rgb444` (3), `YCbCr444` (2), `YCbCr422` (1),
 `YCbCr420` (0). RGB ranks above YCbCr444 at the same chroma resolution because it requires
-no color-space conversion at the sink. In power-saving mode the order is reversed:
-`YCbCr420` is preferred because it carries the least chroma data.
+no color-space conversion at the sink. In power-saving mode under
+`DepthFirst` the order is reversed: `YCbCr420` comes first because it carries the least chroma
+data.
 
-**DSC penalty.** DSC is "visually lossless" compression but is still lossy: the sink
-reconstructs rather than preserves original pixel data. An uncompressed transport at the
-same resolution, format, and depth is strictly preferable. The penalty pushes DSC configs
-behind their uncompressed equivalents so they act as fallbacks, not first choices.
-`BEST_PERFORMANCE` disables the penalty: a high-refresh DSC mode may legitimately rank
-above a lower-refresh uncompressed one when performance is the goal.
+**Compression (criteria 1, 2 and 11).** DSC is "visually lossless" but still lossy, and
+sources avoid it where they can; the documentation of `DscOrder` says how far and cites them.
+Of two otherwise equal configurations the uncompressed one comes first,
+whatever its rate (criterion 11). `dsc_order` says the rest: under `CompeteWhenVerified`
+(`BEST_QUALITY`, `BEST_PERFORMANCE`) a compressed configuration competes with the
+uncompressed ones on depth and encoding; under `UncompressedFirst` (`POWER_SAVING`) it comes
+after all of them.
 
-**FRL capacity warnings (criterion 1b).** `frl_marginal` and `frl_unverified` each say
+Either way, a compressed configuration whose capacity nobody checked
+(`FrlCapacityUnverified`) comes after every other one (criterion 1), so that it never
+outranks an uncompressed one. **Nothing computes a compressed link's capacity yet**, so with
+the built-in checks every compressed configuration is unverified and comes last. A caller
+that computes it, and drops or marks what does not fit, sets `trust_unverified_dsc`. The mark
+comes from `FrlCapacityCheck`: an engine without that check gives no `FrlCapacityUnverified`,
+so its compressed configurations are not held back, and `UncompressedFirst` puts them last
+there.
+
+**FRL capacity warnings (criterion 3).** `frl_marginal` and `frl_unverified` each say
 `Keep` (rank as usual) or `Deprioritize` (rank after every config without that warning).
 All presets deprioritize marginal candidates — there is evidence of risk, so a caller
 taking the first entry gets a sure configuration whenever one exists — and keep
@@ -849,11 +910,13 @@ caller that never wants them filters on the warnings each configuration carries.
 rate is ranked first. A lower FRL rate achieves the same result at reduced link complexity
 and power; there is no reason to prefer a higher tier when a lower one suffices.
 
-**ReasoningTrace.** After sorting, `DefaultRanker` appends a `PreferenceApplied` step to
-each config describing the criteria that apply to that specific config (e.g.
-`"DSC penalized"`, `"native resolution preferred"`, `"at least the preferred refresh rate"`,
-`"progressive mode preferred"`); a native one also says which size counts as native and why, and one moved back for being
-taller says the same. These
+**ReasoningTrace.** After sorting, the negotiator has the ranker `explain` each
+configuration. `DefaultRanker` appends a `PreferenceApplied` step for each criterion that
+applies to that one, a `Preference`, whose `Display` is its text (`"DSC penalized"`,
+`"native resolution preferred"`, `"at least the preferred refresh rate"`, `"progressive mode
+preferred"`); a native one also says which size counts as native and why, and one moved back
+for being taller says the same. A ranker of the caller's own records `Preference::Custom`,
+whose name deserializes as `"unknown"`. These
 are per-config facts, not relative comparisons — they give a diagnostic tool enough context
 to explain why a config has the characteristics it does without requiring knowledge of the
 full ranked list.
@@ -998,7 +1061,7 @@ pub enum DecisionStep<V = TaggedViolation<Violation>> {
     Grouped { rule: MatchKind, order: OrderKind, declarations: usize },
     DeclarationLeftOut { source: Option<ModeSource>, violations: Vec<V> },
     Derived(Derived),
-    PreferenceApplied { rule: String },
+    PreferenceApplied { preference: Preference },
 }
 
 pub struct ReasoningTrace<V = TaggedViolation<Violation>> {
@@ -1013,11 +1076,19 @@ has a `DeclarationLeftOut` with the violations it met. Rejected candidates are n
 trace: `negotiate_with_log` returns them, with their violations and the sources of the
 mode's declarations.
 
-`ConstraintEngine` and `ConfigRanker` each declare an associated `Warning` type bounded by
-`Diagnostic`, and `ConstraintRule` takes one as a parameter, so a custom component can emit
+`ConstraintEngine` and `ConfigResolver` each declare an associated `Warning` type, a
+`ConfigWarning`, and `ConstraintRule` takes one as a parameter, so a custom component can emit
 its own warning variants without wrapping or losing type information. The default
 implementations use the built-in `Warning`. The negotiator adds warnings of its own, so an
 engine's warning type is `From<Warning>`, and `DefaultResolver` works for any such.
+
+**What ranking reads of a warning.** `ConfigWarning::facts` gives a warning's `RankFacts`, a
+bit set: a marginal or unverified FRL capacity, audio that exceeds the link, an estimated
+timing, and one bit for each request that is not met (colorimetry, HDR, ALLM, VRR, audio). A
+ranker reads these and no warning, so it is not generic over the warning type. The method has
+no default: a type that wraps `Warning` forwards it. The top eight bits
+(`RankFacts::CUSTOM`) are for a custom warning type and a ranker that reads them; no built-in
+part sets or reads them.
 
 Warnings are attached to accepted configurations — they do not prevent a mode from being
 offered, but give the caller enough information to surface concerns to the user or log them.
@@ -1034,7 +1105,7 @@ type on `ConstraintEngine`:
 
 ```text
 pub trait ConstraintEngine {
-    type Warning: Diagnostic;
+    type Warning: ConfigWarning;
     type Violation: Diagnostic;
     // ...
 }

@@ -1,12 +1,14 @@
 use alloc::boxed::Box;
+use alloc::string::ToString;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
 
 use display_types::cea861::{HdmiForumFrl, vic_to_mode};
 use display_types::{
-    ColorBitDepth, ColorFormat, DisplayIdContainer, DisplayIdTiming, DscConfig, FrlRate, LinkMode,
-    ModeSource, RefreshRate, ResolvedDisplayConfig, SignalRange, SourceList, VideoMode,
+    ColorBitDepth, ColorFormat, DisplayIdContainer, DisplayIdTiming, DscConfig, Eotf, FrlRate,
+    LinkMode, ModeSource, RefreshRate, ResolvedDisplayConfig, SignalRange, SourceList, VideoMode,
+    Vrr, VrrRange,
 };
 
 use crate::output::{config::NegotiatedConfig, trace::ReasoningTrace, warning::Warning};
@@ -14,14 +16,83 @@ use crate::ranker::policy::{FidelityOrder, NativeSize, NegotiationPolicy};
 use crate::types::sink::hdmi_sink;
 use crate::types::{SinkCapabilities, SinkModes, SinkPreference};
 
+use crate::diagnostic::RankFacts;
 use crate::output::trace::DecisionStep;
 use crate::ranker::DefaultRanker;
 
-use super::ConfigRanker;
 use super::{
-    Context, NativeFrom, color_format_quality, compare_configs, compressed, native_size,
-    pixel_area, record_preferences, size,
+    ConfigRanker, NativeFrom, NativeSizeFound, Preference, Ranked, RankingContext,
+    color_format_quality, compressed, facts, order, pixel_area, size,
 };
+
+/// `config` as a ranker sees it.
+fn seen(config: &NegotiatedConfig<Warning>) -> Ranked<'_> {
+    Ranked::new(&config.resolved, facts(&config.warnings))
+}
+
+/// The context of a list whose native size is `native`, for a sink preferring nothing.
+fn context<'a>(policy: &'a NegotiationPolicy, native: &NativeSizeFound) -> RankingContext<'a> {
+    RankingContext {
+        policy,
+        native: Some(*native),
+        preferred: None,
+    }
+}
+
+fn compare_configs(
+    a: &NegotiatedConfig<Warning>,
+    b: &NegotiatedConfig<Warning>,
+    policy: &NegotiationPolicy,
+    native: &NativeSizeFound,
+) -> Ordering {
+    DefaultRanker.compare(&seen(a), &seen(b), &context(policy, native))
+}
+
+fn record_preferences(
+    config: &mut NegotiatedConfig<Warning>,
+    policy: &NegotiationPolicy,
+    native: &NativeSizeFound,
+) {
+    let ranked = Ranked::new(&config.resolved, facts(&config.warnings));
+    DefaultRanker.explain(&ranked, &context(policy, native), &mut config.trace);
+}
+
+fn frl_deprioritized(config: &NegotiatedConfig<Warning>, policy: &NegotiationPolicy) -> bool {
+    super::frl_deprioritized(facts(&config.warnings), policy)
+}
+
+fn dsc(config: &NegotiatedConfig<Warning>) -> bool {
+    compressed(&config.resolved)
+}
+
+/// The order of the negotiator, for a sink that states nothing.
+fn rank(
+    configs: Vec<NegotiatedConfig<Warning>>,
+    policy: &NegotiationPolicy,
+) -> Vec<NegotiatedConfig<Warning>> {
+    rank_for_sink(configs, policy, &hdmi_sink())
+}
+
+fn rank_for_sink(
+    configs: Vec<NegotiatedConfig<Warning>>,
+    policy: &NegotiationPolicy,
+    sink: &SinkCapabilities<'_>,
+) -> Vec<NegotiatedConfig<Warning>> {
+    order(&DefaultRanker, configs, policy, sink)
+}
+
+/// The native size of the accepted `configs`.
+fn native_size(
+    configs: &[NegotiatedConfig<Warning>],
+    policy: &NegotiationPolicy,
+    sink: Option<&SinkCapabilities<'_>>,
+) -> ((u16, u16), NativeFrom) {
+    let sink = sink.expect("a sink");
+    let native = RankingContext::new(policy, sink, configs.iter().map(|c| &c.resolved))
+        .native
+        .expect("something accepted");
+    (native.size, native.from)
+}
 
 fn mode(width: u16, height: u16) -> VideoMode {
     VideoMode::new(width, height, 60u16, false)
@@ -129,15 +200,11 @@ fn pixel_area_does_not_overflow_u32() {
 
 // --- compare_configs ---
 
-const NATIVE: Context = native((1920, 1080));
+const NATIVE: NativeSizeFound = native((1920, 1080));
 
-/// The context of a list whose native size is `size`, for a sink preferring nothing.
-const fn native(size: (u16, u16)) -> Context {
-    Context {
-        native: size,
-        from: NativeFrom::Largest,
-        preferred: None,
-    }
+/// The largest accepted size as the native one.
+const fn native(size: (u16, u16)) -> NativeSizeFound {
+    NativeSizeFound::new(size, NativeFrom::Largest)
 }
 
 #[test]
@@ -153,7 +220,7 @@ fn dsc_penalized_ranks_lower() {
         HdmiForumFrl::NotSupported,
         true,
     );
-    let policy = NegotiationPolicy::BEST_QUALITY; // penalize_dsc = true
+    let policy = NegotiationPolicy::BEST_QUALITY;
 
     assert_eq!(
         compare_configs(&no_dsc, &with_dsc, &policy, &NATIVE),
@@ -167,7 +234,7 @@ fn dsc_penalized_ranks_lower() {
 
 #[test]
 fn dsc_not_penalized_under_performance() {
-    // BEST_PERFORMANCE has penalize_dsc = false, so DSC status should not affect order.
+    // Under CompeteWhenVerified, a compressed configuration with no capacity warning competes.
     // Make DSC config have higher refresh to confirm it wins on refresh instead.
     let no_dsc = base(); // 60 Hz
     let with_dsc = config(
@@ -677,7 +744,7 @@ fn has_preference(config: &NegotiatedConfig<Warning>, rule: &str) -> bool {
         .trace
         .steps
         .iter()
-        .any(|step| matches!(step, DecisionStep::PreferenceApplied { rule: r } if r == rule))
+        .any(|step| matches!(step, DecisionStep::PreferenceApplied { preference } if preference.to_string() == rule))
 }
 
 #[test]
@@ -692,7 +759,7 @@ fn trace_records_dsc_penalty() {
         HdmiForumFrl::NotSupported,
         true,
     );
-    record_preferences(&mut c, &NegotiationPolicy::BEST_QUALITY, &NATIVE);
+    record_preferences(&mut c, &NegotiationPolicy::POWER_SAVING, &NATIVE);
     assert!(has_preference(&c, "DSC penalized"));
 }
 
@@ -708,7 +775,7 @@ fn trace_no_dsc_penalty_when_not_penalized() {
         HdmiForumFrl::NotSupported,
         true,
     );
-    record_preferences(&mut c, &NegotiationPolicy::BEST_PERFORMANCE, &NATIVE); // penalize_dsc=false
+    record_preferences(&mut c, &NegotiationPolicy::BEST_PERFORMANCE, &NATIVE);
     assert!(!has_preference(&c, "DSC penalized"));
 }
 
@@ -801,12 +868,12 @@ fn equal_configs_returns_equal() {
     assert_eq!(compare_configs(&a, &b, &policy, &NATIVE), Ordering::Equal);
 }
 
-// --- DefaultRanker::rank() integration ---
+// --- the order of a list ---
 
 #[test]
 fn rank_empty_returns_empty() {
     let configs: Vec<NegotiatedConfig<Warning>> = Vec::new();
-    let result = DefaultRanker.rank(configs, &NegotiationPolicy::BEST_QUALITY);
+    let result = rank(configs, &NegotiationPolicy::BEST_QUALITY);
     assert!(result.is_empty());
 }
 
@@ -814,7 +881,7 @@ fn rank_empty_returns_empty() {
 fn rank_single_config_appends_trace() {
     // A single config should be returned with preference steps recorded on its trace.
     let configs = alloc::vec![base()];
-    let result = DefaultRanker.rank(configs, &NegotiationPolicy::BEST_QUALITY);
+    let result = rank(configs, &NegotiationPolicy::BEST_QUALITY);
     assert_eq!(result.len(), 1);
     assert!(!result[0].trace.steps.is_empty());
 }
@@ -847,13 +914,13 @@ fn rank_orders_multiple_configs() {
             false
         ),
     ];
-    let result = DefaultRanker.rank(configs, &NegotiationPolicy::BEST_QUALITY);
+    let result = rank(configs, &NegotiationPolicy::BEST_QUALITY);
 
     assert_eq!(result[0].resolved.bit_depth, ColorBitDepth::Depth10);
-    assert!(!compressed(&result[0]));
+    assert!(!dsc(&result[0]));
     assert_eq!(result[1].resolved.bit_depth, ColorBitDepth::Depth8);
-    assert!(!compressed(&result[1]));
-    assert!(compressed(&result[2]));
+    assert!(!dsc(&result[1]));
+    assert!(dsc(&result[2]));
 }
 
 #[test]
@@ -873,7 +940,7 @@ fn rank_derives_native_pixels_from_accepted_set() {
     );
     let fhd = base(); // 1920×1080
 
-    let result = DefaultRanker.rank(alloc::vec![fhd, uhd], &NegotiationPolicy::BEST_QUALITY);
+    let result = rank(alloc::vec![fhd, uhd], &NegotiationPolicy::BEST_QUALITY);
 
     // UHD is native, so it ranks first.
     assert_eq!(result[0].resolved.mode().width, 3840);
@@ -910,7 +977,7 @@ fn rank_records_preferences_on_all_configs() {
             false
         ),
     ];
-    let result = DefaultRanker.rank(configs, &NegotiationPolicy::BEST_QUALITY);
+    let result = rank(configs, &NegotiationPolicy::BEST_QUALITY);
 
     for c in &result {
         assert!(has_preference(c, "color fidelity preferred"));
@@ -971,15 +1038,19 @@ fn marginal_frl_ranks_after_a_sure_config() {
         Ordering::Less
     );
 
-    let ranked = DefaultRanker.rank(Vec::from([deep, sure]), &policy);
+    let ranked = rank(Vec::from([deep, sure]), &policy);
     assert_eq!(ranked[0].resolved.bit_depth, ColorBitDepth::Depth10);
     assert!(ranked[1].trace.steps.iter().any(|s| matches!(
         s,
-        DecisionStep::PreferenceApplied { rule } if rule == "FRL capacity warning deprioritized"
+        DecisionStep::PreferenceApplied {
+            preference: Preference::FrlDeprioritized
+        }
     )));
     assert!(!ranked[0].trace.steps.iter().any(|s| matches!(
         s,
-        DecisionStep::PreferenceApplied { rule } if rule == "FRL capacity warning deprioritized"
+        DecisionStep::PreferenceApplied {
+            preference: Preference::FrlDeprioritized
+        }
     )));
 }
 
@@ -1015,12 +1086,28 @@ fn unverified_is_kept_by_default_and_can_be_deprioritized() {
 
 #[test]
 fn dsc_penalty_comes_before_the_frl_criterion() {
-    // A marginal non-DSC config still ranks before a sure DSC one.
+    // Under UncompressedFirst a marginal non-DSC config still ranks before a sure DSC one, and
+    // under CompeteWhenVerified before an unverified one.
     let mut marginal_frl = frl(ColorBitDepth::Depth10, HdmiForumFrl::Rate6Gbps4Lanes);
     marginal_frl.warnings.push(marginal());
     let mut dsc = frl(ColorBitDepth::Depth10, HdmiForumFrl::Rate6Gbps4Lanes);
     dsc.resolved.link = link(HdmiForumFrl::Rate6Gbps4Lanes, true);
+    assert_eq!(
+        compare_configs(
+            &marginal_frl,
+            &dsc,
+            &NegotiationPolicy::POWER_SAVING,
+            &NATIVE
+        ),
+        Ordering::Less
+    );
     let policy = NegotiationPolicy::BEST_QUALITY;
+    assert_eq!(
+        compare_configs(&marginal_frl, &dsc, &policy, &NATIVE),
+        Ordering::Greater,
+        "a sure compressed one competes"
+    );
+    dsc.warnings.push(unverified());
     assert_eq!(
         compare_configs(&marginal_frl, &dsc, &policy, &NATIVE),
         Ordering::Less
@@ -1071,7 +1158,8 @@ fn power_saving_equal_quality_falls_through_to_progressive() {
 }
 
 /// Audio the link does not carry ranks as a marginal rate does, once where a configuration
-/// has both; reduced audio moves nothing.
+/// has both; reduced audio deprioritizes nothing for the rate, and moves a configuration only
+/// as a request not met.
 #[test]
 fn audio_the_link_does_not_carry_ranks_as_marginal() {
     use crate::ranker::policy::FrlCandidateHandling::{Deprioritize, Keep};
@@ -1080,10 +1168,11 @@ fn audio_the_link_does_not_carry_ranks_as_marginal() {
         rate: FrlRate::Rate6Gbps4Lanes,
         fits: None,
     };
-    let reduced = || Warning::AudioReduced {
+    let cut = |unmet| Warning::AudioReduced {
         load: crate::frl::AudioLoad::BASIC,
-        unmet: true,
+        unmet,
     };
+    let reduced = || cut(false);
     let with = |warnings: Vec<Warning>| {
         let mut cfg = frl(ColorBitDepth::Depth10, HdmiForumFrl::Rate6Gbps4Lanes);
         cfg.warnings.extend(warnings);
@@ -1091,14 +1180,8 @@ fn audio_the_link_does_not_carry_ranks_as_marginal() {
     };
     let mut policy = NegotiationPolicy::BEST_QUALITY;
     policy.frl_marginal = Deprioritize;
-    assert!(super::frl_deprioritized(
-        &with(Vec::from([exceeds()])),
-        &policy
-    ));
-    assert!(!super::frl_deprioritized(
-        &with(Vec::from([reduced()])),
-        &policy
-    ));
+    assert!(frl_deprioritized(&with(Vec::from([exceeds()])), &policy));
+    assert!(!frl_deprioritized(&with(Vec::from([reduced()])), &policy));
     assert_eq!(
         compare_configs(
             &with(Vec::from([exceeds()])),
@@ -1117,11 +1200,19 @@ fn audio_the_link_does_not_carry_ranks_as_marginal() {
         ),
         Ordering::Equal
     );
+    assert!(!frl_deprioritized(&with(Vec::from([cut(true)])), &policy));
+    assert_eq!(
+        compare_configs(
+            &with(Vec::from([cut(true)])),
+            &with(Vec::new()),
+            &policy,
+            &NATIVE
+        ),
+        Ordering::Greater,
+        "the audio asked for is not met"
+    );
     policy.frl_marginal = Keep;
-    assert!(!super::frl_deprioritized(
-        &with(Vec::from([exceeds()])),
-        &policy
-    ));
+    assert!(!frl_deprioritized(&with(Vec::from([exceeds()])), &policy));
 }
 
 #[test]
@@ -1132,7 +1223,7 @@ fn a_warning_other_than_frl_capacity_does_not_deprioritize() {
     let mut policy = NegotiationPolicy::BEST_QUALITY;
     policy.frl_marginal = Deprioritize;
     policy.frl_unverified = Deprioritize;
-    assert!(!super::frl_deprioritized(&cfg, &policy));
+    assert!(!frl_deprioritized(&cfg, &policy));
 }
 
 // ── native size ───────────────────────────────────────────────────────────
@@ -1219,7 +1310,9 @@ fn the_marked_modes_are_those_with_a_marked_source() {
         preference: SinkPreference::new().with_displayid_preferred(marks),
         ..hdmi_sink()
     };
-    let marked: Vec<_> = super::displayid_preferred(&sink).map(size).collect();
+    let marked: Vec<_> = super::native::displayid_preferred(&sink)
+        .map(size)
+        .collect();
     assert_eq!(marked, [(1280, 720), (3840, 2160)]);
 }
 
@@ -1319,16 +1412,17 @@ fn native_size_settings() {
 }
 
 #[test]
-fn only_rank_for_sink_reads_the_sink() {
+fn the_context_reads_the_sink() {
     let sink = stating(Some(QHD), None);
     let policy = NegotiationPolicy::BEST_QUALITY;
     let first = |ranked: Vec<NegotiatedConfig<Warning>>| ranked[0].resolved.mode().width;
     let configs = || accepted(&[HD, QHD, UHD]);
-    assert_eq!(first(DefaultRanker.rank(configs(), &policy)), UHD.0);
     assert_eq!(
-        first(DefaultRanker.rank_for_sink(configs(), &policy, &sink)),
-        QHD.0
+        first(rank(configs(), &policy)),
+        UHD.0,
+        "a sink that states nothing"
     );
+    assert_eq!(first(rank_for_sink(configs(), &policy, &sink)), QHD.0);
 }
 
 // ── default order ─────────────────────────────────────────────────────────
@@ -1376,8 +1470,7 @@ fn ranked(
     policy: &NegotiationPolicy,
     sink: &SinkCapabilities<'_>,
 ) -> Vec<Entry> {
-    DefaultRanker
-        .rank_for_sink(configs, policy, sink)
+    rank_for_sink(configs, policy, sink)
         .iter()
         .map(|c| {
             let mode = &c.resolved.mode();
@@ -1609,7 +1702,7 @@ fn the_trace_says_where_the_native_size_came_from() {
             c.resolved = c.resolved.with_mode(timed(UHD));
             c
         }];
-        let ranked = DefaultRanker.rank_for_sink(configs, &NegotiationPolicy::BEST_QUALITY, sink);
+        let ranked = rank_for_sink(configs, &NegotiationPolicy::BEST_QUALITY, sink);
         assert_eq!(size_of(&ranked[0]), size);
         assert!(has_preference(&ranked[0], expected), "{expected}");
     }
@@ -1646,7 +1739,7 @@ fn without_native_resolution_preferred_size_does_not_order_other_sizes() {
 #[test]
 fn the_preferred_refresh_is_not_traced_when_not_preferred() {
     let policy = NegotiationPolicy::BEST_PERFORMANCE;
-    let ranked = DefaultRanker.rank_for_sink(vec![rgb8(HD, 60)], &policy, &preferring(HD, 60));
+    let ranked = rank_for_sink(vec![rgb8(HD, 60)], &policy, &preferring(HD, 60));
     assert!(!has_preference(
         &ranked[0],
         "at least the preferred refresh rate"
@@ -1682,7 +1775,7 @@ fn a_larger_displayid_preferred_mode_sets_the_native_size() {
 #[test]
 fn a_taller_size_says_why_it_was_moved_back() {
     let rule = "moved back as taller than the native size 2560x1440: the sink's stated native size";
-    let ranked = DefaultRanker.rank_for_sink(
+    let ranked = rank_for_sink(
         vec![rgb8(UHD, 60), rgb8(QHD, 60), rgb8(HD, 60)],
         &NegotiationPolicy::BEST_QUALITY,
         &preferring(QHD, 60),
@@ -1707,8 +1800,7 @@ fn the_preferred_refresh_rate_is_compared_in_whole_hertz() {
     let mut fast = entry(HD, 60, false, ColorFormat::YCbCr422, ColorBitDepth::Depth8);
     fast.resolved = fast.resolved.with_mode(near_60());
     let slow = rgb8(HD, 59);
-    let ranked =
-        DefaultRanker.rank_for_sink(vec![slow, fast], &NegotiationPolicy::BEST_QUALITY, &sink);
+    let ranked = rank_for_sink(vec![slow, fast], &NegotiationPolicy::BEST_QUALITY, &sink);
     assert_eq!(ranked[0].resolved.color_encoding, ColorFormat::YCbCr422);
 }
 
@@ -1837,15 +1929,19 @@ fn no_size_is_traced_as_moved_back_when_native_resolution_is_not_preferred() {
         ..NegotiationPolicy::BEST_QUALITY
     };
     // 2160p is taller than the native 1440p.
-    let ranked = DefaultRanker.rank_for_sink(
+    let ranked = rank_for_sink(
         vec![rgb8(UHD, 60), rgb8(QHD, 60)],
         &policy,
         &preferring(QHD, 60),
     );
     assert!(ranked.iter().all(|c| {
         !c.trace.steps.iter().any(|step| {
-            matches!(step, DecisionStep::PreferenceApplied { rule }
-                if rule.starts_with("moved back"))
+            matches!(
+                step,
+                DecisionStep::PreferenceApplied {
+                    preference: Preference::TallerThanNative(_)
+                }
+            )
         })
     }));
 }
@@ -1888,7 +1984,7 @@ fn a_repeated_mode_the_sink_prefers_is_the_native_size() {
         config
     };
     let first = |sink: &SinkCapabilities<'_>| {
-        let ranked = DefaultRanker.rank_for_sink(
+        let ranked = rank_for_sink(
             vec![with_mode(vic_to_mode(4).unwrap()), with_mode(sd(720))],
             &NegotiationPolicy::BEST_QUALITY,
             sink,
@@ -1915,7 +2011,7 @@ fn a_repeated_mode_the_sink_prefers_is_the_native_size() {
         let mut sink = marking(hdmi_sink(), marked);
         sink.preference.preferred = preferred_mode.map(keep);
         sink.preference.native = Some((720, 480));
-        super::stated_size(&sink)
+        super::native::stated_size(&sink)
     };
     assert_eq!(stated_beside(Some(sd(720)), vec![]), Some((1440, 480)));
     assert_eq!(stated_beside(None, vec![sd(720)]), Some((1440, 480)));
@@ -1949,6 +2045,684 @@ fn a_stated_size_does_not_depend_on_the_lists_order() {
     ] {
         let mut sink = self::stating(None, Some((720, 480)));
         sink.modes = SinkModes::listed(&listed);
-        assert_eq!(super::stated_size(&sink), Some((720, 480)));
+        assert_eq!(super::native::stated_size(&sink), Some((720, 480)));
     }
+}
+
+// ── the context ───────────────────────────────────────────────────────────
+
+#[test]
+fn a_context_of_nothing_accepted_has_no_native_size() {
+    let sink = preferring(UHD, 60);
+    let policy = NegotiationPolicy::BEST_QUALITY;
+    let context = RankingContext::new(&policy, &sink, core::iter::empty());
+    assert_eq!(context.native, None);
+    assert_eq!(context.preferred, sink.preference.preferred);
+    assert_eq!(context.policy, &policy);
+}
+
+/// With no native size every size counts as one no taller: none is moved back or called
+/// native, and the preferred refresh rate still orders them, the larger first.
+#[test]
+fn without_a_native_size_no_size_is_moved_back() {
+    let sink = preferring(HD, 60);
+    let policy = NegotiationPolicy::BEST_QUALITY;
+    let mut context = RankingContext::new(&policy, &sink, core::iter::empty());
+    context.native = None;
+    let (uhd, mut hd) = (rgb8(UHD, 60), rgb8(HD, 60));
+    hd.resolved.bit_depth = ColorBitDepth::Depth12;
+    assert_eq!(
+        DefaultRanker.compare(&seen(&uhd), &seen(&hd), &context),
+        Ordering::Less
+    );
+    let mut explained = rgb8(UHD, 60);
+    DefaultRanker.explain(
+        &Ranked::new(&explained.resolved.clone(), RankFacts::empty()),
+        &context,
+        &mut explained.trace,
+    );
+    assert!(!has_preference(&explained, "native resolution preferred"));
+    assert!(!explained.trace.steps.iter().any(|step| matches!(
+        step,
+        DecisionStep::PreferenceApplied {
+            preference: Preference::TallerThanNative(_) | Preference::NativeSize(_)
+        }
+    )));
+}
+
+/// Of two marked modes of one pixel count, the later in the sink's list gives the size.
+#[test]
+fn of_two_marked_sizes_of_one_pixel_count_the_later_counts() {
+    for marked in [
+        vec![mode(1920, 1440), mode(2560, 1080)],
+        vec![mode(2560, 1080), mode(1920, 1440)],
+    ] {
+        let last = size(&marked[1]);
+        let sink = marking(stating(Some(HD), None), marked);
+        for accepted_order in [[(1920, 1440), (2560, 1080)], [(2560, 1080), (1920, 1440)]] {
+            let sizes = [HD, accepted_order[0], accepted_order[1]];
+            assert_eq!(
+                native_of(&sizes, NativeSize::Derived, &sink),
+                (last, NativeFrom::DisplayIdPreferred)
+            );
+        }
+    }
+}
+
+/// The preferred mode itself is no larger CE format than itself, and one of the same pixel
+/// count is not larger.
+#[test]
+fn a_larger_ce_format_has_more_pixels_than_the_preferred_one() {
+    assert_eq!(
+        native_of(&[UHD], NativeSize::Derived, &stating(Some(UHD), None)),
+        (UHD, NativeFrom::Preferred)
+    );
+}
+
+// ── compression ───────────────────────────────────────────────────────────
+
+/// A 2160p60 RGB configuration at `depth`, compressed or not, on a 24 Gbps link.
+fn uhd(depth: ColorBitDepth, compress: bool) -> NegotiatedConfig<Warning> {
+    let mut config = frl(depth, HdmiForumFrl::Rate6Gbps4Lanes);
+    config.resolved.link = link(HdmiForumFrl::Rate6Gbps4Lanes, compress);
+    config
+}
+
+/// A copy, as `NegotiatedConfig` is not `Clone` with its default types.
+trait CloneConfig {
+    fn clone_config(&self) -> Self;
+}
+
+impl CloneConfig for NegotiatedConfig<Warning> {
+    fn clone_config(&self) -> Self {
+        assert!(self.warnings.is_empty() && self.trace.steps.is_empty());
+        let mut copy = base();
+        copy.resolved = self.resolved.clone();
+        copy
+    }
+}
+
+fn unchecked(mut config: NegotiatedConfig<Warning>) -> NegotiatedConfig<Warning> {
+    config.warnings.push(unverified());
+    config
+}
+
+fn presets() -> [NegotiationPolicy; 3] {
+    [
+        NegotiationPolicy::BEST_QUALITY,
+        NegotiationPolicy::BEST_PERFORMANCE,
+        NegotiationPolicy::POWER_SAVING,
+    ]
+}
+
+#[test]
+fn each_preset_orders_compression_its_way_and_trusts_nothing() {
+    use crate::ranker::policy::DscOrder::{CompeteWhenVerified, UncompressedFirst};
+    let settings = presets().map(|p| (p.dsc_order, p.trust_unverified_dsc));
+    assert_eq!(
+        settings,
+        [
+            (CompeteWhenVerified, false),
+            (CompeteWhenVerified, false),
+            (UncompressedFirst, false)
+        ]
+    );
+}
+
+#[test]
+fn an_unverified_compressed_configuration_comes_last_unless_trusted() {
+    // Deeper, compressed and unchecked, against a shallower uncompressed one of a marginal
+    // link: last whatever else is wrong with the other.
+    let deep = unchecked(uhd(ColorBitDepth::Depth12, true));
+    let mut shallow = uhd(ColorBitDepth::Depth8, false);
+    shallow.warnings.push(marginal());
+    for policy in [
+        NegotiationPolicy::BEST_QUALITY,
+        NegotiationPolicy::BEST_PERFORMANCE,
+    ] {
+        assert_eq!(
+            compare_configs(&shallow, &deep, &policy, &NATIVE),
+            Ordering::Less
+        );
+        // Trusted, it is ranked as any other: the marginal one goes after it.
+        let trusting = NegotiationPolicy {
+            trust_unverified_dsc: true,
+            ..policy
+        };
+        assert_eq!(
+            compare_configs(&deep, &shallow, &trusting, &NATIVE),
+            Ordering::Less
+        );
+    }
+    // An uncompressed configuration that is unverified is not moved by this.
+    let uncompressed = unchecked(uhd(ColorBitDepth::Depth12, false));
+    assert_eq!(
+        compare_configs(
+            &uncompressed,
+            &uhd(ColorBitDepth::Depth8, false),
+            &NegotiationPolicy::BEST_QUALITY,
+            &NATIVE
+        ),
+        Ordering::Less
+    );
+}
+
+#[test]
+fn a_verified_compressed_configuration_competes_or_follows_as_the_order_says() {
+    let deep = uhd(ColorBitDepth::Depth12, true);
+    let shallow = uhd(ColorBitDepth::Depth8, false);
+    let quality = NegotiationPolicy::BEST_QUALITY;
+    assert_eq!(
+        compare_configs(&deep, &shallow, &quality, &NATIVE),
+        Ordering::Less
+    );
+    let first = NegotiationPolicy {
+        dsc_order: crate::ranker::policy::DscOrder::UncompressedFirst,
+        ..quality
+    };
+    assert_eq!(
+        compare_configs(&shallow, &deep, &first, &NATIVE),
+        Ordering::Less
+    );
+    // Trusted does not change what UncompressedFirst says.
+    let trusting = NegotiationPolicy {
+        trust_unverified_dsc: true,
+        ..first
+    };
+    assert_eq!(
+        compare_configs(&shallow, &unchecked(deep), &trusting, &NATIVE),
+        Ordering::Less
+    );
+}
+
+/// Otherwise equal, the uncompressed one comes first, whatever its rate, and after scan.
+#[test]
+fn of_two_equal_configurations_the_uncompressed_comes_first() {
+    let mut uncompressed = uhd(ColorBitDepth::Depth10, false);
+    uncompressed.resolved.link = link(HdmiForumFrl::Rate12Gbps4Lanes, false);
+    let compressed = uhd(ColorBitDepth::Depth10, true);
+    let mut interlaced = uhd(ColorBitDepth::Depth10, false);
+    interlaced.resolved = interlaced
+        .resolved
+        .with_mode(VideoMode::new(3840, 2160, 60u16, true));
+    for policy in presets() {
+        assert_eq!(
+            compare_configs(&uncompressed, &compressed, &policy, &NATIVE),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_configs(&compressed, &uncompressed, &policy, &NATIVE),
+            Ordering::Greater
+        );
+    }
+    // Scan comes before compression.
+    assert_eq!(
+        compare_configs(
+            &compressed,
+            &interlaced,
+            &NegotiationPolicy::BEST_PERFORMANCE,
+            &native((3840, 2160))
+        ),
+        Ordering::Less
+    );
+}
+
+#[test]
+fn the_trace_says_why_a_compressed_configuration_went_back() {
+    let quality = NegotiationPolicy::BEST_QUALITY;
+    let trusting = NegotiationPolicy {
+        trust_unverified_dsc: true,
+        ..quality
+    };
+    let said = |policy: &NegotiationPolicy, compress: bool| {
+        let mut config = unchecked(uhd(ColorBitDepth::Depth10, compress));
+        record_preferences(&mut config, policy, &NATIVE);
+        has_preference(&config, "compressed and unverified, ranked last")
+    };
+    assert!(said(&quality, true));
+    assert!(!said(&quality, false));
+    assert!(!said(&trusting, true));
+}
+
+// ── timing, requests, VRR ─────────────────────────────────────────────────
+
+fn with_warning(
+    mut config: NegotiatedConfig<Warning>,
+    warning: Warning,
+) -> NegotiatedConfig<Warning> {
+    config.warnings.push(warning);
+    config
+}
+
+fn varying(mut config: NegotiatedConfig<Warning>, vrr: Vrr) -> NegotiatedConfig<Warning> {
+    config.resolved = config.resolved.with_vrr(vrr);
+    config
+}
+
+#[test]
+fn a_stated_timing_comes_before_an_estimated_one() {
+    let estimated = with_warning(uhd(ColorBitDepth::Depth12, false), Warning::TimingEstimated);
+    let stated = uhd(ColorBitDepth::Depth8, false);
+    for policy in presets() {
+        assert_eq!(
+            compare_configs(&stated, &estimated, &policy, &NATIVE),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_configs(&estimated, &stated, &policy, &NATIVE),
+            Ordering::Greater
+        );
+    }
+}
+
+#[test]
+fn fewer_requests_not_met_come_first() {
+    let refused = || Warning::ColorimetryRefused;
+    let off = || Warning::AllmNotDeclared;
+    let deep = uhd(ColorBitDepth::Depth12, false);
+    let shallow = uhd(ColorBitDepth::Depth8, false);
+    let one = with_warning(deep.clone_config(), refused());
+    let two = with_warning(with_warning(deep.clone_config(), refused()), off());
+    for policy in presets() {
+        assert_eq!(
+            compare_configs(&shallow, &one, &policy, &NATIVE),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_configs(&one, &two, &policy, &NATIVE),
+            Ordering::Less
+        );
+    }
+    // Two warnings about one request are one.
+    let both = with_warning(
+        with_warning(deep.clone_config(), refused()),
+        Warning::ColorimetryNotOfFormat,
+    );
+    assert_eq!(
+        compare_configs(&one, &both, &NegotiationPolicy::BEST_QUALITY, &NATIVE),
+        Ordering::Equal
+    );
+    // A warning that is no request does not count.
+    let noted = with_warning(deep.clone_config(), Warning::ColorimetryUndeclared);
+    assert_eq!(
+        compare_configs(&deep, &noted, &NegotiationPolicy::BEST_QUALITY, &NATIVE),
+        Ordering::Equal
+    );
+}
+
+#[test]
+fn vrr_counts_only_where_the_policy_prefers_it() {
+    let range = VrrRange::new(40, 120);
+    let without = uhd(ColorBitDepth::Depth12, false);
+    for vrr in [Vrr::Permitted(range), Vrr::Enabled(range)] {
+        let with = varying(uhd(ColorBitDepth::Depth8, false), vrr);
+        for policy in presets() {
+            assert!(!policy.prefer_vrr, "off in every preset");
+        }
+        let policy = NegotiationPolicy::BEST_QUALITY;
+        assert_eq!(
+            compare_configs(&without, &with, &policy, &NATIVE),
+            Ordering::Less
+        );
+        let prefer = NegotiationPolicy {
+            prefer_vrr: true,
+            ..policy
+        };
+        assert_eq!(
+            compare_configs(&with, &without, &prefer, &NATIVE),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_configs(&without, &with, &prefer, &NATIVE),
+            Ordering::Greater
+        );
+    }
+}
+
+#[test]
+fn the_trace_says_why_a_timing_or_a_request_moved_a_configuration() {
+    let estimated_and_refused = || {
+        with_warning(
+            with_warning(uhd(ColorBitDepth::Depth8, false), Warning::TimingEstimated),
+            Warning::AllmNotDeclared,
+        )
+    };
+    let policy = NegotiationPolicy::BEST_QUALITY;
+    let mut config = estimated_and_refused();
+    record_preferences(&mut config, &policy, &NATIVE);
+    assert!(has_preference(
+        &config,
+        "estimated timing ranked after stated ones"
+    ));
+    assert!(has_preference(&config, "requests not met: 1"));
+
+    let mut config = uhd(ColorBitDepth::Depth8, false);
+    record_preferences(&mut config, &policy, &NATIVE);
+    assert!(!has_preference(
+        &config,
+        "estimated timing ranked after stated ones"
+    ));
+    assert!(!has_preference(&config, "requests not met: 0"));
+
+    let vrr = Vrr::Permitted(VrrRange::new(40, 120));
+    let prefer = NegotiationPolicy {
+        prefer_vrr: true,
+        ..policy
+    };
+    for (policy, vrr, said) in [
+        (&prefer, vrr, true),
+        (&prefer, Vrr::No, false),
+        (&policy, vrr, false),
+    ] {
+        let mut config = varying(uhd(ColorBitDepth::Depth8, false), vrr);
+        record_preferences(&mut config, policy, &NATIVE);
+        assert_eq!(
+            has_preference(&config, "variable refresh rate preferred"),
+            said
+        );
+    }
+}
+
+// ── the depth floor ───────────────────────────────────────────────────────
+
+fn hdr(mut config: NegotiatedConfig<Warning>) -> NegotiatedConfig<Warning> {
+    config.resolved = config.resolved.with_transfer(Eotf::Pq);
+    config
+}
+
+/// 2160p in `encoding` at `depth` and `hz`, on TMDS.
+fn picture(hz: u16, encoding: ColorFormat, depth: ColorBitDepth) -> NegotiatedConfig<Warning> {
+    entry(UHD, hz, false, encoding, depth)
+}
+
+fn order_of(
+    a: &NegotiatedConfig<Warning>,
+    b: &NegotiatedConfig<Warning>,
+    p: &NegotiationPolicy,
+) -> Ordering {
+    let order = compare_configs(a, b, p, &native(UHD));
+    assert_eq!(compare_configs(b, a, p, &native(UHD)), order.reverse());
+    order
+}
+
+#[test]
+fn the_presets_have_a_floor_of_10_bits() {
+    assert_eq!(presets().map(|p| p.hdr_depth_floor), [10, 10, 10]);
+}
+
+/// Under each dimension, HDR at 8 bits follows HDR at 10, though the next criterion of the
+/// dimension would put it first.
+#[test]
+fn hdr_below_the_floor_follows_in_every_dimension() {
+    use ColorBitDepth::{Depth8, Depth10};
+    use ColorFormat::{Rgb444, YCbCr420, YCbCr444};
+    let shallow = hdr(picture(60, Rgb444, Depth8));
+    // Better depth, worse encoding: fidelity would take the RGB one.
+    let deep = hdr(picture(60, YCbCr420, Depth10));
+    for policy in presets() {
+        assert_eq!(
+            order_of(&deep, &shallow, &policy),
+            Ordering::Less,
+            "{policy:?}"
+        );
+    }
+    // Faster counts before the floor in high refresh, slower in power saving.
+    let fast = hdr(picture(120, YCbCr444, Depth8));
+    let slow = hdr(picture(60, YCbCr444, Depth10));
+    assert_eq!(
+        order_of(&fast, &slow, &NegotiationPolicy::BEST_PERFORMANCE),
+        Ordering::Less
+    );
+    assert_eq!(
+        order_of(&slow, &fast, &NegotiationPolicy::POWER_SAVING),
+        Ordering::Less
+    );
+    // Not in color fidelity, where the floor comes before the rate.
+    assert_eq!(
+        order_of(&slow, &fast, &NegotiationPolicy::BEST_QUALITY),
+        Ordering::Less
+    );
+}
+
+#[test]
+fn scan_comes_before_the_floor() {
+    use ColorBitDepth::{Depth8, Depth10};
+    let progressive = hdr(picture(60, ColorFormat::Rgb444, Depth8));
+    let interlaced = hdr(entry(UHD, 60, true, ColorFormat::Rgb444, Depth10));
+    for policy in [
+        NegotiationPolicy::BEST_QUALITY,
+        NegotiationPolicy::BEST_PERFORMANCE,
+    ] {
+        assert_eq!(order_of(&progressive, &interlaced, &policy), Ordering::Less);
+    }
+    // Power saving has the floor right after the rate.
+    assert_eq!(
+        order_of(&interlaced, &progressive, &NegotiationPolicy::POWER_SAVING),
+        Ordering::Less
+    );
+}
+
+#[test]
+fn the_floor_is_8_for_sdr_and_the_policys_for_hdr() {
+    use ColorBitDepth::{Depth6, Depth8, Depth10, Depth12};
+    use ColorFormat::{Rgb444, YCbCr420};
+    let quality = NegotiationPolicy::BEST_QUALITY;
+    // SDR at 8 bits is not below its floor; at 6 it is.
+    assert_eq!(
+        order_of(
+            &picture(60, Rgb444, Depth8),
+            &picture(60, YCbCr420, Depth10),
+            &quality
+        ),
+        Ordering::Less
+    );
+    assert_eq!(
+        order_of(
+            &picture(60, YCbCr420, Depth8),
+            &picture(60, Rgb444, Depth6),
+            &quality
+        ),
+        Ordering::Less
+    );
+    // One below its floor follows one that is not, whichever transfer function.
+    assert_eq!(
+        order_of(
+            &picture(60, YCbCr420, Depth8),
+            &hdr(picture(60, Rgb444, Depth8)),
+            &quality
+        ),
+        Ordering::Less
+    );
+    // The setting moves the HDR floor alone.
+    let twelve = NegotiationPolicy {
+        hdr_depth_floor: 12,
+        ..quality
+    };
+    let (ten, deeper) = (
+        hdr(picture(60, Rgb444, Depth10)),
+        hdr(picture(60, YCbCr420, Depth12)),
+    );
+    assert_eq!(order_of(&deeper, &ten, &twelve), Ordering::Less);
+    assert_eq!(order_of(&ten, &deeper, &quality), Ordering::Less);
+    assert_eq!(
+        order_of(
+            &picture(60, Rgb444, Depth8),
+            &picture(60, YCbCr420, Depth12),
+            &twelve
+        ),
+        Ordering::Less
+    );
+}
+
+#[test]
+fn depth_first_does_not_read_the_floor() {
+    use ColorBitDepth::{Depth8, Depth10};
+    let (deep, shallow) = (
+        hdr(picture(60, ColorFormat::YCbCr420, Depth10)),
+        hdr(picture(60, ColorFormat::Rgb444, Depth8)),
+    );
+    // Power saving takes the shallower one, which Desktop refuses.
+    let policy = NegotiationPolicy {
+        fidelity_order: FidelityOrder::DepthFirst,
+        ..NegotiationPolicy::POWER_SAVING
+    };
+    assert_eq!(order_of(&shallow, &deep, &policy), Ordering::Less);
+}
+
+#[test]
+fn the_trace_says_below_the_floor_where_the_floor_is_read() {
+    let said = |policy: &NegotiationPolicy, depth| {
+        let mut config = hdr(picture(60, ColorFormat::Rgb444, depth));
+        record_preferences(&mut config, policy, &native(UHD));
+        has_preference(&config, "below the depth floor")
+    };
+    let quality = NegotiationPolicy::BEST_QUALITY;
+    assert!(said(&quality, ColorBitDepth::Depth8));
+    assert!(!said(&quality, ColorBitDepth::Depth10));
+    let depth_first = NegotiationPolicy {
+        fidelity_order: FidelityOrder::DepthFirst,
+        ..quality
+    };
+    assert!(!said(&depth_first, ColorBitDepth::Depth8));
+}
+
+// ── each criterion after those before it ──────────────────────────────────
+
+/// For each neighboring pair of criteria, `first` meets the earlier and not the later, `then`
+/// the other way round, and `first` wins: the earlier decides. Criteria 1 and 2 cannot be
+/// opposed, since only a compressed configuration fails criterion 1, so criterion 1 is
+/// paired with 3.
+#[test]
+fn each_criterion_decides_only_after_those_before_it() {
+    use ColorBitDepth::{Depth8, Depth10, Depth12};
+    let sink = preferring(QHD, 60);
+    let policy = NegotiationPolicy {
+        dsc_order: crate::ranker::policy::DscOrder::UncompressedFirst,
+        prefer_vrr: true,
+        ..NegotiationPolicy::BEST_QUALITY
+    };
+    let at = |size: (u16, u16), hz, depth| entry(size, hz, false, ColorFormat::Rgb444, depth);
+    let base = || at(QHD, 60, Depth10);
+    let compressed = || {
+        let mut config = base();
+        config.resolved.link = link(HdmiForumFrl::Rate3Gbps3Lanes, true);
+        config
+    };
+    let vrr = Vrr::Permitted(VrrRange::new(40, 120));
+    let estimated = |config| with_warning(config, Warning::TimingEstimated);
+    let refused = |config| with_warning(config, Warning::AllmNotDeclared);
+
+    let pairs: [(&str, NegotiatedConfig<Warning>, NegotiatedConfig<Warning>); 10] = [
+        (
+            "1 over 3",
+            with_warning(base(), marginal()),
+            unchecked(compressed()),
+        ),
+        ("2 over 3", with_warning(base(), marginal()), compressed()),
+        // A marginal native size against a sure other size.
+        (
+            "3 over 4",
+            at(HD, 60, Depth10),
+            with_warning(base(), marginal()),
+        ),
+        // Native at 30 Hz against another size at 60.
+        ("4 over 5", at(QHD, 30, Depth10), at(HD, 60, Depth10)),
+        ("5 over 6", estimated(base()), at(QHD, 30, Depth10)),
+        ("6 over 7", refused(base()), estimated(base())),
+        ("7 over 8", base(), refused(varying(base(), vrr))),
+        // A size no taller than the native one, smaller but variable.
+        (
+            "8 over 9",
+            varying(at((1280, 720), 60, Depth10), vrr),
+            at(HD, 60, Depth10),
+        ),
+        (
+            "9 over 10",
+            at(HD, 60, Depth8),
+            at((1280, 720), 60, Depth12),
+        ),
+        ("10 over 11", compressed_native(Depth12), base()),
+    ];
+    for (which, first, then) in pairs {
+        // Where compression comes into the pair, UncompressedFirst would answer before the
+        // criteria after it do.
+        let policy = if which == "1 over 3" || which == "10 over 11" {
+            NegotiationPolicy {
+                dsc_order: crate::ranker::policy::DscOrder::CompeteWhenVerified,
+                ..policy
+            }
+        } else {
+            policy
+        };
+        let context = RankingContext {
+            preferred: sink.preference.preferred,
+            ..context(&policy, &native(QHD))
+        };
+        let order = DefaultRanker.compare(&seen(&first), &seen(&then), &context);
+        assert_eq!(order, Ordering::Less, "{which}");
+        let reverse = DefaultRanker.compare(&seen(&then), &seen(&first), &context);
+        assert_eq!(reverse, Ordering::Greater, "{which}");
+    }
+}
+
+fn compressed_native(depth: ColorBitDepth) -> NegotiatedConfig<Warning> {
+    let mut config = entry(QHD, 60, false, ColorFormat::Rgb444, depth);
+    config.resolved.link = link(HdmiForumFrl::Rate12Gbps4Lanes, true);
+    config
+}
+
+// ── colour under the desktop order ────────────────────────────────────────
+
+#[test]
+fn high_refresh_takes_fuller_color_before_more_depth() {
+    use ColorBitDepth::{Depth10, Depth12};
+    let rgb = picture(60, ColorFormat::Rgb444, Depth10);
+    let subsampled = picture(60, ColorFormat::YCbCr422, Depth12);
+    let desktop = NegotiationPolicy::BEST_PERFORMANCE;
+    assert_eq!(order_of(&rgb, &subsampled, &desktop), Ordering::Less);
+    let depth_first = NegotiationPolicy {
+        fidelity_order: FidelityOrder::DepthFirst,
+        ..desktop
+    };
+    assert_eq!(order_of(&subsampled, &rgb, &depth_first), Ordering::Less);
+    // In one encoding the deeper one still leads.
+    let deeper = picture(60, ColorFormat::Rgb444, Depth12);
+    assert_eq!(order_of(&deeper, &rgb, &desktop), Ordering::Less);
+}
+
+/// Each entry takes no more bits on the link than the next: 4:2:0 at 8 bits 12 and at 10
+/// bits 15, RGB and 4:4:4 at 8 bits 24, as 4:2:2 at any depth, and RGB at 10 bits 30.
+#[test]
+fn power_saving_takes_the_fewest_bits_and_then_the_fuller_color() {
+    use ColorBitDepth::{Depth8, Depth10, Depth12};
+    use ColorFormat::{Rgb444, YCbCr420, YCbCr422, YCbCr444};
+    let in_order = [
+        picture(60, YCbCr420, Depth8),
+        picture(60, YCbCr420, Depth10),
+        picture(60, Rgb444, Depth8),
+        picture(60, YCbCr444, Depth8),
+        picture(60, YCbCr422, Depth8),
+        picture(60, YCbCr422, Depth10),
+        picture(60, YCbCr422, Depth12),
+        picture(60, Rgb444, Depth10),
+    ];
+    let policy = NegotiationPolicy::POWER_SAVING;
+    for pair in in_order.windows(2) {
+        assert_eq!(
+            order_of(&pair[0], &pair[1], &policy),
+            Ordering::Less,
+            "{:?} and {:?}",
+            pair[0].resolved,
+            pair[1].resolved
+        );
+    }
+    // Earlier releases' order takes the shallower one, then the simpler format.
+    let depth_first = NegotiationPolicy {
+        fidelity_order: FidelityOrder::DepthFirst,
+        ..policy
+    };
+    assert_eq!(
+        order_of(&in_order[4], &in_order[2], &depth_first),
+        Ordering::Less
+    );
 }

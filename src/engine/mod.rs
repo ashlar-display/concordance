@@ -6,7 +6,7 @@ pub mod rule;
 
 use core::fmt;
 
-use crate::diagnostic::Diagnostic;
+use crate::diagnostic::{ConfigWarning, Diagnostic};
 use crate::output::warning::{TaggedViolation, Violation};
 use crate::types::{CandidateConfig, Inputs};
 
@@ -36,7 +36,7 @@ pub type CheckResult<W, V> = Result<Warnings<W>, Violations<V>>;
 /// the entire engine.
 pub trait ConstraintEngine {
     /// Non-fatal diagnostic type emitted for accepted configurations.
-    type Warning: Diagnostic;
+    type Warning: ConfigWarning;
 
     /// Fatal constraint violation type emitted for rejected configurations.
     type Violation: Diagnostic;

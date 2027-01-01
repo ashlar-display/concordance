@@ -1,5 +1,9 @@
 //! Negotiation policy type and named presets.
 
+/// The [`hdr_depth_floor`][NegotiationPolicy::hdr_depth_floor] of the presets, in bits per
+/// component.
+const HDR_DEPTH_FLOOR: u8 = 10;
+
 /// Controls how the ranker orders validated configurations.
 ///
 /// `NegotiationPolicy` is a const-constructible struct. Named presets are provided
@@ -14,9 +18,13 @@
 /// | `prefer_color_fidelity` | `prefer_high_refresh` | Ranking mode |
 /// |:-----------------------:|:---------------------:|--------------|
 /// | `true`                  | `false`               | **Color fidelity** — as [`fidelity_order`] says |
-/// | `false`                 | `true`                | **High refresh** — refresh rate → progressive → bit depth → color format (descending) |
+/// | `false`                 | `true`                | **High refresh** — refresh rate → progressive → color format → bit depth (descending) |
 /// | `true`                  | `true`                | **Color fidelity** — same as color-fidelity mode; fidelity takes precedence |
-/// | `false`                 | `false`               | **Power saving** — all three criteria reversed (ascending), minimising bandwidth |
+/// | `false`                 | `false`               | **Power saving** — lower refresh rate, then fewer bits per pixel on the link, then color format, then lower depth |
+///
+/// The orders above are those of [`FidelityOrder::Desktop`], without the depth floor (see
+/// [`hdr_depth_floor`][NegotiationPolicy::hdr_depth_floor]); [`FidelityOrder`] gives those of
+/// `DepthFirst`.
 ///
 /// [`prefer_color_fidelity`]: NegotiationPolicy::prefer_color_fidelity
 /// [`prefer_high_refresh`]: NegotiationPolicy::prefer_high_refresh
@@ -37,11 +45,30 @@ pub struct NegotiationPolicy {
     ///
     /// When both `prefer_color_fidelity` and `prefer_high_refresh` are `true`, color
     /// fidelity takes precedence. When both are `false`, the ranker enters power-saving
-    /// mode and reverses all three criteria to minimise bandwidth.
+    /// mode, which minimises bandwidth.
     pub prefer_high_refresh: bool,
 
-    /// Penalize configurations that require DSC.
-    pub penalize_dsc: bool,
+    /// Where a compressed configuration stands beside an uncompressed one.
+    /// Deserializing data without it gives [`DscOrder::UncompressedFirst`].
+    #[cfg_attr(feature = "serde", serde(default = "earlier_dsc_order"))]
+    pub dsc_order: DscOrder,
+
+    /// Rank a compressed configuration whose capacity nobody checked
+    /// ([`Warning::FrlCapacityUnverified`][crate::Warning::FrlCapacityUnverified]) as any
+    /// other. Off, it comes after every other configuration.
+    ///
+    /// Nothing computes a compressed link's capacity yet, so the built-in checks call every
+    /// compressed configuration unverified, and by default each comes last. A caller that
+    /// computes the capacity of its compressed links itself, and drops or marks those that do
+    /// not fit, sets this.
+    ///
+    /// The mark comes from the engine's `FrlCapacityCheck`. An engine without that check
+    /// gives no `FrlCapacityUnverified`, so its compressed configurations are not held back,
+    /// whatever this says; [`DscOrder::UncompressedFirst`] puts them last there.
+    ///
+    /// Deserializing data without it gives `false`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub trust_unverified_dsc: bool,
 
     /// FRL candidates that fit their rate under some readings of the capacity computation
     /// only ([`Warning::FrlCapacityMarginal`][crate::Warning::FrlCapacityMarginal]), and
@@ -61,7 +88,7 @@ pub struct NegotiationPolicy {
     /// Which size counts as the sink's native one for
     /// [`prefer_native_resolution`][Self::prefer_native_resolution].
     /// Deserializing data without it gives [`NativeSize::LargestAccepted`]: a policy saved by
-    /// an earlier release keeps that release's order.
+    /// an earlier release keeps that release's choice of size.
     #[cfg_attr(feature = "serde", serde(default = "earlier_native_size"))]
     pub native_size: NativeSize,
 
@@ -72,18 +99,61 @@ pub struct NegotiationPolicy {
     /// that a small mode with a high refresh rate does not lead them.
     ///
     /// It is a threshold, not "the preferred mode first": a 144 Hz monitor preferring 60 Hz
-    /// still gets 144. It needs the sink, so it does nothing through
-    /// [`ConfigRanker::rank`][crate::ranker::ConfigRanker::rank].
+    /// still gets 144.
     /// Deserializing data without it gives `false`, as an earlier release had no such
     /// preference.
     #[cfg_attr(feature = "serde", serde(default))]
     pub prefer_preferred_refresh: bool,
 
-    /// The order within [`prefer_color_fidelity`][Self::prefer_color_fidelity].
+    /// Put configurations that could run with a variable refresh rate
+    /// (`Vrr::Permitted` or `Vrr::Enabled`) ahead of those that could not, among those the
+    /// criteria before it leave equal. Off in every preset.
+    /// Deserializing data without it gives `false`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub prefer_vrr: bool,
+
+    /// The fewest bits per component an HDR picture should have. Under
+    /// [`FidelityOrder::Desktop`] a configuration with an HDR transfer function and fewer bits
+    /// comes after one that is not below its floor, the floor for SDR being 8; see
+    /// [`DefaultRanker`][crate::ranker::DefaultRanker] for where. [`FidelityOrder::DepthFirst`]
+    /// does not read it.
+    /// Deserializing data without it gives 10.
+    #[cfg_attr(feature = "serde", serde(default = "default_hdr_depth_floor"))]
+    pub hdr_depth_floor: u8,
+
+    /// How color is weighed in each of the three dimensions: color fidelity, high refresh and
+    /// power saving (see [`FidelityOrder`]).
     /// Deserializing data without it gives [`FidelityOrder::DepthFirst`], as an earlier release
     /// ordered.
     #[cfg_attr(feature = "serde", serde(default = "earlier_fidelity_order"))]
     pub fidelity_order: FidelityOrder,
+}
+
+/// Where a compressed configuration stands beside an uncompressed one, for one whose capacity
+/// is verified or trusted
+/// ([`trust_unverified_dsc`][NegotiationPolicy::trust_unverified_dsc]).
+///
+/// Sources compress only when the uncompressed format does not fit, unless told to: amdgpu
+/// (Linux `4dce97c6c265`, `drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c:1368`–
+/// `:1385`), NVIDIA (open-gpu-kernel-modules `a4b95f6a2db0`,
+/// `src/common/modeset/hdmipacket/nvhdmipkt_C671.c:1022`–`:1026`, `:1132`–`:1155`) and
+/// Amlogic (CoreELEC common_drivers `44c281f03228`,
+/// `drivers/media/vout/hdmitx_common/hdmitx_common.c:1074`–`:1088`, `:1187`–`:1205`, which
+/// compresses the mode and format pairs its table marks). amdgpu
+/// (`amdgpu_dm_connector.c:2440`–`:2478`, `:1598`–`:1600`) and NVIDIA
+/// (`src/nvidia-modeset/src/nvkms-modepool.c:1835`–`:1851`) also compress before they lower
+/// the depth or the chroma; Amlogic takes the depth from its caller.
+///
+/// Of two configurations that are otherwise equal the uncompressed one comes first under
+/// either order.
+#[non_exhaustive]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DscOrder {
+    /// A compressed configuration competes with the uncompressed ones on depth and encoding.
+    CompeteWhenVerified,
+    /// Every compressed configuration comes after the uncompressed ones.
+    UncompressedFirst,
 }
 
 /// How colour fidelity is weighed against refresh rate.
@@ -91,23 +161,26 @@ pub struct NegotiationPolicy {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FidelityOrder {
-    /// Progressive, color format, refresh rate, bit depth: full color before a deeper
-    /// subsampled one, and a faster RGB 8-bit before a slower RGB 12-bit.
+    /// Full color before a deeper subsampled one, once the depth is at its floor or above,
+    /// and a faster RGB 8-bit before a slower RGB 12-bit. Color fidelity: progressive, color
+    /// format, refresh rate, bit depth. High refresh: refresh rate, progressive, color
+    /// format, bit depth. Power saving: lower refresh rate, fewer bits per pixel on the
+    /// link, color format, lower bit depth.
     #[default]
     Desktop,
     /// Bit depth, color format, refresh rate, the order of earlier releases. It also keeps
-    /// their place for progressive in the high-refresh mode: after bit depth and color
-    /// format, not right after the refresh rate.
+    /// their place for progressive in the high-refresh mode (after bit depth and color
+    /// format, not right after the refresh rate), their high refresh order (refresh rate,
+    /// bit depth, color format) and their power saving order (lower refresh rate, lower bit
+    /// depth, simpler color format).
     DepthFirst,
 }
 
 /// Which size the ranker takes as the sink's native one.
 ///
-/// The ranker learns what the sink states through
-/// [`ConfigRanker::rank_for_sink`][crate::ranker::ConfigRanker::rank_for_sink]; through
-/// [`rank`][crate::ranker::ConfigRanker::rank] it has only the configurations, and every
-/// choice here takes the largest accepted size as the native one. Sizes taller than it are
-/// still moved back, except under [`LargestAccepted`][Self::LargestAccepted].
+/// The size is found by [`RankingContext::new`][crate::ranker::RankingContext::new], from the
+/// sink and the accepted configurations. Sizes taller than it are moved back, except under
+/// [`LargestAccepted`][Self::LargestAccepted].
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -147,6 +220,16 @@ fn default_frl_unverified() -> FrlCandidateHandling {
 }
 
 #[cfg(feature = "serde")]
+fn default_hdr_depth_floor() -> u8 {
+    HDR_DEPTH_FLOOR
+}
+
+#[cfg(feature = "serde")]
+fn earlier_dsc_order() -> DscOrder {
+    DscOrder::UncompressedFirst
+}
+
+#[cfg(feature = "serde")]
 fn earlier_native_size() -> NativeSize {
     NativeSize::LargestAccepted
 }
@@ -182,7 +265,10 @@ impl NegotiationPolicy {
         prefer_native_resolution: true,
         prefer_color_fidelity: true,
         prefer_high_refresh: false,
-        penalize_dsc: true,
+        dsc_order: DscOrder::CompeteWhenVerified,
+        trust_unverified_dsc: false,
+        prefer_vrr: false,
+        hdr_depth_floor: HDR_DEPTH_FLOOR,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,
@@ -195,7 +281,10 @@ impl NegotiationPolicy {
         prefer_native_resolution: true,
         prefer_color_fidelity: false,
         prefer_high_refresh: true,
-        penalize_dsc: false,
+        dsc_order: DscOrder::CompeteWhenVerified,
+        trust_unverified_dsc: false,
+        prefer_vrr: false,
+        hdr_depth_floor: HDR_DEPTH_FLOOR,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,
@@ -213,7 +302,10 @@ impl NegotiationPolicy {
         prefer_native_resolution: true,
         prefer_color_fidelity: false,
         prefer_high_refresh: false,
-        penalize_dsc: true,
+        dsc_order: DscOrder::UncompressedFirst,
+        trust_unverified_dsc: false,
+        prefer_vrr: false,
+        hdr_depth_floor: HDR_DEPTH_FLOOR,
         frl_marginal: FrlCandidateHandling::Deprioritize,
         frl_unverified: FrlCandidateHandling::Keep,
         native_size: NativeSize::Derived,

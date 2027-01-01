@@ -18,6 +18,7 @@ use core::marker::PhantomData;
 use display_types::ResolvedDisplayConfig;
 
 use crate::checked_mode::added_copies;
+use crate::diagnostic::ConfigWarning;
 use crate::output::warning::Warning;
 use crate::repetition::link_form;
 use crate::types::slot::VicPair;
@@ -50,7 +51,7 @@ pub(crate) use repetition::allows;
 /// Works out the values of a configuration that are not enumerated.
 pub trait ConfigResolver {
     /// The warnings it records.
-    type Warning;
+    type Warning: ConfigWarning;
 
     /// The configuration of `candidate`, which the constraint engine accepted.
     ///
@@ -195,7 +196,7 @@ impl<W> core::fmt::Debug for DefaultResolver<W> {
     }
 }
 
-impl<W: From<Warning>> ConfigResolver for DefaultResolver<W> {
+impl<W: ConfigWarning + From<Warning>> ConfigResolver for DefaultResolver<W> {
     type Warning = W;
 
     fn resolve(
