@@ -74,11 +74,22 @@ where
     /// `negotiate`'s `configs` would begin with, traces included. The [`Summary`] is of all
     /// the candidates; an empty `out` gives it alone.
     ///
+    /// Without alloc each list of a configuration holds what fits and counts the rest
+    /// ([`NegotiatedConfig`]), so the traces, warnings and sources agree with those of a
+    /// build with alloc as far as they are stored. The order does not depend on it.
+    ///
     /// `slots` are for the sink's mode list, one for each entry.
     ///
-    /// Every candidate is walked twice, once for an empty `out`. Without alloc a
-    /// configuration is large ([`NegotiatedConfig`]); this holds one on the stack beside
-    /// those in `out`.
+    /// Every candidate is walked twice, once for an empty `out`.
+    ///
+    /// # Stack
+    ///
+    /// Without alloc a configuration is large ([`NegotiatedConfig`], 1172 bytes on
+    /// thumbv7em) and is moved by value on its way into `out`. Beside `out` the code holds
+    /// up to five at once: the one just completed, its move into the insertion, the value
+    /// put in the slot, and two while the slots are rotated. Built optimised for
+    /// thumbv7em-none-eabi with the default components (Rust 1.99), the call takes about
+    /// 8 KiB of stack, the size of seven configurations; an unoptimised build takes more.
     ///
     /// ```
     /// use concordance::{CableCapabilities, Inputs, ModeSlot, NegotiatorBuilder};
@@ -145,10 +156,25 @@ where
     /// sink or a source refuses a configuration. A [`Cursor`] belongs to the inputs and the
     /// negotiator it was made with.
     ///
+    /// Without alloc each list of a configuration holds what fits and counts the rest
+    /// ([`NegotiatedConfig`]), so the traces, warnings and sources agree with those of a
+    /// build with alloc as far as they are stored. The order does not depend on it.
+    ///
     /// A call with a cursor walks the candidates once, and the first call twice. A candidate
     /// the ranker calls equal to the cursor's and that is enumerated after it costs a further
     /// walk, which tells a repeat of an earlier configuration from a new one. A ranker that
     /// calls many configurations equal therefore makes a call slow.
+    ///
+    /// # Stack
+    ///
+    /// Without alloc a configuration is large ([`NegotiatedConfig`], 1172 bytes on
+    /// thumbv7em). The code holds up to three while it walks (the best so far, the one
+    /// compared with it and, looking for a repeat, a third) and then moves the best into the
+    /// [`BestAfter`] it returns, and the compiler keeps several copies on the way. Built
+    /// optimised for thumbv7em-none-eabi with the default components (Rust 1.99), the first
+    /// call takes about 12 KiB of stack, the size of eleven configurations, and a call with
+    /// a cursor about 10 KiB, the size of nine; an unoptimised build takes more. The
+    /// returned [`BestAfter`] is in the caller's frame besides.
     ///
     /// ```
     /// use concordance::{CableCapabilities, Inputs, ModeSlot, NegotiatorBuilder};

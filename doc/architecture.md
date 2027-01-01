@@ -458,8 +458,10 @@ configuration. Both are in every build.
 
 #### The order without storage
 
-`negotiate` returns a list, which needs `alloc`. `rank_into` gives the same configurations,
-warnings, sources, traces and order from the caller's slots and output slice, in every build:
+`negotiate` returns a list, which needs `alloc`. `rank_into` gives the same configurations
+in the same order from the caller's slots and output slice, in every build. Their warnings,
+sources and traces are the same too, without `alloc` as far as the
+[lists](#negotiatedconfig-and-reasoningtrace) store them, the rest counted:
 
 ```text
 pub fn rank_into(&self, inputs: Inputs<'_>, slots: &mut [ModeSlot],
@@ -470,6 +472,10 @@ pub fn rank_into(&self, inputs: Inputs<'_>, slots: &mut [ModeSlot],
 [`Summary`](#summary) is of all the candidates, and an empty `out` gives it alone. The
 candidates are walked twice, once for the counts and the native size the ranker reads, and
 once to fill `out`; once where `out` is empty.
+
+Without `alloc` these calls need a large stack, since a configuration is moved by value: built
+optimised for thumbv7em with the default components, about 8 KiB for `rank_into` and 12 KiB
+for `best_after` (their documentation has the details).
 
 `best_after` gives one configuration at a time, with no output slice:
 
@@ -1112,6 +1118,10 @@ array and counts what does not fit:
 
 An overflow never changes the order, since ranking reads the facts and no list. Without alloc
 a configuration with the built-in types is about 1.2 KiB on a 32-bit target.
+
+A trace holds `Grouped`, then a step for each declaration left out, then the derived values,
+then the ranker's preferences. Without alloc a mode with many declarations left out can
+therefore push the derived values and the preferences out of the trace; `dropped` counts them.
 
 The default pipeline records `Grouped`, `DeclarationLeftOut` and `Derived`, and
 `DefaultRanker` adds `PreferenceApplied`.
