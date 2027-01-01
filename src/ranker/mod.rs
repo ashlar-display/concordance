@@ -5,7 +5,7 @@ pub mod policy;
 mod native;
 mod preference;
 
-#[cfg(any(feature = "alloc", feature = "std"))]
+#[cfg(any(feature = "alloc", feature = "std", test))]
 use alloc::vec::Vec;
 
 use core::cmp::Ordering;
@@ -13,21 +13,18 @@ use core::cmp::Ordering;
 use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorFormat, Eotf, LinkMode, ResolvedDisplayConfig, VideoMode, Vrr};
 
-#[cfg(any(feature = "alloc", feature = "std"))]
-use crate::diagnostic::ConfigWarning;
-use crate::diagnostic::RankFacts;
+use crate::diagnostic::{ConfigWarning, RankFacts};
 use crate::frl::bits_per_pixel;
-#[cfg(any(feature = "alloc", feature = "std"))]
 use crate::output::config::NegotiatedConfig;
-#[cfg(any(feature = "alloc", feature = "std"))]
 use crate::output::trace::{DecisionStep, ReasoningTrace};
 use crate::ranker::policy::{
     DscOrder, FidelityOrder, FrlCandidateHandling, NativeSize, NegotiationPolicy,
 };
 use crate::types::SinkCapabilities;
 
-use native::{NativeFold, pixel_area, size};
+pub(crate) use native::NativeFold;
 pub use native::{NativeFrom, NativeSizeFound};
+use native::{pixel_area, size};
 pub use policy::NegotiationPolicy as Policy;
 pub use preference::Preference;
 
@@ -131,14 +128,7 @@ impl<'a> RankingContext<'a> {
 ///
 /// The default policy encodes a sensible preference (see [`DefaultRanker`]), but the
 /// caller can supply an override via
-#[cfg_attr(
-    any(feature = "alloc", feature = "std"),
-    doc = "[`NegotiatorBuilder`][crate::NegotiatorBuilder]."
-)]
-#[cfg_attr(
-    not(any(feature = "alloc", feature = "std")),
-    doc = "`NegotiatorBuilder`."
-)]
+/// [`NegotiatorBuilder::with_ranker`][crate::NegotiatorBuilder::with_ranker].
 ///
 /// A ranker reads a configuration, the [`RankFacts`] of its warnings and the
 /// [`RankingContext`], and no list, so that one comparison serves whatever holds the
@@ -154,8 +144,6 @@ pub trait ConfigRanker {
     /// Records in `trace` what was applied to `config`. These are facts of the one
     /// configuration, not comparisons with others. A ranker of the caller's own records
     /// [`Preference::Custom`].
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     fn explain<V>(
         &self,
         config: &Ranked<'_>,
@@ -195,46 +183,36 @@ const SDR_DEPTH_FLOOR: u8 = 8;
 #[derive(Debug, Default)]
 pub struct DefaultRanker;
 
-/// What ranking knows of `warnings`.
-#[cfg(any(feature = "alloc", feature = "std"))]
-fn facts<W: ConfigWarning>(warnings: &[W]) -> RankFacts {
-    warnings
-        .iter()
-        .fold(RankFacts::empty(), |all, warning| all | warning.facts())
+/// `config` as a ranker sees it.
+pub(crate) fn ranked<W, V>(config: &NegotiatedConfig<W, V>) -> Ranked<'_> {
+    Ranked::new(&config.resolved, config.warnings.facts())
+}
+
+/// Records in the trace of `config` what `ranker` applied to it.
+pub(crate) fn explain<R: ConfigRanker, W: ConfigWarning, V>(
+    ranker: &R,
+    config: &mut NegotiatedConfig<W, V>,
+    context: &RankingContext<'_>,
+) {
+    let seen = Ranked::new(&config.resolved, config.warnings.facts());
+    ranker.explain(&seen, context, &mut config.trace);
 }
 
 /// `configs` in `ranker`'s order, each with what it says it applied.
-#[cfg(any(feature = "alloc", feature = "std"))]
+#[cfg(any(feature = "alloc", feature = "std", test))]
 pub(crate) fn order<R: ConfigRanker, W: ConfigWarning, V>(
     ranker: &R,
-    configs: Vec<NegotiatedConfig<W, V>>,
+    mut configs: Vec<NegotiatedConfig<W, V>>,
     policy: &NegotiationPolicy,
     sink: &SinkCapabilities<'_>,
 ) -> Vec<NegotiatedConfig<W, V>> {
     let context = RankingContext::new(policy, sink, configs.iter().map(|c| &c.resolved));
-    let mut configs: Vec<_> = configs
-        .into_iter()
-        .map(|config| (facts(&config.warnings), config))
-        .collect();
     // Stable, so that equal ones stay in the order of enumeration.
-    configs.sort_by(|(a_facts, a), (b_facts, b)| {
-        ranker.compare(
-            &Ranked::new(&a.resolved, *a_facts),
-            &Ranked::new(&b.resolved, *b_facts),
-            &context,
-        )
-    });
+    configs.sort_by(|a, b| ranker.compare(&ranked(a), &ranked(b), &context));
+    for config in &mut configs {
+        explain(ranker, config, &context);
+    }
     configs
-        .into_iter()
-        .map(|(facts, mut config)| {
-            ranker.explain(
-                &Ranked::new(&config.resolved, facts),
-                &context,
-                &mut config.trace,
-            );
-            config
-        })
-        .collect()
 }
 
 /// Returns a quality rank for a color encoding format (higher = better fidelity).
@@ -242,7 +220,7 @@ pub(crate) fn order<R: ConfigRanker, W: ConfigWarning, V>(
 /// `Rgb444` ranks above `YCbCr444` at the same chroma resolution because it requires no
 /// color-space conversion at the sink. In power-saving mode the caller inverts this value
 /// to prefer simpler (lower-bandwidth) formats instead.
-fn color_format_quality(fmt: ColorFormat) -> u8 {
+pub(crate) fn color_format_quality(fmt: ColorFormat) -> u8 {
     match fmt {
         ColorFormat::Rgb444 => 3,
         ColorFormat::YCbCr444 => 2,
@@ -440,7 +418,6 @@ impl ConfigRanker for DefaultRanker {
             .then_with(|| pixel_area(b_mode).cmp(&pixel_area(a_mode)))
     }
 
-    #[cfg(any(feature = "alloc", feature = "std"))]
     fn explain<V>(
         &self,
         config: &Ranked<'_>,
@@ -450,9 +427,7 @@ impl ConfigRanker for DefaultRanker {
         let policy = context.policy;
         let mode = config.config.mode();
         let mut applied = |preference| {
-            trace
-                .steps
-                .push(DecisionStep::PreferenceApplied { preference });
+            trace.push(DecisionStep::PreferenceApplied { preference });
         };
         if untrusted_compression(config, policy) {
             applied(Preference::DscUnverified);
@@ -514,5 +489,5 @@ impl ConfigRanker for DefaultRanker {
     }
 }
 
-#[cfg(all(test, any(feature = "alloc", feature = "std")))]
+#[cfg(test)]
 mod tests;

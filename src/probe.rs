@@ -1,14 +1,12 @@
-//! The calls that judge one candidate: [`is_config_viable`] and, with `alloc`, `resolve`.
+//! The calls that judge one candidate: [`is_config_viable`] and [`resolve`].
 
 use display_types::{ModeMatchExt, VideoMode};
 
-#[cfg(any(feature = "alloc", feature = "std"))]
 use crate::builder::NegotiatorBuilder;
 use crate::checked_mode::for_one_mode;
 use crate::engine::ConstraintEngine;
 use crate::engine::DefaultConstraintEngine;
 use crate::enumerator::SameTiming;
-#[cfg(any(feature = "alloc", feature = "std"))]
 use crate::output::config::NegotiatedConfig;
 use crate::output::warning::{TaggedViolation, Violation, Warning};
 use crate::types::{CandidateConfig, Inputs};
@@ -27,9 +25,10 @@ use crate::types::{CandidateConfig, Inputs};
 /// Where `inputs.request` asks for no picture aspect, the rules read the one `config.mode`
 /// states as the request's.
 ///
-/// This is the `no_std`-compatible binary probe. Firmware and embedded consumers
-/// that cannot afford allocation or iteration use this function directly. The ranked
-/// iterator is built on top of this primitive.
+/// This is the `no_std`-compatible binary probe: the default engine on one configuration, as
+/// the negotiator runs its engine on each candidate. For the order of all candidates without
+/// an allocator, see [`NegotiatorBuilder::rank_into`][crate::NegotiatorBuilder::rank_into]
+/// and [`best_after`][crate::NegotiatorBuilder::best_after].
 ///
 /// Returns the [`Warnings`][crate::engine::Warnings] of an accepted configuration or the
 /// [`Violations`][crate::engine::Violations] of a rejected one. With alloc they hold every
@@ -55,10 +54,8 @@ pub fn is_config_viable(
 ///
 /// This is [`NegotiatorBuilder::resolve`][crate::NegotiatorBuilder::resolve] with every
 /// component and policy at its default; a caller with rules, a grouping rule or a resolver of
-/// its own calls that one, and its documentation says which mode a candidate takes. This
-/// call needs `alloc`: without it, [`is_config_viable`] judges the candidate and a
-/// [`ConfigResolver`][crate::ConfigResolver] completes it, from what
-/// [`DefaultResolver`][crate::DefaultResolver] says the caller prepares.
+/// its own calls that one, and its documentation says which mode a candidate takes. A caller
+/// that wants the verdict alone calls [`is_config_viable`].
 ///
 /// ```
 /// use concordance::{CandidateConfig, Inputs, SinkCapabilities, SinkModes, SourceCapabilities};
@@ -85,7 +82,6 @@ pub fn is_config_viable(
 ///
 /// The [`Violations`][crate::engine::Violations] of a rejected candidate, as
 /// [`is_config_viable`] gives them.
-#[cfg(any(feature = "alloc", feature = "std"))]
 pub fn resolve(
     inputs: Inputs<'_>,
     candidate: &CandidateConfig<'_>,

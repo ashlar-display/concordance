@@ -179,7 +179,7 @@ let source = SourceCapabilities::new(600_000, HdmiForumFrl::NotSupported)
     .with_dsc(Support::No);
 
 let configs = NegotiatorBuilder::default()
-    .negotiate(Inputs::new(&sink, &source, &cable));
+    .negotiate(Inputs::new(&sink, &source, &cable)).configs;
 
 for cfg in &configs {
     let mode = cfg.resolved.mode();
@@ -212,14 +212,15 @@ use concordance::{Inputs, NegotiatorBuilder, SourceCapabilities, Warning};
 
 let source = SourceCapabilities::unknown();
 let configs = NegotiatorBuilder::default()
-    .negotiate(Inputs::new(&sink, &source, &cable));
+    .negotiate(Inputs::new(&sink, &source, &cable)).configs;
 
-for warning in &configs[0].warnings {
+for warning in configs[0].warnings.iter() {
     if let Warning::SourceUnknown { limits } = warning {
         println!("not checked against the source: {limits}");
     }
 }
-# assert!(matches!(configs[0].warnings[..], [Warning::SourceUnknown { .. }]));
+# assert!(matches!(configs[0].warnings.iter().next(), Some(Warning::SourceUnknown { .. })));
+# assert_eq!(configs[0].warnings.len(), 1);
 # }
 ```
 
@@ -248,13 +249,13 @@ use concordance::{Inputs, NegotiatorBuilder};
 
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(PlatformBandwidthRule::new(limits))
-    .negotiate(Inputs::new(&sink, &source, &cable));
+    .negotiate(Inputs::new(&sink, &source, &cable)).configs;
 # }
 ```
 
 ## Why concordance
 
-**Ranked iterator, not a verdict.** There is no single right answer. The library enumerates
+**A ranked order, not a verdict.** There is no single right answer. The library enumerates
 all valid configurations in a defined, documented priority order and lets the caller pick.
 No mode is silently discarded — `negotiate_with_log` returns every rejected candidate with
 its violations.
@@ -305,28 +306,40 @@ cable. A cable that cannot carry FRL or whose TMDS clock ceiling is too low prod
 provided for callers without cable information.
 
 **`no_std` at all resource levels.** Three build tiers are explicitly supported:
-- Bare `no_std` (no allocator): grouping, enumeration and `is_config_viable` borrow all
-  inputs and the caller's slots, no heap use.
-- `no_std + alloc`: the ranked pipeline and `ReasoningTrace` are available.
+- Bare `no_std` (no allocator): grouping, enumeration, `is_config_viable`, and the
+  negotiator's `check`, `resolve`, `rank_into` and `best_after` borrow all inputs and the
+  caller's slots, no heap use. `rank_into` writes the best configurations into a slice of the
+  caller's, and `best_after` steps down the order one configuration at a time.
+- `no_std + alloc`: adds what needs an allocator, listed under [Feature flags](#feature-flags).
 - `std`: full feature set, additive on top of `alloc`.
 
 **Serde on the data types.** Behind the `serde` feature flag, the data that owns its
 values (capabilities, settings, policy and results) derives `Serialize` and `Deserialize`.
 A value that only borrows is not deserialized, and the components are not serialized. The
-`Warnings` and `Violations` a check returns are not serialized, while a negotiated
-configuration's warnings and a rejection's violations are.
+lists of a configuration (`Warnings`, `ReasoningTrace`, `PermittingSources`) and `Violations`
+are written as their entries with the number dropped, in every build.
 
 ## Feature flags
 
 | Flag    | Default | Description                                              |
 |---------|---------|----------------------------------------------------------|
-| `std`   | yes     | Enables the ranked pipeline and `ReasoningTrace`; implies `alloc` |
-| `alloc` | no      | Enables the ranked pipeline without `std`                |
+| `std`   | yes     | `std`-dependent types; implies `alloc`                   |
+| `alloc` | no      | What needs an allocator (see below)                      |
 | `serde` | no      | `Serialize`/`Deserialize` on the data types (see above)  |
 
-Without `alloc` or `std`, `is_config_viable` and the enumerators (`CandidateEnumerator`,
-`DefaultEnumerator`, `SliceEnumerator`) are available. The three input structs and
-`CandidateConfig` are available at all tiers.
+`alloc` adds:
+
+- `NegotiatorBuilder::negotiate` and `negotiate_with_log`, with `Negotiation`,
+  `NegotiationLog` and `RejectedConfig`;
+- `SinkCapabilities::from_display`, with `SinkConversion`, `SinkBuildWarning`,
+  `ColorDepthSource` and `YcbcrFlagsRevision`;
+- the owned forms of a sink, `OwnedSinkCapabilities` and `OwnedSinkPreference`;
+- `Warnings::into_vec` and `Violations::into_vec`.
+
+Without `alloc` or `std`, `is_config_viable`, `resolve`, `NegotiatorBuilder`'s `check`,
+`resolve`, `rank_into` and `best_after`, the enumerators (`CandidateEnumerator`,
+`DefaultEnumerator`, `SliceEnumerator`) and the ranker are available. The input structs,
+`CandidateConfig` and `NegotiatedConfig` are available at all tiers.
 
 ## `no_std` builds
 

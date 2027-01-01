@@ -9,6 +9,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **Two accepted candidates are one configuration where `resolved` and what ranking knows of
+  their warnings (`Warnings::facts`) are equal**, and the first enumerated stands. Where
+  `resolved` alone is equal and the facts differ, the list has both.
+- **`negotiate` returns a `Negotiation`**: the configurations, now `configs`, and a `summary`.
+
+  | 0.6.0 | Now |
+  |---|---|
+  | `let configs = builder.negotiate(..);` | `let configs = builder.negotiate(..).configs;` |
+  | `for config in builder.negotiate(..)` | `for config in builder.negotiate(..).configs`, or `.configs.iter()` |
+  | `let (configs, rejected) = builder.negotiate_with_log(..);` | `let (negotiation, rejected) = ..;` and `negotiation.configs` |
+
+  `Summary` has the number of candidates accepted and rejected, and in `preferred`
+  (`PreferredMode`) what became of the sink's preferred mode: not declared, accepted, not
+  offered, or rejected, with a violation of its least demanding candidate.
+- **The lists of a `NegotiatedConfig` and of its trace have private storage**, so that a
+  configuration can be held without alloc:
+
+  | Before | Now |
+  |---|---|
+  | `sources: Vec<ModeSource>` | `sources: PermittingSources` |
+  | `warnings: Vec<W>` | `warnings: Warnings<W>` |
+  | `&config.warnings`, `config.warnings[0]` | `config.warnings.iter()`, `config.warnings.iter().next()` |
+  | `trace.steps`, `trace.steps.push(step)` | `trace.iter()`, `trace.push(step)` |
+
+  Each has `iter`, `len`, `is_empty`, `push` and `dropped`. With alloc they hold everything;
+  without, 8 sources, 8 warnings and `MAX_TRACE_STEPS` steps, and count the rest. A caller
+  that needs a `Vec` or a slice writes `config.sources.iter().copied().collect::<Vec<_>>()`.
+- **`DecisionStep::DeclarationLeftOut::violations` is an `Option<Violations<V>>`**, not a
+  `Vec<V>`: `None` where the declaration is not rejected but is past the 128th, and
+  `violations.iter()` over the `Some`.
+- **The serialized shape of a configuration changed**: `sources`, `warnings` and the trace are
+  each their entries with a `dropped` count (`{"sources": [..], "dropped": 0}`), the warnings
+  also with their facts, and the violations of a left-out declaration are written with
+  `dropped` and `complete`. `Warnings` and `Violations` serialize, which they did not.
+- **`Warnings::push` asks for a `ConfigWarning`** (below), since `Warnings` keeps what ranking
+  knows of every warning pushed, as `Warnings::facts()`, also of those that do not fit without
+  alloc, so that an overflow never changes the order.
 - **High refresh and power saving weigh color as the desktop order does**, under
   `FidelityOrder::Desktop`. `BEST_PERFORMANCE` takes the fuller color before the deeper one,
   once the depth is at its floor: RGB at 10 bits before 4:2:2 at 12. `POWER_SAVING` takes, at
@@ -44,6 +81,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
                 trace: &mut ReasoningTrace<V>);
   ```
 
+  A ranker is used without alloc too: `explain` records with `trace.push`, and a ranker that
+  needs an allocator serves only builds that have one.
   `compare` is a total preorder, `Less` first; equal configurations stay in the order of
   enumeration. A ranker that wrapped `DefaultRanker` forwards both and reorders in `compare`.
   A caller that called `rank` makes a `RankingContext::new(&policy, &sink, accepted)` and sorts
@@ -78,7 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   builder.negotiate(&sink, &source, &cable);
   is_config_viable(&sink, &source, &cable, &config);
   // after
-  builder.negotiate(Inputs::new(&sink, &source, &cable));
+  let configs = builder.negotiate(Inputs::new(&sink, &source, &cable)).configs;
   is_config_viable(Inputs::new(&sink, &source, &cable), &config);
   ```
 
@@ -423,6 +462,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `NegotiatorBuilder`, `NegotiatedConfig`, `ReasoningTrace`, `ConfigRanker` and
+  `DefaultRanker` are in builds without alloc too; 0.6.0 had them with alloc only.
+- `NegotiatorBuilder::rank_into`, in every build: writes the first configurations of the order
+  into a slice of the caller's, and returns the `Summary`. With an empty slice it gives the
+  summary alone. It takes the slots for the sink's mode list.
+- `NegotiatorBuilder::best_after`, in every build: the configuration that follows a `Cursor`
+  in the order, or the first without one, as a `BestAfter` with the next cursor and the
+  `Summary`. It steps down the order with no storage but the slots.
 - `NegotiationPolicy::hdr_depth_floor`, 10 in every preset.
 - `NegotiationPolicy::prefer_vrr`, off in every preset: configurations that could run with a
   variable refresh rate come first.
@@ -451,7 +498,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ConfigResolver`, `DefaultResolver`, `Recorder` and `Derived`, with the reasons in
   `resolver`: `DecisionStep::Derived` says why a derived value is what it is.
 - `NegotiatorBuilder::check` and `resolve`, which judge and complete one configuration by the
-  negotiator's rules, and the free `resolve`, the default negotiator's. Both need `alloc`.
+  negotiator's rules, and the free `resolve`, the default negotiator's.
 - The settings `RuleOptions::rgb_range`, `dvi_ce_range`, `ycbcr_range`, `repetition_vic35`
   and `aspect_choice`.
 - `SinkCapabilities::rgb_range_selectable` and `ycc_range_selectable`, which `from_display`
@@ -478,7 +525,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   DisplayID timings marked preferred.
 - `ranker::Ranked`, `RankingContext`, `NativeSizeFound`, `NativeFrom` and `Preference`. A
   caller with a list of its own, built with `resolve`, orders it with these and
-  `ConfigRanker::compare`; `compare` and `RankingContext::new` need no `alloc`.
+  `ConfigRanker::compare`.
 - `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
   `fidelity_order` (`FidelityOrder`).
 - `Inputs` and `RuleOptions` (both above). `RuleOptions` has these settings that 0.6.0 had

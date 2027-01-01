@@ -136,8 +136,6 @@ impl<'a> Declarations<'a> {
         }
     }
 
-    // The negotiator needs `alloc`, and builds the set.
-    #[cfg(any(feature = "alloc", feature = "std", test))]
     /// The permitting form of this set: the entries whose bit in `mask` is set, the lowest
     /// bit being the first entry. Listed or not as this one is.
     pub(crate) fn restricted(mut self, mask: u128) -> Self {
@@ -222,14 +220,7 @@ impl serde::Serialize for Declarations<'_> {
 ///
 /// Borrows the [`VideoMode`] from the sink's mode list rather than owning a copy —
 /// most candidates are rejected, so deferring the copy to acceptance time (in
-#[cfg_attr(
-    any(feature = "alloc", feature = "std"),
-    doc = " [`NegotiatedConfig`][crate::output::config::NegotiatedConfig]) avoids redundant"
-)]
-#[cfg_attr(
-    not(any(feature = "alloc", feature = "std")),
-    doc = " `NegotiatedConfig`) avoids redundant"
-)]
+/// [`NegotiatedConfig`][crate::output::config::NegotiatedConfig]) avoids redundant
 /// allocation. Pixel clock information is accessed via `config.mode.pixel_clock_khz`.
 ///
 /// # Serde

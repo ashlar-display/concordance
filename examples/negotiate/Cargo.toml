@@ -23,3 +23,7 @@ version = "0.8.1"
 [patch.crates-io]
 display-types = { git = "https://github.com/ashlar-display/display-types", rev = "411c8ce6c81df0706ab4217bdf55582f906f6024" }
 piaf = { git = "https://github.com/ashlar-display/piaf", rev = "bec3d41ab973aeb24734378b97fdea84d857e72b" }
+
+# The tests negotiate every EDID many times over, which takes minutes unoptimised.
+[profile.test]
+opt-level = 2

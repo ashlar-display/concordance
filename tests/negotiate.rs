@@ -1,6 +1,6 @@
 //! Integration tests for the concordance HDMI negotiation pipeline.
 //!
-//! Each test exercises the full `NegotiatorBuilder::default().negotiate()` pipeline
+//! Each test exercises the full `NegotiatorBuilder::default().negotiate().configs` pipeline
 //! end-to-end, from capability construction through constraint checking and ranking.
 //!
 //! Gated on `alloc`/`std` because the negotiation pipeline is not available on
@@ -111,7 +111,9 @@ fn empty_sink_yields_no_configs() {
     let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert!(
         configs.is_empty(),
@@ -131,7 +133,9 @@ fn single_tmds_mode_accepted() {
     let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
 
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert_eq!(configs.len(), 1, "exactly one config expected");
     let cfg = &configs[0];
@@ -155,7 +159,9 @@ fn source_tmds_ceiling_rejects_all_modes() {
     source.max_tmds_clock_khz = Limit::Known(50_000); // 50 MHz — below 1080p@60 8 bpc TMDS clock
     let cable = CableCapabilities::unconstrained();
 
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert!(
         configs.is_empty(),
@@ -183,7 +189,9 @@ fn full_hdmi21_native_resolution_ranks_first() {
     source.max_frl_rate = Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes);
     let cable = CableCapabilities::unconstrained();
 
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert!(!configs.is_empty(), "expected at least one accepted config");
     assert_eq!(
@@ -216,7 +224,9 @@ fn cable_frl_ceiling_is_binding_constraint() {
     let mut cable = CableCapabilities::unconstrained();
     cable.max_frl_rate = HdmiForumFrl::Rate6Gbps4Lanes;
 
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert!(!configs.is_empty());
     for cfg in &configs {
@@ -246,7 +256,8 @@ fn performance_policy_ranks_high_refresh_first() {
 
     let configs = NegotiatorBuilder::default()
         .with_policy(NegotiationPolicy::BEST_PERFORMANCE)
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert!(!configs.is_empty());
     assert_eq!(
@@ -274,7 +285,8 @@ fn best_quality_prefers_higher_bit_depth() {
 
     let configs = NegotiatorBuilder::default()
         .with_policy(NegotiationPolicy::BEST_QUALITY)
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert!(!configs.is_empty());
     assert_eq!(
@@ -300,7 +312,8 @@ fn best_quality_prefers_rgb_over_ycbcr444_at_same_depth() {
 
     let configs = NegotiatorBuilder::default()
         .with_policy(NegotiationPolicy::BEST_QUALITY)
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert!(!configs.is_empty());
     assert_eq!(
@@ -330,7 +343,9 @@ fn an_unknown_source_ranks_as_a_capable_one_does() {
     capable.max_frl_rate = Limit::Known(HdmiForumFrl::Rate12Gbps4Lanes);
 
     let negotiate = |source: &SourceCapabilities| {
-        NegotiatorBuilder::default().negotiate(Inputs::new(&sink, source, &cable))
+        NegotiatorBuilder::default()
+            .negotiate(Inputs::new(&sink, source, &cable))
+            .configs
     };
     let known = negotiate(&capable);
     let unknown = negotiate(&SourceCapabilities::unknown());
@@ -340,7 +355,7 @@ fn an_unknown_source_ranks_as_a_capable_one_does() {
         assert_eq!(known.resolved, unknown.resolved);
         assert_eq!(unknown.warnings.len(), known.warnings.len() + 1);
         assert!(matches!(
-            unknown.warnings.last(),
+            unknown.warnings.iter().last(),
             Some(Warning::SourceUnknown { .. })
         ));
     }

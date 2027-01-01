@@ -12,23 +12,32 @@
 //! # Feature flags
 //!
 //! - **`std`** *(default)* — enables `std`-dependent types; implies `alloc`.
-//! - **`alloc`** — enables the ranked iterator and `ReasoningTrace`.
+//! - **`alloc`** — adds what needs an allocator:
+//!   `NegotiatorBuilder::negotiate` and `negotiate_with_log`, with `Negotiation`,
+//!   `NegotiationLog` and `RejectedConfig`; `SinkCapabilities::from_display`, with
+//!   `SinkConversion`, `SinkBuildWarning`, `ColorDepthSource` and `YcbcrFlagsRevision`; the
+//!   owned forms of a sink, `OwnedSinkCapabilities` and `OwnedSinkPreference`; and
+//!   `Warnings::into_vec` and `Violations::into_vec`.
 //! - **`serde`** — the data that owns its values (capabilities, settings, policy and
 //!   results) derives `Serialize` and `Deserialize`. A value that only borrows is not
-//!   deserialized, and the components are not serialized. The `Warnings` and `Violations`
-//!   a check returns are not serialized, while a negotiated configuration's warnings and
-//!   a rejection's violations are.
+//!   deserialized, and the components are not serialized. The lists of a configuration,
+//!   [`Warnings`], [`ReasoningTrace`] and [`PermittingSources`], and [`Violations`] are
+//!   written as their entries with the number dropped, in every build.
 //!
-//! For one configuration, rather than the ranked list: [`is_config_viable`] says whether it can
-//! be driven, and `resolve` (with `alloc`) also completes it.
+//! For one configuration, rather than the ranked order: [`is_config_viable`] says whether it can
+//! be driven, and [`resolve`] also completes it.
 //!
-//! Without `alloc`, [`is_config_viable`], the resolver
-//! ([`ConfigResolver`]) and the enumerators
-//! ([`DefaultEnumerator`][enumerator::DefaultEnumerator], which works on the caller's
-//! [`ModeSlot`]s, and [`SliceEnumerator`][enumerator::SliceEnumerator]) are available, and
-//! so is the comparison that orders configurations
-//! ([`ConfigRanker::compare`][ranker::ConfigRanker::compare]). The capability types hold the
-//! same fields and every check gives the same verdict in every build.
+//! Without `alloc`, [`is_config_viable`], [`NegotiatorBuilder`] with its
+//! [`check`][NegotiatorBuilder::check], [`resolve`][NegotiatorBuilder::resolve],
+//! [`rank_into`][NegotiatorBuilder::rank_into], which writes the best configurations into the
+//! caller's slice, and [`best_after`][NegotiatorBuilder::best_after], which steps down the
+//! order, the
+//! resolver ([`ConfigResolver`]), the ranker ([`ConfigRanker`][ranker::ConfigRanker]) and the
+//! enumerators ([`DefaultEnumerator`][enumerator::DefaultEnumerator], which works on the
+//! caller's [`ModeSlot`]s, and [`SliceEnumerator`][enumerator::SliceEnumerator]) are
+//! available. The capability types and a configuration hold the same fields and every check
+//! gives the same verdict in every build. A configuration's lists hold less without `alloc`
+//! ([`NegotiatedConfig`]).
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
@@ -42,6 +51,7 @@ extern crate alloc;
 extern crate std;
 
 pub mod audio;
+mod bounded;
 pub mod diagnostic;
 pub mod engine;
 pub mod error;
@@ -52,7 +62,6 @@ mod repetition;
 pub mod resolver;
 pub mod types;
 
-#[cfg(any(feature = "alloc", feature = "std"))]
 pub mod builder;
 mod checked_mode;
 pub mod enumerator;
@@ -71,7 +80,6 @@ pub use output::warning::{
     Warning,
 };
 pub use probe::is_config_viable;
-#[cfg(any(feature = "alloc", feature = "std"))]
 pub use probe::resolve;
 pub use resolver::{ConfigResolver, DefaultResolver, Derived, Recorder};
 pub use types::{
@@ -81,13 +89,17 @@ pub use types::{
 };
 
 #[cfg(any(feature = "alloc", feature = "std"))]
-pub use builder::{NegotiationLog, NegotiatorBuilder};
-#[cfg(any(feature = "alloc", feature = "std"))]
+pub use builder::NegotiationLog;
+pub use builder::NegotiatorBuilder;
+pub use output::best_after::{BestAfter, Cursor};
 pub use output::config::NegotiatedConfig;
 #[cfg(any(feature = "alloc", feature = "std"))]
-pub use output::rejection::RejectedConfig;
+pub use output::negotiation::Negotiation;
 #[cfg(any(feature = "alloc", feature = "std"))]
-pub use output::trace::ReasoningTrace;
+pub use output::rejection::RejectedConfig;
+pub use output::sources::{MAX_PERMITTING_SOURCES, PermittingSources};
+pub use output::summary::{PreferredMode, Summary};
+pub use output::trace::{MAX_TRACE_STEPS, ReasoningTrace};
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use types::{
     ColorDepthSource, OwnedSinkCapabilities, OwnedSinkPreference, SinkBuildWarning, SinkConversion,

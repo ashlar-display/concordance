@@ -122,7 +122,7 @@ fn sized(of: (u16, u16)) -> Sized {
 }
 
 /// Finds the native size among accepted modes fed one at a time, with no storage.
-pub(super) struct NativeFold<'s> {
+pub(crate) struct NativeFold<'s> {
     setting: NativeSize,
     sink: &'s SinkCapabilities<'s>,
     stated: Option<(u16, u16)>,
@@ -142,7 +142,7 @@ pub(super) struct NativeFold<'s> {
 }
 
 impl<'s> NativeFold<'s> {
-    pub(super) fn new(setting: NativeSize, sink: &'s SinkCapabilities<'s>) -> Self {
+    pub(crate) fn new(setting: NativeSize, sink: &'s SinkCapabilities<'s>) -> Self {
         let preferred = sink.preference.preferred.map(repeated_form);
         let preferred_aspect = preferred.as_ref().and_then(ce_aspect);
         Self {
@@ -160,7 +160,7 @@ impl<'s> NativeFold<'s> {
     }
 
     /// Takes the mode of an accepted configuration.
-    pub(super) fn add(&mut self, mode: &VideoMode) {
+    pub(crate) fn add(&mut self, mode: &VideoMode) {
         let added = size(mode);
         self.stated_accepted |= self.stated == Some(added);
         self.preferred_accepted |= self.preferred.as_ref().map(size) == Some(added);
@@ -178,7 +178,7 @@ impl<'s> NativeFold<'s> {
     }
 
     /// The native size, or `None` if no mode was added.
-    pub(super) fn finish(self) -> Option<NativeSizeFound> {
+    pub(crate) fn finish(self) -> Option<NativeSizeFound> {
         let (_, height, width) = self.largest?;
         let largest = NativeSizeFound::new((width, height), NativeFrom::Largest);
         let preferred = self.preferred.as_ref().map(size);

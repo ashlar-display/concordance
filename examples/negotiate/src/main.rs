@@ -246,7 +246,7 @@ fn main() -> ExitCode {
             }
 
             let inputs = Inputs::new(&sink, &source, &cable).with_request(&request);
-            let configs = NegotiatorBuilder::default().negotiate(inputs);
+            let configs = NegotiatorBuilder::default().negotiate(inputs).configs;
 
             if configs.is_empty() {
                 println!("  Negotiated:   no configurations");
@@ -298,12 +298,12 @@ fn main() -> ExitCode {
                         }
                         _ => {}
                     }
-                    for step in &cfg.trace.steps {
+                    for step in cfg.trace.iter() {
                         if let DecisionStep::Derived(derived) = step {
                             println!("       derived: {derived:?}");
                         }
                     }
-                    for w in &cfg.warnings {
+                    for w in cfg.warnings.iter() {
                         println!("       warning: {w}");
                     }
                 }

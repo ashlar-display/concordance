@@ -18,7 +18,9 @@ Concordance covers:
 - enumeration of all candidate configurations from the intersection of sink, source, and cable
   capabilities,
 - ranking of accepted candidates according to a configurable policy,
-- a `no_std`-compatible single-config probe (`is_config_viable`) for firmware and embedded targets,
+- for firmware and embedded targets, which have no allocator: a single-config probe
+  (`is_config_viable`) and the ranked order in the caller's storage (`rank_into`,
+  `best_after`),
 - structured diagnostics: violations for rejected configurations; warnings for accepted
   configurations with caveats.
 
@@ -42,7 +44,8 @@ The following are out of scope:
 - `SourceCapabilities` — a struct defined in this library, filled in by the caller
 - `CableCapabilities` — a struct defined in this library, filled in by the caller
 
-**Output:** A ranked list of `NegotiatedConfig`, each entry containing:
+**Output:** A `Negotiation`: a [`Summary`](#summary) and `configs`, a ranked list of
+`NegotiatedConfig`, each entry containing:
 - `resolved: ResolvedDisplayConfig` — the hardware-ready output: `VideoMode` with its picture
   aspect, color format and bit depth, link (TMDS, or an FRL rate with or without DSC),
   quantization range, pixel repetition, transfer function, colorimetry, ALLM, and whether
@@ -429,8 +432,9 @@ pub fn is_config_viable(
 ) -> CheckResult<Warning, TaggedViolation<Violation>>  // Warnings or Violations, same type in every build
 ```
 
-The ranked iterator is built on top of this primitive. Firmware and embedded consumers that
-cannot afford allocation or iteration use this function directly.
+It runs the default engine on one configuration, as the negotiator runs its engine on each
+candidate. Firmware and embedded consumers with one configuration to judge use it; for the
+order of all of them without an allocator, see [below](#the-order-without-storage).
 
 #### One configuration
 
@@ -452,9 +456,45 @@ of the same inputs, since the request and the mode are this one candidate's: the
 aspect the candidate's mode states is asked for where the request has none, and a requested
 pixel repetition is carried, with a warning, also where the mode's VIC does not allow it.
 Both calls take a mode as the sink or the caller lists it, not the mode of a resolved
-configuration. Both need `alloc`; without it, `is_config_viable` judges and a
-`ConfigResolver` completes, from what the caller prepares (`DefaultResolver`'s documentation
-lists it).
+configuration. Both are in every build.
+
+#### The order without storage
+
+`negotiate` returns a list, which needs `alloc`. `rank_into` gives the same configurations
+in the same order from the caller's slots and output slice, in every build. Their warnings,
+sources and traces are the same too, without `alloc` as far as the
+[lists](#negotiatedconfig-and-reasoningtrace) store them, the rest counted:
+
+```text
+pub fn rank_into(&self, inputs: Inputs<'_>, slots: &mut [ModeSlot],
+                 out: &mut [Option<NegotiatedConfig>]) -> Result<Summary, SlotsTooSmall>;
+```
+
+`out` is cleared and then holds the first of the order, as many as fit; the
+[`Summary`](#summary) is of all the candidates, and an empty `out` gives it alone. The
+candidates are walked twice, once for the counts and the native size the ranker reads, and
+once to fill `out`; once where `out` is empty.
+
+Without `alloc` these calls need a large stack, since a configuration is moved by value: built
+optimised for thumbv7em with the default components, about 8 KiB for `rank_into` and 12 KiB
+for `best_after` (their documentation has the details).
+
+`best_after` gives one configuration at a time, with no output slice:
+
+```text
+pub fn best_after(&self, inputs: Inputs<'_>, slots: &mut [ModeSlot], previous: Option<&Cursor>)
+    -> Result<BestAfter, SlotsTooSmall>;
+
+pub struct BestAfter { pub next: Option<(NegotiatedConfig, Cursor)>, pub summary: Summary }
+```
+
+Without a cursor it gives the first of the order, with one the configuration that follows, so
+that repeated calls give `negotiate`'s list and then `None`. It is the step for a sink or a
+source that refuses a configuration. A `Cursor` holds the configuration's `resolved`, its
+facts, its place in the enumeration (which orders equal ones) and the native size, so a call
+with one walks the candidates once. A candidate called equal to the cursor's and enumerated
+after it costs one more walk, up to the cursor, which tells a repeat from a new
+configuration. A cursor belongs to the inputs and the negotiator it was made with.
 
 #### Constructing a `VideoMode` on firmware targets
 
@@ -673,7 +713,7 @@ A platform-specific caller writes only their rule and passes it in:
 # let limits = 594_000u32;
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(PlatformBandwidthRule::new(limits))
-    .negotiate(Inputs::new(&sink, &source, &cable));
+    .negotiate(Inputs::new(&sink, &source, &cable)).configs;
 # }
 ```
 
@@ -719,7 +759,7 @@ impl ConstraintRule<MyViolation> for NoInterlacedRule {
 let configs = NegotiatorBuilder::default()
     .with_extra_rule(MinResolutionRule { min_pixels: 1920 * 1080 })
     .with_extra_rule(NoInterlacedRule)
-    .negotiate(Inputs::new(&sink, &source, &cable));
+    .negotiate(Inputs::new(&sink, &source, &cable)).configs;
 ```
 
 Soft preferences — preferring a specific refresh rate, or ranking RGB above YCbCr within the
@@ -735,8 +775,9 @@ pre-filters based on perceived usefulness. No candidate is dropped at enumeratio
 rejection happens only in the constraint engine.
 
 The default enumerator groups a sink's declarations of one mode into one candidate, which
-carries them all. Accepted configurations that resolve to the same values are
-deduplicated by the pipeline before ranking.
+carries them all. Two accepted candidates are one configuration where what is driven
+(`resolved`) and what ranking knows of their warnings (`Warnings::facts`) are equal, and the
+first enumerated stands.
 
 Custom enumerators can restrict or expand the candidate set (e.g. to limit enumeration to a
 specific resolution list on embedded targets) without altering constraint or ranking logic.
@@ -758,7 +799,7 @@ policy, the sink's preferred mode and the native size. It reads no list and no w
 pub trait ConfigRanker {
     fn compare(&self, a: &Ranked<'_>, b: &Ranked<'_>, context: &RankingContext<'_>) -> Ordering;
     fn explain<V>(&self, config: &Ranked<'_>, context: &RankingContext<'_>,
-                  trace: &mut ReasoningTrace<V>);        // with `alloc`
+                  trace: &mut ReasoningTrace<V>);
 }
 ```
 
@@ -770,9 +811,10 @@ reads once, without storage, for the native size. `negotiate` does this and sort
 with a list of its own, built with `resolve`, does the same before it compares any two.
 `compare` and `RankingContext::new` need no `alloc`.
 
-Named policy presets (`BestQuality`, `BestPerformance`, `PowerSaving`) are a thin layer on
-top of the same ranked iterator. Custom `NegotiationPolicy` implementations can encode
-platform-specific priorities (e.g. always prefer a specific refresh rate, or penalize DSC).
+Named policy presets (`BestQuality`, `BestPerformance`, `PowerSaving`) are values of
+`NegotiationPolicy`, which every ranked call reads. Custom `NegotiationPolicy` implementations
+can encode platform-specific priorities (e.g. always prefer a specific refresh rate, or
+penalize DSC).
 
 #### Default ranking algorithm
 
@@ -1033,8 +1075,8 @@ the default engine:
 ```text
 pub struct NegotiatedConfig<W = Warning, V = TaggedViolation<Violation>> {
     pub resolved: ResolvedDisplayConfig,
-    pub sources: Vec<ModeSource>,
-    pub warnings: Vec<W>,
+    pub sources: PermittingSources,
+    pub warnings: Warnings<W>,
     pub trace: ReasoningTrace<V>,
 }
 
@@ -1059,15 +1101,30 @@ impl Diagnostic for Warning {}
 
 pub enum DecisionStep<V = TaggedViolation<Violation>> {
     Grouped { rule: MatchKind, order: OrderKind, declarations: usize },
-    DeclarationLeftOut { source: Option<ModeSource>, violations: Vec<V> },
+    DeclarationLeftOut { source: Option<ModeSource>, violations: Option<Violations<V>> },
     Derived(Derived),
     PreferenceApplied { preference: Preference },
 }
 
-pub struct ReasoningTrace<V = TaggedViolation<Violation>> {
-    pub steps: Vec<DecisionStep<V>>,
-}
+pub struct ReasoningTrace<V = TaggedViolation<Violation>> { /* private */ }
 ```
+
+The type is the same in every build. Its three lists have private storage, with `iter`,
+`len`, `is_empty`, `push` and `dropped`. With alloc they hold everything. Without, each is an
+array and counts what does not fit:
+
+| List | Entries stored without alloc |
+|---|---|
+| `sources` | `MAX_PERMITTING_SOURCES` (8), the first in the sink's list order |
+| `warnings` | `MAX_WARNINGS` (8); `Warnings::facts` covers the dropped ones too |
+| `trace` | `MAX_TRACE_STEPS` (20): what one configuration can have where no declaration is left out |
+
+An overflow never changes the order, since ranking reads the facts and no list. Without alloc
+a configuration with the built-in types is about 1.2 KiB on a 32-bit target.
+
+A trace holds `Grouped`, then a step for each declaration left out, then the derived values,
+then the ranker's preferences. Without alloc a mode with many declarations left out can
+therefore push the derived values and the preferences out of the trace; `dropped` counts them.
 
 The default pipeline records `Grouped`, `DeclarationLeftOut` and `Derived`, and
 `DefaultRanker` adds `PreferenceApplied`.
@@ -1094,6 +1151,37 @@ Warnings are attached to accepted configurations — they do not prevent a mode 
 offered, but give the caller enough information to surface concerns to the user or log them.
 Diagnostics are first-class and machine-readable. A compositor can ignore both; a driver or
 diagnostic tool needs them.
+
+## Summary
+
+`negotiate` returns `Negotiation { configs, summary }`, and `negotiate_with_log` that with the
+rejected candidates. `Summary` is there with an empty list too, which is when a caller most
+needs to know why:
+
+```text
+pub struct Summary<V = TaggedViolation<Violation>> {
+    pub accepted: usize,            // candidates, several of which can give one configuration
+    pub rejected: usize,
+    pub preferred: PreferredMode<V>,
+}
+
+pub enum PreferredMode<V> {
+    NotDeclared,                    // the sink states no preferred mode
+    Accepted,                       // a candidate of it is accepted
+    Rejected { violation: V },      // every candidate of it is rejected
+    NotListed,                      // the enumerator offered no candidate of it
+}
+```
+
+A candidate is one of the preferred mode where its mode is one mode with it under the
+enumerator's grouping rule, the preferred mode taken as it would be driven.
+
+The violation is the first one of the least demanding rejected candidate: among those whose
+encoding and depth the built-in checks say the sink takes for the mode (among all, if there
+are none), the one with the fewest bits per pixel, uncompressed; then RGB, YCbCr 4:4:4, 4:2:2,
+4:2:0; then the lower depth; the higher FRL rate, TMDS last; uncompressed. Of several such,
+the first enumerated. No ranker takes part, so a custom ranker or another order of
+enumeration names the same violation, but for that last tie.
 
 ## Error Handling
 
@@ -1125,11 +1213,11 @@ rather than refusing to negotiate. Callers decide how strict to be.
 
 | Consumer             | What they want                                        |
 |----------------------|-------------------------------------------------------|
-| Compositor           | First valid entry from the ranked list; sane defaults |
+| Compositor           | First entry of `negotiate`'s `configs`; sane defaults |
 | Driver / KMS bridge  | Full ranked list with reasoning trace; deterministic  |
-| Firmware / embedded  | `is_config_viable` — no allocation, no iteration      |
+| Firmware / embedded  | `is_config_viable`, `rank_into`, `best_after`; no allocation |
 | Test / validation    | Full enumeration including edge cases                 |
-| End-user config tool | Named presets wrapping the ranked iterator            |
+| End-user config tool | Named policy presets                                  |
 
 ## Cable Consideration
 
@@ -1153,7 +1241,7 @@ the previous optimistic behavior.
 
 ## Design Principles
 
-- **Ranked iterator, not a verdict** — there is no single right answer. The library
+- **A ranked order, not a verdict** — there is no single right answer. The library
   enumerates all valid configurations in a defined, documented priority order and lets the
   caller pick. No mode is silently discarded — `negotiate_with_log` returns every rejected
   candidate with its violations.
@@ -1173,11 +1261,13 @@ the previous optimistic behavior.
   Derived operations live as free functions in separate modules, not as methods on the struct.
 - **Tiered resource model** — three audiences are explicitly supported, each with its own
   build profile:
-  - `no_std`, no alloc, no copy — grouping into the caller's slots, enumeration and
-    `is_config_viable` borrow all inputs and return structured violations with no heap use.
-    Targets firmware and embedded consumers.
-  - `no_std + alloc` — the ranked iterator and `ReasoningTrace` require allocation but
-    avoid unnecessary copies; inputs are still borrowed throughout.
+  - `no_std`, no alloc — grouping into the caller's slots, enumeration, `is_config_viable`,
+    and `NegotiatorBuilder`'s `check`, `resolve`, `rank_into` and `best_after` borrow all
+    inputs and use no heap. A configuration holds its lists in arrays. Targets firmware and
+    embedded consumers.
+  - `no_std + alloc` — adds the calls that return a list, `negotiate` and
+    `negotiate_with_log`, `SinkCapabilities::from_display` and the owned form of a sink;
+    negotiation still borrows its inputs.
   - `std` — full feature set; additive on top of `alloc`.
   Borrowing is the default throughout the API. Owned types appear only where the output
   genuinely needs to outlive its inputs.
@@ -1193,8 +1283,9 @@ the previous optimistic behavior.
 - **Serde on the data types** — behind a `serde` feature flag, the data that owns its
   values (capabilities, settings, policy and results) derives `Serialize` and
   `Deserialize`. A value that only borrows is not deserialized, and the components are not
-  serialized. The `Warnings` and `Violations` a check returns are not serialized, while a
-  negotiated configuration's warnings and a rejection's violations are. Enables diagnostic
+  serialized. The lists of a configuration (`Warnings`, `ReasoningTrace`,
+  `PermittingSources`) and `Violations` are written as their entries with the number dropped,
+  and `Warnings` with its facts, in the same shape in every build. Enables diagnostic
   tooling, config persistence, and test fixtures without making serde a required dependency.
 - **Attested releases.** From 0.2.0, every release is published through a GitHub Actions
   workflow, with crates.io trusted publishing, that signs the `.crate` package with

@@ -1,11 +1,24 @@
+// Without alloc only the calls for one mode are tested here, so much of the scaffolding
+// around a negotiation is unused.
+#![cfg_attr(
+    not(any(feature = "alloc", feature = "std")),
+    allow(dead_code, unused_imports)
+)]
+
 use super::*;
 use crate::diagnostic::{ConfigWarning, RankFacts};
 use crate::engine::checks::RangeLimitScope;
 use crate::engine::{CheckResult, ConstraintEngine};
 use crate::enumerator::{DefaultEnumerator, SliceEnumerator};
+#[cfg(any(feature = "alloc", feature = "std"))]
+use crate::output::negotiation::Negotiation;
+use crate::output::trace::MAX_TRACE_STEPS;
 use crate::output::warning::{HdrMissing, Violation, Warning};
+use crate::ranker::policy::NegotiationPolicy;
 use crate::ranker::{Preference, Ranked, RankingContext};
 use crate::resolver::RangeReason;
+use crate::types::ModeSlot;
+use crate::types::SinkCapabilities;
 use crate::types::forum::hf_vsdb_facts;
 use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
@@ -13,6 +26,8 @@ use crate::types::{CableCapabilities, CandidateConfig, RuleOptions, SourceCapabi
 use crate::types::{Limit, Support};
 use alloc::format;
 use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
 use core::cmp::Ordering;
 use display_types::cea861::{ColorimetryBlock, ColorimetryFlags, HdrEotf, HdrStaticMetadata};
 use display_types::{
@@ -99,6 +114,7 @@ fn rgb8_sink() -> SinkCapabilities<'static> {
 
 /// `with_enumerator` replaces the default enumerator; the custom enumerator's
 /// mode list is used even when the sink has no declared modes.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn with_enumerator_overrides_sink_modes() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
@@ -108,7 +124,8 @@ fn with_enumerator_overrides_sink_modes() {
 
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert_eq!(configs.len(), 1);
     assert_eq!(configs[0].resolved.mode().width, 1920);
@@ -116,6 +133,7 @@ fn with_enumerator_overrides_sink_modes() {
 
 /// `with_engine` replaces the constraint check; an accept-all engine admits a
 /// candidate that the default engine would reject (source TMDS ceiling too low).
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn with_engine_accept_all_overrides_default_rejection() {
     // 1080p@60 RGB 8 bpc TMDS clock ≈ 136 MHz; source ceiling = 50 MHz → default
@@ -131,7 +149,8 @@ fn with_engine_accept_all_overrides_default_rejection() {
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_engine(AcceptAllEngine)
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert_eq!(
         configs.len(),
@@ -142,6 +161,7 @@ fn with_engine_accept_all_overrides_default_rejection() {
 
 /// `with_engine` replaces the constraint check; a reject-all engine empties
 /// the result even for a configuration that the default engine would accept.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn with_engine_replaces_constraint_check() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
@@ -152,7 +172,8 @@ fn with_engine_replaces_constraint_check() {
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_engine(RejectAllEngine)
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert!(
         configs.is_empty(),
@@ -162,6 +183,7 @@ fn with_engine_replaces_constraint_check() {
 
 /// `with_ranker` replaces the ordering step; the output reflects the custom
 /// ranker's order rather than the default policy.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn with_ranker_replaces_ordering() {
     // Enumerated in slice order: 4K first, then 1080p.
@@ -181,7 +203,8 @@ fn with_ranker_replaces_ordering() {
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&modes))
         .with_ranker(ReverseRanker)
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert_eq!(configs.len(), 2);
     assert_eq!(
@@ -194,6 +217,7 @@ fn with_ranker_replaces_ordering() {
 
 /// The builder gives the ranker the sink: a sink preferring a mode that is no CE format
 /// counts its size as the native one, ahead of a larger accepted size.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn the_ranker_reads_the_sink_it_negotiates_for() {
     let modes = [
@@ -210,13 +234,15 @@ fn the_ranker_reads_the_sink_it_negotiates_for() {
             &sink,
             &tmds_only_source(),
             &CableCapabilities::unconstrained(),
-        ));
+        ))
+        .configs;
 
     assert_eq!(configs[0].resolved.mode().width, 2560);
 }
 
 /// `with_extra_rule` appends a constraint on top of the default engine;
 /// a rule that always rejects eliminates all candidates.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn with_extra_rule_applies_additional_constraint() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
@@ -227,7 +253,8 @@ fn with_extra_rule_applies_additional_constraint() {
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_extra_rule(AlwaysRejectRule)
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert!(
         configs.is_empty(),
@@ -236,6 +263,7 @@ fn with_extra_rule_applies_additional_constraint() {
 }
 
 /// Rejections from `DefaultConstraintEngine` carry rule names via `TaggedViolation`.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn default_engine_rejections_carry_rule_name() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
@@ -264,6 +292,7 @@ fn default_engine_rejections_carry_rule_name() {
 }
 
 /// `negotiate_with_log` returns rejections alongside accepted configs.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn negotiate_with_log_captures_rejections() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
@@ -273,7 +302,12 @@ fn negotiate_with_log_captures_rejections() {
 
     // SliceEnumerator × rgb8_sink will enumerate RGB 8 bpc (accepted) and other
     // encodings (rejected). Use RejectAllEngine to force every candidate into the log.
-    let (accepted, rejected) = NegotiatorBuilder::default()
+    let (
+        Negotiation {
+            configs: accepted, ..
+        },
+        rejected,
+    ) = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_engine(RejectAllEngine)
         .negotiate_with_log(Inputs::new(&sink, &source, &cable));
@@ -299,6 +333,7 @@ fn negotiate_with_log_captures_rejections() {
 /// The FRL capacity check takes part in negotiation: 3840×2160 @ 60 Hz RGB 12-bit no
 /// longer passes at FRL rates too slow to carry it; the slowest it is offered at is
 /// 6 Gbps × 4 lanes.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn negotiation_rejects_frl_rates_too_slow_for_the_timing() {
     use crate::frl::FrlShortfall;
@@ -341,7 +376,12 @@ fn negotiation_rejects_frl_rates_too_slow_for_the_timing() {
         ..tmds_only_source()
     };
     let cable = CableCapabilities::unconstrained();
-    let (accepted, rejected) = NegotiatorBuilder::default()
+    let (
+        Negotiation {
+            configs: accepted, ..
+        },
+        rejected,
+    ) = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
         .negotiate_with_log(Inputs::new(&sink, &source, &cable));
 
@@ -377,6 +417,7 @@ fn negotiation_rejects_frl_rates_too_slow_for_the_timing() {
 }
 
 /// `negotiate` (without log) produces the same accepted set as `negotiate_with_log`.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn negotiate_and_negotiate_with_log_agree_on_accepted() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
@@ -386,9 +427,16 @@ fn negotiate_and_negotiate_with_log_agree_on_accepted() {
 
     let accepted_plain = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(core::slice::from_ref(&mode)))
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
-    let (accepted_log, _) = NegotiatorBuilder::default()
+    let (
+        Negotiation {
+            configs: accepted_log,
+            ..
+        },
+        _,
+    ) = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .negotiate_with_log(Inputs::new(&sink, &source, &cable));
 
@@ -401,6 +449,7 @@ fn negotiate_and_negotiate_with_log_agree_on_accepted() {
 
 /// `negotiate` does not allocate a rejection log (smoke: just checks it compiles
 /// and runs without panicking).
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn negotiate_without_log_does_not_panic() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
@@ -410,7 +459,8 @@ fn negotiate_without_log_does_not_panic() {
     let _ = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode]))
         .with_engine(RejectAllEngine)
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 }
 
 /// The pipeline deduplicates candidates that are identical across all five
@@ -488,6 +538,7 @@ fn with_extra_rule_accepts_a_rule_for_a_custom_warning_type() {
     assert_eq!(warnings.len(), 1);
 }
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn negotiate_dedup_removes_identical_candidates() {
     let mode = VideoMode::new(1920, 1080, 60u16, false);
@@ -497,7 +548,8 @@ fn negotiate_dedup_removes_identical_candidates() {
 
     let configs = NegotiatorBuilder::default()
         .with_enumerator(SliceEnumerator::new(&[mode.clone(), mode]))
-        .negotiate(Inputs::new(&sink, &source, &cable));
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     assert_eq!(
         configs.len(),
@@ -508,6 +560,7 @@ fn negotiate_dedup_removes_identical_candidates() {
 
 /// Source and sink both declare DSC, so the enumerator pairs it with every rate, TMDS
 /// included; the default pipeline offers it on FRL rates only.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn compressed_configurations_are_on_frl_only() {
     use crate::types::source::DscCapabilities;
@@ -569,7 +622,8 @@ fn compressed_configurations_are_on_frl_only() {
             &sink,
             &source,
             &CableCapabilities::unconstrained(),
-        ));
+        ))
+        .configs;
 
     let compressed: Vec<HdmiForumFrl> = configs
         .iter()
@@ -582,6 +636,7 @@ fn compressed_configurations_are_on_frl_only() {
 
 /// The range is the default of the mode and encoding: limited for a CE mode on an HDMI sink,
 /// full on a DVI one, whatever blocks the sink has.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn the_range_follows_the_sinks_interface() {
     use display_types::SignalRange;
@@ -595,7 +650,8 @@ fn the_range_follows_the_sinks_interface() {
                 sink,
                 &tmds_only_source(),
                 &CableCapabilities::unconstrained(),
-            ))[0]
+            ))
+            .configs[0]
             .resolved
             .range
     };
@@ -612,6 +668,7 @@ fn the_range_follows_the_sinks_interface() {
 }
 
 /// YCbCr is limited range whether the mode sends RGB limited or full.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn the_range_follows_the_encoding() {
     use display_types::cea861::vic_to_mode;
@@ -626,7 +683,8 @@ fn the_range_follows_the_encoding() {
                 &sink,
                 &tmds_only_source(),
                 &CableCapabilities::unconstrained(),
-            ));
+            ))
+            .configs;
         [ColorFormat::Rgb444, ColorFormat::YCbCr444].map(|encoding| {
             configs
                 .iter()
@@ -644,6 +702,7 @@ fn the_range_follows_the_encoding() {
 
 /// 4:2:2 is listed as deep as the sink takes it, though its own depth list only says that it
 /// does.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn deep_ycbcr422_is_listed() {
     use display_types::{ColorBitDepth, ColorFormat};
@@ -659,6 +718,7 @@ fn deep_ycbcr422_is_listed() {
             &tmds_only_source(),
             &CableCapabilities::unconstrained(),
         ))
+        .configs
         .iter()
         .filter(|c| c.resolved.color_encoding == ColorFormat::YCbCr422)
         .map(|c| c.resolved.bit_depth)
@@ -676,6 +736,7 @@ fn deep_ycbcr422_is_listed() {
 
 /// A sink stated to be DVI is offered RGB at 8 bits on TMDS and nothing else, at full range
 /// even with an HDMI block.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn a_dvi_sink_is_offered_rgb_8_bit_on_tmds() {
     use display_types::cea861::vic_to_mode;
@@ -695,7 +756,8 @@ fn a_dvi_sink_is_offered_rgb_8_bit_on_tmds() {
             &sink,
             &tmds_only_source(),
             &CableCapabilities::unconstrained(),
-        ));
+        ))
+        .configs;
     assert_eq!(configs.len(), 1);
     let resolved = &configs[0].resolved;
     assert_eq!(resolved.color_encoding, ColorFormat::Rgb444);
@@ -730,6 +792,7 @@ impl crate::engine::rule::ConstraintRule<Violation> for ReadsTheRules {
 
 /// The caller's rules reach an added rule: on the candidate, in its warnings, and on each
 /// declaration checked alone.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn an_added_rule_reads_the_callers_rules() {
     use display_types::{EstablishedTiming, ModeSource};
@@ -755,36 +818,38 @@ fn an_added_rule_reads_the_callers_rules() {
     let builder = NegotiatorBuilder::default().with_extra_rule(ReadsTheRules { refused: second });
     let inputs = Inputs::new(&sink, &source, &cable);
 
-    let (configs, rejected) = builder.negotiate_with_log(inputs);
+    let (Negotiation { configs, .. }, rejected) = builder.negotiate_with_log(inputs);
     assert!(rejected.is_empty());
     assert_eq!(configs.len(), 1);
-    assert_eq!(configs[0].sources, [first, second]);
+    assert!(configs[0].sources.iter().eq(&[first, second]));
     // Established timings without a clock, so the rates are estimates.
     assert!(matches!(
-        configs[0].warnings[..],
+        configs[0].warnings.iter().collect::<Vec<_>>()[..],
         [Warning::TimingEstimated]
     ));
 
     let rules = RuleOptions::new().with_pixel_clock_scope(RangeLimitScope::All);
-    let (configs, rejected) = builder.negotiate_with_log(inputs.with_rules(&rules));
+    let (Negotiation { configs, .. }, rejected) =
+        builder.negotiate_with_log(inputs.with_rules(&rules));
     assert!(rejected.is_empty());
     assert_eq!(configs.len(), 1);
-    assert_eq!(configs[0].sources, [first]);
+    assert!(configs[0].sources.iter().eq(&[first]));
     assert!(matches!(
-        configs[0].warnings[..],
+        configs[0].warnings.iter().collect::<Vec<_>>()[..],
         [Warning::TimingEstimated, Warning::CableBandwidthMarginal]
     ));
-    assert!(configs[0].trace.steps.iter().any(|step| matches!(
+    assert!(configs[0].trace.iter().any(|step| matches!(
         step,
         DecisionStep::DeclarationLeftOut { source, violations, .. }
-            if *source == Some(second) && violations[0].rule == "reads_the_rules"
+            if *source == Some(second)
+                && violations.as_ref().is_some_and(|v| v.first().rule == "reads_the_rules")
     )));
 
     // Alone, the declaration's candidate is refused outright.
     let mut alone = sink;
     let second_alone = [declared(EstablishedTiming::M640x480At67)];
     alone.modes = crate::SinkModes::listed(&second_alone);
-    let (configs, rejected) =
+    let (Negotiation { configs, .. }, rejected) =
         builder.negotiate_with_log(Inputs::new(&alone, &source, &cable).with_rules(&rules));
     assert!(configs.is_empty());
     assert_eq!(rejected.len(), 1);
@@ -793,6 +858,7 @@ fn an_added_rule_reads_the_callers_rules() {
 
 /// A mode declared more than 128 times has its first 128 declarations for sources; the others
 /// are left out in the trace, without a violation unless they have one.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn declarations_past_the_128th_are_left_out() {
     use display_types::{DtdArea, ModeSource};
@@ -811,22 +877,29 @@ fn declarations_past_the_128th_are_left_out() {
     sink.modes = crate::SinkModes::listed(&listed);
     let source = tmds_only_source();
     let cable = CableCapabilities::unconstrained();
-    let configs = NegotiatorBuilder::default().negotiate(Inputs::new(&sink, &source, &cable));
+    let configs = NegotiatorBuilder::default()
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
     assert_eq!(configs.len(), 1);
     assert_eq!(configs[0].sources.len(), 128);
-    assert_eq!(configs[0].sources.last(), listed[127].source.as_ref());
+    assert_eq!(
+        configs[0].sources.iter().last(),
+        listed[127].source.as_ref()
+    );
     let left_out: Vec<_> = configs[0]
         .trace
-        .steps
         .iter()
         .filter_map(|step| match step {
             DecisionStep::DeclarationLeftOut {
                 source, violations, ..
-            } => Some((*source, violations.len())),
+            } => Some((*source, violations.is_some())),
             _ => None,
         })
         .collect();
-    assert_eq!(left_out, [(listed[128].source, 0), (listed[129].source, 0)]);
+    assert_eq!(
+        left_out,
+        [(listed[128].source, false), (listed[129].source, false)]
+    );
 }
 
 /// A warning type of the caller's own.
@@ -910,6 +983,7 @@ impl ConfigResolver for OwnResolver {
     }
 }
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn a_resolver_and_a_warning_type_of_the_callers_own_are_used() {
     let listed = [
@@ -925,37 +999,42 @@ fn a_resolver_and_a_warning_type_of_the_callers_own_are_used() {
     let builder = NegotiatorBuilder::default()
         .with_engine(OwnEngine)
         .with_ranker(OwnRanker);
-    let configs = builder.with_resolver(OwnResolver).negotiate(inputs);
+    let configs = builder.with_resolver(OwnResolver).negotiate(inputs).configs;
     assert_eq!(configs.len(), 1);
     assert_eq!(configs[0].resolved.range, SignalRange::Full);
     assert!(matches!(
-        configs[0].warnings[..],
+        configs[0].warnings.iter().collect::<Vec<_>>()[..],
         [
             OwnWarning::Built(Warning::DscActive),
             OwnWarning::Resolved(2)
         ]
     ));
     assert!(matches!(
-        configs[0].trace.steps.last(),
+        configs[0].trace.iter().last(),
         Some(DecisionStep::Derived(Derived::Range {
             value: SignalRange::Full,
             ..
         }))
     ));
 
-    assert_eq!(format!("{}", configs[0].warnings[1]), "Resolved(2)");
+    assert_eq!(
+        format!("{}", configs[0].warnings.iter().nth(1).unwrap()),
+        "Resolved(2)"
+    );
 
     // The built-in resolver, for the caller's warning type.
     let configs = NegotiatorBuilder::default()
         .with_engine(OwnEngine)
         .with_ranker(OwnRanker)
         .with_resolver(DefaultResolver::new())
-        .negotiate(inputs);
+        .negotiate(inputs)
+        .configs;
     assert_eq!(configs[0].resolved.range, SignalRange::Limited);
 }
 
 /// One request stands for every mode: it applies to those whose VIC allows it, and is warned
 /// about on the others, which take the rule's.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn a_requested_repetition_applies_to_the_modes_that_allow_it() {
     use display_types::PixelRepetition;
@@ -973,6 +1052,7 @@ fn a_requested_repetition_applies_to_the_modes_that_allow_it() {
             .with_pixel_repetition(copies.and_then(PixelRepetition::new));
         let mut seen: Vec<(u16, u8, Option<u8>)> = NegotiatorBuilder::default()
             .negotiate(inputs.with_request(&request))
+            .configs
             .iter()
             .map(|config| {
                 let refused = config.warnings.iter().find_map(|warning| match warning {
@@ -1053,12 +1133,19 @@ fn enumerated<'a, E, R, Re>(
     builder.enumerator.enumerate(inputs, slots).collect()
 }
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 /// Every configuration a negotiation accepts is what `resolve` gives for the same candidate,
 /// in all it says, and `resolve` and `check` accept the same candidates.
 /// Returns how many it accepts, and how many candidates are refused.
 fn assert_resolve_agrees(inputs: Inputs<'_>) -> (usize, usize) {
     let builder = NegotiatorBuilder::default();
-    let (negotiated, rejected) = builder.negotiate_with_log(inputs);
+    let (
+        Negotiation {
+            configs: negotiated,
+            ..
+        },
+        rejected,
+    ) = builder.negotiate_with_log(inputs);
     let mut slots = Vec::new();
     let mut alone: Vec<NegotiatedConfig> = Vec::new();
     let mut refused = 0;
@@ -1091,7 +1178,6 @@ fn assert_resolve_agrees(inputs: Inputs<'_>) -> (usize, usize) {
             .map(|config| {
                 let steps: Vec<_> = config
                     .trace
-                    .steps
                     .iter()
                     .filter(|step| !matches!(step, DecisionStep::PreferenceApplied { .. }))
                     .collect();
@@ -1108,6 +1194,7 @@ fn assert_resolve_agrees(inputs: Inputs<'_>) -> (usize, usize) {
     (negotiated.len(), refused)
 }
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn resolve_gives_what_a_negotiation_gives() {
     use crate::SignalRequest;
@@ -1147,6 +1234,7 @@ fn resolve_gives_what_a_negotiation_gives() {
 
 /// The capacity rule's audio warnings, too, under each thing done with audio that does not
 /// fit.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn resolve_and_negotiate_agree_on_audio_that_does_not_fit() {
     use crate::engine::checks::FrlAudioOverflow;
@@ -1183,6 +1271,7 @@ fn resolve_and_negotiate_agree_on_audio_that_does_not_fit() {
         assert_resolve_agrees(inputs);
         let at_the_top: Vec<_> = NegotiatorBuilder::default()
             .negotiate(inputs)
+            .configs
             .into_iter()
             .filter(|config| {
                 config.resolved.link
@@ -1202,6 +1291,7 @@ fn resolve_and_negotiate_agree_on_audio_that_does_not_fit() {
 
 /// With VRR asked for, of the three accepted the two the sink's range covers have it and the
 /// other says why not; a source whose VRR is unknown is relied on for the two.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn resolve_and_negotiate_agree_on_vrr() {
     use crate::{SignalRequest, UnknownLimits};
@@ -1220,7 +1310,7 @@ fn resolve_and_negotiate_agree_on_vrr() {
     let request = SignalRequest::new().with_vrr(true);
     let inputs = Inputs::new(&sink, &source, &cable).with_request(&request);
     assert_eq!(assert_resolve_agrees(inputs), (3, 1));
-    let configs = NegotiatorBuilder::default().negotiate(inputs);
+    let configs = NegotiatorBuilder::default().negotiate(inputs).configs;
     for config in &configs {
         let warned = config
             .warnings
@@ -1242,6 +1332,7 @@ fn resolve_and_negotiate_agree_on_vrr() {
 
 /// One mode gives a configuration that keeps HDR and one that does not: by the depth under a
 /// setting, and by the encoding under the gate on BT.2020.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn a_negotiation_keeps_and_refuses_hdr_in_one_mode() {
     use crate::SignalRequest;
@@ -1261,7 +1352,7 @@ fn a_negotiation_keeps_and_refuses_hdr_in_one_mode() {
     let inputs = Inputs::new(&sink, &source, &cable)
         .with_request(&request)
         .with_rules(&rules);
-    let configs = NegotiatorBuilder::default().negotiate(inputs);
+    let configs = NegotiatorBuilder::default().negotiate(inputs).configs;
     assert!(!configs.is_empty());
     let mut missing_seen = Vec::new();
     for config in &configs {
@@ -1375,7 +1466,8 @@ fn check_and_resolve_use_the_negotiators_rules() {
         assert_eq!(builder.resolve(inputs, &candidate).is_err(), refused);
     }
     // A negotiation asks for none.
-    assert!(!builder.negotiate(inputs).is_empty());
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    assert!(!builder.negotiate(inputs).configs.is_empty());
 }
 
 /// Every mode is one.
@@ -1424,14 +1516,14 @@ fn resolve_uses_the_negotiators_grouping_rule_and_resolver() {
     // Every entry but the mode without a timing speaks for it, and it too.
     assert_eq!(config.sources.len(), 5);
     assert!(matches!(
-        config.warnings[..],
+        config.warnings.iter().collect::<Vec<_>>()[..],
         [
             OwnWarning::Built(Warning::DscActive),
             OwnWarning::Resolved(_)
         ]
     ));
     assert!(matches!(
-        config.trace.steps.first(),
+        config.trace.iter().next(),
         Some(DecisionStep::Grouped {
             rule: MatchKind::Custom(None),
             declarations: 7,
@@ -1502,6 +1594,7 @@ fn split_declarations() -> (Vec<VideoMode>, SinkCapabilities<'static>) {
 }
 
 /// The resolver is given the declarations that permit a configuration, not all of them.
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn the_aspect_is_read_from_the_permitting_declarations() {
     use display_types::PictureAspect::{R16_9, R64_27};
@@ -1511,7 +1604,7 @@ fn the_aspect_is_read_from_the_permitting_declarations() {
     let cable = CableCapabilities::unconstrained();
     let inputs = Inputs::new(&sink, &source, &cable);
     let builder = NegotiatorBuilder::default();
-    let negotiated = builder.negotiate(inputs);
+    let negotiated = builder.negotiate(inputs).configs;
 
     let mut mode = display_types::cea861::vic_to_mode(97).unwrap();
     mode.picture_aspect = None;
@@ -1531,15 +1624,16 @@ fn the_aspect_is_read_from_the_permitting_declarations() {
         for config in [found, &alone] {
             assert_eq!(config.resolved.mode().picture_aspect, Some(aspect));
             assert_eq!(config.sources.len(), sources);
-            let stepped =
-                config.trace.steps.iter().any(|step| {
-                    matches!(step, DecisionStep::Derived(Derived::PictureAspect { .. }))
-                });
+            let stepped = config
+                .trace
+                .iter()
+                .any(|step| matches!(step, DecisionStep::Derived(Derived::PictureAspect { .. })));
             assert_eq!(stepped, derived, "{encoding:?}");
         }
     }
 }
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn resolve_agrees_over_split_declarations_and_a_widened_mode() {
     let (listed, mut sink) = split_declarations();
@@ -1553,6 +1647,7 @@ fn resolve_agrees_over_split_declarations_and_a_widened_mode() {
     let builder = NegotiatorBuilder::default();
     let widened = builder
         .negotiate(inputs)
+        .configs
         .into_iter()
         .find(|config| config.resolved.mode().width == 1440)
         .expect("offered");
@@ -1632,7 +1727,7 @@ impl ConfigRanker for ShallowFirst {
         trace: &mut ReasoningTrace<V>,
     ) {
         if config.facts.contains(SHALLOW) {
-            trace.steps.push(DecisionStep::PreferenceApplied {
+            trace.push(DecisionStep::PreferenceApplied {
                 preference: Preference::Custom {
                     name: "shallow first",
                 },
@@ -1641,6 +1736,7 @@ impl ConfigRanker for ShallowFirst {
     }
 }
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 #[test]
 fn a_custom_ranker_reads_a_custom_fact_through_the_negotiator() {
     let listed = [display_types::cea861::vic_to_mode(16).unwrap()];
@@ -1654,7 +1750,9 @@ fn a_custom_ranker_reads_a_custom_fact_through_the_negotiator() {
         .with_engine(DepthEngine)
         .with_resolver(DefaultResolver::new())
         .with_ranker(ShallowFirst);
-    let configs = builder.negotiate(Inputs::new(&sink, &source, &cable));
+    let configs = builder
+        .negotiate(Inputs::new(&sink, &source, &cable))
+        .configs;
 
     let eight: Vec<bool> = configs
         .iter()
@@ -1664,7 +1762,7 @@ fn a_custom_ranker_reads_a_custom_fact_through_the_negotiator() {
     assert!(count > 0 && count < eight.len(), "{eight:?}");
     assert!(eight[..count].iter().all(|&is| is), "{eight:?}");
     for (config, is_eight) in configs.iter().zip(eight) {
-        let said = config.trace.steps.iter().any(|step| {
+        let said = config.trace.iter().any(|step| {
             matches!(
                 step,
                 DecisionStep::PreferenceApplied {
@@ -1678,4 +1776,93 @@ fn a_custom_ranker_reads_a_custom_fact_through_the_negotiator() {
     }
     // The warning says itself beside what ranking reads of it.
     assert_eq!(format!("{}", DepthWarning::Shallow), "Shallow");
+}
+
+/// The most one configuration says of itself: a grouping step, a reason for each of the seven
+/// derived values, and every preference the default ranker can apply to one configuration.
+/// All of it fits without alloc.
+#[test]
+fn the_fullest_trace_fits() {
+    use crate::SignalRequest;
+    use crate::ranker::policy::{DscOrder, FrlCandidateHandling};
+    use display_types::cea861::AudioFormat;
+    use display_types::{AudioStream, PictureAspect};
+
+    let mut mode = display_types::cea861::vic_to_mode(16).unwrap();
+    // Without a clock the rates are estimates.
+    mode.pixel_clock_khz = None;
+    let listed = [mode.clone()];
+    let metadata = HdrStaticMetadata::new(HdrEotf::ST2084, 1, None, None, None);
+    let mut forum = crate::ForumFacts::new();
+    forum.max_frl_rate = display_types::cea861::HdmiForumFrl::Rate12Gbps4Lanes;
+    forum.scdc_present = true;
+    forum.dsc = Some(display_types::cea861::HdmiForumDsc::new(
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        display_types::cea861::HdmiForumFrl::Rate12Gbps4Lanes,
+        display_types::cea861::HdmiDscMaxSlices::Slices1,
+        0,
+    ));
+    forum.vrr_min_hz = Some(48);
+    let mut sink = rgb8_sink()
+        .with_hdr_static(Some(&metadata))
+        .with_colorimetry(Some(ColorimetryBlock::new(ColorimetryFlags::BT2020RGB, 0)))
+        .with_forum(Some(forum));
+    sink.modes = crate::SinkModes::listed(&listed);
+    sink.preference.preferred = Some(&listed[0]);
+    let source = SourceCapabilities::unknown();
+    let cable = CableCapabilities::unconstrained();
+    let request = SignalRequest::new()
+        .with_range(Some(SignalRange::Limited))
+        .with_pixel_repetition(Some(display_types::PixelRepetition::new(0).unwrap()))
+        .with_picture_aspect(Some(PictureAspect::R16_9))
+        .with_transfer(Eotf::Pq)
+        .with_colorimetry(SignalColorimetry::Bt2020)
+        .with_vrr(true)
+        .with_allm(true)
+        .with_audio(Some(AudioStream::new(AudioFormat::Lpcm, 8, 192_000)));
+    let inputs = Inputs::new(&sink, &source, &cable).with_request(&request);
+    let candidate = CandidateConfig::new(
+        &listed[0],
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        LinkMode::Frl {
+            rate: display_types::FrlRate::Rate12Gbps4Lanes,
+            dsc: Some(display_types::DscConfig::new()),
+        },
+    );
+    let mut config = NegotiatorBuilder::default()
+        .resolve(inputs, &candidate)
+        .expect("viable");
+
+    let mut policy = NegotiationPolicy::BEST_QUALITY;
+    policy.dsc_order = DscOrder::UncompressedFirst;
+    policy.frl_unverified = FrlCandidateHandling::Deprioritize;
+    policy.prefer_vrr = true;
+    let context = RankingContext::new(&policy, &sink, core::iter::once(&config.resolved));
+    let facts = config.warnings.facts();
+    DefaultRanker.explain(
+        &Ranked::new(&config.resolved, facts),
+        &context,
+        &mut config.trace,
+    );
+
+    let derived = config
+        .trace
+        .iter()
+        .filter(|step| matches!(step, DecisionStep::Derived(_)))
+        .count();
+    assert_eq!(derived, 7, "{:?}", config.trace);
+    assert_eq!(
+        (config.trace.len(), config.trace.dropped()),
+        (MAX_TRACE_STEPS, 0),
+        "{:?}",
+        config.trace
+    );
 }

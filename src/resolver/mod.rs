@@ -3,14 +3,7 @@
 //!
 //! A [`ConfigResolver`] turns a [`CandidateConfig`] that the constraint engine accepted into
 //! a [`ResolvedDisplayConfig`]. [`DefaultResolver`] is the built-in one, and
-#![cfg_attr(
-    any(feature = "alloc", feature = "std"),
-    doc = "[`NegotiatorBuilder::with_resolver`][crate::NegotiatorBuilder::with_resolver] puts another"
-)]
-#![cfg_attr(
-    not(any(feature = "alloc", feature = "std")),
-    doc = "`NegotiatorBuilder::with_resolver` puts another"
-)]
+//! [`NegotiatorBuilder::with_resolver`][crate::NegotiatorBuilder::with_resolver] puts another
 //! in its place.
 
 use core::marker::PhantomData;
@@ -39,14 +32,12 @@ pub use colorimetry::{Bt2020Gate, ColorimetryReason, HdrColorimetry};
 pub use derived::Derived;
 pub use range::{DviCeRange, RangeReason, RgbRange, YcbcrRange};
 pub use repetition::RepetitionReason;
+pub(crate) use repetition::allows;
 pub use transfer::{HdrAt8Bits, HdrBt2020, HdrEotfGate, HdrMetadataType1, TransferReason};
 pub use vrr::{
     VrrAboveMaximum, VrrAtMinimum, VrrBelow50Hz, VrrBelow720Lines, VrrInterlaced, VrrMargin,
     VrrMinimum, VrrNoMaximum, VrrOnTmds, VrrRangeValues, VrrReason,
 };
-// The negotiator needs `alloc`, and asks.
-#[cfg(any(feature = "alloc", feature = "std"))]
-pub(crate) use repetition::allows;
 
 /// Works out the values of a configuration that are not enumerated.
 pub trait ConfigResolver {
