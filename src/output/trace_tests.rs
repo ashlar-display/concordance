@@ -108,3 +108,78 @@ fn more_steps_than_fit_are_counted_as_dropped() {
     };
     assert_eq!((read.len(), read.dropped()), (kept, dropped));
 }
+
+/// Each variant of a step, and each of a derived value, reads back as written, with alloc
+/// and without.
+#[cfg(feature = "serde")]
+#[test]
+fn each_step_reads_back() {
+    use crate::ranker::Preference;
+    use crate::resolver::{
+        AllmReason, AspectReason, ColorimetryReason, Derived, RangeReason, RepetitionReason,
+        TransferReason, VrrReason,
+    };
+    use display_types::{
+        DtdArea, Eotf, ModeSource, PictureAspect, PixelRepetition, SignalColorimetry, SignalRange,
+        Vrr,
+    };
+
+    let derived = [
+        Derived::Range {
+            value: SignalRange::Limited,
+            reason: RangeReason::RgbRange,
+        },
+        Derived::PixelRepetition {
+            value: PixelRepetition::new(1).unwrap(),
+            reason: RepetitionReason::Lowest,
+        },
+        Derived::PictureAspect {
+            value: Some(PictureAspect::R16_9),
+            reason: AspectReason::Widescreen,
+        },
+        Derived::Transfer {
+            value: Eotf::TraditionalGammaSdr,
+            reason: TransferReason::Refused,
+        },
+        Derived::Colorimetry {
+            value: SignalColorimetry::Standard,
+            reason: ColorimetryReason::Refused,
+        },
+        Derived::Allm {
+            value: true,
+            reason: AllmReason::FollowsVrr,
+        },
+        Derived::Vrr {
+            value: Vrr::No,
+            reason: VrrReason::Refused(crate::VrrObstacle::Narrow),
+        },
+    ];
+    let source = ModeSource::Dtd {
+        block: 1,
+        area: DtdArea::Descriptors,
+        index: 2,
+    };
+    let mut steps = alloc::vec![
+        grouped(3),
+        DecisionStep::DeclarationLeftOut {
+            source: Some(source),
+            violations: Some(Violations::new(TaggedViolation {
+                rule: "bit_depth",
+                violation: Violation::BitDepthUnsupported,
+            })),
+        },
+        DecisionStep::PreferenceApplied {
+            preference: Preference::Progressive,
+        },
+    ];
+    steps.extend(derived.map(DecisionStep::Derived));
+
+    let mut trace: ReasoningTrace = ReasoningTrace::new();
+    for step in steps {
+        trace.push(step);
+    }
+    assert_eq!(trace.dropped(), 0);
+    let json = serde_json::to_string(&trace).unwrap();
+    let read: ReasoningTrace = serde_json::from_str(&json).unwrap();
+    assert_eq!(alloc::format!("{read:?}"), alloc::format!("{trace:?}"));
+}

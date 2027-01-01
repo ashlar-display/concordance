@@ -147,13 +147,42 @@ fn tagged_violation_display_includes_rule_and_message() {
     );
 }
 
+/// The rule's name read back from a violation tagged `name`.
+#[cfg(feature = "serde")]
+fn read_back(name: &str) -> &'static str {
+    let json = serde_json::json!({ "rule": name, "violation": "ColorEncodingUnsupported" });
+    let read: TaggedViolation<Violation> = serde_json::from_value(json).unwrap();
+    assert!(matches!(
+        read.violation,
+        Violation::ColorEncodingUnsupported
+    ));
+    read.rule
+}
+
+/// Every rule the default engine runs, so that a new one cannot be left out.
 #[cfg(feature = "serde")]
 #[test]
-fn tagged_violation_rule_deserializes_as_empty_string() {
-    let json = r#"{"rule":"original","violation":"ColorEncodingUnsupported"}"#;
-    let de: TaggedViolation<Violation> = serde_json::from_str(json).unwrap();
-    assert_eq!(de.rule, "");
-    assert!(matches!(de.violation, Violation::ColorEncodingUnsupported));
+fn a_built_in_rule_name_reads_back() {
+    for rule in crate::engine::checks::DEFAULT_CHECKS {
+        assert_eq!(read_back(rule.display_name()), rule.display_name());
+    }
+    assert_eq!(read_back("tmds_clock_ceiling"), "tmds_clock_ceiling");
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn another_rule_name_reads_back_as_unknown() {
+    for name in ["my_rule", "", "dsc ", "DSC", "layered"] {
+        assert_eq!(read_back(name), "unknown", "{name:?}");
+    }
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn a_rule_name_that_is_no_text_is_refused() {
+    let json = serde_json::json!({ "rule": 7, "violation": "ColorEncodingUnsupported" });
+    let error = serde_json::from_value::<TaggedViolation<Violation>>(json).unwrap_err();
+    assert!(format!("{error}").contains("a rule name"), "{error}");
 }
 
 /// Deserializing needs no `'static` input: a configuration or a rejection read from a

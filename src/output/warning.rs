@@ -318,18 +318,16 @@ type RuleName = &'static str;
 /// Access the rule name via the `rule` field and the violation via `violation`.
 ///
 /// **Serde round-trip note:** the `rule` field serializes to its string value. On
-/// deserialization it is set to `""` — `&'static str` cannot be recovered from runtime
-/// data without leaking memory. The `violation` field round-trips faithfully.
+/// deserialization it is the built-in rule's own name where the text is one, and
+/// `"unknown"` otherwise, as for the name of a rule of the caller's own: a `&'static str`
+/// cannot be made from data. The `violation` field round-trips faithfully.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]
 pub struct TaggedViolation<V = Violation> {
     /// The [`display_name`][crate::engine::rule::ConstraintRule::display_name] of the
     /// rule that produced this violation.
-    #[cfg_attr(
-        feature = "serde",
-        serde(deserialize_with = "serde_de_ignore_rule_name")
-    )]
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "deserialize_rule_name"))]
     pub rule: RuleName,
 
     /// The violation that was emitted.
@@ -342,15 +340,29 @@ impl<V: core::fmt::Display> core::fmt::Display for TaggedViolation<V> {
     }
 }
 
+/// Reads a rule's name back: the [`display_name`][crate::engine::ConstraintRule::display_name]
+/// of the built-in rule that has the text, else `"unknown"`.
 #[cfg(feature = "serde")]
-fn serde_de_ignore_rule_name<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> Result<&'static str, D::Error> {
-    use serde::Deserialize as _;
-    // &'static str cannot be recovered from deserialized data without leaking.
-    // Consume and discard the string; the violation field is preserved faithfully.
-    serde::de::IgnoredAny::deserialize(d)?;
-    Ok("")
+fn deserialize_rule_name<'de, D: serde::Deserializer<'de>>(d: D) -> Result<RuleName, D::Error> {
+    struct Name;
+
+    impl serde::de::Visitor<'_> for Name {
+        type Value = RuleName;
+
+        fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            f.write_str("a rule name")
+        }
+
+        fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<RuleName, E> {
+            Ok(crate::engine::checks::DEFAULT_CHECKS
+                .iter()
+                .map(|rule| rule.display_name())
+                .find(|name| *name == text)
+                .unwrap_or("unknown"))
+        }
+    }
+
+    d.deserialize_str(Name)
 }
 
 /// Non-fatal warning attached to an accepted configuration.
