@@ -143,6 +143,6 @@ impl<V> Tally<V> {
     }
 }
 
-#[cfg(all(test, any(feature = "alloc", feature = "std")))]
+#[cfg(test)]
 #[path = "summary_tests.rs"]
 mod tests;

@@ -17,7 +17,6 @@ use display_types::{ColorFormat, Eotf, LinkMode, ResolvedDisplayConfig, VideoMod
 use crate::diagnostic::ConfigWarning;
 use crate::diagnostic::RankFacts;
 use crate::frl::bits_per_pixel;
-#[cfg(any(feature = "alloc", feature = "std", test))]
 use crate::output::config::NegotiatedConfig;
 use crate::output::trace::{DecisionStep, ReasoningTrace};
 use crate::ranker::policy::{
@@ -25,8 +24,9 @@ use crate::ranker::policy::{
 };
 use crate::types::SinkCapabilities;
 
-use native::{NativeFold, pixel_area, size};
+pub(crate) use native::NativeFold;
 pub use native::{NativeFrom, NativeSizeFound};
+use native::{pixel_area, size};
 pub use policy::NegotiationPolicy as Policy;
 pub use preference::Preference;
 
@@ -185,6 +185,11 @@ const SDR_DEPTH_FLOOR: u8 = 8;
 #[derive(Debug, Default)]
 pub struct DefaultRanker;
 
+/// `config` as a ranker sees it.
+pub(crate) fn ranked<W, V>(config: &NegotiatedConfig<W, V>) -> Ranked<'_> {
+    Ranked::new(&config.resolved, config.warnings.facts())
+}
+
 /// `configs` in `ranker`'s order, each with what it says it applied.
 #[cfg(any(feature = "alloc", feature = "std", test))]
 pub(crate) fn order<R: ConfigRanker, W: ConfigWarning, V>(
@@ -194,29 +199,18 @@ pub(crate) fn order<R: ConfigRanker, W: ConfigWarning, V>(
     sink: &SinkCapabilities<'_>,
 ) -> Vec<NegotiatedConfig<W, V>> {
     let context = RankingContext::new(policy, sink, configs.iter().map(|c| &c.resolved));
-    let mut configs: Vec<_> = configs
-        .into_iter()
-        .map(|config| (config.warnings.facts(), config))
-        .collect();
+    let mut configs = configs;
     // Stable, so that equal ones stay in the order of enumeration.
-    configs.sort_by(|(a_facts, a), (b_facts, b)| {
-        ranker.compare(
-            &Ranked::new(&a.resolved, *a_facts),
-            &Ranked::new(&b.resolved, *b_facts),
+    configs.sort_by(|a, b| ranker.compare(&ranked(a), &ranked(b), &context));
+    for config in &mut configs {
+        let facts = config.warnings.facts();
+        ranker.explain(
+            &Ranked::new(&config.resolved, facts),
             &context,
-        )
-    });
+            &mut config.trace,
+        );
+    }
     configs
-        .into_iter()
-        .map(|(facts, mut config)| {
-            ranker.explain(
-                &Ranked::new(&config.resolved, facts),
-                &context,
-                &mut config.trace,
-            );
-            config
-        })
-        .collect()
 }
 
 /// Returns a quality rank for a color encoding format (higher = better fidelity).

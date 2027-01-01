@@ -5,12 +5,10 @@ use alloc::vec;
 #[cfg(any(feature = "alloc", feature = "std"))]
 use alloc::vec::Vec;
 
-#[cfg(any(feature = "alloc", feature = "std"))]
 use core::ops::ControlFlow;
 
 use display_types::VideoMode;
 
-#[cfg(any(feature = "alloc", feature = "std"))]
 use crate::checked_mode::Driven;
 use crate::checked_mode::for_one_mode;
 use crate::diagnostic::ConfigWarning;
@@ -25,9 +23,7 @@ use crate::output::rejection::RejectedConfig;
 use crate::output::sources::PermittingSources;
 use crate::output::trace::{DecisionStep, ReasoningTrace};
 use crate::output::warning::TaggedViolation;
-#[cfg(any(feature = "alloc", feature = "std"))]
 use crate::output::warning::Warning;
-#[cfg(any(feature = "alloc", feature = "std"))]
 use crate::types::slot::VicPair;
 
 /// Return type of [`NegotiatorBuilder::negotiate_with_log`].
@@ -37,22 +33,18 @@ pub type NegotiationLog<W, V> = (Negotiation<W, V>, Vec<RejectedConfig<V>>);
 use crate::ranker::order;
 use crate::ranker::policy::NegotiationPolicy;
 use crate::ranker::{ConfigRanker, DefaultRanker};
-#[cfg(any(feature = "alloc", feature = "std"))]
 use crate::resolver::allows;
 use crate::resolver::{ConfigResolver, DefaultResolver, Derived, Recorder};
 #[cfg(any(feature = "alloc", feature = "std"))]
-use crate::types::SignalRequest;
-use crate::types::{CandidateConfig, Declarations, Inputs};
-#[cfg(any(feature = "alloc", feature = "std"))]
-use crate::types::{ModeSlot, SinkCapabilities};
+use crate::types::SinkCapabilities;
+use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SignalRequest};
 
-#[cfg(any(feature = "alloc", feature = "std"))]
+mod ranked;
 mod tally;
 #[cfg(any(feature = "alloc", feature = "std"))]
 use tally::Tally;
 
 /// An accepted candidate's warnings, and the request its resolver reads.
-#[cfg(any(feature = "alloc", feature = "std"))]
 type Judged<W, V> = Result<(Warnings<W>, SignalRequest), Violations<V>>;
 
 /// Wires the four pipeline components together and drives the negotiation run.
@@ -279,7 +271,6 @@ where
         })
     }
 
-    #[cfg(any(feature = "alloc", feature = "std"))]
     /// Calls `visit` with each candidate of `inputs`, prepared as it is checked, and its
     /// place in the enumeration, until `visit` says to stop. `slots` are those the enumerator
     /// filled for the sink's list.
@@ -313,7 +304,6 @@ where
 
     /// The engine's verdict on `config`, a prepared candidate, with the request its resolver
     /// reads.
-    #[cfg(any(feature = "alloc", feature = "std"))]
     fn judge(
         &self,
         inputs: Inputs<'_>,
@@ -472,13 +462,11 @@ where
             match self.judge(inputs, config) {
                 Ok((warnings, request)) => {
                     tally.accept(config.mode, &one_mode);
-                    let negotiated =
-                        self.complete(inputs, inputs.with_request(&request), config, warnings);
+                    let negotiated = self.finish(inputs, config, (warnings, request));
 
                     // O(n²) dedup — candidate lists are small enough that this is
                     // acceptable.
-                    let is_dup = accepted.iter().any(|c| c.resolved == negotiated.resolved);
-                    if !is_dup {
+                    if !accepted.iter().any(|held| ranked::same(held, &negotiated)) {
                         accepted.push(negotiated);
                     }
                 }

@@ -1,7 +1,9 @@
 //! The [`Summary`] of a negotiation: the counts and what became of the preferred mode.
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 use core::cmp::Ordering;
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 use alloc::vec::Vec;
 
 use display_types::cea861::{HdmiDscMaxSlices, HdmiForumDsc, HdmiForumFrl, vic_to_mode};
@@ -10,20 +12,28 @@ use display_types::{
     MatchKind, OrderKind, PictureAspect, VideoMode,
 };
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 use crate::ReasoningTrace;
 use crate::builder::NegotiatorBuilder;
 use crate::engine::checks::Ycbcr422Depth;
 use crate::engine::{CheckResult, ConstraintEngine, Violations, Warnings};
-use crate::enumerator::{CandidateEnumerator, DefaultEnumerator, EnumeratorIter, SliceEnumerator};
+#[cfg(any(feature = "alloc", feature = "std"))]
+use crate::enumerator::EnumeratorIter;
+use crate::enumerator::{CandidateEnumerator, DefaultEnumerator, SliceEnumerator};
 use crate::output::summary::{PreferredMode, Summary};
 use crate::output::warning::Warning;
+use crate::ranker::ConfigRanker;
+#[cfg(any(feature = "alloc", feature = "std"))]
 use crate::ranker::DefaultRanker;
-use crate::ranker::{ConfigRanker, Ranked, RankingContext};
+#[cfg(any(feature = "alloc", feature = "std"))]
+use crate::ranker::{Ranked, RankingContext};
+#[cfg(any(feature = "alloc", feature = "std"))]
+use crate::types::SlotsTooSmall;
 use crate::types::sink::hdmi_sink;
 use crate::types::source::tmds_only_source;
 use crate::types::{
     CableCapabilities, CandidateConfig, Inputs, ModeSlot, RuleOptions, SinkCapabilities, SinkModes,
-    SlotsTooSmall, SourceCapabilities,
+    SourceCapabilities,
 };
 
 /// What [`Refuse`] says of the candidate it refuses.
@@ -70,10 +80,12 @@ impl ConstraintEngine for Accept {
     }
 }
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 /// The default enumerator with each mode's candidates the other way round.
 #[derive(Default)]
 struct Backwards(DefaultEnumerator);
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 impl CandidateEnumerator for Backwards {
     type Iter<'a> = alloc::vec::IntoIter<CandidateConfig<'a>>;
 
@@ -88,9 +100,11 @@ impl CandidateEnumerator for Backwards {
     }
 }
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 /// The default order the other way round.
 struct Reversed;
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 impl ConfigRanker for Reversed {
     fn compare(&self, a: &Ranked<'_>, b: &Ranked<'_>, context: &RankingContext<'_>) -> Ordering {
         DefaultRanker.compare(b, a, context)
@@ -113,6 +127,7 @@ fn sink(listed: &[VideoMode]) -> SinkCapabilities<'_> {
     sink
 }
 
+/// The summary of `inputs`, which `negotiate` gives too.
 fn summary<E, En, R>(
     builder: &NegotiatorBuilder<E, En, R>,
     inputs: Inputs<'_>,
@@ -122,7 +137,14 @@ where
     En: CandidateEnumerator + Sync,
     R: ConfigRanker,
 {
-    builder.negotiate(inputs).summary
+    let mut slots = [ModeSlot::EMPTY; 4];
+    let summary = builder.rank_into(inputs, &mut slots, &mut []).unwrap();
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    assert_eq!(
+        alloc::format!("{:?}", builder.negotiate(inputs).summary),
+        alloc::format!("{summary:?}")
+    );
+    summary
 }
 
 /// The candidate that stands for the preferred mode where every one is refused.
@@ -130,14 +152,17 @@ fn least(sink: &SinkCapabilities<'_>, source: &SourceCapabilities, rules: &RuleO
     let cable = CableCapabilities::unconstrained();
     let inputs = Inputs::new(sink, source, &cable).with_rules(rules);
     let forwards = summary(&NegotiatorBuilder::default().with_engine(Refuse), inputs);
-    let backwards = summary(
-        &NegotiatorBuilder::default()
-            .with_engine(Refuse)
-            .with_ranker(Reversed)
-            .with_enumerator(Backwards::default()),
-        inputs,
-    );
-    assert_eq!(forwards, backwards);
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    {
+        let backwards = summary(
+            &NegotiatorBuilder::default()
+                .with_engine(Refuse)
+                .with_ranker(Reversed)
+                .with_enumerator(Backwards::default()),
+            inputs,
+        );
+        assert_eq!(forwards, backwards);
+    }
     assert_eq!(forwards.accepted, 0);
     match forwards.preferred {
         PreferredMode::Rejected { violation } => violation,
@@ -363,7 +388,7 @@ fn of_equal_candidates_the_first_enumerated_stands() {
     assert_eq!(violation.aspect, Some(PictureAspect::R16_9));
 }
 
-#[cfg(feature = "serde")]
+#[cfg(all(feature = "serde", any(feature = "alloc", feature = "std")))]
 #[test]
 fn a_negotiation_reads_back() {
     use crate::{Negotiation, TaggedViolation, Violation};

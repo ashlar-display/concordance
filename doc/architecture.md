@@ -455,6 +455,21 @@ pixel repetition is carried, with a warning, also where the mode's VIC does not 
 Both calls take a mode as the sink or the caller lists it, not the mode of a resolved
 configuration. Both are in every build.
 
+#### The order without storage
+
+`negotiate` returns a list, which needs `alloc`. `rank_into` gives the same configurations,
+warnings, sources, traces and order from the caller's slots and output slice, in every build:
+
+```text
+pub fn rank_into(&self, inputs: Inputs<'_>, slots: &mut [ModeSlot],
+                 out: &mut [Option<NegotiatedConfig>]) -> Result<Summary, SlotsTooSmall>;
+```
+
+`out` is cleared and then holds the first of the order, as many as fit; the
+[`Summary`](#summary) is of all the candidates, and an empty `out` gives it alone. The
+candidates are walked twice, once for the counts and the native size the ranker reads, and
+once to fill `out`; once where `out` is empty.
+
 #### Constructing a `VideoMode` on firmware targets
 
 `is_config_viable` requires a `CandidateConfig` holding a `&VideoMode`. Firmware that does
@@ -734,8 +749,9 @@ pre-filters based on perceived usefulness. No candidate is dropped at enumeratio
 rejection happens only in the constraint engine.
 
 The default enumerator groups a sink's declarations of one mode into one candidate, which
-carries them all. Accepted configurations that resolve to the same values are
-deduplicated by the pipeline before ranking.
+carries them all. Two accepted candidates are one configuration where what is driven
+(`resolved`) and what ranking knows of their warnings (`Warnings::facts`) are equal, and the
+first enumerated stands.
 
 Custom enumerators can restrict or expand the candidate set (e.g. to limit enumeration to a
 specific resolution list on embedded targets) without altering constraint or ranking logic.
@@ -1215,8 +1231,8 @@ the previous optimistic behavior.
 - **Tiered resource model** — three audiences are explicitly supported, each with its own
   build profile:
   - `no_std`, no alloc — grouping into the caller's slots, enumeration, `is_config_viable`,
-    and `NegotiatorBuilder`'s `check` and `resolve` borrow all inputs and use no heap. A
-    configuration holds its lists in arrays. Targets firmware and embedded consumers.
+    and `NegotiatorBuilder`'s `check`, `resolve` and `rank_into` borrow all inputs and use no
+    heap. A configuration holds its lists in arrays. Targets firmware and embedded consumers.
   - `no_std + alloc` — the calls that return a list, `negotiate` and `negotiate_with_log`,
     require allocation; inputs are still borrowed throughout.
   - `std` — full feature set; additive on top of `alloc`.

@@ -24,7 +24,9 @@
 //! be driven, and [`resolve`] also completes it.
 //!
 //! Without `alloc`, [`is_config_viable`], [`NegotiatorBuilder`] with its
-//! [`check`][NegotiatorBuilder::check] and [`resolve`][NegotiatorBuilder::resolve], the
+//! [`check`][NegotiatorBuilder::check], [`resolve`][NegotiatorBuilder::resolve] and
+//! [`rank_into`][NegotiatorBuilder::rank_into], which writes the best configurations into the
+//! caller's slice, the
 //! resolver ([`ConfigResolver`]), the ranker ([`ConfigRanker`][ranker::ConfigRanker]) and the
 //! enumerators ([`DefaultEnumerator`][enumerator::DefaultEnumerator], which works on the
 //! caller's [`ModeSlot`]s, and [`SliceEnumerator`][enumerator::SliceEnumerator]) are

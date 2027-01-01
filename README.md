@@ -307,7 +307,8 @@ provided for callers without cable information.
 
 **`no_std` at all resource levels.** Three build tiers are explicitly supported:
 - Bare `no_std` (no allocator): grouping, enumeration, `is_config_viable`, and the
-  negotiator's `check` and `resolve` borrow all inputs and the caller's slots, no heap use.
+  negotiator's `check`, `resolve` and `rank_into` borrow all inputs and the caller's slots,
+  no heap use. `rank_into` writes the best configurations into a slice of the caller's.
 - `no_std + alloc`: the calls that return a list, `negotiate` and `negotiate_with_log`.
 - `std`: full feature set, additive on top of `alloc`.
 
@@ -325,8 +326,8 @@ are written as their entries with the number dropped, in every build.
 | `alloc` | no      | The calls that return a list, `negotiate` among them     |
 | `serde` | no      | `Serialize`/`Deserialize` on the data types (see above)  |
 
-Without `alloc` or `std`, `is_config_viable`, `resolve`, `NegotiatorBuilder`'s `check` and
-`resolve`, the enumerators (`CandidateEnumerator`, `DefaultEnumerator`, `SliceEnumerator`)
+Without `alloc` or `std`, `is_config_viable`, `resolve`, `NegotiatorBuilder`'s `check`,
+`resolve` and `rank_into`, the enumerators (`CandidateEnumerator`, `DefaultEnumerator`, `SliceEnumerator`)
 and the ranker are available. The input structs, `CandidateConfig` and `NegotiatedConfig`
 are available at all tiers.
 

@@ -32,14 +32,12 @@ pub use colorimetry::{Bt2020Gate, ColorimetryReason, HdrColorimetry};
 pub use derived::Derived;
 pub use range::{DviCeRange, RangeReason, RgbRange, YcbcrRange};
 pub use repetition::RepetitionReason;
+pub(crate) use repetition::allows;
 pub use transfer::{HdrAt8Bits, HdrBt2020, HdrEotfGate, HdrMetadataType1, TransferReason};
 pub use vrr::{
     VrrAboveMaximum, VrrAtMinimum, VrrBelow50Hz, VrrBelow720Lines, VrrInterlaced, VrrMargin,
     VrrMinimum, VrrNoMaximum, VrrOnTmds, VrrRangeValues, VrrReason,
 };
-// The negotiation asks.
-#[cfg(any(feature = "alloc", feature = "std"))]
-pub(crate) use repetition::allows;
 
 /// Works out the values of a configuration that are not enumerated.
 pub trait ConfigResolver {

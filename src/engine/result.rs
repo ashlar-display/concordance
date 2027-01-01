@@ -131,9 +131,12 @@ impl<V> Violations<V> {
 
     /// The first violation, by value.
     // The negotiation's summary takes it.
-    #[cfg(any(feature = "alloc", feature = "std"))]
+    #[cfg_attr(not(any(feature = "alloc", feature = "std")), allow(unused_mut))]
     pub(crate) fn into_first(mut self) -> V {
-        self.items.swap_remove(0)
+        #[cfg(any(feature = "alloc", feature = "std"))]
+        return self.items.swap_remove(0);
+        #[cfg(not(any(feature = "alloc", feature = "std")))]
+        self.first
     }
 
     /// The stored violations, in the order they were found.
