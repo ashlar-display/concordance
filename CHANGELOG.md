@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **`Warnings` keeps what ranking knows of its warnings**, as `Warnings::facts()`, also of those
+  that do not fit without alloc, so that an overflow never changes the order. `Warnings::push`
+  asks for a `ConfigWarning` for that: give a warning type of your own the impl below.
 - **High refresh and power saving weigh color as the desktop order does**, under
   `FidelityOrder::Desktop`. `BEST_PERFORMANCE` takes the fuller color before the deeper one,
   once the depth is at its floor: RGB at 10 bits before 4:2:2 at 12. `POWER_SAVING` takes, at

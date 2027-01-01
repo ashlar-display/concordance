@@ -18,6 +18,7 @@ use alloc::vec::Vec;
 
 #[cfg(not(any(feature = "alloc", feature = "std")))]
 use super::MAX_WARNINGS;
+use crate::diagnostic::{ConfigWarning, RankFacts};
 
 /// Warnings for a candidate the engine accepted.
 #[derive(Debug, Clone, PartialEq)]
@@ -29,6 +30,7 @@ pub struct Warnings<W> {
     #[cfg(not(any(feature = "alloc", feature = "std")))]
     len: usize,
     dropped: u16,
+    facts: RankFacts,
 }
 
 impl<W> Default for Warnings<W> {
@@ -48,27 +50,7 @@ impl<W> Warnings<W> {
             #[cfg(not(any(feature = "alloc", feature = "std")))]
             len: 0,
             dropped: 0,
-        }
-    }
-
-    #[cfg_attr(
-        any(feature = "alloc", feature = "std"),
-        doc = " Adds a warning. Without alloc, a warning beyond [`MAX_WARNINGS`][super::MAX_WARNINGS] is not stored but"
-    )]
-    #[cfg_attr(
-        not(any(feature = "alloc", feature = "std")),
-        doc = " Adds a warning. Without alloc, a warning beyond [`MAX_WARNINGS`] is not stored but"
-    )]
-    /// counted in [`dropped`][Self::dropped].
-    pub fn push(&mut self, w: W) {
-        #[cfg(any(feature = "alloc", feature = "std"))]
-        self.items.push(w);
-        #[cfg(not(any(feature = "alloc", feature = "std")))]
-        if self.len < MAX_WARNINGS {
-            self.items[self.len] = Some(w);
-            self.len += 1;
-        } else {
-            self.dropped = self.dropped.saturating_add(1);
+            facts: RankFacts::empty(),
         }
     }
 
@@ -99,10 +81,39 @@ impl<W> Warnings<W> {
         self.dropped
     }
 
+    /// What ranking knows of every warning pushed, the ones that did not fit included.
+    pub fn facts(&self) -> RankFacts {
+        self.facts
+    }
+
     /// The warnings as a `Vec`.
     #[cfg(any(feature = "alloc", feature = "std"))]
     pub fn into_vec(self) -> Vec<W> {
         self.items
+    }
+}
+
+impl<W: ConfigWarning> Warnings<W> {
+    #[cfg_attr(
+        any(feature = "alloc", feature = "std"),
+        doc = " Adds a warning. Without alloc, a warning beyond [`MAX_WARNINGS`][super::MAX_WARNINGS] is not stored but"
+    )]
+    #[cfg_attr(
+        not(any(feature = "alloc", feature = "std")),
+        doc = " Adds a warning. Without alloc, a warning beyond [`MAX_WARNINGS`] is not stored but"
+    )]
+    /// counted in [`dropped`][Self::dropped].
+    pub fn push(&mut self, w: W) {
+        self.facts |= w.facts();
+        #[cfg(any(feature = "alloc", feature = "std"))]
+        self.items.push(w);
+        #[cfg(not(any(feature = "alloc", feature = "std")))]
+        if self.len < MAX_WARNINGS {
+            self.items[self.len] = Some(w);
+            self.len += 1;
+        } else {
+            self.dropped = self.dropped.saturating_add(1);
+        }
     }
 }
 
