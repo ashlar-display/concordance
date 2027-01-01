@@ -23,10 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Summary` has the number of candidates accepted and rejected, and in `preferred`
   (`PreferredMode`) what became of the sink's preferred mode: not declared, accepted, not
   offered, or rejected, with a violation of its least demanding candidate.
-- **`NegotiatorBuilder`, `resolve` and `ConfigRanker::explain` are in every build.** A ranker
-  of your own implements `explain` without alloc too, and records with `trace.push`.
-- **`NegotiatedConfig` is the same type in every build**, and its lists have private storage,
-  so that it can be held without alloc:
+- **The lists of a `NegotiatedConfig` and of its trace have private storage**, so that a
+  configuration can be held without alloc:
 
   | Before | Now |
   |---|---|
@@ -45,9 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each their entries with a `dropped` count (`{"sources": [..], "dropped": 0}`), the warnings
   also with their facts, and the violations of a left-out declaration are written with
   `dropped` and `complete`. `Warnings` and `Violations` serialize, which they did not.
-- **`Warnings` keeps what ranking knows of its warnings**, as `Warnings::facts()`, also of those
-  that do not fit without alloc, so that an overflow never changes the order. `Warnings::push`
-  asks for a `ConfigWarning` for that: give a warning type of your own the impl below.
+- **`Warnings::push` asks for a `ConfigWarning`** (below), since `Warnings` keeps what ranking
+  knows of every warning pushed, as `Warnings::facts()`, also of those that do not fit without
+  alloc, so that an overflow never changes the order.
 - **High refresh and power saving weigh color as the desktop order does**, under
   `FidelityOrder::Desktop`. `BEST_PERFORMANCE` takes the fuller color before the deeper one,
   once the depth is at its floor: RGB at 10 bits before 4:2:2 at 12. `POWER_SAVING` takes, at
@@ -83,6 +81,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
                 trace: &mut ReasoningTrace<V>);
   ```
 
+  A ranker is used without alloc too: `explain` records with `trace.push`, and a ranker that
+  needs an allocator serves only builds that have one.
   `compare` is a total preorder, `Less` first; equal configurations stay in the order of
   enumeration. A ranker that wrapped `DefaultRanker` forwards both and reorders in `compare`.
   A caller that called `rank` makes a `RankingContext::new(&policy, &sink, accepted)` and sorts
@@ -462,6 +462,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `NegotiatorBuilder`, `NegotiatedConfig`, `ReasoningTrace`, `ConfigRanker` and
+  `DefaultRanker` are in builds without alloc too; 0.6.0 had them with alloc only.
 - `NegotiatorBuilder::rank_into`, in every build: writes the first configurations of the order
   into a slice of the caller's, and returns the `Summary`. With an empty slice it gives the
   summary alone. It takes the slots for the sink's mode list.
@@ -523,7 +525,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   DisplayID timings marked preferred.
 - `ranker::Ranked`, `RankingContext`, `NativeSizeFound`, `NativeFrom` and `Preference`. A
   caller with a list of its own, built with `resolve`, orders it with these and
-  `ConfigRanker::compare`; `compare` and `RankingContext::new` need no `alloc`.
+  `ConfigRanker::compare`.
 - `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
   `fidelity_order` (`FidelityOrder`).
 - `Inputs` and `RuleOptions` (both above). `RuleOptions` has these settings that 0.6.0 had
