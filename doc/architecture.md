@@ -18,7 +18,8 @@ Concordance covers:
 - enumeration of all candidate configurations from the intersection of sink, source, and cable
   capabilities,
 - ranking of accepted candidates according to a configurable policy,
-- a `no_std`-compatible single-config probe (`is_config_viable`) for firmware and embedded targets,
+- for firmware and embedded targets, which have no allocator: a single-config probe
+  (`is_config_viable`) and the ranked order in the caller's storage (`rank_into`, `best_after`),
 - structured diagnostics: violations for rejected configurations; warnings for accepted
   configurations with caveats.
 
@@ -1201,7 +1202,7 @@ rather than refusing to negotiate. Callers decide how strict to be.
 |----------------------|-------------------------------------------------------|
 | Compositor           | First valid entry from the ranked list; sane defaults |
 | Driver / KMS bridge  | Full ranked list with reasoning trace; deterministic  |
-| Firmware / embedded  | `is_config_viable` — no allocation, no iteration      |
+| Firmware / embedded  | `is_config_viable`, `rank_into`, `best_after`; no allocation |
 | Test / validation    | Full enumeration including edge cases                 |
 | End-user config tool | Named presets wrapping the ranked iterator            |
 
