@@ -19,7 +19,8 @@ Concordance covers:
   capabilities,
 - ranking of accepted candidates according to a configurable policy,
 - for firmware and embedded targets, which have no allocator: a single-config probe
-  (`is_config_viable`) and the ranked order in the caller's storage (`rank_into`, `best_after`),
+  (`is_config_viable`) and the ranked order in the caller's storage (`rank_into`,
+  `best_after`),
 - structured diagnostics: violations for rejected configurations; warnings for accepted
   configurations with caveats.
 
@@ -431,8 +432,9 @@ pub fn is_config_viable(
 ) -> CheckResult<Warning, TaggedViolation<Violation>>  // Warnings or Violations, same type in every build
 ```
 
-The ranked iterator is built on top of this primitive. Firmware and embedded consumers that
-cannot afford allocation or iteration use this function directly.
+It runs the default engine on one configuration, as the negotiator runs its engine on each
+candidate. Firmware and embedded consumers with one configuration to judge use it; for the
+order of all of them without an allocator, see [below](#the-order-without-storage).
 
 #### One configuration
 
@@ -809,9 +811,10 @@ reads once, without storage, for the native size. `negotiate` does this and sort
 with a list of its own, built with `resolve`, does the same before it compares any two.
 `compare` and `RankingContext::new` need no `alloc`.
 
-Named policy presets (`BestQuality`, `BestPerformance`, `PowerSaving`) are a thin layer on
-top of the same ranked iterator. Custom `NegotiationPolicy` implementations can encode
-platform-specific priorities (e.g. always prefer a specific refresh rate, or penalize DSC).
+Named policy presets (`BestQuality`, `BestPerformance`, `PowerSaving`) are values of
+`NegotiationPolicy`, which every ranked call reads. Custom `NegotiationPolicy` implementations
+can encode platform-specific priorities (e.g. always prefer a specific refresh rate, or
+penalize DSC).
 
 #### Default ranking algorithm
 
@@ -1210,11 +1213,11 @@ rather than refusing to negotiate. Callers decide how strict to be.
 
 | Consumer             | What they want                                        |
 |----------------------|-------------------------------------------------------|
-| Compositor           | First valid entry from the ranked list; sane defaults |
+| Compositor           | First entry of `negotiate`'s `configs`; sane defaults |
 | Driver / KMS bridge  | Full ranked list with reasoning trace; deterministic  |
 | Firmware / embedded  | `is_config_viable`, `rank_into`, `best_after`; no allocation |
 | Test / validation    | Full enumeration including edge cases                 |
-| End-user config tool | Named presets wrapping the ranked iterator            |
+| End-user config tool | Named policy presets                                  |
 
 ## Cable Consideration
 
@@ -1238,7 +1241,7 @@ the previous optimistic behavior.
 
 ## Design Principles
 
-- **Ranked iterator, not a verdict** — there is no single right answer. The library
+- **A ranked order, not a verdict** — there is no single right answer. The library
   enumerates all valid configurations in a defined, documented priority order and lets the
   caller pick. No mode is silently discarded — `negotiate_with_log` returns every rejected
   candidate with its violations.
@@ -1259,10 +1262,12 @@ the previous optimistic behavior.
 - **Tiered resource model** — three audiences are explicitly supported, each with its own
   build profile:
   - `no_std`, no alloc — grouping into the caller's slots, enumeration, `is_config_viable`,
-    and `NegotiatorBuilder`'s `check`, `resolve`, `rank_into` and `best_after` borrow all inputs and use no
-    heap. A configuration holds its lists in arrays. Targets firmware and embedded consumers.
-  - `no_std + alloc` — the calls that return a list, `negotiate` and `negotiate_with_log`,
-    require allocation; inputs are still borrowed throughout.
+    and `NegotiatorBuilder`'s `check`, `resolve`, `rank_into` and `best_after` borrow all
+    inputs and use no heap. A configuration holds its lists in arrays. Targets firmware and
+    embedded consumers.
+  - `no_std + alloc` — adds the calls that return a list, `negotiate` and
+    `negotiate_with_log`, `SinkCapabilities::from_display` and the owned form of a sink;
+    negotiation still borrows its inputs.
   - `std` — full feature set; additive on top of `alloc`.
   Borrowing is the default throughout the API. Owned types appear only where the output
   genuinely needs to outlive its inputs.

@@ -12,15 +12,19 @@
 //! # Feature flags
 //!
 //! - **`std`** *(default)* — enables `std`-dependent types; implies `alloc`.
-//! - **`alloc`** — enables the calls that return a list:
-//!   `NegotiatorBuilder::negotiate` and `negotiate_with_log`.
+//! - **`alloc`** — adds what needs an allocator:
+//!   `NegotiatorBuilder::negotiate` and `negotiate_with_log`, with `Negotiation`,
+//!   `NegotiationLog` and `RejectedConfig`; `SinkCapabilities::from_display`, with
+//!   `SinkConversion`, `SinkBuildWarning`, `ColorDepthSource` and `YcbcrFlagsRevision`; the
+//!   owned forms of a sink, `OwnedSinkCapabilities` and `OwnedSinkPreference`; and
+//!   `Warnings::into_vec` and `Violations::into_vec`.
 //! - **`serde`** — the data that owns its values (capabilities, settings, policy and
 //!   results) derives `Serialize` and `Deserialize`. A value that only borrows is not
 //!   deserialized, and the components are not serialized. The lists of a configuration,
 //!   [`Warnings`], [`ReasoningTrace`] and [`PermittingSources`], and [`Violations`] are
 //!   written as their entries with the number dropped, in every build.
 //!
-//! For one configuration, rather than the ranked list: [`is_config_viable`] says whether it can
+//! For one configuration, rather than the ranked order: [`is_config_viable`] says whether it can
 //! be driven, and [`resolve`] also completes it.
 //!
 //! Without `alloc`, [`is_config_viable`], [`NegotiatorBuilder`] with its

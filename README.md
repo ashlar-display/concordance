@@ -255,7 +255,7 @@ let configs = NegotiatorBuilder::default()
 
 ## Why concordance
 
-**Ranked iterator, not a verdict.** There is no single right answer. The library enumerates
+**A ranked order, not a verdict.** There is no single right answer. The library enumerates
 all valid configurations in a defined, documented priority order and lets the caller pick.
 No mode is silently discarded — `negotiate_with_log` returns every rejected candidate with
 its violations.
@@ -310,7 +310,7 @@ provided for callers without cable information.
   negotiator's `check`, `resolve`, `rank_into` and `best_after` borrow all inputs and the
   caller's slots, no heap use. `rank_into` writes the best configurations into a slice of the
   caller's, and `best_after` steps down the order one configuration at a time.
-- `no_std + alloc`: the calls that return a list, `negotiate` and `negotiate_with_log`.
+- `no_std + alloc`: adds what needs an allocator, listed under [Feature flags](#feature-flags).
 - `std`: full feature set, additive on top of `alloc`.
 
 **Serde on the data types.** Behind the `serde` feature flag, the data that owns its
@@ -324,13 +324,22 @@ are written as their entries with the number dropped, in every build.
 | Flag    | Default | Description                                              |
 |---------|---------|----------------------------------------------------------|
 | `std`   | yes     | `std`-dependent types; implies `alloc`                   |
-| `alloc` | no      | The calls that return a list, `negotiate` among them     |
+| `alloc` | no      | What needs an allocator (see below)                      |
 | `serde` | no      | `Serialize`/`Deserialize` on the data types (see above)  |
 
+`alloc` adds:
+
+- `NegotiatorBuilder::negotiate` and `negotiate_with_log`, with `Negotiation`,
+  `NegotiationLog` and `RejectedConfig`;
+- `SinkCapabilities::from_display`, with `SinkConversion`, `SinkBuildWarning`,
+  `ColorDepthSource` and `YcbcrFlagsRevision`;
+- the owned forms of a sink, `OwnedSinkCapabilities` and `OwnedSinkPreference`;
+- `Warnings::into_vec` and `Violations::into_vec`.
+
 Without `alloc` or `std`, `is_config_viable`, `resolve`, `NegotiatorBuilder`'s `check`,
-`resolve`, `rank_into` and `best_after`, the enumerators (`CandidateEnumerator`, `DefaultEnumerator`, `SliceEnumerator`)
-and the ranker are available. The input structs, `CandidateConfig` and `NegotiatedConfig`
-are available at all tiers.
+`resolve`, `rank_into` and `best_after`, the enumerators (`CandidateEnumerator`,
+`DefaultEnumerator`, `SliceEnumerator`) and the ranker are available. The input structs,
+`CandidateConfig` and `NegotiatedConfig` are available at all tiers.
 
 ## `no_std` builds
 

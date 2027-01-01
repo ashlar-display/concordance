@@ -25,9 +25,10 @@ use crate::types::{CandidateConfig, Inputs};
 /// Where `inputs.request` asks for no picture aspect, the rules read the one `config.mode`
 /// states as the request's.
 ///
-/// This is the `no_std`-compatible binary probe. Firmware and embedded consumers
-/// that cannot afford allocation or iteration use this function directly. The ranked
-/// iterator is built on top of this primitive.
+/// This is the `no_std`-compatible binary probe: the default engine on one configuration, as
+/// the negotiator runs its engine on each candidate. For the order of all candidates without
+/// an allocator, see [`NegotiatorBuilder::rank_into`][crate::NegotiatorBuilder::rank_into]
+/// and [`best_after`][crate::NegotiatorBuilder::best_after].
 ///
 /// Returns the [`Warnings`][crate::engine::Warnings] of an accepted configuration or the
 /// [`Violations`][crate::engine::Violations] of a rejected one. With alloc they hold every
