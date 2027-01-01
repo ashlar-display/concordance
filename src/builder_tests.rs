@@ -1774,6 +1774,8 @@ fn a_custom_ranker_reads_a_custom_fact_through_the_negotiator() {
         });
         assert_eq!(said, is_eight);
     }
+    // The warning says itself beside what ranking reads of it.
+    assert_eq!(format!("{}", DepthWarning::Shallow), "Shallow");
 }
 
 /// The most one configuration says of itself: a grouping step, a reason for each of the seven
