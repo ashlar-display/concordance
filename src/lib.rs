@@ -12,7 +12,8 @@
 //! # Feature flags
 //!
 //! - **`std`** *(default)* — enables `std`-dependent types; implies `alloc`.
-//! - **`alloc`** — enables the ranked iterator and `ReasoningTrace`.
+//! - **`alloc`** — enables the calls that return a list:
+//!   `NegotiatorBuilder::negotiate` and `negotiate_with_log`.
 //! - **`serde`** — the data that owns its values (capabilities, settings, policy and
 //!   results) derives `Serialize` and `Deserialize`. A value that only borrows is not
 //!   deserialized, and the components are not serialized. The lists of a configuration,
@@ -20,15 +21,16 @@
 //!   written as their entries with the number dropped, in every build.
 //!
 //! For one configuration, rather than the ranked list: [`is_config_viable`] says whether it can
-//! be driven, and `resolve` (with `alloc`) also completes it.
+//! be driven, and [`resolve`] also completes it.
 //!
-//! Without `alloc`, [`is_config_viable`], the resolver
-//! ([`ConfigResolver`]) and the enumerators
-//! ([`DefaultEnumerator`][enumerator::DefaultEnumerator], which works on the caller's
-//! [`ModeSlot`]s, and [`SliceEnumerator`][enumerator::SliceEnumerator]) are available, and
-//! so is the comparison that orders configurations
-//! ([`ConfigRanker::compare`][ranker::ConfigRanker::compare]). The capability types hold the
-//! same fields and every check gives the same verdict in every build.
+//! Without `alloc`, [`is_config_viable`], [`NegotiatorBuilder`] with its
+//! [`check`][NegotiatorBuilder::check] and [`resolve`][NegotiatorBuilder::resolve], the
+//! resolver ([`ConfigResolver`]), the ranker ([`ConfigRanker`][ranker::ConfigRanker]) and the
+//! enumerators ([`DefaultEnumerator`][enumerator::DefaultEnumerator], which works on the
+//! caller's [`ModeSlot`]s, and [`SliceEnumerator`][enumerator::SliceEnumerator]) are
+//! available. The capability types and a configuration hold the same fields and every check
+//! gives the same verdict in every build. A configuration's lists hold less without `alloc`
+//! ([`NegotiatedConfig`]).
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
@@ -53,7 +55,6 @@ mod repetition;
 pub mod resolver;
 pub mod types;
 
-#[cfg(any(feature = "alloc", feature = "std"))]
 pub mod builder;
 mod checked_mode;
 pub mod enumerator;
@@ -72,7 +73,6 @@ pub use output::warning::{
     Warning,
 };
 pub use probe::is_config_viable;
-#[cfg(any(feature = "alloc", feature = "std"))]
 pub use probe::resolve;
 pub use resolver::{ConfigResolver, DefaultResolver, Derived, Recorder};
 pub use types::{
@@ -82,7 +82,8 @@ pub use types::{
 };
 
 #[cfg(any(feature = "alloc", feature = "std"))]
-pub use builder::{NegotiationLog, NegotiatorBuilder};
+pub use builder::NegotiationLog;
+pub use builder::NegotiatorBuilder;
 pub use output::config::NegotiatedConfig;
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use output::rejection::RejectedConfig;

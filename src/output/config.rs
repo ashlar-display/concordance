@@ -19,6 +19,12 @@ use crate::output::warning::{TaggedViolation, Violation, Warning};
 /// for the programming interface without a hard dependency on `concordance`.
 ///
 /// Generic over the warning and violation types, defaulting to those of the default engine.
+///
+/// # Size
+///
+/// It is the same type in every build. Without alloc its lists are arrays inside it, so with
+/// the built-in types it is large: about 1.2 KiB on a 32-bit target (1172 bytes on
+/// `thumbv7em-none-eabi`) and 1.4 KiB on a 64-bit one. Firmware chooses how many it keeps.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone)]

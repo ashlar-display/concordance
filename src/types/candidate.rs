@@ -136,8 +136,6 @@ impl<'a> Declarations<'a> {
         }
     }
 
-    // The negotiator needs `alloc`, and builds the set.
-    #[cfg(any(feature = "alloc", feature = "std", test))]
     /// The permitting form of this set: the entries whose bit in `mask` is set, the lowest
     /// bit being the first entry. Listed or not as this one is.
     pub(crate) fn restricted(mut self, mask: u128) -> Self {

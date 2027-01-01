@@ -452,9 +452,7 @@ of the same inputs, since the request and the mode are this one candidate's: the
 aspect the candidate's mode states is asked for where the request has none, and a requested
 pixel repetition is carried, with a warning, also where the mode's VIC does not allow it.
 Both calls take a mode as the sink or the caller lists it, not the mode of a resolved
-configuration. Both need `alloc`; without it, `is_config_viable` judges and a
-`ConfigResolver` completes, from what the caller prepares (`DefaultResolver`'s documentation
-lists it).
+configuration. Both are in every build.
 
 #### Constructing a `VideoMode` on firmware targets
 
@@ -758,7 +756,7 @@ policy, the sink's preferred mode and the native size. It reads no list and no w
 pub trait ConfigRanker {
     fn compare(&self, a: &Ranked<'_>, b: &Ranked<'_>, context: &RankingContext<'_>) -> Ordering;
     fn explain<V>(&self, config: &Ranked<'_>, context: &RankingContext<'_>,
-                  trace: &mut ReasoningTrace<V>);        // with `alloc`
+                  trace: &mut ReasoningTrace<V>);
 }
 ```
 
@@ -1077,7 +1075,8 @@ array and counts what does not fit:
 | `warnings` | `MAX_WARNINGS` (8); `Warnings::facts` covers the dropped ones too |
 | `trace` | `MAX_TRACE_STEPS` (20): what one configuration can have where no declaration is left out |
 
-An overflow never changes the order, since ranking reads the facts and no list.
+An overflow never changes the order, since ranking reads the facts and no list. Without alloc
+a configuration with the built-in types is about 1.2 KiB on a 32-bit target.
 
 The default pipeline records `Grouped`, `DeclarationLeftOut` and `Derived`, and
 `DefaultRanker` adds `PreferenceApplied`.
@@ -1183,11 +1182,11 @@ the previous optimistic behavior.
   Derived operations live as free functions in separate modules, not as methods on the struct.
 - **Tiered resource model** — three audiences are explicitly supported, each with its own
   build profile:
-  - `no_std`, no alloc, no copy — grouping into the caller's slots, enumeration and
-    `is_config_viable` borrow all inputs and return structured violations with no heap use.
-    Targets firmware and embedded consumers.
-  - `no_std + alloc` — the ranked iterator and `ReasoningTrace` require allocation but
-    avoid unnecessary copies; inputs are still borrowed throughout.
+  - `no_std`, no alloc — grouping into the caller's slots, enumeration, `is_config_viable`,
+    and `NegotiatorBuilder`'s `check` and `resolve` borrow all inputs and use no heap. A
+    configuration holds its lists in arrays. Targets firmware and embedded consumers.
+  - `no_std + alloc` — the calls that return a list, `negotiate` and `negotiate_with_log`,
+    require allocation; inputs are still borrowed throughout.
   - `std` — full feature set; additive on top of `alloc`.
   Borrowing is the default throughout the API. Owned types appear only where the output
   genuinely needs to outlive its inputs.

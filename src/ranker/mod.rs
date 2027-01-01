@@ -5,7 +5,7 @@ pub mod policy;
 mod native;
 mod preference;
 
-#[cfg(any(feature = "alloc", feature = "std"))]
+#[cfg(any(feature = "alloc", feature = "std", test))]
 use alloc::vec::Vec;
 
 use core::cmp::Ordering;
@@ -13,13 +13,12 @@ use core::cmp::Ordering;
 use display_types::cea861::HdmiForumFrl;
 use display_types::{ColorFormat, Eotf, LinkMode, ResolvedDisplayConfig, VideoMode, Vrr};
 
-#[cfg(any(feature = "alloc", feature = "std"))]
+#[cfg(any(feature = "alloc", feature = "std", test))]
 use crate::diagnostic::ConfigWarning;
 use crate::diagnostic::RankFacts;
 use crate::frl::bits_per_pixel;
-#[cfg(any(feature = "alloc", feature = "std"))]
+#[cfg(any(feature = "alloc", feature = "std", test))]
 use crate::output::config::NegotiatedConfig;
-#[cfg(any(feature = "alloc", feature = "std"))]
 use crate::output::trace::{DecisionStep, ReasoningTrace};
 use crate::ranker::policy::{
     DscOrder, FidelityOrder, FrlCandidateHandling, NativeSize, NegotiationPolicy,
@@ -131,14 +130,7 @@ impl<'a> RankingContext<'a> {
 ///
 /// The default policy encodes a sensible preference (see [`DefaultRanker`]), but the
 /// caller can supply an override via
-#[cfg_attr(
-    any(feature = "alloc", feature = "std"),
-    doc = "[`NegotiatorBuilder`][crate::NegotiatorBuilder]."
-)]
-#[cfg_attr(
-    not(any(feature = "alloc", feature = "std")),
-    doc = "`NegotiatorBuilder`."
-)]
+/// [`NegotiatorBuilder::with_ranker`][crate::NegotiatorBuilder::with_ranker].
 ///
 /// A ranker reads a configuration, the [`RankFacts`] of its warnings and the
 /// [`RankingContext`], and no list, so that one comparison serves whatever holds the
@@ -154,8 +146,6 @@ pub trait ConfigRanker {
     /// Records in `trace` what was applied to `config`. These are facts of the one
     /// configuration, not comparisons with others. A ranker of the caller's own records
     /// [`Preference::Custom`].
-    #[cfg(any(feature = "alloc", feature = "std"))]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     fn explain<V>(
         &self,
         config: &Ranked<'_>,
@@ -196,7 +186,7 @@ const SDR_DEPTH_FLOOR: u8 = 8;
 pub struct DefaultRanker;
 
 /// `configs` in `ranker`'s order, each with what it says it applied.
-#[cfg(any(feature = "alloc", feature = "std"))]
+#[cfg(any(feature = "alloc", feature = "std", test))]
 pub(crate) fn order<R: ConfigRanker, W: ConfigWarning, V>(
     ranker: &R,
     configs: Vec<NegotiatedConfig<W, V>>,
@@ -432,7 +422,6 @@ impl ConfigRanker for DefaultRanker {
             .then_with(|| pixel_area(b_mode).cmp(&pixel_area(a_mode)))
     }
 
-    #[cfg(any(feature = "alloc", feature = "std"))]
     fn explain<V>(
         &self,
         config: &Ranked<'_>,
@@ -504,5 +493,5 @@ impl ConfigRanker for DefaultRanker {
     }
 }
 
-#[cfg(all(test, any(feature = "alloc", feature = "std")))]
+#[cfg(test)]
 mod tests;

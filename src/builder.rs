@@ -1,28 +1,43 @@
 //! Pipeline builder for wiring together the four negotiation components.
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 use alloc::vec;
+#[cfg(any(feature = "alloc", feature = "std"))]
 use alloc::vec::Vec;
 
 use display_types::VideoMode;
 
-use crate::checked_mode::{Driven, for_one_mode};
+#[cfg(any(feature = "alloc", feature = "std"))]
+use crate::checked_mode::Driven;
+use crate::checked_mode::for_one_mode;
 use crate::diagnostic::ConfigWarning;
 use crate::engine::rule::{ConstraintRule, Layered, TaggingAdapter};
 use crate::engine::{CheckResult, ConstraintEngine, DefaultConstraintEngine, Violations, Warnings};
 use crate::enumerator::{CandidateEnumerator, DefaultEnumerator};
 use crate::output::config::NegotiatedConfig;
+#[cfg(any(feature = "alloc", feature = "std"))]
 use crate::output::rejection::RejectedConfig;
 use crate::output::sources::PermittingSources;
 use crate::output::trace::{DecisionStep, ReasoningTrace};
-use crate::output::warning::{TaggedViolation, Warning};
+use crate::output::warning::TaggedViolation;
+#[cfg(any(feature = "alloc", feature = "std"))]
+use crate::output::warning::Warning;
+#[cfg(any(feature = "alloc", feature = "std"))]
 use crate::types::slot::VicPair;
 
 /// Return type of [`NegotiatorBuilder::negotiate_with_log`].
+#[cfg(any(feature = "alloc", feature = "std"))]
 pub type NegotiationLog<W, V> = (Vec<NegotiatedConfig<W, V>>, Vec<RejectedConfig<V>>);
+#[cfg(any(feature = "alloc", feature = "std"))]
+use crate::ranker::order;
 use crate::ranker::policy::NegotiationPolicy;
-use crate::ranker::{ConfigRanker, DefaultRanker, order};
-use crate::resolver::{ConfigResolver, DefaultResolver, Derived, Recorder, allows};
-use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkCapabilities};
+use crate::ranker::{ConfigRanker, DefaultRanker};
+#[cfg(any(feature = "alloc", feature = "std"))]
+use crate::resolver::allows;
+use crate::resolver::{ConfigResolver, DefaultResolver, Derived, Recorder};
+use crate::types::{CandidateConfig, Declarations, Inputs};
+#[cfg(any(feature = "alloc", feature = "std"))]
+use crate::types::{ModeSlot, SinkCapabilities};
 
 /// Wires the four pipeline components together and drives the negotiation run.
 ///
@@ -32,6 +47,7 @@ use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkCapabili
 /// # Example
 ///
 /// ```
+/// # #[cfg(feature = "alloc")] {
 /// # use concordance::{CableCapabilities, Inputs, NegotiatorBuilder, SinkCapabilities, SinkModes, SourceCapabilities};
 /// # use display_types::SinkInterface;
 /// # let sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
@@ -39,6 +55,7 @@ use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkCapabili
 /// # let cable = CableCapabilities::default();
 /// let configs = NegotiatorBuilder::default()
 ///     .negotiate(Inputs::new(&sink, &source, &cable));
+/// # }
 /// ```
 pub struct NegotiatorBuilder<
     E = DefaultConstraintEngine,
@@ -319,6 +336,7 @@ where
     }
 }
 
+#[cfg(any(feature = "alloc", feature = "std"))]
 impl<E, En, R, Re> NegotiatorBuilder<E, En, R, Re>
 where
     E: ConstraintEngine,
@@ -433,6 +451,6 @@ where
     }
 }
 
-#[cfg(all(test, any(feature = "alloc", feature = "std")))]
+#[cfg(test)]
 #[path = "builder_tests.rs"]
 mod tests;

@@ -306,9 +306,9 @@ cable. A cable that cannot carry FRL or whose TMDS clock ceiling is too low prod
 provided for callers without cable information.
 
 **`no_std` at all resource levels.** Three build tiers are explicitly supported:
-- Bare `no_std` (no allocator): grouping, enumeration and `is_config_viable` borrow all
-  inputs and the caller's slots, no heap use.
-- `no_std + alloc`: the ranked pipeline and `ReasoningTrace` are available.
+- Bare `no_std` (no allocator): grouping, enumeration, `is_config_viable`, and the
+  negotiator's `check` and `resolve` borrow all inputs and the caller's slots, no heap use.
+- `no_std + alloc`: the calls that return a list, `negotiate` and `negotiate_with_log`.
 - `std`: full feature set, additive on top of `alloc`.
 
 **Serde on the data types.** Behind the `serde` feature flag, the data that owns its
@@ -321,13 +321,14 @@ are written as their entries with the number dropped, in every build.
 
 | Flag    | Default | Description                                              |
 |---------|---------|----------------------------------------------------------|
-| `std`   | yes     | Enables the ranked pipeline and `ReasoningTrace`; implies `alloc` |
-| `alloc` | no      | Enables the ranked pipeline without `std`                |
+| `std`   | yes     | `std`-dependent types; implies `alloc`                   |
+| `alloc` | no      | The calls that return a list, `negotiate` among them     |
 | `serde` | no      | `Serialize`/`Deserialize` on the data types (see above)  |
 
-Without `alloc` or `std`, `is_config_viable` and the enumerators (`CandidateEnumerator`,
-`DefaultEnumerator`, `SliceEnumerator`) are available. The three input structs and
-`CandidateConfig` are available at all tiers.
+Without `alloc` or `std`, `is_config_viable`, `resolve`, `NegotiatorBuilder`'s `check` and
+`resolve`, the enumerators (`CandidateEnumerator`, `DefaultEnumerator`, `SliceEnumerator`)
+and the ranker are available. The input structs, `CandidateConfig` and `NegotiatedConfig`
+are available at all tiers.
 
 ## `no_std` builds
 

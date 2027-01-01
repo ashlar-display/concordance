@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- **`NegotiatorBuilder`, `resolve` and `ConfigRanker::explain` are in every build.** A ranker
+  of your own implements `explain` without alloc too, and records with `trace.push`.
 - **`NegotiatedConfig` is the same type in every build**, and its lists have private storage,
   so that it can be held without alloc:
 
@@ -474,7 +476,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ConfigResolver`, `DefaultResolver`, `Recorder` and `Derived`, with the reasons in
   `resolver`: `DecisionStep::Derived` says why a derived value is what it is.
 - `NegotiatorBuilder::check` and `resolve`, which judge and complete one configuration by the
-  negotiator's rules, and the free `resolve`, the default negotiator's. Both need `alloc`.
+  negotiator's rules, and the free `resolve`, the default negotiator's.
 - The settings `RuleOptions::rgb_range`, `dvi_ce_range`, `ycbcr_range`, `repetition_vic35`
   and `aspect_choice`.
 - `SinkCapabilities::rgb_range_selectable` and `ycc_range_selectable`, which `from_display`
