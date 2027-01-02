@@ -42,14 +42,18 @@ fn edids() -> Vec<PathBuf> {
     edids
 }
 
-/// Runs `with` on the sink that the EDID at `path` gives.
+/// Runs `with` on the sink that the EDID at `path` gives, driven as HDMI.
 fn with_sink(path: &Path, with: impl FnOnce(&SinkCapabilities<'_>)) {
+    with_sink_as(path, SinkInterface::Hdmi, with);
+}
+
+/// Runs `with` on the sink that the EDID at `path` gives, driven as `interface`.
+fn with_sink_as(path: &Path, interface: SinkInterface, with: impl FnOnce(&SinkCapabilities<'_>)) {
     let library = ExtensionLibrary::with_standard_handlers();
     let bytes = fs::read(path).expect("readable EDID");
     let parsed = parse_edid(&bytes, &library).expect("a valid EDID");
     let caps = capabilities_from_edid(&parsed, &library);
-    let (sink, _) =
-        SinkCapabilities::from_display(&caps, SinkInterface::Hdmi, SinkConversion::new());
+    let (sink, _) = SinkCapabilities::from_display(&caps, interface, SinkConversion::new());
     with(&sink);
 }
 
@@ -291,16 +295,22 @@ fn the_calls_without_storage_give_the_order_of_negotiate() {
 /// Width, refresh rate in whole hertz, encoding, depth.
 type Pick = (u16, u32, ColorFormat, ColorBitDepth);
 
-/// The first configuration of each preset for `edid` and an HDMI 2.1 source.
-fn first_picks(edid: &str, request: &SignalRequest) -> [Pick; 3] {
+/// The first configuration of each preset for the sink that `edid` gives as `interface`, and
+/// `source`.
+fn first_picks(
+    edid: &str,
+    interface: SinkInterface,
+    source: &SourceCapabilities,
+    request: &SignalRequest,
+) -> [Pick; 3] {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("edids")
         .join(edid);
     let mut picks = Vec::new();
-    with_sink(&path, |sink| {
-        let (source, cable) = (hdmi21(), CableCapabilities::unconstrained());
+    with_sink_as(&path, interface, |sink| {
+        let cable = CableCapabilities::unconstrained();
         for preset in PRESETS {
-            let inputs = Inputs::new(sink, &source, &cable).with_request(request);
+            let inputs = Inputs::new(sink, source, &cable).with_request(request);
             let list = NegotiatorBuilder::default()
                 .with_policy(preset)
                 .negotiate(inputs)
@@ -318,30 +328,75 @@ fn first_picks(edid: &str, request: &SignalRequest) -> [Pick; 3] {
     picks.try_into().expect("a pick for each preset")
 }
 
-/// A 4K television that takes 144 Hz, and RGB at 10 bits at that rate.
+const TELEVISION: &str = "lg_tv_sscr2_gsm.bin";
+const MONITOR: &str = "lg_ultragear_gsm.bin";
+
+/// A monitor with no HDMI VSDB that states DisplayPort, which a driver would take as DVI.
+const DVI_MONITOR: &str = "auo_978f_auo.bin";
+
+/// A source over TMDS to 165 MHz.
+fn tmds165() -> SourceCapabilities {
+    source(165_000, HdmiForumFrl::NotSupported)
+}
+
+/// The first picks of a display driven as HDMI.
+fn hdmi_picks(edid: &str, source: &SourceCapabilities, request: &SignalRequest) -> [Pick; 3] {
+    first_picks(edid, SinkInterface::Hdmi, source, request)
+}
+
+/// A 4K television that takes 144 Hz, and RGB at 10 bits at that rate. A source that states
+/// nothing gets the same firsts as an HDMI 2.1 one: nothing is refused for a limit it does not
+/// state.
 #[test]
 fn each_preset_picks_its_first_for_a_television() {
     use ColorBitDepth::{Depth8, Depth10};
     use ColorFormat::{Rgb444, YCbCr422};
-    let television = "lg_tv_sscr2_gsm.bin";
+    for source in [hdmi21(), SourceCapabilities::unknown()] {
+        assert_eq!(
+            hdmi_picks(TELEVISION, &source, &SignalRequest::new()),
+            [
+                // Full colour first, then the fastest, then the deepest that fits.
+                (3840, 144, Rgb444, Depth10),
+                // The fastest, then full colour before 4:2:2 at 12 bits.
+                (3840, 144, Rgb444, Depth10),
+                // The slowest, and RGB, which takes the bits 4:2:2 does: no 4:2:0 at 24 Hz.
+                (3840, 24, Rgb444, Depth8),
+            ]
+        );
+        assert_eq!(
+            hdmi_picks(TELEVISION, &source, &hdr10()),
+            [
+                (3840, 144, Rgb444, Depth10),
+                (3840, 144, Rgb444, Depth10),
+                // HDR is not sent below 10 bits, where 4:2:2 takes fewer than RGB.
+                (3840, 24, YCbCr422, Depth10),
+            ]
+        );
+    }
+}
+
+/// No 4K timing fits 165 MHz, so 1920x1080 counts as the native size, and 60 Hz is the most it
+/// has there: 1080p120 takes 297 MHz.
+#[test]
+fn each_preset_picks_its_first_for_a_television_from_165_mhz() {
+    use ColorBitDepth::{Depth8, Depth10, Depth12};
+    use ColorFormat::{Rgb444, YCbCr422};
     assert_eq!(
-        first_picks(television, &SignalRequest::new()),
+        hdmi_picks(TELEVISION, &tmds165(), &SignalRequest::new()),
         [
-            // Full colour first, then the fastest, then the deepest that fits.
-            (3840, 144, Rgb444, Depth10),
-            // The fastest, then full colour before 4:2:2 at 12 bits.
-            (3840, 144, Rgb444, Depth10),
-            // The slowest, and RGB, which takes the bits 4:2:2 does: no 4:2:0 at 24 Hz.
-            (3840, 24, Rgb444, Depth8),
+            (1920, 60, Rgb444, Depth8),
+            (1920, 60, Rgb444, Depth8),
+            (1920, 24, Rgb444, Depth8),
         ]
     );
     assert_eq!(
-        first_picks(television, &hdr10()),
+        hdmi_picks(TELEVISION, &tmds165(), &hdr10()),
         [
-            (3840, 144, Rgb444, Depth10),
-            (3840, 144, Rgb444, Depth10),
-            // HDR is not sent below 10 bits, where 4:2:2 takes fewer than RGB.
-            (3840, 24, YCbCr422, Depth10),
+            // RGB at 10 bits takes 185.625 MHz at 60 Hz. 4:2:2 is sent at the 8-bit rate at
+            // any depth.
+            (1920, 60, YCbCr422, Depth12),
+            (1920, 60, YCbCr422, Depth12),
+            (1920, 24, YCbCr422, Depth10),
         ]
     );
 }
@@ -351,9 +406,8 @@ fn each_preset_picks_its_first_for_a_television() {
 fn each_preset_picks_its_first_for_a_monitor() {
     use ColorBitDepth::{Depth8, Depth10};
     use ColorFormat::{Rgb444, YCbCr422};
-    let monitor = "lg_ultragear_gsm.bin";
     assert_eq!(
-        first_picks(monitor, &SignalRequest::new()),
+        hdmi_picks(MONITOR, &hdmi21(), &SignalRequest::new()),
         [
             (2560, 100, Rgb444, Depth10),
             (2560, 100, Rgb444, Depth10),
@@ -361,11 +415,52 @@ fn each_preset_picks_its_first_for_a_monitor() {
         ]
     );
     assert_eq!(
-        first_picks(monitor, &hdr10()),
+        hdmi_picks(MONITOR, &hdmi21(), &hdr10()),
         [
             (2560, 100, Rgb444, Depth10),
             (2560, 100, Rgb444, Depth10),
             (2560, 60, YCbCr422, Depth10),
         ]
+    );
+}
+
+/// No 2560x1440 timing fits 165 MHz, so the monitor is driven at 1920x1080. It has no 24 Hz
+/// mode: power saving takes 50 Hz.
+#[test]
+fn each_preset_picks_its_first_for_a_monitor_from_165_mhz() {
+    use ColorBitDepth::{Depth8, Depth10, Depth12};
+    use ColorFormat::{Rgb444, YCbCr422};
+    assert_eq!(
+        hdmi_picks(MONITOR, &tmds165(), &SignalRequest::new()),
+        [
+            (1920, 60, Rgb444, Depth8),
+            (1920, 60, Rgb444, Depth8),
+            (1920, 50, Rgb444, Depth8),
+        ]
+    );
+    assert_eq!(
+        hdmi_picks(MONITOR, &tmds165(), &hdr10()),
+        [
+            (1920, 60, YCbCr422, Depth12),
+            (1920, 60, YCbCr422, Depth12),
+            (1920, 50, YCbCr422, Depth10),
+        ]
+    );
+}
+
+/// DVI carries RGB at 8 bits to 165 MHz, so of the panel's two timings, 1920x1080 at 144 Hz
+/// (368.14 MHz) and at 60 Hz (153.4 MHz), one is left. It declares no HDR.
+#[test]
+fn each_preset_picks_its_first_for_a_dvi_monitor() {
+    use ColorBitDepth::Depth8;
+    use ColorFormat::Rgb444;
+    assert_eq!(
+        first_picks(
+            DVI_MONITOR,
+            SinkInterface::Dvi,
+            &hdmi21(),
+            &SignalRequest::new()
+        ),
+        [(1920, 60, Rgb444, Depth8); 3]
     );
 }
