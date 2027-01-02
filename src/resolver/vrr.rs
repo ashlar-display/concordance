@@ -221,7 +221,8 @@ pub enum VrrMargin {
 /// The maximum of a sink whose HDMI Forum block states none that is used: none, 0, or one
 /// below 100 Hz. [`RuleOptions::vrr_no_maximum`][crate::RuleOptions::vrr_no_maximum].
 ///
-/// Implementations do not agree, and [`ModeRate`][Self::ModeRate] is chosen.
+/// Implementations do not agree. The majority, Amlogic and NVIDIA, is
+/// [`ModeRate`][Self::ModeRate].
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

@@ -444,8 +444,8 @@ pub enum Ycbcr422SinkRate {
 /// of the sink's, the source's and the cable's.
 ///
 /// The rate is [`tmds_character_rate_khz`]'s, rounded up to the next kHz, so that one just
-/// above a limit is refused. A candidate it gives no rate is refused with
-/// [`Violation::NoTmdsRate`], whatever the limits.
+/// above a limit is refused. A TMDS candidate it gives no rate is refused with
+/// [`Violation::NoTmdsRate`], whatever the limits. An FRL candidate is not this check's.
 ///
 /// [`RuleOptions::ycbcr422_sink_rate`] says which rate the sink's ceiling is held against for
 /// YCbCr 4:2:2. The 340 MHz of a sink that cannot be scrambled is always held against the rate
