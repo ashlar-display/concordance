@@ -821,11 +821,11 @@ configs. Higher-ranked configs appear earlier in the output.
 - `Derived` (default): the first of these that some accepted candidate has: the sink's stated
   `native` size; the size of its `preferred` mode, or of a larger one of its
   `displayid_preferred` modes (larger than the preferred mode whether or not that is accepted;
-  a sink without a preferred mode has its marked modes in that place); where the preferred mode is a CE
-  format (`mode_to_vic` gives it a VIC) and a larger CE format of the same picture aspect is
-  accepted, the largest of those counts; the largest accepted. So a 4K television that
-  prefers 1920×1080 counts 3840×2160, one that also lists 4096×2160 (another aspect) still
-  counts 3840×2160, and a 1440p monitor that takes 2160p counts 2560×1440.
+  a sink without a preferred mode has its marked modes in that place); where the preferred
+  mode is a CE format (`mode_to_vic` gives it a VIC) and a larger CE format of the same
+  picture aspect is accepted, the largest of those counts; the largest accepted. So a 4K
+  television that prefers 1920×1080 counts 3840×2160, one that also lists 4096×2160 (another
+  aspect) still counts 3840×2160, and a 1440p monitor that takes 2160p counts 2560×1440.
 - `Preferred`: the preferred mode's size if accepted, else the largest accepted.
 - `LargestAccepted`: the largest accepted pixel count.
 
@@ -1240,7 +1240,8 @@ the previous optimistic behavior.
   tool to explain the choice.
 - **Configurable behavior** — ranking priorities are governed by a `NegotiationPolicy` the
   caller supplies; named presets are provided for common cases. Constraint checking is tuned
-  by `RuleOptions` and the source's `QuirkFlags`. No behavioral choices are buried in the implementation.
+  by `RuleOptions` and the source's `QuirkFlags`. No behavioral choices are buried in the
+  implementation.
 - **Extensible without forking** — the four pipeline components (`ConstraintEngine`,
   `CandidateEnumerator`, `ConfigResolver`, `ConfigRanker`) are traits with default
   implementations. Any component can be replaced or wrapped via `NegotiatorBuilder` to

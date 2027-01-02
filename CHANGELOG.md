@@ -178,6 +178,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   type Iter<'a>: Iterator<Item = CandidateConfig<'a>> + Clone where Self: 'a;
   fn enumerate<'a>(&'a self, inputs: Inputs<'a>, slots: &'a [ModeSlot]) -> Self::Iter<'a>;
   ```
+- **`DEFAULT_CHECKS` has seven new rules.** A check list of your own, copied from 0.6.0's,
+  lacks them: `ModeListedCheck`, `InterlaceCheck` and `StereoCheck` at its start,
+  `ScramblingCheck` after `TmdsClockCheck`, `SourceFormatCheck` after `BitDepthCheck`, and at
+  its end `AudioDeclaredCheck` and `SourceUnknownCheck`. Without the last two a
+  configuration carries no `Warning::AudioNotDeclared` or `Warning::SourceUnknown`.
 - **The sink's declarations are grouped into slots the caller lends**, one `ModeSlot` each, so
   that every build groups them alike. A caller that enumerates by hand groups first;
   `negotiate` does both itself:
@@ -470,9 +475,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `NegotiatorBuilder`, `NegotiatedConfig`, `ReasoningTrace`, `ConfigRanker` and
-  `DefaultRanker` are in builds without alloc too; 0.6.0 had them with alloc only. So are `DefaultEnumerator` and `enumerator::SameTiming`, the
-  new grouping rule, with `ModeSlot` and `SlotsTooSmall`.
+- `NegotiatorBuilder`, `NegotiatedConfig`, `ReasoningTrace`, `ConfigRanker` and `DefaultRanker`
+  are in builds without alloc too; 0.6.0 had them with alloc only. So are `DefaultEnumerator`
+  and `enumerator::SameTiming`, the new grouping rule, with `ModeSlot` and `SlotsTooSmall`.
 - `NegotiatorBuilder::rank_into`, in every build: writes the first configurations of the order
   into a slice of the caller's, and returns the `Summary`. With an empty slice it gives the
   summary alone. It takes the slots for the sink's mode list.
@@ -537,19 +542,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the
   DisplayID timings marked preferred.
 - `Inputs` and `RuleOptions` (both above). Besides those named elsewhere in this release,
-  `RuleOptions` has these settings that 0.6.0 had not: `refresh_rate_scope` and `pixel_clock_scope` (`RangeLimitScope`), `ycbcr422_sink_rate`
-  (`Ycbcr422SinkRate`), `ycbcr422_sd_interlaced` (`Ycbcr422SdInterlaced`), `ycbcr422_depth`
-  (`Ycbcr422Depth`) and `dvi_frl` (`DviFrl`).
+  `RuleOptions` has these settings that 0.6.0 had not: `refresh_rate_scope` and
+  `pixel_clock_scope` (`RangeLimitScope`), `ycbcr422_sink_rate` (`Ycbcr422SinkRate`),
+  `ycbcr422_sd_interlaced` (`Ycbcr422SdInterlaced`), `ycbcr422_depth` (`Ycbcr422Depth`) and
+  `dvi_frl` (`DviFrl`).
 - `Limit`, `Support`, `UnknownLimits` and `SourceUnknownCheck`; `SourceCapabilities::unknown`
   and its `with_*` methods; `DscCapabilities::new`.
-- `InterlaceCheck`, `StereoCheck`, `ScramblingCheck` and `SourceFormatCheck`.
+- `InterlaceCheck`, `StereoCheck`, `ScramblingCheck`, `SourceFormatCheck` and
+  `AudioDeclaredCheck`.
 - `Violation::NoTmdsRate`.
 - `Warning::TimingEstimated`, on a configuration whose mode states no pixel clock: its
   rates were checked at an estimate.
 - With the `serde` feature, `RuleOptions` and the types of its settings serialize, as do
-  `SinkConversion`, `YcbcrFlagsRevision`, `ColorDepthSource`, `DeepColorBound` and `Ycbcr444DeepColor`; a field absent from the data
-  of `RuleOptions`, `SinkConversion` or `SourceCapabilities` takes its default, which for a
-  source's limit is unknown.
+  `SinkConversion`, `YcbcrFlagsRevision`, `ColorDepthSource`, `DeepColorBound` and
+  `Ycbcr444DeepColor`; a field absent from the data of `RuleOptions`, `SinkConversion` or
+  `SourceCapabilities` takes its default, which for a source's limit is unknown.
 
 ### Fixed
 

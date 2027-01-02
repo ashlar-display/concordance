@@ -21,10 +21,9 @@ CableCapabilities                                            │
                                                        ConfigRanker
 ```
 
-The enumerator returns a lazy iterator, which the calls without storage for a list ask for
-again where they walk the candidates a second time. It does
-not own results, allocate per-candidate, or inspect violations — those are strictly the
-engine's concern.
+The enumerator returns a lazy iterator. A call without storage for a list asks for it again to
+walk the candidates a second time. It does not own results, allocate per-candidate, or inspect
+violations — those are strictly the engine's concern.
 
 ## The trait
 

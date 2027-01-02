@@ -27,10 +27,11 @@ an HDR transfer function, colorimetry, the sink's low latency mode (ALLM) and a 
 refresh rate (VRR). An HDR transfer function, BT.2020, ALLM and VRR are sent only where the
 sink permits them, and a configuration says where not. Every configuration says whether it
 could run with a variable refresh rate, and between which rates, asked or not. The output
-is a ranked list of `NegotiatedConfig` with a `Summary` of what was accepted, each entry carrying the resolved mode, color format,
-FRL tier, the sources of the sink's declarations that permit it, and any non-fatal
-warnings. A sink that declares one timing several times gets one candidate for it, and the
-entry's `ReasoningTrace` says which declarations do not permit the configuration, and why.
+is a ranked list of `NegotiatedConfig` with a `Summary` of what was accepted, each entry
+carrying the resolved mode, color format, FRL tier, the sources of the sink's declarations
+that permit it, and any non-fatal warnings. A sink that declares one timing several times gets
+one candidate for it, and the entry's `ReasoningTrace` says which declarations do not permit
+the configuration, and why.
 
 For embedded and firmware targets, the constraint engine is also exposed as a standalone
 `no_std`-compatible probe:
