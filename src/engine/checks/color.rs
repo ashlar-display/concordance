@@ -70,14 +70,6 @@ fn takes_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool 
             .is_some_and(|vic| holds(sink.ycbcr420_only, vic) || holds(sink.ycbcr420_capable, vic))
 }
 
-/// Whether the sink says per mode what takes YCbCr 4:2:0; if not, the display-level colour
-/// capabilities decide.
-fn says_which_modes_take_ycbcr420(sink: &SinkCapabilities<'_>) -> bool {
-    !sink.ycbcr420_only.is_empty()
-        || !sink.ycbcr420_capable.is_empty()
-        || sink.modes.iter().any(|mode| mode.y420)
-}
-
 /// The widths of a standard-definition interlaced mode: as listed, and as the link carries it.
 const SD_WIDTHS: [u16; 2] = [720, 1440];
 
@@ -118,6 +110,21 @@ fn is_sd_interlaced(mode: &display_types::VideoMode) -> bool {
 ///
 /// [`RuleOptions::ycbcr422_sd_interlaced`][crate::RuleOptions::ycbcr422_sd_interlaced] says
 /// whether YCbCr 4:2:2 is offered on standard-definition interlaced modes.
+///
+/// YCbCr 4:2:0 is taken only for a mode the sink marks as taking it: by its VIC in
+/// [`ycbcr420_only`][SinkCapabilities::ycbcr420_only] or
+/// [`ycbcr420_capable`][SinkCapabilities::ycbcr420_capable], or by the mode's own
+/// `VideoMode::y420`. The 4:2:0 depths of
+/// [`color_capabilities`][SinkCapabilities::color_capabilities] mark no mode. So do Linux
+/// (torvalds/linux `4dce97c6c265`, `drivers/gpu/drm/drm_modes.c:2734`–`:2761`), NVIDIA
+/// (open-gpu-kernel-modules `a4b95f6a2db0`,
+/// `src/common/modeset/timing/nvt_edidext_861.c:666`–`:688`, `:785`–`:791`,
+/// `:896`–`:906`), Amlogic (`CoreELEC/common_drivers` `44c281f03228`,
+/// `drivers/media/vout/hdmitx_common/hdmitx_check_valid.c:239`–`:253`), HiSilicon
+/// (`device_soc_hisilicon` `1ee91262fff0`,
+/// `hi3516dv300/sdk_linux/drv/mpp/component/hdmi/src/mkp/drv_hdmi_intf.c:223`–`:246`) and
+/// Qualcomm (`android_kernel_qcom_msm8998` `d152ec623891`,
+/// `drivers/video/fbdev/msm/mdss_hdmi_edid.c:1049`–`:1052`, `:1939`–`:1951`).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ColorEncodingCheck;
 
@@ -160,7 +167,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
             if let Some(vic) = restricted_vic {
                 return Some(Violation::EncodingRestrictedToYCbCr420 { vic }.into());
             }
-        } else if says_which_modes_take_ycbcr420(sink) {
+        } else {
             return if config
                 .deciding()
                 .any(|declaration| takes_ycbcr420(sink, declaration))
@@ -171,8 +178,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
             };
         }
 
-        // Display-level check: covers non-YCbCr420 formats, and the fallback for a sink that
-        // says nothing about 4:2:0 per mode.
+        // The display-level depths say which of the other formats the sink takes.
         if sink
             .color_capabilities
             .for_format(config.color_encoding)

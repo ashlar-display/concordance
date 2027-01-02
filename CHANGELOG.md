@@ -340,6 +340,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the criteria that no setting turns off (a stated timing before an estimated one, fewer
   unmet requests first), nor the place of an unverified compressed configuration, which only
   `trust_unverified_dsc` changes (above).
+- **A sink built by hand gets YCbCr 4:2:0 only for the modes it marks**, as one from
+  `SinkCapabilities::from_display` does. 0.6.0 gave every mode the depths under
+  `color_capabilities.ycbcr420` where no list and no mode's `y420` named a mode. List the
+  modes' VICs in `ycbcr420_capable`, or in `ycbcr420_only` for those that take nothing else.
 - **High refresh and power saving weigh color as the desktop order does**, under
   `FidelityOrder::Desktop`. `BEST_PERFORMANCE` takes the fuller color before the deeper one,
   once the depth is at its floor: RGB at 10 bits before 4:2:2 at 12. `POWER_SAVING` takes, at
@@ -563,8 +567,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **YCbCr 4:2:0 is no longer offered on every mode** of a sink that declares 4:2:0 deep color
   and lists no mode that takes it, where it could rank first. That includes a capability map
   naming no mode. `SinkCapabilities::from_display` leaves `color_capabilities.ycbcr420` empty
-  and reports `SinkBuildWarning::Ycbcr420DepthsWithoutModes`. Capabilities built by hand keep
-  the display-level depths for every mode when they list none.
+  and reports `SinkBuildWarning::Ycbcr420DepthsWithoutModes`.
 - A `TaggedViolation` read back from serialized data has the name of its built-in rule, where
   0.6.0 gave `""`. Any other name reads as `"unknown"`, and a `rule` that is not text is an
   error.

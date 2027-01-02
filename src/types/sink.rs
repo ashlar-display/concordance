@@ -413,6 +413,10 @@ pub struct SinkCapabilities<'a> {
 
     /// VICs the sink takes *only* in YCbCr 4:2:0 (the CTA Y420 Video Data Block).
     ///
+    /// A mode takes 4:2:0 only where its VIC is in this set or in
+    /// [`ycbcr420_capable`][Self::ycbcr420_capable], or its `VideoMode::y420` is set. A sink
+    /// built by hand marks its modes so.
+    ///
     /// The restriction is the VIC's: every declaration that is this VIC takes YCbCr 4:2:0
     /// and no other encoding.
     pub ycbcr420_only: VicSet,
@@ -431,7 +435,8 @@ pub struct SinkCapabilities<'a> {
     /// depths under `ycbcr422` say only that 4:2:2 is taken: how deep,
     /// [`BitDepthCheck`][crate::engine::checks::BitDepthCheck] reads from
     /// [`edid_version`][Self::edid_version], [`base_depth`][Self::base_depth] and the RGB
-    /// depths.
+    /// depths. The depths under `ycbcr420` say how deep the marked modes go and mark none:
+    /// see [`ycbcr420_only`][Self::ycbcr420_only].
     pub color_capabilities: ColorCapabilities,
 
     /// The EDID's version, or `None` where it is unknown. It decides how deep the sink takes
@@ -964,7 +969,7 @@ impl<'a> SinkCapabilities<'a> {
 
         // YCbCr 4:2:0 is offered only where something says which modes take it: a VIC in either
         // list, or a declaration's own mark. A listed mode takes 8 bpc at least. With nothing
-        // listed the display-level depths would apply to every mode, so they are dropped.
+        // listed no mode takes the display-level depths, so they are dropped and reported.
         let lists_y420 = !ycbcr420_only.is_empty()
             || !ycbcr420_capable.is_empty()
             || caps.supported_modes().iter().any(|mode| mode.y420);

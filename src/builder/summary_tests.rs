@@ -301,8 +301,12 @@ fn the_violation_is_of_the_least_demanding_candidate() {
     sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
     assert_eq!(least(&sink, &source, &rules), rgb8);
 
-    // 4:2:0 at 8 bits sends 12.
+    // Depths alone mark no mode for 4:2:0.
     sink.color_capabilities.ycbcr420 = ColorBitDepths::BPC_8;
+    assert_eq!(least(&sink, &source, &rules), rgb8);
+
+    // 4:2:0 at 8 bits sends 12.
+    sink.ycbcr420_capable.insert(16);
     let ycbcr420 = Refused {
         encoding: ColorFormat::YCbCr420,
         ..rgb8
@@ -310,7 +314,7 @@ fn the_violation_is_of_the_least_demanding_candidate() {
     assert_eq!(least(&sink, &source, &rules), ycbcr420);
 
     // Not where the sink takes it for another mode alone.
-    sink.ycbcr420_capable.insert(97);
+    sink.ycbcr420_capable = [97].into_iter().collect();
     assert_eq!(least(&sink, &source, &rules), rgb8);
 }
 

@@ -197,19 +197,18 @@ its default, except `interface`, which must be there.
 
 ### YCbCr 4:2:0 and declarations
 
-A restriction to YCbCr 4:2:0, and support for it in addition, belong to a VIC: what is sent
-on the link. So they apply to every declaration of a mode, not only the one that names the
-VIC. A declaration's VIC is the one its source names; without one, the lowest VIC the sink
-lists (in a declaration or in either 4:2:0 list) that has the declaration's timing (59.94 Hz
-counts as 60, and sync polarities are ignored; a declaration without a timing matches by
-size, scan and rate). A declaration whose `VideoMode::y420` is set takes YCbCr 4:2:0 too. When no
-list or declaration names a mode, `SinkCapabilities::from_display` offers no 4:2:0 at all,
-whatever depths the sink declares, and warns; capabilities built by hand that name none apply
-their 4:2:0 depths to every mode. A
-candidate offers a color format if any of its deciding declarations permits it: all of
-them, except that when the driven mode has a timing, a declaration without one decides
-nothing, since it could be any timing of that size and rate. It is still named in
-`sources`.
+A restriction to YCbCr 4:2:0, and support for it in addition, belong to a VIC: what is sent on
+the link. So they apply to every declaration of a mode, not only the one that names the VIC. A
+declaration's VIC is the one its source names; without one, the lowest VIC the sink lists (in
+a declaration or in either 4:2:0 list) that has the declaration's timing (59.94 Hz counts as
+60, and sync polarities are ignored; a declaration without a timing matches by size, scan and
+rate). A declaration whose `VideoMode::y420` is set takes YCbCr 4:2:0 too. When no list or
+declaration names a mode, `SinkCapabilities::from_display` offers no 4:2:0 at all, whatever
+depths the sink declares, and warns. Capabilities built by hand mark their modes the same way:
+4:2:0 depths alone give 4:2:0 to no mode. A candidate offers a color format if any of its
+deciding declarations permits it: all of them, except that when the driven mode has a timing,
+a declaration without one decides nothing, since it could be any timing of that size and rate.
+It is still named in `sources`.
 
 ## SourceCapabilities
 

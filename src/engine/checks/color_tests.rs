@@ -160,20 +160,38 @@ fn ycbcr420_rejected_when_mode_absent_from_populated_lists() {
     );
 }
 
-/// When both per-mode lists are empty, falls back to `color_capabilities.ycbcr420`.
+/// The display-level 4:2:0 depths mark no mode; a VIC in a list marks that one.
 #[test]
-fn ycbcr420_fallback_to_display_level_caps() {
+fn depths_alone_give_no_ycbcr420() {
     let mut caps = ColorCapabilities::default();
     caps.ycbcr420 = ColorBitDepths::BPC_8;
-    let sink = SinkCapabilities {
+    let unmarked = SinkCapabilities {
         color_capabilities: caps,
         ..hdmi_sink()
     };
-    let result = check_encoding(&sink, ColorFormat::YCbCr420);
-    assert!(
-        result.is_none(),
-        "YCbCr 4:2:0 must be allowed via display-level fallback when per-mode lists are empty"
-    );
+    let marked = SinkCapabilities {
+        ycbcr420_capable: [16].into_iter().collect(),
+        ..unmarked
+    };
+    let refused = |sink: &SinkCapabilities<'_>, mode: &VideoMode| {
+        matches!(
+            ConstraintRule::<Violation>::check(
+                &ColorEncodingCheck,
+                Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default()),
+                &config(mode, ColorFormat::YCbCr420, ColorBitDepth::Depth8),
+            ),
+            Some(Violation::ColorEncodingUnsupported)
+        )
+    };
+    let other = VideoMode::new(3840, 2160, 60u16, false);
+    assert!(refused(&unmarked, &mode()));
+    assert!(refused(&unmarked, &other));
+    assert!(!refused(&marked, &mode()));
+    assert!(refused(&marked, &other));
+    // A mode's own mark needs no list.
+    let mut own = other;
+    own.y420 = true;
+    assert!(!refused(&unmarked, &own));
 }
 
 // --- ColorEncodingCheck ---
@@ -193,7 +211,10 @@ fn unsupported_encoding_rejected() {
 
 #[test]
 fn all_formats_pass_on_full_sink() {
-    let sink = deep_color_sink();
+    let sink = SinkCapabilities {
+        ycbcr420_capable: [16].into_iter().collect(),
+        ..deep_color_sink()
+    };
     assert!(check_encoding(&sink, ColorFormat::Rgb444).is_none());
     assert!(check_encoding(&sink, ColorFormat::YCbCr444).is_none());
     assert!(check_encoding(&sink, ColorFormat::YCbCr422).is_none());
