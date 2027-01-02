@@ -151,8 +151,8 @@ where
     /// its cursor and the [`Summary`] of all the candidates. It needs no storage but the
     /// caller's slots.
     ///
-    /// A caller that wants the first few calls [`rank_into`][Self::rank_into], which gives them
-    /// together for the walks of one call.
+    /// A caller that wants the first few calls [`rank_into`][Self::rank_into], which gives
+    /// several for about the cost of one call.
     ///
     /// Called again with each cursor it returns, it gives the configurations of `negotiate`'s
     /// list in order, traces included, and then none: the way to step down the order where a
