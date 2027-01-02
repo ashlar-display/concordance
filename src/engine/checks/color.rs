@@ -65,7 +65,7 @@ fn only_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool {
 }
 
 /// Whether `declaration` takes YCbCr 4:2:0, alone or beside other encodings.
-pub(crate) fn takes_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool {
+fn takes_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool {
     declaration.y420
         || vic_of(sink, declaration)
             .is_some_and(|vic| holds(sink.ycbcr420_only, vic) || holds(sink.ycbcr420_capable, vic))
