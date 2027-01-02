@@ -375,15 +375,9 @@ fn deserialize_rule_name<'de, D: serde::Deserializer<'de>>(d: D) -> Result<RuleN
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Debug, thiserror::Error)]
 pub enum Warning {
-    /// DSC is required for this configuration; lossy compression is active.
-    ///
-    /// No built-in part reports it: `resolved.link` says whether a link is compressed.
-    #[error("DSC required; lossy compression active")]
-    DscActive,
-
     /// Cable bandwidth is marginal for the selected mode and may degrade under load.
     ///
-    /// No built-in part reports it.
+    /// For a rule of the caller's own: no built-in part reports it.
     #[error("cable bandwidth marginal for selected mode")]
     CableBandwidthMarginal,
 
@@ -570,7 +564,6 @@ impl ConfigWarning for Warning {
                 RankFacts::AUDIO_NOT_MET
             }
             Self::AudioReduced { unmet: false, .. }
-            | Self::DscActive
             | Self::CableBandwidthMarginal
             | Self::SourceUnknown { .. }
             | Self::RefreshRateRangeInverted { .. }

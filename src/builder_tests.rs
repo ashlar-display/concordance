@@ -939,7 +939,7 @@ impl ConstraintEngine for OwnEngine {
 
     fn check(&self, _: Inputs<'_>, _: &CandidateConfig<'_>) -> CheckResult<OwnWarning, Violation> {
         let mut warnings = crate::engine::Warnings::new();
-        warnings.push(OwnWarning::Built(Warning::DscActive));
+        warnings.push(OwnWarning::Built(Warning::CableBandwidthMarginal));
         Ok(warnings)
     }
 }
@@ -1005,7 +1005,7 @@ fn a_resolver_and_a_warning_type_of_the_callers_own_are_used() {
     assert!(matches!(
         configs[0].warnings.iter().collect::<Vec<_>>()[..],
         [
-            OwnWarning::Built(Warning::DscActive),
+            OwnWarning::Built(Warning::CableBandwidthMarginal),
             OwnWarning::Resolved(2)
         ]
     ));
@@ -1518,7 +1518,7 @@ fn resolve_uses_the_negotiators_grouping_rule_and_resolver() {
     assert!(matches!(
         config.warnings.iter().collect::<Vec<_>>()[..],
         [
-            OwnWarning::Built(Warning::DscActive),
+            OwnWarning::Built(Warning::CableBandwidthMarginal),
             OwnWarning::Resolved(_)
         ]
     ));

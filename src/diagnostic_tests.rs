@@ -9,7 +9,6 @@ fn each_warning_gives_its_facts() {
     let rate = FrlRate::Rate6Gbps4Lanes;
     let load = AudioLoad::BASIC;
     let cases = [
-        (Warning::DscActive, RankFacts::empty()),
         (Warning::CableBandwidthMarginal, RankFacts::empty()),
         (
             Warning::FrlCapacityMarginal {

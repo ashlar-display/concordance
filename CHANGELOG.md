@@ -318,6 +318,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`Error` is removed**, and the `error` module with it: no call returned it. Delete the
   import, and any `From<concordance::Error>` conversion of your own.
+- **`Warning::DscActive` is removed**: no built-in part reported it, and `resolved.link` says
+  whether a link is compressed. Delete the arms that matched it. A rule of your own that
+  reported it reports a warning of your own type.
 
 #### What is negotiated differently
 

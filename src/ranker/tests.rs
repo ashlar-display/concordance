@@ -1221,7 +1221,7 @@ fn audio_the_link_does_not_carry_ranks_as_marginal() {
 fn a_warning_other_than_frl_capacity_does_not_deprioritize() {
     use crate::ranker::policy::FrlCandidateHandling::Deprioritize;
     let mut cfg = base();
-    cfg.warnings.push(Warning::DscActive);
+    cfg.warnings.push(Warning::CableBandwidthMarginal);
     let mut policy = NegotiationPolicy::BEST_QUALITY;
     policy.frl_marginal = Deprioritize;
     policy.frl_unverified = Deprioritize;
