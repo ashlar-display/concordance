@@ -332,7 +332,7 @@ are written as their entries with the number dropped, in every build.
 - `NegotiatorBuilder::negotiate` and `negotiate_with_log`, with `Negotiation`,
   `NegotiationLog` and `RejectedConfig`;
 - `SinkCapabilities::from_display`, with `SinkConversion`, `SinkBuildWarning`,
-  `ColorDepthSource`, `DeepColorBound` and `YcbcrFlagsRevision`;
+  `ColorDepthSource`, `DeepColorBound`, `Ycbcr444DeepColor` and `YcbcrFlagsRevision`;
 - the owned forms of a sink, `OwnedSinkCapabilities` and `OwnedSinkPreference`;
 - `Warnings::into_vec` and `Violations::into_vec`.
 

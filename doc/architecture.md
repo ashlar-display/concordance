@@ -157,7 +157,8 @@ too: grouping them is the enumerator's.
 `DisplayCapabilities` (from `display-types`), borrowing its lists, and returns what it found
 amiss as `SinkBuildWarning`s. `SinkConversion` holds the choices it leaves to the caller: the
 CTA revision from which the YCbCr flags count, which block gives the colour depth, which HDMI
-Forum blocks count, and whether the base block's depth bounds the deep colour of the others.
+Forum blocks count, whether the base block's depth bounds the deep colour of the others, and
+whether YCbCr 4:4:4 needs its own flag for deep colour.
 
 **The interface** is an argument of both, and is not guessed. Drivers take a sink for HDMI
 where its EDID has an HDMI VSDB, and else for DVI; the documentation of `from_display` cites

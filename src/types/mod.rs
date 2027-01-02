@@ -19,7 +19,7 @@ pub use rules::RuleOptions;
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use sink::{
     ColorDepthSource, DeepColorBound, OwnedSinkCapabilities, OwnedSinkPreference, SinkBuildWarning,
-    SinkConversion, YcbcrFlagsRevision,
+    SinkConversion, Ycbcr444DeepColor, YcbcrFlagsRevision,
 };
 pub use sink::{SinkCapabilities, SinkModes, SinkPreference};
 pub use slot::{ModeSlot, SlotsTooSmall};

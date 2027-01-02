@@ -264,6 +264,27 @@ pub enum DeepColorBound {
     BaseDepth,
 }
 
+/// What YCbCr 4:4:4 needs of the HDMI VSDB to go as deep as RGB:
+/// [`SinkConversion::ycbcr444_deep_color`].
+///
+/// A sink without an HDMI VSDB takes 4:4:4 at 8 bits either way.
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Ycbcr444DeepColor {
+    /// The VSDB's flag for deep colour in 4:4:4 (`DC_Y444`), and else it is 8 bits: Linux
+    /// (torvalds/linux `4dce97c6c265`, `drivers/gpu/drm/drm_edid.c:6448`–`:6450`) and
+    /// HiSilicon (`device_soc_hisilicon` `1ee91262fff0`,
+    /// `hi3516dv300/sdk_linux/drv/mpp/component/hdmi/src/mkp/drv_hdmi_intf.c:321`–`:322`).
+    #[default]
+    Y444Flag,
+    /// Nothing: 4:4:4 takes its depths from the same flags as RGB, as NVIDIA's driver does
+    /// (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/nvidia-modeset/src/nvkms-dpy.c:3795`–`:3805`).
+    AsRgb,
+}
+
 /// The EDID version from which the base block states a colour depth.
 #[cfg(any(feature = "alloc", feature = "std"))]
 const EDID_1_4: (u8, u8) = (1, 4);
@@ -302,6 +323,8 @@ pub struct SinkConversion {
     pub forum_blocks: ForumBlocks,
     /// Whether the base block's colour depth bounds the deep colour of the other blocks.
     pub deep_color_bound: DeepColorBound,
+    /// What YCbCr 4:4:4 needs to go as deep as RGB.
+    pub ycbcr444_deep_color: Ycbcr444DeepColor,
 }
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -313,6 +336,7 @@ impl SinkConversion {
             color_depth: ColorDepthSource::BaseBlock,
             forum_blocks: ForumBlocks::Merge,
             deep_color_bound: DeepColorBound::FlagsAlone,
+            ycbcr444_deep_color: Ycbcr444DeepColor::Y444Flag,
         }
     }
 }
@@ -892,6 +916,12 @@ impl<'a> SinkCapabilities<'a> {
             dc_420,
         );
 
+        if choices.ycbcr444_deep_color == Ycbcr444DeepColor::AsRgb
+            && hdmi_vsdb.is_some()
+            && !color_capabilities.ycbcr444.is_empty()
+        {
+            color_capabilities.ycbcr444 = color_capabilities.rgb444;
+        }
         let edid_1_4 = caps
             .edid_version
             .is_some_and(|v| (v.version, v.revision) >= EDID_1_4);

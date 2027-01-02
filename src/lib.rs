@@ -15,8 +15,8 @@
 //! - **`alloc`** — adds what needs an allocator:
 //!   `NegotiatorBuilder::negotiate` and `negotiate_with_log`, with `Negotiation`,
 //!   `NegotiationLog` and `RejectedConfig`; `SinkCapabilities::from_display`, with
-//!   `SinkConversion`, `SinkBuildWarning`, `ColorDepthSource`, `DeepColorBound` and
-//!   `YcbcrFlagsRevision`; the owned forms of a sink, `OwnedSinkCapabilities` and `OwnedSinkPreference`; and
+//!   `SinkConversion`, `SinkBuildWarning`, `ColorDepthSource`, `DeepColorBound`,
+//!   `Ycbcr444DeepColor` and `YcbcrFlagsRevision`; the owned forms of a sink, `OwnedSinkCapabilities` and `OwnedSinkPreference`; and
 //!   `Warnings::into_vec` and `Violations::into_vec`.
 //! - **`serde`** — the data that owns its values (capabilities, settings, policy and
 //!   results) derives `Serialize` and `Deserialize`. A value that only borrows is not
@@ -103,7 +103,7 @@ pub use output::trace::{MAX_TRACE_STEPS, ReasoningTrace};
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use types::{
     ColorDepthSource, DeepColorBound, OwnedSinkCapabilities, OwnedSinkPreference, SinkBuildWarning,
-    SinkConversion, YcbcrFlagsRevision,
+    SinkConversion, Ycbcr444DeepColor, YcbcrFlagsRevision,
 };
 
 // Compiles and runs the README's examples as doctests.
