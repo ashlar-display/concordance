@@ -63,6 +63,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `RuleOptions::dvi_frl` set to `DviFrl::AsStated` gives it the FRL rates its Forum block
   states. A DVI sink that states no TMDS rate is held to 165 MHz, which can leave nothing of
   a mode list that starts above it.
+- **`CableCapabilities::hdmi_spec` and `HdmiSpec` are removed.** Nothing read them, so a
+  cable stated as HDMI 1.4 limited nothing: state the ceilings themselves.
+  `CableCapabilities::new(max_frl_rate, max_tmds_clock)` replaces
+  `new(hdmi_spec, max_frl_rate, max_tmds_clock)`.
 - **`SourceCapabilities` can say that a limit is unknown**, with `Limit` and `Support`, and
   an unknown limit refuses nothing. **`Default` changed meaning**: it was a source with no
   TMDS limit, no FRL and no DSC, and is now `unknown()`, which states nothing, so it is

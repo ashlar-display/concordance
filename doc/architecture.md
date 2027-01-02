@@ -276,13 +276,12 @@ user-supplied override) is the concern of the integration layer, not this librar
 ```text
 #[non_exhaustive]
 pub struct CableCapabilities {
-    pub hdmi_spec: HdmiSpec,         // e.g. Hdmi14, Hdmi20, Hdmi21
     pub max_frl_rate: HdmiForumFrl,  // NotSupported = TMDS-only cable
     pub max_tmds_clock: u32,         // in kHz; 0 states no limit
 }
 ```
 
-`HdmiSpec` is a concordance-defined enum encoding the cable's declared HDMI version.
+A cable states its two rate ceilings and no HDMI version: nothing would read one.
 `HdmiForumFrl` is from `display-types`. A cable may be the binding constraint even when
 both source and sink are HDMI 2.1 capable.
 

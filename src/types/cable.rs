@@ -2,19 +2,6 @@
 
 use display_types::cea861::HdmiForumFrl;
 
-/// HDMI version declared by the cable.
-#[non_exhaustive]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HdmiSpec {
-    /// HDMI 1.4 cable.
-    Hdmi14,
-    /// HDMI 2.0 cable.
-    Hdmi20,
-    /// HDMI 2.1 (48G) cable.
-    Hdmi21,
-}
-
 /// Capabilities of the HDMI cable.
 ///
 /// The caller fills this struct manually. Populating it from the cable type marker
@@ -28,9 +15,6 @@ pub enum HdmiSpec {
 )]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CableCapabilities {
-    /// HDMI version declared by the cable.
-    pub hdmi_spec: HdmiSpec,
-
     /// Maximum FRL rate the cable can carry.
     ///
     /// [`HdmiForumFrl::NotSupported`] indicates a TMDS-only cable.
@@ -51,9 +35,8 @@ impl Default for CableCapabilities {
 
 impl CableCapabilities {
     /// Constructs a `CableCapabilities` with explicit values.
-    pub const fn new(hdmi_spec: HdmiSpec, max_frl_rate: HdmiForumFrl, max_tmds_clock: u32) -> Self {
+    pub const fn new(max_frl_rate: HdmiForumFrl, max_tmds_clock: u32) -> Self {
         Self {
-            hdmi_spec,
             max_frl_rate,
             max_tmds_clock,
         }
@@ -65,7 +48,6 @@ impl CableCapabilities {
     /// the optimistic assumption.
     pub const fn unconstrained() -> Self {
         Self {
-            hdmi_spec: HdmiSpec::Hdmi21,
             max_frl_rate: HdmiForumFrl::Rate12Gbps4Lanes,
             max_tmds_clock: u32::MAX,
         }
