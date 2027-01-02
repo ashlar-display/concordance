@@ -316,7 +316,8 @@ provided for callers without cable information.
 
 **Serde on the data types.** Behind the `serde` feature flag, the data that owns its
 values (capabilities, settings, policy and results) derives `Serialize` and `Deserialize`.
-A value that only borrows is not deserialized, and the components are not serialized. The
+A value that only borrows is not deserialized, and the components are not serialized. What a
+caller saves and gives back refuses a field name it does not have. The
 lists of a configuration (`Warnings`, `ReasoningTrace`, `PermittingSources`) and `Violations`
 are written as their entries with the number dropped, in every build.
 

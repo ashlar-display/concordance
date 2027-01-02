@@ -76,7 +76,11 @@ bitflags::bitflags! {
 
 /// Display Stream Compression capabilities of the source.
 #[non_exhaustive]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DscCapabilities {
     /// Supports VESA DSC 1.2a.
@@ -103,7 +107,7 @@ impl DscCapabilities {
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
-    serde(default)
+    serde(default, deny_unknown_fields)
 )]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SourceVrr {
@@ -149,7 +153,7 @@ impl SourceVrr {
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
-    serde(default)
+    serde(default, deny_unknown_fields)
 )]
 pub struct SourceCapabilities {
     /// Maximum TMDS character rate the source can output, in kHz.

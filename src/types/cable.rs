@@ -21,7 +21,11 @@ pub enum HdmiSpec {
 /// read from the sink EDID, or from a user-supplied override, is the concern of the
 /// integration layer, not this library.
 #[non_exhaustive]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CableCapabilities {
     /// HDMI version declared by the cable.

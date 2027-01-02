@@ -25,7 +25,7 @@ use display_types::{
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
-    serde(default)
+    serde(default, deny_unknown_fields)
 )]
 pub struct SignalRequest {
     /// The quantization range to send.

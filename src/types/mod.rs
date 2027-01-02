@@ -24,3 +24,6 @@ pub use sink::{
 pub use sink::{SinkCapabilities, SinkModes, SinkPreference};
 pub use slot::{ModeSlot, SlotsTooSmall};
 pub use source::{Limit, SourceCapabilities, Support};
+
+#[cfg(all(test, feature = "serde"))]
+mod saved_tests;

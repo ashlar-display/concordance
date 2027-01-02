@@ -1276,14 +1276,17 @@ the previous optimistic behavior.
   `Warning`, `Violation`, `FrlShortfall` and `UnmodelledAudio`: an outside `ConstraintRule`
   reports the built-in violations and warnings, their payloads included.
 - **No unsafe code** — `#![forbid(unsafe_code)]` is a hard constraint, not a guideline.
-- **Serde on the data types** — behind a `serde` feature flag, the data that owns its
-  values (capabilities, settings, policy and results) derives `Serialize` and
-  `Deserialize`. A value that only borrows is not deserialized, and the components are not
-  serialized. The lists of a configuration (`Warnings`, `ReasoningTrace`,
-  `PermittingSources`) and `Violations` are written as their entries with the number dropped,
-  and `Warnings` with its facts, in the same shape in every build. A `TaggedViolation` reads
-  the name of a built-in rule back, and any other rule name as `"unknown"`. Enables diagnostic
-  tooling, config persistence, and test fixtures without making serde a required dependency.
+- **Serde on the data types** — behind a `serde` feature flag, the data that owns its values
+  (capabilities, settings, policy and results) derives `Serialize` and `Deserialize`. A
+  value that only borrows is not deserialized, and the components are not serialized. What a
+  caller saves and gives back (capabilities, settings, policy, request and `Cursor`) refuses
+  a field name it does not have, so that a mistyped or outdated setting is not taken for its
+  default; display-types' own values are read as it reads them. The lists of a configuration
+  (`Warnings`, `ReasoningTrace`, `PermittingSources`) and `Violations` are written as their
+  entries with the number dropped, and `Warnings` with its facts, in the same shape in every
+  build. A `TaggedViolation` reads the name of a built-in rule back, and any other rule name
+  as `"unknown"`. Enables diagnostic tooling, config persistence, and test fixtures without
+  making serde a required dependency.
 - **Attested releases.** From 0.2.0, every release is published through a GitHub Actions
   workflow, with crates.io trusted publishing, that signs the `.crate` package with
   [SLSA Build Level 2](https://slsa.dev) provenance. Verify with

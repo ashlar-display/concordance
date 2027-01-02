@@ -489,6 +489,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without the new fields it takes `NativeSize::LargestAccepted`, `FidelityOrder::DepthFirst`,
   `prefer_preferred_refresh` off and `DscOrder::UncompressedFirst`. The criteria no setting
   turns off apply to it too. Save it again from a preset to get the new order.
+- **Unknown names in saved inputs are errors.** `SourceCapabilities`, `CableCapabilities`, a
+  sink, a `NegotiationPolicy` and the other values a caller gives back refuse a field they do
+  not have, where 0.6.0 ignored it. Sources, sinks and cables saved by 0.6.0 have to be
+  written anew; a policy it saved is still read. An older release does not read a file with
+  the fields of a newer one. Values that display-types defines are read as it reads them.
 - **`SinkCapabilities` and `NegotiationPolicy` have new fields**, which a positional format
   (postcard) does not read from data saved by an earlier release.
 

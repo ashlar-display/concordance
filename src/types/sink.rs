@@ -311,7 +311,7 @@ fn depths_up_to(depths: display_types::ColorBitDepths, bound: u8) -> display_typ
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
-    serde(default)
+    serde(default, deny_unknown_fields)
 )]
 pub struct SinkConversion {
     /// From which CTA extension revision the YCbCr flags are read.
@@ -700,7 +700,7 @@ fn is_vic(entry: u8) -> bool {
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
-    serde(default)
+    serde(default, deny_unknown_fields)
 )]
 pub struct OwnedSinkPreference {
     /// [`SinkPreference::preferred`].
@@ -719,7 +719,11 @@ pub struct OwnedSinkPreference {
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct OwnedSinkCapabilities {
     /// [`SinkCapabilities::interface`], which serialized data has to state.
     pub interface: SinkInterface,

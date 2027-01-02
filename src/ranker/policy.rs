@@ -31,8 +31,12 @@ const HDR_DEPTH_FLOOR: u8 = 10;
 /// [`fidelity_order`]: NegotiationPolicy::fidelity_order
 /// [`DefaultRanker`]: crate::ranker::DefaultRanker
 #[non_exhaustive]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct NegotiationPolicy {
     /// Prefer native resolution over non-native resolutions.
     pub prefer_native_resolution: bool,
@@ -127,6 +131,63 @@ pub struct NegotiationPolicy {
     /// ordered.
     #[cfg_attr(feature = "serde", serde(default = "earlier_fidelity_order"))]
     pub fidelity_order: FidelityOrder,
+
+    /// The `penalize_dsc` of a policy saved by 0.6.0: read so that the name is not unknown,
+    /// never written.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing))]
+    pub(crate) penalize_dsc: Dropped,
+}
+
+// By hand to leave `penalize_dsc`, which holds nothing, out.
+impl core::fmt::Debug for NegotiationPolicy {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // Taken apart without `..`, so that a new field has to be listed here.
+        let Self {
+            prefer_native_resolution,
+            prefer_color_fidelity,
+            prefer_high_refresh,
+            dsc_order,
+            trust_unverified_dsc,
+            frl_marginal,
+            frl_unverified,
+            native_size,
+            prefer_preferred_refresh,
+            prefer_vrr,
+            hdr_depth_floor,
+            fidelity_order,
+            penalize_dsc: Dropped,
+        } = self;
+        f.debug_struct("NegotiationPolicy")
+            .field("prefer_native_resolution", prefer_native_resolution)
+            .field("prefer_color_fidelity", prefer_color_fidelity)
+            .field("prefer_high_refresh", prefer_high_refresh)
+            .field("dsc_order", dsc_order)
+            .field("trust_unverified_dsc", trust_unverified_dsc)
+            .field("frl_marginal", frl_marginal)
+            .field("frl_unverified", frl_unverified)
+            .field("native_size", native_size)
+            .field("prefer_preferred_refresh", prefer_preferred_refresh)
+            .field("prefer_vrr", prefer_vrr)
+            .field("hdr_depth_floor", hdr_depth_floor)
+            .field("fidelity_order", fidelity_order)
+            .finish()
+    }
+}
+
+/// A setting an earlier release saved and this one does not have.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Dropped;
+
+/// Reads the `bool` that was saved and keeps nothing of it. A format that is not
+/// human-readable, whose fields have no names, holds nothing here, since nothing is written.
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for Dropped {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        if deserializer.is_human_readable() {
+            bool::deserialize(deserializer)?;
+        }
+        Ok(Self)
+    }
 }
 
 /// Where a compressed configuration stands beside an uncompressed one, for one whose capacity
@@ -274,6 +335,7 @@ impl NegotiationPolicy {
         native_size: NativeSize::Derived,
         prefer_preferred_refresh: true,
         fidelity_order: FidelityOrder::Desktop,
+        penalize_dsc: Dropped,
     };
 
     /// Prefer maximum performance: native resolution, max refresh rate, then color fidelity.
@@ -290,6 +352,7 @@ impl NegotiationPolicy {
         native_size: NativeSize::Derived,
         prefer_preferred_refresh: false,
         fidelity_order: FidelityOrder::Desktop,
+        penalize_dsc: Dropped,
     };
 
     /// Prefer power saving: lower refresh rates and simpler configurations are ranked higher.
@@ -311,6 +374,7 @@ impl NegotiationPolicy {
         native_size: NativeSize::Derived,
         prefer_preferred_refresh: false,
         fidelity_order: FidelityOrder::Desktop,
+        penalize_dsc: Dropped,
     };
 }
 
