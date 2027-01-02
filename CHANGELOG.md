@@ -118,8 +118,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whose capacity is unverified now comes after every other one, under every preset, and with
   the built-in checks that is every compressed configuration: set `trust_unverified_dsc` if you
   compute the capacity yourself. So `BEST_PERFORMANCE` no longer puts a compressed mode ahead of
-  an uncompressed one. A saved policy without the new fields reads as `UncompressedFirst` and
-  `false`, whatever its `penalize_dsc` was.
+  an uncompressed one. A policy saved by 0.6.0 reads as `CompeteWhenVerified` where its
+  `penalize_dsc` was `false` and as `UncompressedFirst` where it was `true`, with
+  `trust_unverified_dsc` `false`. A saved `dsc_order` wins over a `penalize_dsc`.
 - **A candidate states its link**, as display-types' `LinkMode`. `CandidateConfig::link` and
   `RejectedConfig::link` replace `frl_rate` and `dsc_enabled`, and `CandidateConfig::new`
   takes the link as its last argument. A link compresses on FRL only, so a candidate can no
@@ -491,7 +492,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `dropped` and `complete`. `Warnings` and `Violations` serialize, which they did not.
 - **A `NegotiationPolicy` serialized by an earlier release keeps that release's settings**:
   without the new fields it takes `NativeSize::LargestAccepted`, `FidelityOrder::DepthFirst`,
-  `prefer_preferred_refresh` off and `DscOrder::UncompressedFirst`. The criteria no setting
+  `prefer_preferred_refresh` off and the `DscOrder` its `penalize_dsc` stands for:
+  `CompeteWhenVerified` for `false`, `UncompressedFirst` for `true`. The criteria no setting
   turns off apply to it too. Save it again from a preset to get the new order.
 - **Unknown names in saved inputs are errors.** `SourceCapabilities`, `CableCapabilities`, a
   sink, a `NegotiationPolicy` and the other values a caller gives back refuse a field they do
