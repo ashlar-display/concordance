@@ -318,18 +318,16 @@ type RuleName = &'static str;
 /// Access the rule name via the `rule` field and the violation via `violation`.
 ///
 /// **Serde round-trip note:** the `rule` field serializes to its string value. On
-/// deserialization it is set to `""` — `&'static str` cannot be recovered from runtime
-/// data without leaking memory. The `violation` field round-trips faithfully.
+/// deserialization it is the built-in rule's own name where the text is one, and
+/// `"unknown"` otherwise, as for the name of a rule of the caller's own: a `&'static str`
+/// cannot be made from data. The `violation` field round-trips faithfully.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaggedViolation<V = Violation> {
     /// The [`display_name`][crate::engine::rule::ConstraintRule::display_name] of the
     /// rule that produced this violation.
-    #[cfg_attr(
-        feature = "serde",
-        serde(deserialize_with = "serde_de_ignore_rule_name")
-    )]
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "deserialize_rule_name"))]
     pub rule: RuleName,
 
     /// The violation that was emitted.
@@ -342,15 +340,29 @@ impl<V: core::fmt::Display> core::fmt::Display for TaggedViolation<V> {
     }
 }
 
+/// Reads a rule's name back: the [`display_name`][crate::engine::ConstraintRule::display_name]
+/// of the built-in rule that has the text, else `"unknown"`.
 #[cfg(feature = "serde")]
-fn serde_de_ignore_rule_name<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> Result<&'static str, D::Error> {
-    use serde::Deserialize as _;
-    // &'static str cannot be recovered from deserialized data without leaking.
-    // Consume and discard the string; the violation field is preserved faithfully.
-    serde::de::IgnoredAny::deserialize(d)?;
-    Ok("")
+fn deserialize_rule_name<'de, D: serde::Deserializer<'de>>(d: D) -> Result<RuleName, D::Error> {
+    struct Name;
+
+    impl serde::de::Visitor<'_> for Name {
+        type Value = RuleName;
+
+        fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            f.write_str("a rule name")
+        }
+
+        fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<RuleName, E> {
+            Ok(crate::engine::checks::DEFAULT_CHECKS
+                .iter()
+                .map(|rule| rule.display_name())
+                .find(|name| *name == text)
+                .unwrap_or("unknown"))
+        }
+    }
+
+    d.deserialize_str(Name)
 }
 
 /// Non-fatal warning attached to an accepted configuration.
@@ -361,13 +373,11 @@ fn serde_de_ignore_rule_name<'de, D: serde::Deserializer<'de>>(
 /// associated `Warning` type that is a [`ConfigWarning`].
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Warning {
-    /// DSC is required for this configuration; lossy compression is active.
-    #[error("DSC required; lossy compression active")]
-    DscActive,
-
     /// Cable bandwidth is marginal for the selected mode and may degrade under load.
+    ///
+    /// For a rule of the caller's own: no built-in part reports it.
     #[error("cable bandwidth marginal for selected mode")]
     CableBandwidthMarginal,
 
@@ -462,6 +472,13 @@ pub enum Warning {
         max_hz: u16,
     },
 
+    /// The mode states no refresh rate, so it was not held to the sink's refresh range, which
+    /// would have applied to it.
+    ///
+    /// Reported by [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck].
+    #[error("the mode states no refresh rate; the sink's refresh range was not checked")]
+    RefreshRateUnknown,
+
     /// A limited range was asked of a DVI sink, which gets no InfoFrame that says so. It is
     /// kept as asked.
     #[error("limited range asked of a DVI sink, which no frame tells of it")]
@@ -493,6 +510,15 @@ pub enum Warning {
     /// Reported by [`PixelClockCheck`][crate::engine::checks::PixelClockCheck].
     #[error("the mode states no pixel clock; checked at an estimate")]
     TimingEstimated,
+
+    /// The mode states no pixel clock and no declaration of it does, and no estimate can be
+    /// made, as for a mode with no refresh rate either: its rates were not checked. It is
+    /// given in place of
+    /// [`TimingEstimated`][Self::TimingEstimated].
+    ///
+    /// Reported by [`PixelClockCheck`][crate::engine::checks::PixelClockCheck].
+    #[error("the mode states no pixel clock and none can be estimated; rates not checked")]
+    TimingUnknown,
 
     /// An HDR transfer function was asked for that the sink does not permit, so the
     /// configuration is sent SDR.
@@ -543,7 +569,7 @@ impl ConfigWarning for Warning {
             Self::FrlCapacityMarginal { .. } => RankFacts::FRL_MARGINAL,
             Self::FrlCapacityUnverified { .. } => RankFacts::FRL_UNVERIFIED,
             Self::AudioExceedsLink { .. } => RankFacts::AUDIO_EXCEEDS_LINK,
-            Self::TimingEstimated => RankFacts::TIMING_ESTIMATED,
+            Self::TimingEstimated | Self::TimingUnknown => RankFacts::TIMING_ESTIMATED,
             Self::ColorimetryRefused | Self::ColorimetryNotOfFormat => {
                 RankFacts::COLORIMETRY_NOT_MET
             }
@@ -554,10 +580,10 @@ impl ConfigWarning for Warning {
                 RankFacts::AUDIO_NOT_MET
             }
             Self::AudioReduced { unmet: false, .. }
-            | Self::DscActive
             | Self::CableBandwidthMarginal
             | Self::SourceUnknown { .. }
             | Self::RefreshRateRangeInverted { .. }
+            | Self::RefreshRateUnknown
             | Self::RangeNotSignallable
             | Self::RepetitionNotAllowed { .. }
             | Self::AspectNotListed { .. }
@@ -574,7 +600,7 @@ impl ConfigWarning for Warning {
 /// their own violation types via the `ConstraintEngine::Violation` associated type.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Violation {
     /// The sink does not list the mode
     /// ([`Declarations::is_listed`][crate::Declarations::is_listed]).
@@ -591,12 +617,16 @@ pub enum Violation {
     StereoUnsupported,
 
     /// Required pixel clock exceeds the sink's declared maximum.
-    #[error("pixel clock {required_mhz} MHz exceeds {limit_source} limit of {limit_mhz} MHz")]
+    #[error(
+        "pixel clock {} MHz exceeds {limit_source} limit of {} MHz",
+        Mhz(*required_khz),
+        Mhz(*limit_khz)
+    )]
     PixelClockExceeded {
-        /// Required pixel clock in MHz.
-        required_mhz: u32,
-        /// Binding limit in MHz.
-        limit_mhz: u32,
+        /// Required pixel clock in kHz.
+        required_khz: u32,
+        /// Binding limit in kHz.
+        limit_khz: u32,
         /// Which party imposed the binding limit.
         limit_source: LimitSource,
     },
@@ -667,7 +697,8 @@ pub enum Violation {
         vic: display_types::Vic,
     },
 
-    /// The selected bit depth is not supported by the sink.
+    /// The selected bit depth is not supported by the sink, or is 6 or 14 bits, which HDMI
+    /// does not send.
     #[error("bit depth not supported by sink")]
     BitDepthUnsupported,
 

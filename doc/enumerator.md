@@ -15,12 +15,15 @@ CableCapabilities                                            │
                                                    ConstraintEngine
                                                             │
                                                             ▼
+                                                    ConfigResolver
+                                                            │
+                                                            ▼
                                                        ConfigRanker
 ```
 
-The enumerator is called once per negotiation run and returns a lazy iterator. It does
-not own results, allocate per-candidate, or inspect violations — those are strictly the
-engine's concern.
+The enumerator returns a lazy iterator. A call without storage for a list asks for it again to
+walk the candidates a second time. It does not own results, allocate per-candidate, or inspect
+violations — those are strictly the engine's concern.
 
 ## The trait
 
@@ -93,10 +96,11 @@ can be in it several times (a detailed timing descriptor, a Short Video Descript
 - an order (`ModeOrder`, by default `DetailOrder`) picks the entry that is driven, and for a
   source without stereo it is an entry that is not stereo, where the group has one.
 
-`SameTiming` is display-types' `ExactTiming` with three differences: both modes are compared
-in the form the link carries, so 480i listed 720 wide and 1440 wide is one mode; the stated
-refresh rate is not compared between two timings whose pixel clock and blanking are stated
-and agree; and a stereo timing and one that is not are two modes.
+`SameTiming` is display-types' `ExactTiming` with four differences: a pixel clock of 0 states
+none; both modes are compared in the form the link carries, so 480i listed 720 wide and 1440
+wide is one mode; the stated refresh rate is not compared between two timings whose pixel
+clock and blanking are stated and agree; and a stereo timing and one that is not are two
+modes.
 
 ```text
 let enumerator = DefaultEnumerator::default(); // what NegotiatorBuilder::default() uses
@@ -126,7 +130,8 @@ The enumerator computes its dimension arrays once when `enumerate()` is called, 
 per-candidate. Three axes are pre-filtered against the inputs:
 
 **Color encodings** — include only those where the sink declares at least one depth in
-the candidate set `[Depth8, Depth10, Depth12, Depth16]`:
+the candidate set `[Depth8, Depth10, Depth12, Depth16]`, the 8 bits of a marked 4:2:0
+included:
 
 ```text
 ALL_DEPTHS.iter().any(|&d| sink.color_capabilities.for_format(enc).supports(d))
@@ -139,7 +144,8 @@ with an empty depth array.
 **Bit depths** — for each color encoding, include only the depths the sink declares for
 that encoding (`sink.color_capabilities.for_format(enc).depths()`), except for YCbCr 4:2:2,
 which gets 8, 10 and 12 wherever the sink takes it: how deep it takes it is the engine's to
-say (`BitDepthCheck`). This is stored as
+say (`BitDepthCheck`). YCbCr 4:2:0 gets 8 besides, where the sink marks a mode as taking it
+(see below). This is stored as
 a per-encoding array in the iterator; the depth bound changes when the encoding index
 advances.
 
@@ -228,8 +234,9 @@ checked with every entry that is its mode (`Declarations`).
 ## What is out of scope
 
 - **Ranking** — no preference or ordering beyond the iteration order defined above.
-- **Preferred-mode pinning** — the preferred mode (`VideoMode::preferred`) is not treated
-  specially; the ranker assigns higher weight to it.
-- **Which VICs take YCbCr 4:2:0** — the sink lists them in `ycbcr420_only_vics` and
-  `ycbcr420_capable_vics`. The enumerator does not consult either; the color encoding check
-  does.
+- **Preferred-mode pinning** — the sink's preferred mode
+  (`SinkCapabilities::preference`) is not treated specially; the ranker reads it.
+- **Which VICs take YCbCr 4:2:0** — the sink lists them in `ycbcr420_only` and
+  `ycbcr420_capable`. The enumerator does not say which mode is marked; the color encoding
+  check does. It only offers 4:2:0 at 8 bits, whatever depths the sink states, where either
+  list or a mode's `y420` marks any (not for a DVI sink).

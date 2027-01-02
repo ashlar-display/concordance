@@ -31,7 +31,11 @@ const HDR_DEPTH_FLOOR: u8 = 10;
 /// [`fidelity_order`]: NegotiationPolicy::fidelity_order
 /// [`DefaultRanker`]: crate::ranker::DefaultRanker
 #[non_exhaustive]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(from = "SavedPolicy")
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NegotiationPolicy {
     /// Prefer native resolution over non-native resolutions.
@@ -49,8 +53,9 @@ pub struct NegotiationPolicy {
     pub prefer_high_refresh: bool,
 
     /// Where a compressed configuration stands beside an uncompressed one.
-    /// Deserializing data without it gives [`DscOrder::UncompressedFirst`].
-    #[cfg_attr(feature = "serde", serde(default = "earlier_dsc_order"))]
+    /// Deserializing data without it gives [`DscOrder::UncompressedFirst`], or
+    /// [`DscOrder::CompeteWhenVerified`] where the data has a `penalize_dsc` of `false`, as a
+    /// policy saved by 0.6.0 can.
     pub dsc_order: DscOrder,
 
     /// Rank a compressed configuration whose capacity nobody checked
@@ -67,7 +72,6 @@ pub struct NegotiationPolicy {
     /// whatever this says; [`DscOrder::UncompressedFirst`] puts them last there.
     ///
     /// Deserializing data without it gives `false`.
-    #[cfg_attr(feature = "serde", serde(default))]
     pub trust_unverified_dsc: bool,
 
     /// FRL candidates that fit their rate under some readings of the capacity computation
@@ -76,20 +80,17 @@ pub struct NegotiationPolicy {
     /// ([`Warning::AudioExceedsLink`][crate::Warning::AudioExceedsLink]). One with both
     /// warnings is handled once.
     /// Deserializing data without it gives the default policy's value.
-    #[cfg_attr(feature = "serde", serde(default = "default_frl_marginal"))]
     pub frl_marginal: FrlCandidateHandling,
 
     /// FRL candidates whose capacity could not be checked, or not fully
     /// ([`Warning::FrlCapacityUnverified`][crate::Warning::FrlCapacityUnverified]).
     /// Deserializing data without it gives the default policy's value.
-    #[cfg_attr(feature = "serde", serde(default = "default_frl_unverified"))]
     pub frl_unverified: FrlCandidateHandling,
 
     /// Which size counts as the sink's native one for
     /// [`prefer_native_resolution`][Self::prefer_native_resolution].
     /// Deserializing data without it gives [`NativeSize::LargestAccepted`]: a policy saved by
     /// an earlier release keeps that release's choice of size.
-    #[cfg_attr(feature = "serde", serde(default = "earlier_native_size"))]
     pub native_size: NativeSize,
 
     /// Put configurations at least as fast as the sink's preferred mode, by refresh rate in
@@ -102,14 +103,12 @@ pub struct NegotiationPolicy {
     /// still gets 144.
     /// Deserializing data without it gives `false`, as an earlier release had no such
     /// preference.
-    #[cfg_attr(feature = "serde", serde(default))]
     pub prefer_preferred_refresh: bool,
 
     /// Put configurations that could run with a variable refresh rate
     /// (`Vrr::Permitted` or `Vrr::Enabled`) ahead of those that could not, among those the
     /// criteria before it leave equal. Off in every preset.
     /// Deserializing data without it gives `false`.
-    #[cfg_attr(feature = "serde", serde(default))]
     pub prefer_vrr: bool,
 
     /// The fewest bits per component an HDR picture should have. Under
@@ -118,15 +117,103 @@ pub struct NegotiationPolicy {
     /// [`DefaultRanker`][crate::ranker::DefaultRanker] for where. [`FidelityOrder::DepthFirst`]
     /// does not read it.
     /// Deserializing data without it gives 10.
-    #[cfg_attr(feature = "serde", serde(default = "default_hdr_depth_floor"))]
     pub hdr_depth_floor: u8,
 
     /// How color is weighed in each of the three dimensions: color fidelity, high refresh and
     /// power saving (see [`FidelityOrder`]).
     /// Deserializing data without it gives [`FidelityOrder::DepthFirst`], as an earlier release
     /// ordered.
-    #[cfg_attr(feature = "serde", serde(default = "earlier_fidelity_order"))]
     pub fidelity_order: FidelityOrder,
+}
+
+/// A [`NegotiationPolicy`] as it is read back: its fields, in its order, which a positional
+/// format depends on, then what an earlier release wrote and this one does not.
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
+#[serde(rename = "NegotiationPolicy", deny_unknown_fields)]
+struct SavedPolicy {
+    prefer_native_resolution: bool,
+    prefer_color_fidelity: bool,
+    prefer_high_refresh: bool,
+    #[serde(default, deserialize_with = "stated_dsc_order")]
+    dsc_order: Option<DscOrder>,
+    #[serde(default)]
+    trust_unverified_dsc: bool,
+    #[serde(default = "default_frl_marginal")]
+    frl_marginal: FrlCandidateHandling,
+    #[serde(default = "default_frl_unverified")]
+    frl_unverified: FrlCandidateHandling,
+    #[serde(default = "earlier_native_size")]
+    native_size: NativeSize,
+    #[serde(default)]
+    prefer_preferred_refresh: bool,
+    #[serde(default)]
+    prefer_vrr: bool,
+    #[serde(default = "default_hdr_depth_floor")]
+    hdr_depth_floor: u8,
+    #[serde(default = "earlier_fidelity_order")]
+    fidelity_order: FidelityOrder,
+    /// 0.6.0's setting, which `dsc_order` takes the place of.
+    #[serde(default, deserialize_with = "named_penalize_dsc")]
+    penalize_dsc: Option<bool>,
+}
+
+#[cfg(feature = "serde")]
+impl From<SavedPolicy> for NegotiationPolicy {
+    fn from(saved: SavedPolicy) -> Self {
+        // Neither side has a `..`, so that a field added to the policy has to be carried over.
+        let SavedPolicy {
+            prefer_native_resolution,
+            prefer_color_fidelity,
+            prefer_high_refresh,
+            dsc_order,
+            trust_unverified_dsc,
+            frl_marginal,
+            frl_unverified,
+            native_size,
+            prefer_preferred_refresh,
+            prefer_vrr,
+            hdr_depth_floor,
+            fidelity_order,
+            penalize_dsc,
+        } = saved;
+        let dsc_order = dsc_order.unwrap_or(match penalize_dsc {
+            Some(false) => DscOrder::CompeteWhenVerified,
+            Some(true) | None => DscOrder::UncompressedFirst,
+        });
+        Self {
+            prefer_native_resolution,
+            prefer_color_fidelity,
+            prefer_high_refresh,
+            dsc_order,
+            trust_unverified_dsc,
+            frl_marginal,
+            frl_unverified,
+            native_size,
+            prefer_preferred_refresh,
+            prefer_vrr,
+            hdr_depth_floor,
+            fidelity_order,
+        }
+    }
+}
+
+/// A `dsc_order` that is there. Read as the order itself, not as an option, so that a
+/// positional format reads what the policy wrote.
+#[cfg(feature = "serde")]
+fn stated_dsc_order<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<DscOrder>, D::Error> {
+    serde::Deserialize::deserialize(d).map(Some)
+}
+
+/// A `penalize_dsc`, which only a format that names its fields can hold. In any other,
+/// nothing is written for it, and nothing is read.
+#[cfg(feature = "serde")]
+fn named_penalize_dsc<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
+    if d.is_human_readable() {
+        serde::Deserialize::deserialize(d).map(Some)
+    } else {
+        Ok(None)
+    }
 }
 
 /// Where a compressed configuration stands beside an uncompressed one, for one whose capacity
@@ -222,11 +309,6 @@ fn default_frl_unverified() -> FrlCandidateHandling {
 #[cfg(feature = "serde")]
 fn default_hdr_depth_floor() -> u8 {
     HDR_DEPTH_FLOOR
-}
-
-#[cfg(feature = "serde")]
-fn earlier_dsc_order() -> DscOrder {
-    DscOrder::UncompressedFirst
 }
 
 #[cfg(feature = "serde")]

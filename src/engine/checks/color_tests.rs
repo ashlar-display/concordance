@@ -160,20 +160,38 @@ fn ycbcr420_rejected_when_mode_absent_from_populated_lists() {
     );
 }
 
-/// When both per-mode lists are empty, falls back to `color_capabilities.ycbcr420`.
+/// The display-level 4:2:0 depths mark no mode; a VIC in a list marks that one.
 #[test]
-fn ycbcr420_fallback_to_display_level_caps() {
+fn depths_alone_give_no_ycbcr420() {
     let mut caps = ColorCapabilities::default();
     caps.ycbcr420 = ColorBitDepths::BPC_8;
-    let sink = SinkCapabilities {
+    let unmarked = SinkCapabilities {
         color_capabilities: caps,
         ..hdmi_sink()
     };
-    let result = check_encoding(&sink, ColorFormat::YCbCr420);
-    assert!(
-        result.is_none(),
-        "YCbCr 4:2:0 must be allowed via display-level fallback when per-mode lists are empty"
-    );
+    let marked = SinkCapabilities {
+        ycbcr420_capable: [16].into_iter().collect(),
+        ..unmarked
+    };
+    let refused = |sink: &SinkCapabilities<'_>, mode: &VideoMode| {
+        matches!(
+            ConstraintRule::<Violation>::check(
+                &ColorEncodingCheck,
+                Inputs::new(sink, &tmds_only_source(), &CableCapabilities::default()),
+                &config(mode, ColorFormat::YCbCr420, ColorBitDepth::Depth8),
+            ),
+            Some(Violation::ColorEncodingUnsupported)
+        )
+    };
+    let other = VideoMode::new(3840, 2160, 60u16, false);
+    assert!(refused(&unmarked, &mode()));
+    assert!(refused(&unmarked, &other));
+    assert!(!refused(&marked, &mode()));
+    assert!(refused(&marked, &other));
+    // A mode's own mark needs no list.
+    let mut own = other;
+    own.y420 = true;
+    assert!(!refused(&unmarked, &own));
 }
 
 // --- ColorEncodingCheck ---
@@ -193,7 +211,10 @@ fn unsupported_encoding_rejected() {
 
 #[test]
 fn all_formats_pass_on_full_sink() {
-    let sink = deep_color_sink();
+    let sink = SinkCapabilities {
+        ycbcr420_capable: [16].into_iter().collect(),
+        ..deep_color_sink()
+    };
     assert!(check_encoding(&sink, ColorFormat::Rgb444).is_none());
     assert!(check_encoding(&sink, ColorFormat::YCbCr444).is_none());
     assert!(check_encoding(&sink, ColorFormat::YCbCr422).is_none());
@@ -490,4 +511,113 @@ fn source_limit_asks_an_edid_1_4_base_block_for_ycbcr422() {
         by(&sink, 4, Some(Rgb444), Ycbcr422Depth::Twelve),
         [true, true, true, false]
     );
+}
+
+/// HDMI has no 6 or 14 bits: refused where the sink declares them, on TMDS and on FRL.
+#[test]
+fn six_and_fourteen_bits_are_refused_on_every_link() {
+    use crate::SourceCapabilities;
+    use display_types::LinkMode;
+
+    let mut sink = hdmi_sink();
+    sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8
+        .with(ColorBitDepth::Depth6)
+        .with(ColorBitDepth::Depth10)
+        .with(ColorBitDepth::Depth12)
+        .with(ColorBitDepth::Depth14)
+        .with(ColorBitDepth::Depth16);
+    let source = SourceCapabilities::unknown();
+    let cable = CableCapabilities::default();
+    let mode = VideoMode::new(1920, 1080, 60u32, false);
+    let frl = LinkMode::Frl {
+        rate: display_types::FrlRate::Rate6Gbps4Lanes,
+        dsc: None,
+    };
+    for (depth, refused) in [
+        (ColorBitDepth::Depth6, true),
+        (ColorBitDepth::Depth8, false),
+        (ColorBitDepth::Depth10, false),
+        (ColorBitDepth::Depth12, false),
+        (ColorBitDepth::Depth14, true),
+        (ColorBitDepth::Depth16, false),
+    ] {
+        for link in [LinkMode::Tmds, frl] {
+            let config = CandidateConfig::new(&mode, ColorFormat::Rgb444, depth, link);
+            let violation: Option<Violation> =
+                BitDepthCheck.check(Inputs::new(&sink, &source, &cable), &config);
+            assert!(
+                matches!(
+                    (refused, &violation),
+                    (true, Some(Violation::BitDepthUnsupported)) | (false, None)
+                ),
+                "{depth:?} {link:?}: {violation:?}"
+            );
+        }
+    }
+}
+
+/// The mode of `vic`, as a Short Video Descriptor declares it.
+fn cta_mode(vic: u8) -> VideoMode {
+    let mut mode = display_types::cea861::vic_to_mode(vic).expect("a VIC with a timing");
+    mode.source = Some(display_types::ModeSource::Svd {
+        block: 1,
+        index: 0,
+        vic: Vic::new(vic.into()),
+    });
+    mode
+}
+
+#[test]
+fn a_marked_mode_takes_ycbcr420_at_8_bits_whatever_the_depths_state() {
+    let marked = cta_mode(16);
+    let mut own = cta_mode(16);
+    own.y420 = true;
+    let bare = crate::types::SinkCapabilities {
+        color_capabilities: ColorCapabilities::default(),
+        ..hdmi_sink()
+    };
+    let listed = crate::types::SinkCapabilities {
+        ycbcr420_capable: [16].into_iter().collect(),
+        ..bare
+    };
+    let only = crate::types::SinkCapabilities {
+        ycbcr420_only: [16].into_iter().collect(),
+        ..bare
+    };
+    let dvi = crate::types::SinkCapabilities {
+        interface: display_types::SinkInterface::Dvi,
+        ..listed
+    };
+    let refused = |sink: &crate::types::SinkCapabilities<'_>, mode, depth| {
+        let source = tmds_only_source();
+        let cable = CableCapabilities::unconstrained();
+        let candidate = config(mode, ColorFormat::YCbCr420, depth);
+        let violation: Option<Violation> =
+            BitDepthCheck.check(Inputs::new(sink, &source, &cable), &candidate);
+        violation.is_some()
+    };
+    assert!(!refused(&listed, &marked, ColorBitDepth::Depth8));
+    assert!(!refused(&only, &marked, ColorBitDepth::Depth8));
+    assert!(!refused(&bare, &own, ColorBitDepth::Depth8));
+    assert!(refused(&bare, &marked, ColorBitDepth::Depth8));
+    assert!(refused(&listed, &marked, ColorBitDepth::Depth10));
+    assert!(refused(&dvi, &marked, ColorBitDepth::Depth8));
+}
+
+/// The mark is for YCbCr 4:2:0 alone.
+#[test]
+fn a_mark_for_ycbcr420_gives_no_other_format_a_depth() {
+    let marked = cta_mode(16);
+    let sink = crate::types::SinkCapabilities {
+        color_capabilities: ColorCapabilities::default(),
+        ycbcr420_capable: [16].into_iter().collect(),
+        ..hdmi_sink()
+    };
+    let source = tmds_only_source();
+    let cable = CableCapabilities::unconstrained();
+    let violation: Option<Violation> = BitDepthCheck.check(
+        Inputs::new(&sink, &source, &cable),
+        &config(&marked, ColorFormat::Rgb444, ColorBitDepth::Depth8),
+    );
+    assert!(violation.is_some());
 }

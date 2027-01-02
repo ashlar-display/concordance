@@ -1,0 +1,387 @@
+== candidates
+3840x2160p60.000 594000kHz Rgb444 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+3840x2160p60.000 594000kHz Rgb444 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: BorrowLimit { borrowed: 692, limit: 400 }, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 742500, limit_khz: 600000, limit_source: Source } }
+3840x2160p60.000 594000kHz Rgb444 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: BorrowLimit { borrowed: 2148, limit: 400 }, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 891000, limit_khz: 600000, limit_source: Source } }
+3840x2160p60.000 594000kHz YCbCr444 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+3840x2160p60.000 594000kHz YCbCr444 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: BorrowLimit { borrowed: 692, limit: 400 }, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 742500, limit_khz: 600000, limit_source: Source } }
+3840x2160p60.000 594000kHz YCbCr444 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: BorrowLimit { borrowed: 2148, limit: 400 }, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 891000, limit_khz: 600000, limit_source: Source } }
+3840x2160p60.000 594000kHz YCbCr422 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+3840x2160p60.000 594000kHz YCbCr422 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+3840x2160p60.000 594000kHz YCbCr422 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+3840x2160p60.000 594000kHz YCbCr420 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+3840x2160p60.000 594000kHz YCbCr420 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Utilisation { margin_ppm: -28413 }, audio: None } }
+3840x2160p60.000 594000kHz YCbCr420 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: BorrowLimit { borrowed: 1074, limit: 400 }, audio: None } }
+3840x2160p120.000 1188000kHz Rgb444 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate6Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps4Lanes, shortfall: BorrowLimit { borrowed: 1435, limit: 400 }, audio: None } }
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: Borrow, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 1188000, limit_khz: 600000, limit_source: Source } }
+3840x2160p120.000 1188000kHz Rgb444 Depth10
+  Rate10Gbps4Lanes: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate8Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate8Gbps4Lanes, shortfall: BorrowLimit { borrowed: 1382, limit: 400 }, audio: None } }
+  Rate6Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps4Lanes, shortfall: Borrow, audio: None } }
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: Borrow, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 1485000, limit_khz: 600000, limit_source: Source } }
+3840x2160p120.000 1188000kHz Rgb444 Depth12
+  Rate10Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate10Gbps4Lanes, shortfall: BorrowLimit { borrowed: 1361, limit: 400 }, audio: None } }
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate8Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate8Gbps4Lanes, shortfall: Borrow, audio: None } }
+  Rate6Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps4Lanes, shortfall: Borrow, audio: None } }
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: Borrow, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 1782000, limit_khz: 600000, limit_source: Source } }
+3840x2160p120.000 1188000kHz YCbCr444 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate6Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps4Lanes, shortfall: BorrowLimit { borrowed: 1435, limit: 400 }, audio: None } }
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: Borrow, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 1188000, limit_khz: 600000, limit_source: Source } }
+3840x2160p120.000 1188000kHz YCbCr444 Depth10
+  Rate10Gbps4Lanes: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate8Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate8Gbps4Lanes, shortfall: BorrowLimit { borrowed: 1382, limit: 400 }, audio: None } }
+  Rate6Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps4Lanes, shortfall: Borrow, audio: None } }
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: Borrow, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 1485000, limit_khz: 600000, limit_source: Source } }
+3840x2160p120.000 1188000kHz YCbCr444 Depth12
+  Rate10Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate10Gbps4Lanes, shortfall: BorrowLimit { borrowed: 1361, limit: 400 }, audio: None } }
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate8Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate8Gbps4Lanes, shortfall: Borrow, audio: None } }
+  Rate6Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps4Lanes, shortfall: Borrow, audio: None } }
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: Borrow, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 1782000, limit_khz: 600000, limit_source: Source } }
+3840x2160p120.000 1188000kHz YCbCr422 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate6Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps4Lanes, shortfall: BorrowLimit { borrowed: 1435, limit: 400 }, audio: None } }
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: Borrow, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 1188000, limit_khz: 600000, limit_source: Source } }
+3840x2160p120.000 1188000kHz YCbCr422 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate6Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps4Lanes, shortfall: BorrowLimit { borrowed: 1435, limit: 400 }, audio: None } }
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: Borrow, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 1188000, limit_khz: 600000, limit_source: Source } }
+3840x2160p120.000 1188000kHz YCbCr422 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate6Gbps4Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps4Lanes, shortfall: BorrowLimit { borrowed: 1435, limit: 400 }, audio: None } }
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: Borrow, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 1188000, limit_khz: 600000, limit_source: Source } }
+3840x2160p120.000 1188000kHz YCbCr420 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+3840x2160p120.000 1188000kHz YCbCr420 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: Utilisation { margin_ppm: -28413 }, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 742500, limit_khz: 600000, limit_source: Source } }
+3840x2160p120.000 1188000kHz YCbCr420 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate6Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate6Gbps3Lanes, shortfall: BorrowLimit { borrowed: 1074, limit: 400 }, audio: None } }
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: Borrow, audio: None } }
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 891000, limit_khz: 600000, limit_source: Source } }
+3840x2160p24.000 297000kHz Rgb444 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+3840x2160p24.000 297000kHz Rgb444 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: BorrowLimit { borrowed: 692, limit: 400 }, audio: None } }
+3840x2160p24.000 297000kHz Rgb444 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: BorrowLimit { borrowed: 2148, limit: 400 }, audio: None } }
+3840x2160p24.000 297000kHz YCbCr444 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+3840x2160p24.000 297000kHz YCbCr444 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: BorrowLimit { borrowed: 692, limit: 400 }, audio: None } }
+3840x2160p24.000 297000kHz YCbCr444 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  Rate3Gbps3Lanes: TaggedViolation { rule: "frl_capacity", violation: FrlCapacityExceeded { rate: Rate3Gbps3Lanes, shortfall: BorrowLimit { borrowed: 2148, limit: 400 }, audio: None } }
+3840x2160p24.000 297000kHz YCbCr422 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+3840x2160p24.000 297000kHz YCbCr422 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+3840x2160p24.000 297000kHz YCbCr422 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+3840x2160p24.000 297000kHz YCbCr420 Depth8
+  Rate10Gbps4Lanes Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes Rate3Gbps3Lanes+dsc tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+3840x2160p24.000 297000kHz YCbCr420 Depth10
+  Rate10Gbps4Lanes Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes Rate3Gbps3Lanes+dsc tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+3840x2160p24.000 297000kHz YCbCr420 Depth12
+  Rate10Gbps4Lanes Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes Rate3Gbps3Lanes+dsc tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+1920x1080p60.000 148500kHz Rgb444 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1920x1080p60.000 148500kHz Rgb444 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1920x1080p60.000 148500kHz Rgb444 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+1920x1080p60.000 148500kHz YCbCr444 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1920x1080p60.000 148500kHz YCbCr444 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1920x1080p60.000 148500kHz YCbCr444 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes tmds: accepted RankFacts(0x0)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+1920x1080p60.000 148500kHz YCbCr422 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1920x1080p60.000 148500kHz YCbCr422 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1920x1080p60.000 148500kHz YCbCr422 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1920x1080p60.000 148500kHz YCbCr420 Depth8
+  Rate10Gbps4Lanes Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes Rate3Gbps3Lanes+dsc tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+1920x1080p60.000 148500kHz YCbCr420 Depth10
+  Rate10Gbps4Lanes Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes Rate3Gbps3Lanes+dsc tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+1920x1080p60.000 148500kHz YCbCr420 Depth12
+  Rate10Gbps4Lanes Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes Rate3Gbps3Lanes+dsc tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+1280x720p60.000 74250kHz Rgb444 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1280x720p60.000 74250kHz Rgb444 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1280x720p60.000 74250kHz Rgb444 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1280x720p60.000 74250kHz YCbCr444 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1280x720p60.000 74250kHz YCbCr444 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1280x720p60.000 74250kHz YCbCr444 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1280x720p60.000 74250kHz YCbCr422 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1280x720p60.000 74250kHz YCbCr422 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1280x720p60.000 74250kHz YCbCr422 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(FRL_MARGINAL)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+1280x720p60.000 74250kHz YCbCr420 Depth8
+  Rate10Gbps4Lanes Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes Rate3Gbps3Lanes+dsc tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+1280x720p60.000 74250kHz YCbCr420 Depth10
+  Rate10Gbps4Lanes Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes Rate3Gbps3Lanes+dsc tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+1280x720p60.000 74250kHz YCbCr420 Depth12
+  Rate10Gbps4Lanes Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes Rate3Gbps3Lanes+dsc tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+720x480p60.000 27000kHz Rgb444 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(AUDIO_EXCEEDS_LINK)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+720x480p60.000 27000kHz Rgb444 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(AUDIO_EXCEEDS_LINK)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+720x480p60.000 27000kHz Rgb444 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(AUDIO_EXCEEDS_LINK)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+720x480p60.000 27000kHz YCbCr444 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(AUDIO_EXCEEDS_LINK)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+720x480p60.000 27000kHz YCbCr444 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(AUDIO_EXCEEDS_LINK)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+720x480p60.000 27000kHz YCbCr444 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(AUDIO_EXCEEDS_LINK)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+720x480p60.000 27000kHz YCbCr422 Depth8
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(AUDIO_EXCEEDS_LINK)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+720x480p60.000 27000kHz YCbCr422 Depth10
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(AUDIO_EXCEEDS_LINK)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+720x480p60.000 27000kHz YCbCr422 Depth12
+  Rate10Gbps4Lanes Rate8Gbps4Lanes Rate6Gbps4Lanes Rate6Gbps3Lanes Rate3Gbps3Lanes: accepted RankFacts(AUDIO_EXCEEDS_LINK)
+  Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes+dsc: accepted RankFacts(FRL_UNVERIFIED)
+  tmds: accepted RankFacts(0x0)
+720x480p60.000 27000kHz YCbCr420 Depth8
+  Rate10Gbps4Lanes Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes Rate3Gbps3Lanes+dsc tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+720x480p60.000 27000kHz YCbCr420 Depth10
+  Rate10Gbps4Lanes Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes Rate3Gbps3Lanes+dsc tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+720x480p60.000 27000kHz YCbCr420 Depth12
+  Rate10Gbps4Lanes Rate10Gbps4Lanes+dsc Rate8Gbps4Lanes Rate8Gbps4Lanes+dsc Rate6Gbps4Lanes Rate6Gbps4Lanes+dsc Rate6Gbps3Lanes Rate6Gbps3Lanes+dsc Rate3Gbps3Lanes Rate3Gbps3Lanes+dsc tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+== order
+accepted 588, rejected 204, preferred Accepted
+1 3840x2160p120.000 1188000kHz Rgb444 Depth10 Rate10Gbps4Lanes Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr Permitted(VrrRange { min_hz: 48, max_hz: 120 }), repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Svd { block: 1, index: 1, vic: Vic(118) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - derived Vrr { value: Permitted(VrrRange { min_hz: 48, max_hz: 120 }), reason: NotRequested }
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (3840, 2160), from: Stated })
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+2 3840x2160p120.000 1188000kHz Rgb444 Depth8 Rate8Gbps4Lanes Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr Permitted(VrrRange { min_hz: 48, max_hz: 120 }), repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Svd { block: 1, index: 1, vic: Vic(118) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - derived Vrr { value: Permitted(VrrRange { min_hz: 48, max_hz: 120 }), reason: NotRequested }
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (3840, 2160), from: Stated })
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+3 3840x2160p120.000 1188000kHz Rgb444 Depth8 Rate10Gbps4Lanes Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr Permitted(VrrRange { min_hz: 48, max_hz: 120 }), repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Svd { block: 1, index: 1, vic: Vic(118) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - derived Vrr { value: Permitted(VrrRange { min_hz: 48, max_hz: 120 }), reason: NotRequested }
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (3840, 2160), from: Stated })
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+4 3840x2160p60.000 594000kHz Rgb444 Depth12 Rate6Gbps4Lanes Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr Permitted(VrrRange { min_hz: 48, max_hz: 60 }), repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Dtd { block: 0, area: Descriptors, index: 0 }
+  from Svd { block: 1, index: 0, vic: Vic(97) }
+  - grouped 2 by Custom(Some("same-timing")), driven by Detail
+  - derived Vrr { value: Permitted(VrrRange { min_hz: 48, max_hz: 60 }), reason: NotRequested }
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (3840, 2160), from: Stated })
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+5 3840x2160p60.000 594000kHz Rgb444 Depth12 Rate8Gbps4Lanes Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr Permitted(VrrRange { min_hz: 48, max_hz: 60 }), repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Dtd { block: 0, area: Descriptors, index: 0 }
+  from Svd { block: 1, index: 0, vic: Vic(97) }
+  - grouped 2 by Custom(Some("same-timing")), driven by Detail
+  - derived Vrr { value: Permitted(VrrRange { min_hz: 48, max_hz: 60 }), reason: NotRequested }
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (3840, 2160), from: Stated })
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+6 3840x2160p60.000 594000kHz Rgb444 Depth12 Rate10Gbps4Lanes Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr Permitted(VrrRange { min_hz: 48, max_hz: 60 }), repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Dtd { block: 0, area: Descriptors, index: 0 }
+  from Svd { block: 1, index: 0, vic: Vic(97) }
+  - grouped 2 by Custom(Some("same-timing")), driven by Detail
+  - derived Vrr { value: Permitted(VrrRange { min_hz: 48, max_hz: 60 }), reason: NotRequested }
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (3840, 2160), from: Stated })
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+7 3840x2160p60.000 594000kHz Rgb444 Depth10 Rate6Gbps4Lanes Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr Permitted(VrrRange { min_hz: 48, max_hz: 60 }), repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Dtd { block: 0, area: Descriptors, index: 0 }
+  from Svd { block: 1, index: 0, vic: Vic(97) }
+  - grouped 2 by Custom(Some("same-timing")), driven by Detail
+  - derived Vrr { value: Permitted(VrrRange { min_hz: 48, max_hz: 60 }), reason: NotRequested }
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (3840, 2160), from: Stated })
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+8 3840x2160p60.000 594000kHz Rgb444 Depth10 Rate8Gbps4Lanes Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr Permitted(VrrRange { min_hz: 48, max_hz: 60 }), repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Dtd { block: 0, area: Descriptors, index: 0 }
+  from Svd { block: 1, index: 0, vic: Vic(97) }
+  - grouped 2 by Custom(Some("same-timing")), driven by Detail
+  - derived Vrr { value: Permitted(VrrRange { min_hz: 48, max_hz: 60 }), reason: NotRequested }
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (3840, 2160), from: Stated })
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive

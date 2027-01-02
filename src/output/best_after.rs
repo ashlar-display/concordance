@@ -29,7 +29,11 @@ pub struct BestAfter<W = Warning, V = TaggedViolation<Violation>> {
 ///
 /// It belongs to the inputs and the negotiator it was made with: with others, start again
 /// without one.
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cursor {
     /// What the configuration at this place drives.

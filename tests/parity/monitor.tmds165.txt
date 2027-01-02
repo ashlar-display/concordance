@@ -1,0 +1,137 @@
+== candidates
+2560x1440p60.000 241500kHz Rgb444 Depth8
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 241500, limit_khz: 165000, limit_source: Source } }
+2560x1440p60.000 241500kHz Rgb444 Depth10
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 301875, limit_khz: 165000, limit_source: Source } }
+2560x1440p60.000 241500kHz YCbCr444 Depth8
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 241500, limit_khz: 165000, limit_source: Source } }
+2560x1440p60.000 241500kHz YCbCr444 Depth10
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 301875, limit_khz: 165000, limit_source: Source } }
+2560x1440p60.000 241500kHz YCbCr422 Depth8
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 241500, limit_khz: 165000, limit_source: Source } }
+2560x1440p60.000 241500kHz YCbCr422 Depth10
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 241500, limit_khz: 165000, limit_source: Source } }
+2560x1440p60.000 241500kHz YCbCr422 Depth12
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 241500, limit_khz: 165000, limit_source: Source } }
+2560x1440p144.000 586000kHz Rgb444 Depth8
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 586000, limit_khz: 165000, limit_source: Source } }
+2560x1440p144.000 586000kHz Rgb444 Depth10
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 732500, limit_khz: 165000, limit_source: Source } }
+2560x1440p144.000 586000kHz YCbCr444 Depth8
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 586000, limit_khz: 165000, limit_source: Source } }
+2560x1440p144.000 586000kHz YCbCr444 Depth10
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 732500, limit_khz: 165000, limit_source: Source } }
+2560x1440p144.000 586000kHz YCbCr422 Depth8
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 586000, limit_khz: 165000, limit_source: Source } }
+2560x1440p144.000 586000kHz YCbCr422 Depth10
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 586000, limit_khz: 165000, limit_source: Source } }
+2560x1440p144.000 586000kHz YCbCr422 Depth12
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 586000, limit_khz: 165000, limit_source: Source } }
+1920x1080p60.000 148500kHz Rgb444 Depth8
+  tmds: accepted RankFacts(0x0)
+1920x1080p60.000 148500kHz Rgb444 Depth10
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 185625, limit_khz: 165000, limit_source: Source } }
+1920x1080p60.000 148500kHz YCbCr444 Depth8
+  tmds: accepted RankFacts(0x0)
+1920x1080p60.000 148500kHz YCbCr444 Depth10
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 185625, limit_khz: 165000, limit_source: Source } }
+1920x1080p60.000 148500kHz YCbCr422 Depth8
+  tmds: accepted RankFacts(0x0)
+1920x1080p60.000 148500kHz YCbCr422 Depth10
+  tmds: accepted RankFacts(0x0)
+1920x1080p60.000 148500kHz YCbCr422 Depth12
+  tmds: TaggedViolation { rule: "bit_depth", violation: BitDepthUnsupported }
+1920x1080p120.000 297000kHz Rgb444 Depth8
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 297000, limit_khz: 165000, limit_source: Source } }
+1920x1080p120.000 297000kHz Rgb444 Depth10
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 371250, limit_khz: 165000, limit_source: Source } }
+1920x1080p120.000 297000kHz YCbCr444 Depth8
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 297000, limit_khz: 165000, limit_source: Source } }
+1920x1080p120.000 297000kHz YCbCr444 Depth10
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 371250, limit_khz: 165000, limit_source: Source } }
+1920x1080p120.000 297000kHz YCbCr422 Depth8
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 297000, limit_khz: 165000, limit_source: Source } }
+1920x1080p120.000 297000kHz YCbCr422 Depth10
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 297000, limit_khz: 165000, limit_source: Source } }
+1920x1080p120.000 297000kHz YCbCr422 Depth12
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 297000, limit_khz: 165000, limit_source: Source } }
+640x480p60.000 25175kHz Rgb444 Depth8
+  tmds: accepted RankFacts(0x0)
+640x480p60.000 25175kHz Rgb444 Depth10
+  tmds: accepted RankFacts(0x0)
+640x480p60.000 25175kHz YCbCr444 Depth8
+  tmds: accepted RankFacts(0x0)
+640x480p60.000 25175kHz YCbCr444 Depth10
+  tmds: accepted RankFacts(0x0)
+640x480p60.000 25175kHz YCbCr422 Depth8
+  tmds: accepted RankFacts(0x0)
+640x480p60.000 25175kHz YCbCr422 Depth10
+  tmds: accepted RankFacts(0x0)
+640x480p60.000 25175kHz YCbCr422 Depth12
+  tmds: TaggedViolation { rule: "bit_depth", violation: BitDepthUnsupported }
+== order
+accepted 10, rejected 25, preferred Rejected { violation: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 241500, limit_khz: 165000, limit_source: Source } } }
+1 1920x1080p60.000 148500kHz Rgb444 Depth8 tmds Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Svd { block: 1, index: 0, vic: Vic(16) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (1920, 1080), from: Largest })
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+2 1920x1080p60.000 148500kHz YCbCr444 Depth8 tmds Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Svd { block: 1, index: 0, vic: Vic(16) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (1920, 1080), from: Largest })
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+3 1920x1080p60.000 148500kHz YCbCr422 Depth10 tmds Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Svd { block: 1, index: 0, vic: Vic(16) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (1920, 1080), from: Largest })
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+4 1920x1080p60.000 148500kHz YCbCr422 Depth8 tmds Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Svd { block: 1, index: 0, vic: Vic(16) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (1920, 1080), from: Largest })
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+5 640x480p60.000 25175kHz Rgb444 Depth10 tmds Full
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect Some(R4_3)
+  from Svd { block: 1, index: 2, vic: Vic(1) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+6 640x480p60.000 25175kHz Rgb444 Depth8 tmds Full
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect Some(R4_3)
+  from Svd { block: 1, index: 2, vic: Vic(1) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+7 640x480p60.000 25175kHz YCbCr444 Depth10 tmds Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect Some(R4_3)
+  from Svd { block: 1, index: 2, vic: Vic(1) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+8 640x480p60.000 25175kHz YCbCr444 Depth8 tmds Limited
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect Some(R4_3)
+  from Svd { block: 1, index: 2, vic: Vic(1) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive

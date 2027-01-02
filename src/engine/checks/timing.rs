@@ -1,3 +1,4 @@
+use crate::checked_mode::{stated_clock_khz, without_zero_clock};
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
@@ -168,6 +169,10 @@ fn inverted_range_of(sink: &SinkCapabilities<'_>) -> Option<(u16, u16)> {
 /// configuration carries [`Warning::RefreshRateRangeInverted`]. [`InvertedRange`] says what
 /// implementations do with one, and [`RuleOptions::inverted_range`] sets it.
 ///
+/// A mode that states no refresh rate cannot be compared. Where a limit would have applied to
+/// it, an accepted configuration carries
+/// [`Warning::RefreshRateUnknown`][crate::output::warning::Warning::RefreshRateUnknown].
+///
 /// [`Warning::RefreshRateRangeInverted`]: crate::output::warning::Warning::RefreshRateRangeInverted
 ///
 /// The rate is compared with the limits as [`RuleOptions::refresh_rate_comparison`] says; the
@@ -236,11 +241,15 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         {
             return;
         }
-        if rules.inverted_range == InvertedRange::AsWritten {
-            return;
-        }
-        if let Some((min_hz, max_hz)) = inverted_range_of(sink) {
+        let inverted =
+            inverted_range_of(sink).filter(|_| rules.inverted_range != InvertedRange::AsWritten);
+        if let Some((min_hz, max_hz)) = inverted {
             warn(Warning::RefreshRateRangeInverted { min_hz, max_hz });
+        }
+        if config.mode.refresh_rate.is_none()
+            && Self::limits(sink, rules.inverted_range) != (None, None)
+        {
+            warn(Warning::RefreshRateUnknown);
         }
     }
 
@@ -289,9 +298,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
 /// [`RuleOptions::pixel_clock_scope`][crate::RuleOptions::pixel_clock_scope] says which modes
 /// it bounds.
 ///
-/// Where the mode states no pixel clock, it and the other rate checks take an estimate
-/// ([`pixel_clock_khz`]), and an accepted configuration carries
-/// [`Warning::TimingEstimated`].
+/// Where the mode states no pixel clock, or one of 0, it and the other rate checks take an
+/// estimate ([`pixel_clock_khz`]), and an accepted configuration carries
+/// [`Warning::TimingEstimated`]. Where that estimate is 0, as for a mode without a refresh
+/// rate, nothing is there to check, and it carries [`Warning::TimingUnknown`] instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PixelClockCheck;
 
@@ -301,26 +311,29 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
     }
 
     fn warnings(&self, _: Inputs<'_>, config: &CandidateConfig<'_>, warn: &mut dyn FnMut(Warning)) {
-        if config.mode.pixel_clock_khz.is_none() {
-            warn(Warning::TimingEstimated);
+        if stated_clock_khz(config.mode).is_none() {
+            warn(match carried_clock_khz(config.mode) {
+                0 => Warning::TimingUnknown,
+                _ => Warning::TimingEstimated,
+            });
         }
     }
 
     fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
         let Inputs { sink, rules, .. } = inputs;
-        let limit_mhz = sink.max_pixel_clock_mhz? as u32;
+        // Held exactly: a clock a kHz above the stated limit is above it.
+        let limit_khz = u32::from(sink.max_pixel_clock_mhz?) * 1000;
         if !rules.pixel_clock_scope.applies(config) {
             return None;
         }
         // A mode sent with its pixels repeated counts the copies.
-        let pixel_clock_khz = carried_clock_khz(config.mode);
-        let required_mhz = pixel_clock_khz / 1000;
-        if required_mhz > limit_mhz {
+        let required_khz = carried_clock_khz(config.mode);
+        if required_khz > limit_khz {
             use crate::output::warning::LimitSource;
             Some(
                 Violation::PixelClockExceeded {
-                    required_mhz,
-                    limit_mhz,
+                    required_khz,
+                    limit_khz,
                     limit_source: LimitSource::Sink,
                 }
                 .into(),
@@ -335,7 +348,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
 /// of a rule alone may give a mode in its unrepeated form, so the copies are counted here.
 fn carried_clock_khz(mode: &VideoMode) -> u32 {
     let form = link_form(mode);
-    pixel_clock_khz(form.as_ref().unwrap_or(mode))
+    let mode = form.as_ref().unwrap_or(mode);
+    // The estimate is made only for a mode that states no clock, so one of 0 is taken out.
+    let bare = without_zero_clock(mode);
+    pixel_clock_khz(bare.as_ref().unwrap_or(mode))
 }
 
 /// [`TMDS_SCRAMBLING_THRESHOLD_KHZ`] in the whole MHz a sink states its rates in.
@@ -444,8 +460,8 @@ pub enum Ycbcr422SinkRate {
 /// of the sink's, the source's and the cable's.
 ///
 /// The rate is [`tmds_character_rate_khz`]'s, rounded up to the next kHz, so that one just
-/// above a limit is refused. A candidate it gives no rate is refused with
-/// [`Violation::NoTmdsRate`], whatever the limits.
+/// above a limit is refused. A TMDS candidate it gives no rate is refused with
+/// [`Violation::NoTmdsRate`], whatever the limits. An FRL candidate is not this check's.
 ///
 /// [`RuleOptions::ycbcr422_sink_rate`] says which rate the sink's ceiling is held against for
 /// YCbCr 4:2:2. The 340 MHz of a sink that cannot be scrambled is always held against the rate

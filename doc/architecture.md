@@ -68,8 +68,8 @@ pub struct Inputs<'a> {
     pub sink: &'a SinkCapabilities<'a>,
     pub source: &'a SourceCapabilities,
     pub cable: &'a CableCapabilities,
-    pub rules: &'a RuleOptions,
     pub request: &'a SignalRequest,
+    pub rules: &'a RuleOptions,
 }
 ```
 
@@ -116,6 +116,10 @@ pub struct SinkCapabilities<'a> {
     // Both HDMI Forum blocks as one (None: the sink has neither)
     pub forum: Option<ForumFacts>,
 
+    // Whether the sink declares that the quantization range can be selected
+    pub rgb_range_selectable: bool,
+    pub ycc_range_selectable: bool,
+
     // HDR and colorimetry
     pub hdr_static: Option<&'a HdrStaticMetadata>,
     pub colorimetry: Option<ColorimetryBlock>,
@@ -152,8 +156,9 @@ too: grouping them is the enumerator's.
 **From a parsed EDID.** With `alloc`, `SinkCapabilities::from_display` fills one from a
 `DisplayCapabilities` (from `display-types`), borrowing its lists, and returns what it found
 amiss as `SinkBuildWarning`s. `SinkConversion` holds the choices it leaves to the caller: the
-CTA revision from which the YCbCr flags count, which block gives the colour depth, and which
-HDMI Forum blocks count.
+CTA revision from which the YCbCr flags count, which block gives the colour depth, which HDMI
+Forum blocks count, whether the base block's depth bounds the deep colour of the others, and
+whether YCbCr 4:4:4 needs its own flag for deep colour.
 
 **The interface** is an argument of both, and is not guessed. Drivers take a sink for HDMI
 where its EDID has an HDMI VSDB, and else for DVI; the documentation of `from_display` cites
@@ -192,19 +197,19 @@ its default, except `interface`, which must be there.
 
 ### YCbCr 4:2:0 and declarations
 
-A restriction to YCbCr 4:2:0, and support for it in addition, belong to a VIC: what is sent
-on the link. So they apply to every declaration of a mode, not only the one that names the
-VIC. A declaration's VIC is the one its source names; without one, the lowest VIC the sink
-lists (in a declaration or in either 4:2:0 list) that has the declaration's timing (59.94 Hz
-counts as 60, and sync polarities are ignored; a declaration without a timing matches by
-size, scan and rate). A declaration whose `VideoMode::y420` is set takes YCbCr 4:2:0 too. When no
-list or declaration names a mode, `SinkCapabilities::from_display` offers no 4:2:0 at all,
-whatever depths the sink declares, and warns; capabilities built by hand that name none apply
-their 4:2:0 depths to every mode. A
-candidate offers a color format if any of its deciding declarations permits it: all of
-them, except that when the driven mode has a timing, a declaration without one decides
-nothing, since it could be any timing of that size and rate. It is still named in
-`sources`.
+A restriction to YCbCr 4:2:0, and support for it in addition, belong to a VIC: what is sent on
+the link. So they apply to every declaration of a mode, not only the one that names the VIC. A
+declaration's VIC is the one its source names; without one, the lowest VIC the sink lists (in
+a declaration or in either 4:2:0 list) that has the declaration's timing (59.94 Hz counts as
+60, and sync polarities are ignored; a declaration without a timing matches by size, scan and
+rate). A declaration whose `VideoMode::y420` is set takes YCbCr 4:2:0 too. When no list or
+declaration names a mode, `SinkCapabilities::from_display` offers no 4:2:0 at all, whatever
+depths the sink declares, and warns. Capabilities built by hand mark their modes the same way:
+4:2:0 depths alone give 4:2:0 to no mode, and a marked mode takes 4:2:0 at 8 bits whatever the
+depths state: they say what it takes above 8. A candidate offers a color format if any of its
+deciding declarations permits it: all of them, except that when the driven mode has a timing,
+a declaration without one decides nothing, since it could be any timing of that size and rate.
+It is still named in `sources`.
 
 ## SourceCapabilities
 
@@ -259,8 +264,8 @@ Ranking such a candidate down would put every TMDS mode above every FRL mode, so
 not: between two otherwise equal configurations the lower link rate wins, as for a known
 source. So **the first entry may not be programmable** (an old source and a 4K60 sink): the
 caller tries the entries in order, a KMS caller with a test commit, or states the limits it
-knows. The cable is not made unknown: `CableCapabilities::unconstrained()` stays the default,
-and its `max_tmds_clock` of 0 states no limit, unlike a source's `Known(0)`.
+knows. The cable is not made unknown: `CableCapabilities::unconstrained()` stays the default.
+A `max_tmds_clock` of 0 states no limit, unlike a source's `Known(0)`.
 
 ## CableCapabilities
 
@@ -271,14 +276,12 @@ user-supplied override) is the concern of the integration layer, not this librar
 ```text
 #[non_exhaustive]
 pub struct CableCapabilities {
-    pub hdmi_spec: HdmiSpec,         // e.g. Hdmi14, Hdmi20, Hdmi21
     pub max_frl_rate: HdmiForumFrl,  // NotSupported = TMDS-only cable
-    pub max_tmds_clock: u32,
-    // ...
+    pub max_tmds_clock: u32,         // in kHz; 0 states no limit
 }
 ```
 
-`HdmiSpec` is a concordance-defined enum encoding the cable's declared HDMI version.
+A cable states its two rate ceilings and no HDMI version: nothing would read one.
 `HdmiForumFrl` is from `display-types`. A cable may be the binding constraint even when
 both source and sink are HDMI 2.1 capable.
 
@@ -335,10 +338,12 @@ every rule that asks what the sink declared reads them from
 they set the declarations, and check the mode that would be driven: a mode listed with its
 pixels unrepeated in the form the link carries, and a mode without a pixel clock with the
 timing of a matching declaration that has one (at its exact rate first, then, for a 2D mode,
-a 2D one, then of the VIC it carries, then by `DetailOrder`). Where none has, the rate
-checks take an estimate and an accepted configuration carries `Warning::TimingEstimated`. A
-caller of a constraint engine alone sets `CandidateConfig::declarations` itself;
-`CandidateConfig::new` takes the mode as listed.
+a 2D one, then of the VIC it carries, then by `DetailOrder`). A pixel clock of 0 states none,
+here and in every rule. Where no declaration has one, the rate
+checks take an estimate and an accepted configuration carries `Warning::TimingEstimated`; where
+no estimate can be made, as for a mode with no refresh rate, they check nothing and it carries
+`Warning::TimingUnknown`. A caller of a constraint engine alone sets
+`CandidateConfig::declarations` itself; `CandidateConfig::new` takes the mode as listed.
 
 What a source states it cannot do is refused, each by a rule of its own:
 
@@ -370,7 +375,7 @@ Where drivers differ, the built-in rules take a setting, a field of `RuleOptions
   maximum is not applied, and accepted configurations carry
   `Warning::RefreshRateRangeInverted`; `inverted_range` can instead compare it as written or
   replace it with 60 Hz.
-- The pixel clock check holds a mode to the sink's maximum pixel clock as
+- The pixel clock check holds a mode to the sink's maximum pixel clock, exactly, in kHz, as
   `pixel_clock_scope` says: unlisted ones by default, as the refresh rate check, but set on
   its own.
 - A DVI sink is refused FRL by default; `dvi_frl` set to `DviFrl::AsStated` gives it the
@@ -384,7 +389,7 @@ Where drivers differ, the built-in rules take a setting, a field of `RuleOptions
   limit (by default the Forum's where it states one, else the VSDB's).
   The rate is display-types' `tmds_character_rate_khz`, rounded up to the next kHz; a
   candidate it gives none, such as 6 bits or 4:2:2 at 16, is refused whatever the limits
-  (`Violation::NoTmdsRate`).
+  (`Violation::NoTmdsRate`). The bit depth check refuses 6 and 14 bits on every link.
   YCbCr 4:2:2 up to 12 bits is sent at the 8-bit rate and held to the limits at it;
   `ycbcr422_sink_rate` set to `Ycbcr422SinkRate::ByDepth` holds the sink's stated or
   unstated ceiling against the rate multiplied by the depth instead, but not the 340 MHz of a
@@ -513,7 +518,7 @@ let mode = vic_to_mode(97).expect("VIC 97 is in the table");
 ```
 
 VIC numbers for common modes: 16 = 1080p@60, 31 = 1080p@50, 93 = 4K@24, 97 = 4K@60,
-107 = 4K@120 (via FRL). The full table is in `display-types/src/cea861/vic_table.rs`.
+118 = 4K@120 (FRL, or 4:2:0 on TMDS). The full table is in `display-types/src/cea861/vic_table.rs`.
 
 A mode that is not in `SinkCapabilities::modes` is refused unless the source sets
 `QuirkFlags::ACCEPT_UNLISTED_MODES`.
@@ -529,8 +534,12 @@ let mode = VideoMode::new(1920, 1200, 60u16, false).with_pixel_clock(154_000);
 
 Without `.with_pixel_clock`, the pixel clock is derived via CVT-RB estimation, which
 under-estimates for HDMI Forum CTA modes by roughly 10–15% and can produce false accepts in
-bandwidth ceiling checks. For custom timings where the exact clock is unavailable, the estimate
-is the best option — just note the caveat for modes near a bandwidth ceiling.
+bandwidth ceiling checks. An accepted configuration that was checked at an estimate carries
+`Warning::TimingEstimated`. A mode without a refresh rate has no estimate: its rates are not
+checked, and it carries `Warning::TimingUnknown`. A mode without a refresh rate that the
+sink's refresh range would bound carries `Warning::RefreshRateUnknown`. For custom timings
+where the exact clock is unavailable, the estimate is the best option — just note the caveat
+for modes near a bandwidth ceiling.
 
 #### FRL capacity
 
@@ -637,22 +646,10 @@ is provided:
 ```text
 pub trait ConstraintRule<V: Diagnostic, W: Diagnostic = Warning> {
     fn display_name(&self) -> &'static str;
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V>;
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V>;
     // Required: an empty body when the rule has nothing to report.
-    fn warnings(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-        warn: &mut dyn FnMut(W),
-    ) {}
+    fn warnings(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>,
+                warn: &mut dyn FnMut(W));
 }
 ```
 
@@ -684,11 +681,12 @@ automatically prefixes each violation with the rule's `display_name`, matching t
 format of the built-in violations:
 
 ```text
-impl NegotiatorBuilder<E, En, R> {
-    pub fn with_extra_rule<X, V>(self, rule: X) -> NegotiatorBuilder<Layered<E, TaggingAdapter<X>>, En, R>
+impl<E, En, R, Re> NegotiatorBuilder<E, En, R, Re> {
+    pub fn with_extra_rule<X, V>(self, rule: X)
+        -> NegotiatorBuilder<Layered<E, TaggingAdapter<X>>, En, R, Re>
     where
         E: ConstraintEngine<Violation = TaggedViolation<V>>,
-        X: ConstraintRule<V>,
+        X: ConstraintRule<V, E::Warning>,
         V: Diagnostic + 'static,
     { ... }
 }
@@ -771,8 +769,11 @@ those that remain.
 
 Generates all candidate configurations from the intersection of sink, source, and cable
 capabilities. Completely policy-free: the enumerator produces candidates; it never
-pre-filters based on perceived usefulness. No candidate is dropped at enumeration time —
-rejection happens only in the constraint engine.
+pre-filters based on perceived usefulness. It does not offer what no candidate could be made
+of: FRL rates above the lowest ceiling known of sink, source and cable; compression that the
+sink or the source lacks; and colour formats and bit depths the sink does not take (4:2:2 is
+offered at 8, 10 and 12 bits, whatever the sink's depths for it). Those are in no rejection
+log. Every other rejection happens in the constraint engine.
 
 The default enumerator groups a sink's declarations of one mode into one candidate, which
 carries them all. Two accepted candidates are one configuration where what is driven
@@ -811,10 +812,10 @@ reads once, without storage, for the native size. `negotiate` does this and sort
 with a list of its own, built with `resolve`, does the same before it compares any two.
 `compare` and `RankingContext::new` need no `alloc`.
 
-Named policy presets (`BestQuality`, `BestPerformance`, `PowerSaving`) are values of
-`NegotiationPolicy`, which every ranked call reads. Custom `NegotiationPolicy` implementations
-can encode platform-specific priorities (e.g. always prefer a specific refresh rate, or
-penalize DSC).
+Named policy presets (`BEST_QUALITY`, `BEST_PERFORMANCE`, `POWER_SAVING`) are values of
+`NegotiationPolicy`, which every ranked call reads. A caller takes one and sets its fields; a
+preference that the fields cannot say (a particular refresh rate, say) takes a `ConfigRanker`
+of its own.
 
 #### Default ranking algorithm
 
@@ -825,13 +826,13 @@ configs. Higher-ranked configs appear earlier in the output.
 **Native size.** `NegotiationPolicy::native_size` says which size is the native one:
 
 - `Derived` (default): the first of these that some accepted candidate has: the sink's stated
-  `native_pixels`; the size of its `preferred_mode`, or of a larger one of its
-  `displayid_preferred_modes` (larger than the preferred mode whether or not that is accepted;
-  a sink without a preferred mode has its marked modes in that place); where the `preferred_mode` is a CE
-  format (`mode_to_vic` gives it a VIC) and a larger CE format of the same picture aspect is
-  accepted, the largest of those counts; the largest accepted. So a 4K television that
-  prefers 1920×1080 counts 3840×2160, one that also lists 4096×2160 (another aspect) still
-  counts 3840×2160, and a 1440p monitor that takes 2160p counts 2560×1440.
+  `native` size; the size of its `preferred` mode, or of a larger one of its
+  `displayid_preferred` modes (larger than the preferred mode whether or not that is accepted;
+  a sink without a preferred mode has its marked modes in that place); where the preferred
+  mode is a CE format (`mode_to_vic` gives it a VIC) and a larger CE format of the same
+  picture aspect is accepted, the largest of those counts; the largest accepted. So a 4K
+  television that prefers 1920×1080 counts 3840×2160, one that also lists 4096×2160 (another
+  aspect) still counts 3840×2160, and a 1440p monitor that takes 2160p counts 2560×1440.
 - `Preferred`: the preferred mode's size if accepted, else the largest accepted.
 - `LargestAccepted`: the largest accepted pixel count.
 
@@ -1080,15 +1081,12 @@ pub struct NegotiatedConfig<W = Warning, V = TaggedViolation<Violation>> {
     pub trace: ReasoningTrace<V>,
 }
 
-/// Bound required on all warning types, built-in or custom.
+/// Bound required on all warning and violation types; every `Display + Debug` type has it.
 pub trait Diagnostic: fmt::Display + fmt::Debug {}
 
 #[derive(Debug, thiserror::Error)]
 pub enum Warning {
-    #[error("DSC required; lossy compression active")]
-    DscActive,
-    #[error("cable bandwidth marginal for selected mode")]
-    CableBandwidthMarginal,
+    // the payloads' `#[error(...)]` texts are left out
     FrlCapacityMarginal { rate, deciding, shortfall },
     AudioExceedsLink { rate, fits },
     AudioReduced { load, unmet },
@@ -1097,7 +1095,6 @@ pub enum Warning {
     SourceUnknown { limits: UnknownLimits },
     // ...
 }
-impl Diagnostic for Warning {}
 
 pub enum DecisionStep<V = TaggedViolation<Violation>> {
     Grouped { rule: MatchKind, order: OrderKind, declarations: usize },
@@ -1169,7 +1166,7 @@ pub enum PreferredMode<V> {
     NotDeclared,                    // the sink states no preferred mode
     Accepted,                       // a candidate of it is accepted
     Rejected { violation: V },      // every candidate of it is rejected
-    NotListed,                      // the enumerator offered no candidate of it
+    NotOffered,                     // the enumerator offered no candidate of it
 }
 ```
 
@@ -1185,11 +1182,12 @@ enumeration names the same violation, but for that last tie.
 
 ## Error Handling
 
-Fatal errors (invalid inputs, internal invariant violations) are represented as a
-`thiserror`-derived `Error` type returned from fallible API entry points.
+Negotiation has no fatal error: a candidate is accepted or rejected, and the one call-level
+failure is `SlotsTooSmall`, where the caller lends fewer slots than the sink's list needs.
 
-`Violation`, used in `is_config_viable`, is a `thiserror` error type with an associated
-type on `ConstraintEngine`:
+`Violation`, why a candidate is rejected, is a `thiserror` enum. The default engine tags it
+with its rule's name (`TaggedViolation<Violation>`), and what an engine rejects with is an
+associated type of `ConstraintEngine`:
 
 ```text
 pub trait ConstraintEngine {
@@ -1243,13 +1241,15 @@ the previous optimistic behavior.
 
 - **A ranked order, not a verdict** — there is no single right answer. The library
   enumerates all valid configurations in a defined, documented priority order and lets the
-  caller pick. No mode is silently discarded — `negotiate_with_log` returns every rejected
-  candidate with its violations.
+  caller pick. `negotiate_with_log` returns every rejected candidate with its violations. The
+  enumerator does not offer rates above the lowest known ceiling, compression that either end
+  lacks, or colour formats and depths the sink does not take, so the log holds none of them.
 - **No black box** — every output entry carries enough context for a driver or diagnostic
   tool to explain the choice.
 - **Configurable behavior** — ranking priorities are governed by a `NegotiationPolicy` the
-  caller supplies; named presets are provided for common cases. Constraint checking can be
-  tuned via `QuirkFlags`. No behavioral choices are buried in the implementation.
+  caller supplies; named presets are provided for common cases. Constraint checking is tuned
+  by `RuleOptions` and the source's `QuirkFlags`. No behavioral choices are buried in the
+  implementation.
 - **Extensible without forking** — the four pipeline components (`ConstraintEngine`,
   `CandidateEnumerator`, `ConfigResolver`, `ConfigRanker`) are traits with default
   implementations. Any component can be replaced or wrapped via `NegotiatorBuilder` to
@@ -1280,13 +1280,17 @@ the previous optimistic behavior.
   `Warning`, `Violation`, `FrlShortfall` and `UnmodelledAudio`: an outside `ConstraintRule`
   reports the built-in violations and warnings, their payloads included.
 - **No unsafe code** — `#![forbid(unsafe_code)]` is a hard constraint, not a guideline.
-- **Serde on the data types** — behind a `serde` feature flag, the data that owns its
-  values (capabilities, settings, policy and results) derives `Serialize` and
-  `Deserialize`. A value that only borrows is not deserialized, and the components are not
-  serialized. The lists of a configuration (`Warnings`, `ReasoningTrace`,
-  `PermittingSources`) and `Violations` are written as their entries with the number dropped,
-  and `Warnings` with its facts, in the same shape in every build. Enables diagnostic
-  tooling, config persistence, and test fixtures without making serde a required dependency.
+- **Serde on the data types** — behind a `serde` feature flag, the data that owns its values
+  (capabilities, settings, policy and results) derives `Serialize` and `Deserialize`. A
+  value that only borrows is not deserialized, and the components are not serialized. What a
+  caller saves and gives back (capabilities, settings, policy, request and `Cursor`) refuses
+  a field name it does not have, so that a mistyped or outdated setting is not taken for its
+  default; display-types' own values are read as it reads them. The lists of a configuration
+  (`Warnings`, `ReasoningTrace`, `PermittingSources`) and `Violations` are written as their
+  entries with the number dropped, and `Warnings` with its facts, in the same shape in every
+  build. A `TaggedViolation` reads the name of a built-in rule back, and any other rule name
+  as `"unknown"`. Enables diagnostic tooling, config persistence, and test fixtures without
+  making serde a required dependency.
 - **Attested releases.** From 0.2.0, every release is published through a GitHub Actions
   workflow, with crates.io trusted publishing, that signs the `.crate` package with
   [SLSA Build Level 2](https://slsa.dev) provenance. Verify with

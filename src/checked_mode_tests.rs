@@ -265,3 +265,36 @@ fn a_prepared_candidate_keeps_a_count_it_came_with() {
     assert_eq!(applied.mode.width, 1440);
     assert!(!applied.declarations.is_listed());
 }
+
+/// A mode without a timing takes one declaration's, and is then matched as the mode driven:
+/// a declaration of another timing says nothing of it, though it matched the mode listed.
+#[test]
+fn the_declarations_are_those_of_the_mode_driven() {
+    let mut sink = crate::types::sink::hdmi_sink();
+    let sourced = |mut mode: VideoMode, source| {
+        mode.source = source;
+        mode
+    };
+    let listed = [
+        untimed(60),
+        sourced(declared(60u32, 150_000), dtd()),
+        sourced(declared(60u32, 148_500), svd(16)),
+    ];
+    sink.modes = SinkModes::listed(&listed);
+    sink.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
+    let source = crate::types::source::tmds_only_source();
+    let cable = crate::types::CableCapabilities::unconstrained();
+    let candidate = crate::types::CandidateConfig::new(
+        &listed[0],
+        ColorFormat::Rgb444,
+        ColorBitDepth::Depth8,
+        LinkMode::Tmds,
+    );
+    let config = crate::resolve(
+        crate::types::Inputs::new(&sink, &source, &cable),
+        &candidate,
+    )
+    .expect("viable");
+    assert_eq!(config.resolved.mode().pixel_clock_khz, Some(150_000));
+    assert!(config.sources.iter().eq(&[dtd().expect("a source")]));
+}

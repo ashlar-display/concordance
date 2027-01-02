@@ -15,9 +15,10 @@
 //! - **`alloc`** — adds what needs an allocator:
 //!   `NegotiatorBuilder::negotiate` and `negotiate_with_log`, with `Negotiation`,
 //!   `NegotiationLog` and `RejectedConfig`; `SinkCapabilities::from_display`, with
-//!   `SinkConversion`, `SinkBuildWarning`, `ColorDepthSource` and `YcbcrFlagsRevision`; the
-//!   owned forms of a sink, `OwnedSinkCapabilities` and `OwnedSinkPreference`; and
-//!   `Warnings::into_vec` and `Violations::into_vec`.
+//!   `SinkConversion`, `SinkBuildWarning`, `ColorDepthSource`, `DeepColorBound`,
+//!   `Ycbcr444DeepColor` and `YcbcrFlagsRevision`; the owned forms of a sink,
+//!   `OwnedSinkCapabilities` and `OwnedSinkPreference`; and `Warnings::into_vec` and
+//!   `Violations::into_vec`.
 //! - **`serde`** — the data that owns its values (capabilities, settings, policy and
 //!   results) derives `Serialize` and `Deserialize`. A value that only borrows is not
 //!   deserialized, and the components are not serialized. The lists of a configuration,
@@ -54,7 +55,6 @@ pub mod audio;
 mod bounded;
 pub mod diagnostic;
 pub mod engine;
-pub mod error;
 pub mod frl;
 pub mod output;
 pub mod probe;
@@ -74,7 +74,6 @@ pub use audio::{
 pub use diagnostic::{ConfigWarning, Diagnostic, RankFacts};
 pub use engine::rule::TaggingAdapter;
 pub use engine::{CheckList, CheckResult, MAX_WARNINGS, Violations, Warnings};
-pub use error::Error;
 pub use output::warning::{
     DscSinkFlag, HdrMissing, LimitSource, TaggedViolation, UnknownLimits, Violation, VrrObstacle,
     Warning,
@@ -102,8 +101,8 @@ pub use output::summary::{PreferredMode, Summary};
 pub use output::trace::{MAX_TRACE_STEPS, ReasoningTrace};
 #[cfg(any(feature = "alloc", feature = "std"))]
 pub use types::{
-    ColorDepthSource, OwnedSinkCapabilities, OwnedSinkPreference, SinkBuildWarning, SinkConversion,
-    YcbcrFlagsRevision,
+    ColorDepthSource, DeepColorBound, OwnedSinkCapabilities, OwnedSinkPreference, SinkBuildWarning,
+    SinkConversion, Ycbcr444DeepColor, YcbcrFlagsRevision,
 };
 
 // Compiles and runs the README's examples as doctests.

@@ -704,7 +704,6 @@ fn frl_rate(rate: FrlRate) -> &'static str {
 /// A warning, with every value it holds.
 fn warning(warning: &Warning) -> String {
     match *warning {
-        Warning::DscActive => "dsc-active".to_owned(),
         Warning::CableBandwidthMarginal => "cable-bandwidth-marginal".to_owned(),
         Warning::FrlCapacityMarginal {
             rate,
@@ -1166,10 +1165,10 @@ fn a_line_adds_each_value_that_differs() {
     .with_vrr(Vrr::Enabled(display_types::VrrRange::new(48, 120)))
     .with_pixel_repetition(display_types::PixelRepetition::new(1).expect("in range"));
     assert_eq!(
-        line(&config, &[], &[Warning::DscActive], &[]),
+        line(&config, &[], &[Warning::CableBandwidthMarginal], &[]),
         "3840x2160p 120.000 - rgb 8 frl10x4+dsc full colorimetry=bt2020 transfer=pq allm=true \
          vrr=enabled:48-120 repetition=1 stereo=side-by-side aspect=64:27 [] \
-         ! dsc-active"
+         ! cable-bandwidth-marginal"
     );
 }
 
@@ -1291,7 +1290,6 @@ fn each_warning_has_a_text_with_its_values() {
         max_hz: 56,
     };
     for (given, text) in [
-        (Warning::DscActive, "dsc-active"),
         (Warning::CableBandwidthMarginal, "cable-bandwidth-marginal"),
         (
             marginal,

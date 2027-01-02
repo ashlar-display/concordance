@@ -9,7 +9,6 @@ fn each_warning_gives_its_facts() {
     let rate = FrlRate::Rate6Gbps4Lanes;
     let load = AudioLoad::BASIC;
     let cases = [
-        (Warning::DscActive, RankFacts::empty()),
         (Warning::CableBandwidthMarginal, RankFacts::empty()),
         (
             Warning::FrlCapacityMarginal {
@@ -71,6 +70,8 @@ fn each_warning_gives_its_facts() {
             RankFacts::empty(),
         ),
         (Warning::TimingEstimated, RankFacts::TIMING_ESTIMATED),
+        (Warning::TimingUnknown, RankFacts::TIMING_ESTIMATED),
+        (Warning::RefreshRateUnknown, RankFacts::empty()),
         (
             Warning::HdrNotPermitted {
                 missing: HdrMissing::EOTF,

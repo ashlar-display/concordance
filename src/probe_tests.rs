@@ -285,7 +285,7 @@ fn the_probe_reads_the_pixel_clock_scope() {
     assert!(default.is_empty(), "{default:?}");
     assert_eq!(
         all,
-        ["[pixel_clock_ceiling] pixel clock 148 MHz exceeds sink limit of 100 MHz"]
+        ["[pixel_clock_ceiling] pixel clock 148.5 MHz exceeds sink limit of 100 MHz"]
     );
 }
 

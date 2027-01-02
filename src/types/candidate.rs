@@ -4,6 +4,7 @@ use core::fmt;
 
 use display_types::{ColorBitDepth, ColorFormat, LinkMode, PixelRepetition, VideoMode};
 
+use crate::checked_mode::stated_clock_khz;
 use crate::types::slot::VicPair;
 use crate::types::{ModeSlot, SinkModes};
 
@@ -292,7 +293,7 @@ impl<'a> CandidateConfig<'a> {
     /// Whether `declaration` says anything about the signal [`mode`][Self::mode] drives:
     /// one without a timing says nothing about a driven timing.
     pub(crate) fn describes_signal(&self, declaration: &VideoMode) -> bool {
-        self.mode.pixel_clock_khz.is_none() || declaration.pixel_clock_khz.is_some()
+        stated_clock_khz(self.mode).is_none() || stated_clock_khz(declaration).is_some()
     }
 
     /// The declarations that decide what the sink takes: those describing the signal the

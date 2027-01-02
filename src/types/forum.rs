@@ -12,7 +12,7 @@ use display_types::cea861::{ForumBlocks, HdmiForumDsc, HdmiForumFrl, HdmiForumSi
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
-    serde(default)
+    serde(default, deny_unknown_fields)
 )]
 pub struct ForumFacts {
     /// The maximum TMDS character rate in MHz. `None`: no block that counts states one.

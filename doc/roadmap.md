@@ -4,8 +4,7 @@
 
 ### Fixture corpus
 
-A `testdata/` corpus of real capability triples and known-bad inputs, providing a regression
-suite and a confidence base for refactoring constraint logic.
+A corpus of capability triples and known-bad inputs beyond the negotiate example's EDIDs.
 
 ### Fuzzing
 
@@ -14,27 +13,28 @@ and pipeline invariants under adversarial input.
 
 ### Broader constraint coverage
 
-Additional built-in `ConstraintRule` implementations covering edge cases currently left to
-callers: Deep Color bandwidth margins and QMS interaction checks.
+More built-in `ConstraintRule` implementations for cases currently left to callers, such as
+Deep Color bandwidth margins, and QMS, which neither the checks nor the configuration know
+yet. The configuration does not say which 3D structure to signal either.
+
+### Facts not read yet
+
+- VRR stated by vendor blocks (FreeSync, NVIDIA) or by range limits alone.
+- The audio sample rates a mode's blanking can carry.
+- The sink's facts from an EDID without `alloc`: `SinkCapabilities::from_display` needs it.
 
 ### Compositor policy knobs
 
-`NegotiationPolicy` currently exposes coarse flags (`prefer_high_refresh`,
-`prefer_color_fidelity`, etc.) that rank all valid configs globally. Compositors managing
-per-output policy need finer control without replacing the full ranker. Planned additions:
+Compositors managing per-output policy may want finer control than `NegotiationPolicy`
+gives, without replacing the ranker. Planned additions:
 
-- `preferred_refresh_hz: Option<u16>` — soft preference for a specific refresh rate; modes
-  closer to the target rank higher within the same resolution. Supports content-rate matching
-  (e.g. prefer integer multiples of 24 Hz for film playback).
+- A target refresh rate of the caller's, for content-rate matching (e.g. integer multiples of
+  24 Hz for film playback). `prefer_preferred_refresh` reads the sink's preferred mode only.
 - `max_resolution_pixels: Option<u32>` — soft ceiling on total pixel count; modes above the
   ceiling rank lower without being hard-rejected. Complements `with_extra_rule` for callers
   who want a preference rather than a hard filter.
-- `exclude_interlaced: bool` — convenience flag to penalise or hard-reject interlaced modes,
-  which compositors universally avoid. Today this requires a custom `with_extra_rule`.
-- Soft color format preference — within a given resolution and refresh, prefer RGB over YCbCr
-  for compositing efficiency. Currently `allow_ycbcr` is a hard on/off; a soft signal is
-  more flexible when YCbCr is acceptable but not preferred.
-- `prefer_vrr: bool` — prefer configurations that can run with a variable refresh rate.
+- `exclude_interlaced: bool` — hard-reject interlaced modes. The ranker puts progressive
+  first; rejecting them takes a custom `with_extra_rule`.
 
 Hard go/no-go filters (resolution floor, aspect ratio, refresh ceiling) are already
 expressible today via `with_extra_rule`; that pattern is documented in
@@ -44,11 +44,12 @@ would be too blunt.
 ### Multi-output model gaps
 
 The current API is per-output: one `SinkCapabilities`, one negotiation result. Three
-compositor use cases require cross-output reasoning that the current model cannot express:
+compositor use cases require cross-output reasoning:
 
-- **Clone / mirror mode** — the compositor needs the intersection of two sinks' supported
-  modes to find configurations valid on both outputs simultaneously. There is no
-  multi-sink entry point.
+- **Clone / mirror mode** — no call takes two sinks. A caller can step down one sink's list
+  (`best_after`) and ask of each mode and format whether the other sink takes it
+  (`resolve`, which reads a mode as a sink lists it: see its documentation for one that was
+  already resolved). Finding what is best for both at once is not built.
 - **Cross-output bandwidth budget** — GPU memory bandwidth is shared across all active
   outputs. A per-output negotiation cannot know what headroom the other outputs are
   consuming.
@@ -56,19 +57,18 @@ compositor use cases require cross-output reasoning that the current model canno
   information. A rotated output's effective resolution (swapped width/height) is invisible
   to the constraint engine.
 
-These are scope expansions rather than policy knob additions and are tracked separately.
-The right solution likely involves a multi-output negotiation entry point that receives all
-active sink/source/cable triples and returns a jointly valid configuration set.
+These are scope expansions rather than policy knob additions. The likely solution is a
+multi-output negotiation entry point that receives all active sink/source/cable triples and
+returns a jointly valid configuration set.
 
 ### DSC parameter resolution
 
-`DscCapabilities` captures `max_slices` and `max_bpp_x16` from the source, but neither is
-validated in `DscCheck` nor surfaced in output. Completing this requires validating slice count
-and BPP against source and sink limits and adding a resolved `DscConfig` struct (or equivalent
-fields) to `NegotiatedConfig` so kernel drivers and firmware have actionable compression
-parameters to program the encoder. The FRL capacity check comes with it: DSC candidates are
-reported unverified until then (amdgpu's `dml1_frl_cap_chk_compressed` is the public
-reference).
+`DscCapabilities` holds `max_slices` and `max_bpp_x16` from the source, but `DscCheck` reads
+neither, and `DscConfig` in the output holds no parameters. Completing this requires
+validating slice count and BPP against source and sink limits and resolving them into
+`DscConfig`, so that kernel drivers and firmware have what to program the encoder with. The
+FRL capacity check comes with it: DSC candidates are reported unverified until then (amdgpu's
+`dml1_frl_cap_chk_compressed` is the public reference).
 
 ### Dropping candidates by policy
 

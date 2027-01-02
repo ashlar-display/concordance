@@ -834,3 +834,51 @@ fn the_count_over_groups_decrements_on_each_next() {
     assert!(iter.next().is_none());
     assert_eq!(iter.len(), 0);
 }
+
+#[test]
+fn a_marked_mode_is_offered_ycbcr420_at_8_bits_without_stated_depths() {
+    let plain = [mode(60)];
+    let mut own = mode(60);
+    own.y420 = true;
+    let own = [own];
+    // The encodings and depths offered, of a sink listing `listed`.
+    let offered = |sink: SinkCapabilities<'_>, listed: &[VideoMode]| {
+        let enumerator = SliceEnumerator::new(listed);
+        let (source, cable) = (tmds_only_source(), CableCapabilities::unconstrained());
+        enumerator
+            .enumerate(Inputs::new(&sink, &source, &cable), &[])
+            .map(|c| (c.color_encoding, c.bit_depth))
+            .collect::<alloc::vec::Vec<_>>()
+    };
+    let at_8 = [
+        (ColorFormat::Rgb444, ColorBitDepth::Depth8),
+        (ColorFormat::YCbCr420, ColorBitDepth::Depth8),
+    ];
+    let rgb = [(ColorFormat::Rgb444, ColorBitDepth::Depth8)];
+    let mut capable = rgb8_sink();
+    capable.ycbcr420_capable = [16].into_iter().collect();
+    let mut only = rgb8_sink();
+    only.ycbcr420_only = [16].into_iter().collect();
+    let mut listing = rgb8_sink();
+    listing.modes = crate::SinkModes::listed(&own);
+    assert_eq!(offered(capable, &plain), at_8);
+    assert_eq!(offered(only, &plain), at_8);
+    assert_eq!(offered(listing, &plain), at_8);
+    // The enumerator's own list, which the sink does not list.
+    assert_eq!(offered(rgb8_sink(), &own), at_8);
+    assert_eq!(offered(rgb8_sink(), &plain), rgb);
+    let mut dvi = capable;
+    dvi.interface = display_types::SinkInterface::Dvi;
+    assert_eq!(offered(dvi, &plain), rgb);
+    // 8 bits once, beside the depths stated.
+    let mut deep = capable;
+    deep.color_capabilities.ycbcr420 = ColorBitDepths::BPC_8.with(ColorBitDepth::Depth10);
+    assert_eq!(
+        offered(deep, &plain),
+        [
+            at_8[0],
+            at_8[1],
+            (ColorFormat::YCbCr420, ColorBitDepth::Depth10)
+        ]
+    );
+}

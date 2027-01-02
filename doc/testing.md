@@ -17,29 +17,42 @@ broken.
 
 ### Integration tests
 
-A single integration test verifies that `NegotiatorBuilder::default()` wires the pipeline
-correctly and that `negotiate` invokes all four components. It does not duplicate the
-field-level assertions that belong in component unit tests.
+The tests in `tests/` use the public API alone:
 
-### Fixture tests
+- `negotiate.rs`: the whole pipeline of `NegotiatorBuilder::default()`, from capabilities to
+  the ranked list.
+- `declarations.rs`: sinks that declare one timing more than once, by several descriptors
+  and blocks.
+- `grouping.rs`: grouping the sink's list into the caller's slots, the modes driven, and the
+  probe's verdicts. It runs in every build.
+- `parity.rs`: the same verdicts and order in every build (below).
 
-Concordance should maintain a fixture corpus containing:
+The negotiate example has tests over real displays' EDIDs: the snapshot (below) and
+[`examples/negotiate/tests/order.rs`](https://github.com/ashlar-display/concordance/blob/develop/examples/negotiate/tests/order.rs).
+The latter holds the ranked lists to a total order, holds the calls that take no storage
+(`best_after`, `rank_into`) to the order of `negotiate`, and holds the first pick of each
+preset for a television, a monitor and a DVI monitor, from several sources.
 
-- valid capability triples from real hardware,
-- capability declarations with known inconsistencies,
-- edge cases (TMDS-only cable, DSC required, VRR boundary conditions),
-- pathological inputs.
+### Parity between the builds
 
-A suggested layout:
-```text
-testdata/
- ├── valid/
- ├── invalid/
- └── edge/
+`tests/parity.rs` negotiates sinks it builds itself, for several sources, in every build:
+through `check`, `best_after` and `rank_into`, and through `negotiate` where there is
+`alloc`. Every build compares with the same files in `tests/parity/`, so a difference between
+the builds fails one of them. A file holds, for one sink and source:
+
+- for each mode, encoding and depth, its links by verdict: the first violation, or the facts
+  the ranker reads of an accepted candidate;
+- the list in order: its summary and its first eight configurations, with their sources,
+  warnings and traces.
+
+Only a build with `alloc` writes the files. To update them after an intended change:
+
+```sh
+UPDATE_SNAPSHOTS=1 cargo test --test parity
 ```
 
-Fixtures serve as a regression suite and a confidence base for refactoring negotiation logic
-without unintentionally changing behaviour.
+The file has also the cases where a fixed capacity is passed (warnings, permitting sources
+and trace steps), with expected values written in the test.
 
 ### Negotiation snapshot
 
@@ -97,9 +110,8 @@ hand.
 
 ### Fuzzing
 
-Fuzzing is strongly recommended for the constraint engine and enumerator.
-
-Important expectations:
+There are no fuzz targets yet. The constraint engine and the enumerator are the first to
+want them. Important expectations:
 
 - no panics,
 - no uncontrolled memory growth,
@@ -110,23 +122,22 @@ Important expectations:
 
 CI runs the tests with the default features, with `serde`, with `alloc` only and with no
 default features, on stable and on the MSRV, and with `serde` and no `alloc` on stable.
-Without `alloc` the builder and the ranker do not exist, so their tests are gated on `alloc`
-like the code they test, as are the enumerator's and the sink's conversion and owned form. The
-tests of the engine, `is_config_viable` and the rules need `alloc` too; in every build run the
-tests of the individual constraint checks, the FRL capacity check among them, `CheckResult`,
-the FRL model, `ForumFacts` and the input types, and the README's probe example, which runs
-`is_config_viable` without an allocator. `tests/grouping.rs` runs in every build against one
-set of expected values: grouping into the caller's slots, the modes driven, and the probe's
-verdicts. A test that needs a list builds it with `alloc` in
-every build: the unit tests link it.
-The bare `no_std` and `alloc`-only builds are compiled for `thumbv7em-none-eabi`, which has no
-`std`.
+Without `alloc` there is no `negotiate`, no `negotiate_with_log` and no conversion from a
+parsed EDID or owned form of the sink, and their tests are gated on `alloc` like them, as are
+`tests/negotiate.rs` and `tests/declarations.rs`. The tests of the engine as a whole, of
+`ConstraintRule` adapters and of `is_config_viable` and `resolve` are gated on it too. The
+builder's calls for one mode and over slots, the ranker, the enumerator, the individual
+constraint checks (the FRL capacity check among them), the FRL model and most input types
+are tested in every build, as are `tests/grouping.rs`, `tests/parity.rs` and the README's
+probe example, which runs `is_config_viable` without an allocator. A test that needs a list
+builds it with `alloc` in every build: the unit tests link it. The bare `no_std` and
+`alloc`-only builds are compiled for `thumbv7em-none-eabi`, which has no `std`.
 
 The README's Rust examples run as doctests (`ReadmeDoctests` in `src/lib.rs`), against a
 sink that takes 4K60 RGB at 8 bpc, with hidden asserts on the outcomes; the probe
 example also runs against a sink that declares nothing, so both of its arms run. The
-examples in the crate documentation (`doc/architecture.md`) run as doctests too; those
-that need `alloc` are wrapped in a hidden `#[cfg(feature = "alloc")]`.
+examples in the crate documentation (`doc/architecture.md`) and on the items run as
+doctests too; those that need `alloc` are wrapped in a hidden `#[cfg(feature = "alloc")]`.
 
 ## Test philosophy
 

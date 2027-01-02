@@ -132,7 +132,7 @@ impl<V> Tally<V> {
         } else {
             match self.least {
                 Some((_, violation)) => PreferredMode::Rejected { violation },
-                None => PreferredMode::NotListed,
+                None => PreferredMode::NotOffered,
             }
         };
         Summary {

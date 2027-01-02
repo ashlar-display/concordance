@@ -27,10 +27,11 @@ an HDR transfer function, colorimetry, the sink's low latency mode (ALLM) and a 
 refresh rate (VRR). An HDR transfer function, BT.2020, ALLM and VRR are sent only where the
 sink permits them, and a configuration says where not. Every configuration says whether it
 could run with a variable refresh rate, and between which rates, asked or not. The output
-is a ranked `Vec<NegotiatedConfig>`, each entry carrying the resolved mode, color format,
-FRL tier, the sources of the sink's declarations that permit it, and any non-fatal
-warnings. A sink that declares one timing several times gets one candidate for it, and the
-entry's `ReasoningTrace` says which declarations do not permit the configuration, and why.
+is a ranked list of `NegotiatedConfig` with a `Summary` of what was accepted, each entry
+carrying the resolved mode, color format, FRL tier, the sources of the sink's declarations
+that permit it, and any non-fatal warnings. A sink that declares one timing several times gets
+one candidate for it, and the entry's `ReasoningTrace` says which declarations do not permit
+the configuration, and why.
 
 For embedded and firmware targets, the constraint engine is also exposed as a standalone
 `no_std`-compatible probe:
@@ -257,8 +258,9 @@ let configs = NegotiatorBuilder::default()
 
 **A ranked order, not a verdict.** There is no single right answer. The library enumerates
 all valid configurations in a defined, documented priority order and lets the caller pick.
-No mode is silently discarded — `negotiate_with_log` returns every rejected candidate with
-its violations.
+`negotiate_with_log` returns every rejected candidate with its violations. The enumerator
+does not offer rates above the lowest known ceiling, compression that either end lacks, or
+colour formats and depths the sink does not take, so the log holds none of them.
 
 **Every output is explainable.** Each `NegotiatedConfig` carries a `ReasoningTrace`
 recording the decisions made about it, with typed violations for the declarations it leaves
@@ -315,7 +317,8 @@ provided for callers without cable information.
 
 **Serde on the data types.** Behind the `serde` feature flag, the data that owns its
 values (capabilities, settings, policy and results) derives `Serialize` and `Deserialize`.
-A value that only borrows is not deserialized, and the components are not serialized. The
+A value that only borrows is not deserialized, and the components are not serialized. What a
+caller saves and gives back refuses a field name it does not have. The
 lists of a configuration (`Warnings`, `ReasoningTrace`, `PermittingSources`) and `Violations`
 are written as their entries with the number dropped, in every build.
 
@@ -332,7 +335,7 @@ are written as their entries with the number dropped, in every build.
 - `NegotiatorBuilder::negotiate` and `negotiate_with_log`, with `Negotiation`,
   `NegotiationLog` and `RejectedConfig`;
 - `SinkCapabilities::from_display`, with `SinkConversion`, `SinkBuildWarning`,
-  `ColorDepthSource` and `YcbcrFlagsRevision`;
+  `ColorDepthSource`, `DeepColorBound`, `Ycbcr444DeepColor` and `YcbcrFlagsRevision`;
 - the owned forms of a sink, `OwnedSinkCapabilities` and `OwnedSinkPreference`;
 - `Warnings::into_vec` and `Violations::into_vec`.
 
@@ -357,7 +360,7 @@ flowchart LR
     dc["DisplayCapabilities"]
     sink["SinkCapabilities"]
     nb["NegotiatorBuilder"]
-    out["Vec&lt;NegotiatedConfig&gt;"]
+    out["Negotiation"]
     integ["integration layer\n(GPU / cable discovery)"]
 
     piaf --> dc
@@ -396,7 +399,7 @@ Extended documentation lives under [`doc/`](doc/).
 **Contributing**
 
 - [`doc/setup.md`](doc/setup.md) — build, test, and coverage commands
-- [`doc/testing.md`](doc/testing.md) — testing strategy, fixture corpus, and CI expectations
+- [`doc/testing.md`](doc/testing.md) — testing strategy and CI expectations
 - [`doc/roadmap.md`](doc/roadmap.md) — planned features and future work
 
 ## Verifying releases

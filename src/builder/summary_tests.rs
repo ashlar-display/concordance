@@ -205,7 +205,7 @@ fn a_preferred_mode_with_an_accepted_candidate_is_accepted() {
 }
 
 #[test]
-fn a_preferred_mode_the_enumerator_does_not_offer_is_not_listed() {
+fn a_preferred_mode_the_enumerator_does_not_offer_is_not_offered() {
     let listed = [mode()];
     let sink = sink(&listed);
     let (source, cable) = (tmds_only_source(), CableCapabilities::unconstrained());
@@ -213,8 +213,23 @@ fn a_preferred_mode_the_enumerator_does_not_offer_is_not_listed() {
     let other = [vic_to_mode(4).unwrap()];
     let builder = NegotiatorBuilder::default().with_enumerator(SliceEnumerator::new(&other));
     let summary = summary(&builder, inputs);
-    assert!(matches!(summary.preferred, PreferredMode::NotListed));
+    assert!(matches!(summary.preferred, PreferredMode::NotOffered));
     assert!(summary.accepted > 0);
+}
+
+/// A mode the sink lists, of which the enumerator makes no candidate.
+#[test]
+fn a_listed_preferred_mode_with_no_candidate_is_not_offered() {
+    let listed = [mode()];
+    let mut sink = sink(&listed);
+    sink.color_capabilities = Default::default();
+    let (source, cable) = (tmds_only_source(), CableCapabilities::unconstrained());
+    let summary = summary(
+        &NegotiatorBuilder::default(),
+        Inputs::new(&sink, &source, &cable),
+    );
+    assert!(matches!(summary.preferred, PreferredMode::NotOffered));
+    assert_eq!((summary.accepted, summary.rejected), (0, 0));
 }
 
 /// Accepted candidates that give one configuration are each counted.
@@ -301,8 +316,12 @@ fn the_violation_is_of_the_least_demanding_candidate() {
     sink.color_capabilities.ycbcr422 = ColorBitDepths::BPC_8;
     assert_eq!(least(&sink, &source, &rules), rgb8);
 
-    // 4:2:0 at 8 bits sends 12.
+    // Depths alone mark no mode for 4:2:0.
     sink.color_capabilities.ycbcr420 = ColorBitDepths::BPC_8;
+    assert_eq!(least(&sink, &source, &rules), rgb8);
+
+    // 4:2:0 at 8 bits sends 12.
+    sink.ycbcr420_capable.insert(16);
     let ycbcr420 = Refused {
         encoding: ColorFormat::YCbCr420,
         ..rgb8
@@ -310,7 +329,7 @@ fn the_violation_is_of_the_least_demanding_candidate() {
     assert_eq!(least(&sink, &source, &rules), ycbcr420);
 
     // Not where the sink takes it for another mode alone.
-    sink.ycbcr420_capable.insert(97);
+    sink.ycbcr420_capable = [97].into_iter().collect();
     assert_eq!(least(&sink, &source, &rules), rgb8);
 }
 

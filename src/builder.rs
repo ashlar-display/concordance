@@ -409,8 +409,8 @@ where
     /// Runs the negotiation pipeline and returns the viable configurations, the most
     /// preferred first, with a [`Summary`][crate::Summary] of all the candidates.
     ///
-    /// Candidates are enumerated, validated by the constraint engine, deduplicated,
-    /// and ranked according to the policy.
+    /// Candidates are enumerated, validated by the constraint engine, completed by the
+    /// resolver, deduplicated, and ranked according to the policy.
     ///
     /// To also capture why each rejected candidate failed, use
     /// [`negotiate_with_log`][Self::negotiate_with_log] instead.

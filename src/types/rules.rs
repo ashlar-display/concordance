@@ -28,7 +28,7 @@ use display_types::Vic35Repetitions;
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
-    serde(default)
+    serde(default, deny_unknown_fields)
 )]
 pub struct RuleOptions {
     /// How a mode's refresh rate is compared with the sink's vertical refresh range.

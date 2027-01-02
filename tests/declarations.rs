@@ -342,6 +342,40 @@ fn a_mode_flagged_y420_takes_ycbcr420_too() {
     assert_encodings(&sink, &ALL_ENCODINGS);
 }
 
+// ── a caller's own mode ──────────────────────────────────────────────────────
+
+/// A mode the sink does not list takes YCbCr 4:2:0 as a listed one does: where its timing is
+/// that of a marked VIC, or by its own mark. The depths alone give it to neither.
+#[test]
+fn an_unlisted_mode_takes_ycbcr420_only_where_marked() {
+    let mut unmarked = sink(vec![dtd(16)], Cea861Capabilities::new(Cea861Flags::empty()));
+    unmarked.color_capabilities.ycbcr420 = ColorBitDepths::BPC_8;
+    let mut marked = unmarked;
+    marked.ycbcr420_capable = [97].into_iter().collect();
+
+    let mut source = tmds_only_source();
+    source.quirks = QuirkFlags::ACCEPT_UNLISTED_MODES;
+    let cable = CableCapabilities::unconstrained();
+    let takes = |sink: &SinkCapabilities<'_>, mode: &VideoMode| {
+        let candidate = CandidateConfig::new(
+            mode,
+            ColorFormat::YCbCr420,
+            ColorBitDepth::Depth8,
+            LinkMode::Tmds,
+        );
+        is_config_viable(Inputs::new(sink, &source, &cable), &candidate).is_ok()
+    };
+    // 3840x2160 at 60 Hz, which the sink does not list.
+    let unlisted = vic_to_mode(97).expect("a VIC with a timing");
+    assert!(!takes(&unmarked, &unlisted));
+    assert!(takes(&marked, &unlisted));
+    let mut own = unlisted;
+    own.y420 = true;
+    assert!(takes(&unmarked, &own));
+    // The mark on VIC 97 says nothing of the listed 1080p.
+    assert!(!takes(&marked, &dtd(16)));
+}
+
 // ── what a configuration names ────────────────────────────────────────────────
 
 /// A configuration names the declarations that permit its format, and no other: here VIC 4
@@ -719,13 +753,13 @@ fn the_probe_checks_the_mode_that_would_be_driven() {
         );
         let violations = is_config_viable(inputs, &config).expect_err("over 20 MHz");
         violations.iter().find_map(|tagged| match tagged.violation {
-            Violation::PixelClockExceeded { required_mhz, .. } => Some(required_mhz),
+            Violation::PixelClockExceeded { required_khz, .. } => Some(required_khz),
             _ => None,
         })
     };
-    assert_eq!(required(&narrow_480i()), Some(27));
+    assert_eq!(required(&narrow_480i()), Some(27_000));
     let untimed = VideoMode::new(1920, 1080, 60u16, false);
-    assert_eq!(required(&untimed), Some(148));
+    assert_eq!(required(&untimed), Some(148_500));
 }
 
 // ── unlisted modes ────────────────────────────────────────────────────────────

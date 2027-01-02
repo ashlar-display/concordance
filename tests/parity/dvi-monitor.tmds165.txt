@@ -1,0 +1,54 @@
+== candidates
+1680x1050p60.000 146250kHz Rgb444 Depth8
+  tmds: accepted RankFacts(0x0)
+1680x1050p60.000 146250kHz YCbCr444 Depth8
+  tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+1920x1080p60.000 148500kHz Rgb444 Depth8
+  tmds: accepted RankFacts(0x0)
+1920x1080p60.000 148500kHz YCbCr444 Depth8
+  tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+1280x720p60.000 74250kHz Rgb444 Depth8
+  tmds: accepted RankFacts(0x0)
+1280x720p60.000 74250kHz YCbCr444 Depth8
+  tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+640x480p60.000 25175kHz Rgb444 Depth8
+  tmds: accepted RankFacts(0x0)
+640x480p60.000 25175kHz YCbCr444 Depth8
+  tmds: TaggedViolation { rule: "color_encoding", violation: ColorEncodingUnsupported }
+1920x1080p120.000 297000kHz Rgb444 Depth8
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 297000, limit_khz: 165000, limit_source: Source } }
+1920x1080p120.000 297000kHz YCbCr444 Depth8
+  tmds: TaggedViolation { rule: "tmds_clock_ceiling", violation: TmdsClockExceeded { required_khz: 297000, limit_khz: 165000, limit_source: Source } }
+== order
+accepted 4, rejected 6, preferred Accepted
+1 1680x1050p60.000 146250kHz Rgb444 Depth8 tmds Full
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect None
+  from Dtd { block: 0, area: Descriptors, index: 0 }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference NativeResolution
+  - preference NativeSize(NativeSizeFound { size: (1680, 1050), from: Preferred })
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+2 1280x720p60.000 74250kHz Rgb444 Depth8 tmds Full
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Svd { block: 1, index: 1, vic: Vic(4) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+3 640x480p60.000 25175kHz Rgb444 Depth8 tmds Full
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect Some(R4_3)
+  from Svd { block: 1, index: 2, vic: Vic(1) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference PreferredRefresh
+  - preference ColorFidelity
+  - preference Progressive
+4 1920x1080p60.000 148500kHz Rgb444 Depth8 tmds Full
+  colorimetry Standard, transfer TraditionalGammaSdr, allm false, vrr No, repetition Some(PixelRepetition(0)), aspect Some(R16_9)
+  from Svd { block: 1, index: 0, vic: Vic(16) }
+  - grouped 1 by Custom(Some("same-timing")), driven by Detail
+  - preference PreferredRefresh
+  - preference TallerThanNative(NativeSizeFound { size: (1680, 1050), from: Preferred })
+  - preference ColorFidelity
+  - preference Progressive

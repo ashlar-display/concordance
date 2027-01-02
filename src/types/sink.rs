@@ -235,6 +235,73 @@ fn displayid_depth(
         .find(|depth| depth.bits_per_primary() == bits)
 }
 
+/// Whether the colour depth of an EDID 1.4 base block bounds the deep colour of the other
+/// blocks: [`SinkConversion::deep_color_bound`].
+///
+/// The depth is the one [`ColorDepthSource`] gives, and 8 bits where that states none. The
+/// bound never goes below 8 bits. A sink of an earlier or unknown EDID version is not bound.
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum DeepColorBound {
+    /// It does not: the HDMI VSDB's flags say how deep RGB and YCbCr 4:4:4 go, and the HDMI
+    /// Forum block's how deep 4:2:0 goes, whatever the base block states. NVIDIA's driver
+    /// (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/nvidia-modeset/src/nvkms-dpy.c:3782`–`:3805`) and HiSilicon's
+    /// (`device_soc_hisilicon` `1ee91262fff0`,
+    /// `hi3516dv300/sdk_linux/drv/mpp/component/hdmi/src/mkp/drv_hdmi_intf.c:314`–`:323`,
+    /// `:353`–`:361`) do not ask it.
+    #[default]
+    FlagsAlone,
+    /// It does, RGB, 4:4:4 and 4:2:0 alike: Linux sets the sink's depth from the base block
+    /// after the VSDB's, to none where the block states none (torvalds/linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/drm_edid.c:6991`–`:7012`), and no format is sent deeper, 8 bits
+    /// standing for none (`drivers/gpu/drm/drm_atomic.c:581`–`:583`,
+    /// `drivers/gpu/drm/display/drm_hdmi_state_helper.c:680`–`:682`). amdgpu takes the depth
+    /// of 4:2:0 from the Forum block instead
+    /// (`drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c:673`–`:681`).
+    BaseDepth,
+}
+
+/// What YCbCr 4:4:4 needs of the HDMI VSDB to go as deep as RGB:
+/// [`SinkConversion::ycbcr444_deep_color`].
+///
+/// A sink without an HDMI VSDB takes 4:4:4 at 8 bits either way.
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Ycbcr444DeepColor {
+    /// The VSDB's flag for deep colour in 4:4:4 (`DC_Y444`), and else it is 8 bits: Linux
+    /// (torvalds/linux `4dce97c6c265`, `drivers/gpu/drm/drm_edid.c:6448`–`:6450`) and
+    /// HiSilicon (`device_soc_hisilicon` `1ee91262fff0`,
+    /// `hi3516dv300/sdk_linux/drv/mpp/component/hdmi/src/mkp/drv_hdmi_intf.c:321`–`:322`).
+    #[default]
+    Y444Flag,
+    /// Nothing: 4:4:4 takes its depths from the same flags as RGB, as NVIDIA's driver does
+    /// (open-gpu-kernel-modules `a4b95f6a2db0`,
+    /// `src/nvidia-modeset/src/nvkms-dpy.c:3795`–`:3805`).
+    AsRgb,
+}
+
+/// The EDID version from which the base block states a colour depth.
+#[cfg(any(feature = "alloc", feature = "std"))]
+const EDID_1_4: (u8, u8) = (1, 4);
+
+/// `depths` without those above `bound`.
+#[cfg(any(feature = "alloc", feature = "std"))]
+fn depths_up_to(depths: display_types::ColorBitDepths, bound: u8) -> display_types::ColorBitDepths {
+    use display_types::ColorBitDepth::{Depth6, Depth8, Depth10, Depth12, Depth14, Depth16};
+
+    [Depth6, Depth8, Depth10, Depth12, Depth14, Depth16]
+        .into_iter()
+        .filter(|&depth| depth.bits_per_primary() <= bound && depths.supports(depth))
+        .fold(display_types::ColorBitDepths::NONE, |within, depth| {
+            within.with(depth)
+        })
+}
+
 /// The choices [`SinkCapabilities::from_display`] leaves to the caller.
 ///
 /// Serialized data without a field takes that field's default.
@@ -244,7 +311,7 @@ fn displayid_depth(
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
-    serde(default)
+    serde(default, deny_unknown_fields)
 )]
 pub struct SinkConversion {
     /// From which CTA extension revision the YCbCr flags are read.
@@ -254,6 +321,10 @@ pub struct SinkConversion {
     /// Which of a sink's two HDMI Forum blocks count, where it has both
     /// ([`ForumFacts::from_blocks`]).
     pub forum_blocks: ForumBlocks,
+    /// Whether the base block's colour depth bounds the deep colour of the other blocks.
+    pub deep_color_bound: DeepColorBound,
+    /// What YCbCr 4:4:4 needs to go as deep as RGB.
+    pub ycbcr444_deep_color: Ycbcr444DeepColor,
 }
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -264,6 +335,8 @@ impl SinkConversion {
             ycbcr_flags: YcbcrFlagsRevision::FromRevision2,
             color_depth: ColorDepthSource::BaseBlock,
             forum_blocks: ForumBlocks::Merge,
+            deep_color_bound: DeepColorBound::FlagsAlone,
+            ycbcr444_deep_color: Ycbcr444DeepColor::Y444Flag,
         }
     }
 }
@@ -330,6 +403,13 @@ pub struct SinkCapabilities<'a> {
     /// Maximum pixel clock in MHz (from EDID range limits descriptor). By default it bounds
     /// only modes the sink does not list
     /// ([`RangeLimitScope`][crate::engine::checks::RangeLimitScope]), as the vertical rates do.
+    ///
+    /// A mode's clock is held against it exactly, in kHz, with nothing added. Where the EDID
+    /// does not state CVT support, Linux (torvalds/linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/drm_edid.c:3693`–`:3707`) and the X server (`xserver` `3e446104fe60`,
+    /// `hw/xfree86/ddc/interpret_edid.c:672`–`:674`,
+    /// `hw/xfree86/common/xf86Mode.c:774`–`:775`) allow about 5 MHz more. A caller who wants
+    /// that raises this field.
     pub max_pixel_clock_mhz: Option<u16>,
 
     /// Minimum vertical rate in Hz.
@@ -339,6 +419,11 @@ pub struct SinkCapabilities<'a> {
     pub max_v_rate: Option<u16>,
 
     /// VICs the sink takes *only* in YCbCr 4:2:0 (the CTA Y420 Video Data Block).
+    ///
+    /// A mode takes 4:2:0 only where its VIC is in this set or in
+    /// [`ycbcr420_capable`][Self::ycbcr420_capable], or its `VideoMode::y420` is set. A sink
+    /// built by hand marks its modes so. A marked mode takes 8 bits whatever
+    /// [`color_capabilities`][Self::color_capabilities] states.
     ///
     /// The restriction is the VIC's: every declaration that is this VIC takes YCbCr 4:2:0
     /// and no other encoding.
@@ -358,7 +443,8 @@ pub struct SinkCapabilities<'a> {
     /// depths under `ycbcr422` say only that 4:2:2 is taken: how deep,
     /// [`BitDepthCheck`][crate::engine::checks::BitDepthCheck] reads from
     /// [`edid_version`][Self::edid_version], [`base_depth`][Self::base_depth] and the RGB
-    /// depths.
+    /// depths. The depths under `ycbcr420` say how deep beyond 8 bits the marked modes go and
+    /// mark none: see [`ycbcr420_only`][Self::ycbcr420_only].
     pub color_capabilities: ColorCapabilities,
 
     /// The EDID's version, or `None` where it is unknown. It decides how deep the sink takes
@@ -613,7 +699,7 @@ fn is_vic(entry: u8) -> bool {
 #[cfg_attr(
     feature = "serde",
     derive(serde::Serialize, serde::Deserialize),
-    serde(default)
+    serde(default, deny_unknown_fields)
 )]
 pub struct OwnedSinkPreference {
     /// [`SinkPreference::preferred`].
@@ -632,7 +718,11 @@ pub struct OwnedSinkPreference {
 #[cfg(any(feature = "alloc", feature = "std"))]
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct OwnedSinkCapabilities {
     /// [`SinkCapabilities::interface`], which serialized data has to state.
     pub interface: SinkInterface,
@@ -843,6 +933,24 @@ impl<'a> SinkCapabilities<'a> {
             dc_420,
         );
 
+        if choices.ycbcr444_deep_color == Ycbcr444DeepColor::AsRgb
+            && hdmi_vsdb.is_some()
+            && !color_capabilities.ycbcr444.is_empty()
+        {
+            color_capabilities.ycbcr444 = color_capabilities.rgb444;
+        }
+        let edid_1_4 = caps
+            .edid_version
+            .is_some_and(|v| (v.version, v.revision) >= EDID_1_4);
+        if choices.deep_color_bound == DeepColorBound::BaseDepth && edid_1_4 {
+            let bits = ColorBitDepth::Depth8.bits_per_primary();
+            let bound = depth.map_or(bits, |depth| depth.bits_per_primary().max(bits));
+            // 4:2:2 is held to the base block's depth on EDID 1.4 already.
+            color_capabilities.rgb444 = depths_up_to(color_capabilities.rgb444, bound);
+            color_capabilities.ycbcr444 = depths_up_to(color_capabilities.ycbcr444, bound);
+            color_capabilities.ycbcr420 = depths_up_to(color_capabilities.ycbcr420, bound);
+        }
+
         // VICs that take *only* YCbCr 4:2:0: the Y420 VDB's.
         let ycbcr420_only: VicSet = cea
             .map(|c| c.y420_vics.iter().copied().collect())
@@ -873,7 +981,7 @@ impl<'a> SinkCapabilities<'a> {
 
         // YCbCr 4:2:0 is offered only where something says which modes take it: a VIC in either
         // list, or a declaration's own mark. A listed mode takes 8 bpc at least. With nothing
-        // listed the display-level depths would apply to every mode, so they are dropped.
+        // listed no mode takes the display-level depths, so they are dropped and reported.
         let lists_y420 = !ycbcr420_only.is_empty()
             || !ycbcr420_capable.is_empty()
             || caps.supported_modes().iter().any(|mode| mode.y420);
