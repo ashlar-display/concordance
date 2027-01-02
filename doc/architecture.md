@@ -1177,7 +1177,6 @@ enumeration names the same violation, but for that last tie.
 
 Negotiation has no fatal error: a candidate is accepted or rejected, and the one call-level
 failure is `SlotsTooSmall`, where the caller lends fewer slots than the sink's list needs.
-The crate has an `Error` type, which no call returns.
 
 `Violation`, why a candidate is rejected, is a `thiserror` enum. The default engine tags it
 with its rule's name (`TaggedViolation<Violation>`), and what an engine rejects with is an

@@ -54,7 +54,6 @@ pub mod audio;
 mod bounded;
 pub mod diagnostic;
 pub mod engine;
-pub mod error;
 pub mod frl;
 pub mod output;
 pub mod probe;
@@ -74,7 +73,6 @@ pub use audio::{
 pub use diagnostic::{ConfigWarning, Diagnostic, RankFacts};
 pub use engine::rule::TaggingAdapter;
 pub use engine::{CheckList, CheckResult, MAX_WARNINGS, Violations, Warnings};
-pub use error::Error;
 pub use output::warning::{
     DscSinkFlag, HdrMissing, LimitSource, TaggedViolation, UnknownLimits, Violation, VrrObstacle,
     Warning,

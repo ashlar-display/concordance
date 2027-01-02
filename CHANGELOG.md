@@ -316,6 +316,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Assumptions::AUDIO_LOAD` are gone, `loads` returns an iterator in place of a slice, and the
   enum is `#[non_exhaustive]`.
 
+- **`Error` is removed**, and the `error` module with it: no call returned it. Delete the
+  import, and any `From<concordance::Error>` conversion of your own.
+
 #### What is negotiated differently
 
 - **The default order changed**, so the first entry differs for many sinks. The native size
