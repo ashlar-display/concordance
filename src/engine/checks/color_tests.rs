@@ -491,3 +491,46 @@ fn source_limit_asks_an_edid_1_4_base_block_for_ycbcr422() {
         [true, true, true, false]
     );
 }
+
+/// HDMI has no 6 or 14 bits: refused where the sink declares them, on TMDS and on FRL.
+#[test]
+fn six_and_fourteen_bits_are_refused_on_every_link() {
+    use crate::SourceCapabilities;
+    use display_types::LinkMode;
+
+    let mut sink = hdmi_sink();
+    sink.color_capabilities.rgb444 = ColorBitDepths::BPC_8
+        .with(ColorBitDepth::Depth6)
+        .with(ColorBitDepth::Depth10)
+        .with(ColorBitDepth::Depth12)
+        .with(ColorBitDepth::Depth14)
+        .with(ColorBitDepth::Depth16);
+    let source = SourceCapabilities::unknown();
+    let cable = CableCapabilities::default();
+    let mode = VideoMode::new(1920, 1080, 60u32, false);
+    let frl = LinkMode::Frl {
+        rate: display_types::FrlRate::Rate6Gbps4Lanes,
+        dsc: None,
+    };
+    for (depth, refused) in [
+        (ColorBitDepth::Depth6, true),
+        (ColorBitDepth::Depth8, false),
+        (ColorBitDepth::Depth10, false),
+        (ColorBitDepth::Depth12, false),
+        (ColorBitDepth::Depth14, true),
+        (ColorBitDepth::Depth16, false),
+    ] {
+        for link in [LinkMode::Tmds, frl] {
+            let config = CandidateConfig::new(&mode, ColorFormat::Rgb444, depth, link);
+            let violation: Option<Violation> =
+                BitDepthCheck.check(Inputs::new(&sink, &source, &cable), &config);
+            assert!(
+                matches!(
+                    (refused, &violation),
+                    (true, Some(Violation::BitDepthUnsupported)) | (false, None)
+                ),
+                "{depth:?} {link:?}: {violation:?}"
+            );
+        }
+    }
+}

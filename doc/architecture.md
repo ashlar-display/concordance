@@ -388,7 +388,7 @@ Where drivers differ, the built-in rules take a setting, a field of `RuleOptions
   limit (by default the Forum's where it states one, else the VSDB's).
   The rate is display-types' `tmds_character_rate_khz`, rounded up to the next kHz; a
   candidate it gives none, such as 6 bits or 4:2:2 at 16, is refused whatever the limits
-  (`Violation::NoTmdsRate`).
+  (`Violation::NoTmdsRate`). The bit depth check refuses 6 and 14 bits on every link.
   YCbCr 4:2:2 up to 12 bits is sent at the 8-bit rate and held to the limits at it;
   `ycbcr422_sink_rate` set to `Ycbcr422SinkRate::ByDepth` holds the sink's stated or
   unstated ceiling against the rate multiplied by the depth instead, but not the 340 MHz of a

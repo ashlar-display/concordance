@@ -7,6 +7,7 @@ mod source;
 mod timing;
 
 pub use audio::AudioDeclaredCheck;
+pub(crate) use color::HDMI_DEPTHS;
 pub use color::{BitDepthCheck, ColorEncodingCheck, Ycbcr422Depth, Ycbcr422SdInterlaced};
 pub use dsc::{DscCheck, DscSinkFlags};
 pub use frl::{DviFrl, FrlAudioLoad, FrlAudioOverflow, FrlCapacityCheck, FrlCeilingCheck};

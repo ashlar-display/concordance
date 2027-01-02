@@ -683,7 +683,8 @@ pub enum Violation {
         vic: display_types::Vic,
     },
 
-    /// The selected bit depth is not supported by the sink.
+    /// The selected bit depth is not supported by the sink, or is 6 or 14 bits, which HDMI
+    /// does not send.
     #[error("bit depth not supported by sink")]
     BitDepthUnsupported,
 

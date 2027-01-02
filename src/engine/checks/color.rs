@@ -185,6 +185,18 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
     }
 }
 
+/// The bit depths HDMI sends. There is no character rate at 6 or 14 bits: no HDMI path of
+/// amdgpu (torvalds/linux `4dce97c6c265`,
+/// `drivers/gpu/drm/amd/display/dc/dio/dcn10/dcn10_link_encoder.c:632`–`:636`), of Amlogic
+/// (`CoreELEC/common_drivers` `44c281f03228`, `hdmitx_mode.h:318`–`:324`) or of Xilinx
+/// (embeddedsw `5aebf0defbcc`, `xv_hdmitx.c:722`–`:725`) sends either.
+pub(crate) const HDMI_DEPTHS: [ColorBitDepth; 4] = [
+    ColorBitDepth::Depth8,
+    ColorBitDepth::Depth10,
+    ColorBitDepth::Depth12,
+    ColorBitDepth::Depth16,
+];
+
 /// How deep [`BitDepthCheck`] takes a sink that takes YCbCr 4:2:2 to take it. 8 bits always,
 /// and never above 12.
 #[non_exhaustive]
@@ -271,7 +283,8 @@ fn takes_ycbcr422_at(
 /// that is read from the sink's [`edid_version`][SinkCapabilities::edid_version],
 /// [`base_depth`][SinkCapabilities::base_depth] and RGB depths.
 ///
-/// A [DVI sink][SinkCapabilities::interface] takes 8 bits only.
+/// A [DVI sink][SinkCapabilities::interface] takes 8 bits only. 6 and 14 bits are refused on
+/// every link, whatever the sink declares, as HDMI sends neither.
 ///
 /// Note: `BitDepthCheck` does not gate on encoding support. Run [`ColorEncodingCheck`] first
 /// so that an unsupported format is rejected before the depth check runs.
@@ -299,7 +312,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for BitDepthCheck {
         } else {
             depths.supports(config.bit_depth)
         };
-        if !supported || (sink.is_dvi() && config.bit_depth != ColorBitDepth::Depth8) {
+        if !supported
+            || !HDMI_DEPTHS.contains(&config.bit_depth)
+            || (sink.is_dvi() && config.bit_depth != ColorBitDepth::Depth8)
+        {
             Some(Violation::BitDepthUnsupported.into())
         } else {
             None

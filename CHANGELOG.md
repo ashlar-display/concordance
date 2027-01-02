@@ -421,6 +421,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gives no rate (6 or 14 bits, YCbCr 4:2:2 at 16, or a rate too large for a `u32` of kHz) is
   refused with the new `Violation::NoTmdsRate`, whatever the limits; 6 and 14 bits were counted
   as 8, and 4:2:2 at 16 at twice the pixel clock.
+- **6 and 14 bits are refused on FRL as on TMDS**, by `BitDepthCheck`
+  (`Violation::BitDepthUnsupported`): HDMI sends neither. The default enumerator offered
+  neither, so only a candidate of the caller's own reaches this.
 - **An HDMI sink that states no TMDS rate is held to `unstated_hdmi_tmds_mhz`** (340 MHz by
   default), also where it has neither HDMI block: such a sink had no TMDS ceiling.
 - **Both HDMI Forum blocks count.** A sink with an HF-SCDB and an HF-VSDB was read by the
