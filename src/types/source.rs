@@ -85,9 +85,11 @@ bitflags::bitflags! {
 pub struct DscCapabilities {
     /// Supports VESA DSC 1.2a.
     pub dsc_1p2: bool,
-    /// Maximum number of slices the source encoder can produce.
+    /// Maximum number of slices the source encoder can produce. Nothing reads it yet: no
+    /// compressed configuration is held to it.
     pub max_slices: u8,
-    /// Maximum bits per pixel (in 1/16 increments) the source can encode.
+    /// Maximum bits per pixel (in 1/16 increments) the source can encode. Nothing reads it
+    /// yet: no compressed configuration is held to it.
     pub max_bpp_x16: u16,
 }
 

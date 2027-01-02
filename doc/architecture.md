@@ -768,8 +768,11 @@ those that remain.
 
 Generates all candidate configurations from the intersection of sink, source, and cable
 capabilities. Completely policy-free: the enumerator produces candidates; it never
-pre-filters based on perceived usefulness. No candidate is dropped at enumeration time —
-rejection happens only in the constraint engine.
+pre-filters based on perceived usefulness. It does not offer what no candidate could be made
+of: FRL rates above the lowest ceiling known of sink, source and cable; compression that the
+sink or the source lacks; and colour formats and bit depths the sink does not take (4:2:2 is
+offered at 8, 10 and 12 bits, whatever the sink's depths for it). Those are in no rejection
+log. Every other rejection happens in the constraint engine.
 
 The default enumerator groups a sink's declarations of one mode into one candidate, which
 carries them all. Two accepted candidates are one configuration where what is driven
@@ -1237,8 +1240,9 @@ the previous optimistic behavior.
 
 - **A ranked order, not a verdict** — there is no single right answer. The library
   enumerates all valid configurations in a defined, documented priority order and lets the
-  caller pick. No mode is silently discarded — `negotiate_with_log` returns every rejected
-  candidate with its violations.
+  caller pick. `negotiate_with_log` returns every rejected candidate with its violations. The
+  enumerator does not offer rates above the lowest known ceiling, compression that either end
+  lacks, or colour formats and depths the sink does not take, so the log holds none of them.
 - **No black box** — every output entry carries enough context for a driver or diagnostic
   tool to explain the choice.
 - **Configurable behavior** — ranking priorities are governed by a `NegotiationPolicy` the

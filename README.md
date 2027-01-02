@@ -258,8 +258,9 @@ let configs = NegotiatorBuilder::default()
 
 **A ranked order, not a verdict.** There is no single right answer. The library enumerates
 all valid configurations in a defined, documented priority order and lets the caller pick.
-No mode is silently discarded — `negotiate_with_log` returns every rejected candidate with
-its violations.
+`negotiate_with_log` returns every rejected candidate with its violations. The enumerator
+does not offer rates above the lowest known ceiling, compression that either end lacks, or
+colour formats and depths the sink does not take, so the log holds none of them.
 
 **Every output is explainable.** Each `NegotiatedConfig` carries a `ReasoningTrace`
 recording the decisions made about it, with typed violations for the declarations it leaves
