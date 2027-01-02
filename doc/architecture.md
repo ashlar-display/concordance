@@ -342,9 +342,8 @@ a 2D one, then of the VIC it carries, then by `DetailOrder`). A pixel clock of 0
 here and in every rule. Where no declaration has one, the rate
 checks take an estimate and an accepted configuration carries `Warning::TimingEstimated`; where
 no estimate can be made, as for a mode with no refresh rate, they check nothing and it carries
-`Warning::TimingUnknown`. A
-caller of a constraint engine alone sets `CandidateConfig::declarations` itself;
-`CandidateConfig::new` takes the mode as listed.
+`Warning::TimingUnknown`. A caller of a constraint engine alone sets
+`CandidateConfig::declarations` itself; `CandidateConfig::new` takes the mode as listed.
 
 What a source states it cannot do is refused, each by a rule of its own:
 
@@ -538,8 +537,9 @@ under-estimates for HDMI Forum CTA modes by roughly 10–15% and can produce fal
 bandwidth ceiling checks. An accepted configuration that was checked at an estimate carries
 `Warning::TimingEstimated`. A mode without a refresh rate has no estimate: its rates are not
 checked, and it carries `Warning::TimingUnknown`. A mode without a refresh rate that the
-sink's refresh range would bound carries `Warning::RefreshRateUnknown`. For custom timings where the exact clock is unavailable, the estimate
-is the best option — just note the caveat for modes near a bandwidth ceiling.
+sink's refresh range would bound carries `Warning::RefreshRateUnknown`. For custom timings
+where the exact clock is unavailable, the estimate is the best option — just note the caveat
+for modes near a bandwidth ceiling.
 
 #### FRL capacity
 

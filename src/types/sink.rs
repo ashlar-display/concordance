@@ -444,8 +444,7 @@ pub struct SinkCapabilities<'a> {
     /// [`BitDepthCheck`][crate::engine::checks::BitDepthCheck] reads from
     /// [`edid_version`][Self::edid_version], [`base_depth`][Self::base_depth] and the RGB
     /// depths. The depths under `ycbcr420` say how deep beyond 8 bits the marked modes go and
-    /// mark none:
-    /// see [`ycbcr420_only`][Self::ycbcr420_only].
+    /// mark none: see [`ycbcr420_only`][Self::ycbcr420_only].
     pub color_capabilities: ColorCapabilities,
 
     /// The EDID's version, or `None` where it is unknown. It decides how deep the sink takes

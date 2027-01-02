@@ -365,10 +365,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one with fewer than 8, comes after one that is not below its floor.
 - **The default order puts a stated timing before an estimated one, and fewer unmet requests
   first**, under every policy: after the preferred refresh rate and before the order of the
-  sizes other than the native one. An estimated timing is one with `Warning::TimingEstimated` or
-  `TimingUnknown`;
-  the requests are colorimetry, HDR, ALLM, VRR and audio. So the first entry can be a smaller
-  or slower mode that sends what was asked for.
+  sizes other than the native one. An estimated timing is one with `Warning::TimingEstimated`
+  or `TimingUnknown`; the requests are colorimetry, HDR, ALLM, VRR and audio. So the first
+  entry can be a smaller or slower mode that sends what was asked for.
 - **Two accepted candidates are one configuration where `resolved` and what ranking knows of
   their warnings (`Warnings::facts`) are equal**, and the first enumerated stands. Where
   `resolved` alone is equal and the facts differ, the list has both.
@@ -399,10 +398,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   timing of a matching declaration that has one.
 - **`DefaultEnumerator` groups by `SameTiming`**, not `ExactTiming`: it compares both modes in
   the form the link carries, reads a pixel clock of 0 as none, and leaves out the stated
-  refresh rate where the two clocks and blankings agree. So 480i listed 720 and 1440 wide is one mode, and so is an SD mode listed
-  by its VIC (60 Hz) and by a detailed timing of the same clock (59.94 Hz): one candidate,
-  driven with the first entry's values, the detailed timing's. The configuration's picture
-  aspect is worked out from both entries (below). A stereo entry and a plain
+  refresh rate where the two clocks and blankings agree. So 480i listed 720 and 1440 wide is
+  one mode, and so is an SD mode listed by its VIC (60 Hz) and by a detailed timing of the
+  same clock (59.94 Hz): one candidate, driven with the first entry's values, the detailed
+  timing's. The configuration's picture aspect is worked out from both entries (below). A
+  stereo entry and a plain
   one of the same timing are two modes, where 0.6.0 made a `type_ix_stereo` entry and a
   plain one one mode: a source without stereo is offered the plain one and has the stereo
   one refused, and a source with stereo is offered both. For the grouping of 0.6.0 write
