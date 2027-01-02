@@ -197,13 +197,10 @@ impl<'de> serde::Deserializer<'de> for &mut Positional<'_> {
     fn deserialize_struct<V: Visitor<'de>>(
         self,
         _: &'static str,
-        fields: &'static [&'static str],
+        _: &'static [&'static str],
         visitor: V,
     ) -> Result<V::Value, Self::Error> {
-        visitor.visit_seq(Fields {
-            from: self,
-            left: fields.len(),
-        })
+        visitor.visit_seq(self)
     }
 
     serde::forward_to_deserialize_any! {
@@ -212,24 +209,16 @@ impl<'de> serde::Deserializer<'de> for &mut Positional<'_> {
     }
 }
 
-/// As many elements as the struct has fields, whether or not each takes a value.
-struct Fields<'a, 'b> {
-    from: &'a mut Positional<'b>,
-    left: usize,
-}
-
-impl<'de> SeqAccess<'de> for Fields<'_, '_> {
+/// The derived reader asks for as many elements as the struct has fields, whether or not
+/// each takes a value.
+impl<'de> SeqAccess<'de> for &mut Positional<'_> {
     type Error = serde::de::value::Error;
 
     fn next_element_seed<T: DeserializeSeed<'de>>(
         &mut self,
         seed: T,
     ) -> Result<Option<T::Value>, Self::Error> {
-        if self.left == 0 {
-            return Ok(None);
-        }
-        self.left -= 1;
-        seed.deserialize(&mut *self.from).map(Some)
+        seed.deserialize(&mut **self).map(Some)
     }
 }
 
