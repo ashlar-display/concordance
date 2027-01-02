@@ -520,7 +520,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SinkConversion`, the choices of `SinkCapabilities::from_display`:
   `ycbcr_flags` (`YcbcrFlagsRevision`), from which CTA extension revision the YCbCr flags are
   read, from 2 by default; and `color_depth` (`ColorDepthSource`), the base block's by
-  default, or a DisplayID 2.x block's; and `forum_blocks` (`ForumBlocks`).
+  default, or a DisplayID 2.x block's; `forum_blocks` (`ForumBlocks`); and `deep_color_bound`
+  (`DeepColorBound`), whether the base block's depth on EDID 1.4 bounds the deep colour of
+  RGB, YCbCr 4:4:4 and 4:2:0, which it does not by default.
 - `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the
   DisplayID timings marked preferred.
 - `Inputs` and `RuleOptions` (both above). Besides those named elsewhere in this release,
@@ -534,7 +536,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Warning::TimingEstimated`, on a configuration whose mode states no pixel clock: its
   rates were checked at an estimate.
 - With the `serde` feature, `RuleOptions` and the types of its settings serialize, as do
-  `SinkConversion`, `YcbcrFlagsRevision` and `ColorDepthSource`; a field absent from the data
+  `SinkConversion`, `YcbcrFlagsRevision`, `ColorDepthSource` and `DeepColorBound`; a field absent from the data
   of `RuleOptions`, `SinkConversion` or `SourceCapabilities` takes its default, which for a
   source's limit is unknown.
 

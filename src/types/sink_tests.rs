@@ -698,6 +698,98 @@ fn the_colour_depth_is_the_base_blocks_unless_displayid_is_chosen() {
     assert_eq!(read(displayid, Some(None)), (None, ColorBitDepth::Depth8));
 }
 
+/// The deepest of `depths`, in bits; 0 for none.
+fn deepest(depths: display_types::ColorBitDepths) -> u8 {
+    [
+        ColorBitDepth::Depth16,
+        ColorBitDepth::Depth14,
+        ColorBitDepth::Depth12,
+        ColorBitDepth::Depth10,
+        ColorBitDepth::Depth8,
+    ]
+    .into_iter()
+    .find(|&depth| depths.supports(depth))
+    .map_or(0, |depth| depth.bits_per_primary())
+}
+
+/// A sink of EDID 1.`revision` whose base block states `base`, which declares 4:4:4, and
+/// whose blocks declare `flags` and 10 and 12 bits of 4:2:0.
+fn deep_sink(
+    revision: Option<u8>,
+    base: Option<ColorBitDepth>,
+    flags: HdmiVsdbFlags,
+) -> DisplayCapabilities {
+    let mut caps = DisplayCapabilities::default();
+    caps.edid_version = revision.map(|revision| display_types::EdidVersion {
+        version: 1,
+        revision,
+    });
+    caps.base_color_bit_depth = base;
+    let mut cea = Cea861Capabilities::new(Cea861Flags::YCBCR_444);
+    cea.hdmi_vsdb = Some(HdmiVsdb::new(0, flags, None, None, None, None, None));
+    let mut forum = hf_sink(600);
+    forum.dc_30bit_420 = true;
+    forum.dc_36bit_420 = true;
+    cea.hf_scdb = Some(forum);
+    // A 4:2:0 mode, so that the 4:2:0 depths are kept.
+    cea.y420_vics = vec![97];
+    with_cea(&mut caps, cea);
+    caps
+}
+
+/// The deepest RGB, 4:4:4 and 4:2:0 of the sink of `caps` read with `choices`.
+fn deep_of(caps: &DisplayCapabilities, choices: SinkConversion) -> (u8, u8, u8) {
+    let (sink, _) = SinkCapabilities::from_display(caps, SinkInterface::Hdmi, choices);
+    let colors = sink.color_capabilities;
+    (
+        deepest(colors.rgb444),
+        deepest(colors.ycbcr444),
+        deepest(colors.ycbcr420),
+    )
+}
+
+#[test]
+fn the_base_depth_bounds_deep_colour_only_where_chosen() {
+    use ColorBitDepth::{Depth6, Depth8, Depth10, Depth16};
+    let all = HdmiVsdbFlags::DC_30BIT | HdmiVsdbFlags::DC_36BIT | HdmiVsdbFlags::DC_Y444;
+    let flags_alone = SinkConversion::new();
+    let mut bound = SinkConversion::new();
+    bound.deep_color_bound = DeepColorBound::BaseDepth;
+    assert_eq!(flags_alone.deep_color_bound, DeepColorBound::FlagsAlone);
+
+    for (revision, base, expected) in [
+        (Some(4), Some(Depth10), (10, 10, 10)),
+        (Some(4), Some(Depth16), (12, 12, 12)),
+        (Some(4), Some(Depth8), (8, 8, 8)),
+        // Below 8 and unstated: 8 bits.
+        (Some(4), Some(Depth6), (8, 8, 8)),
+        (Some(4), None, (8, 8, 8)),
+        // No bound before EDID 1.4, or with the version unknown.
+        (Some(3), Some(Depth8), (12, 12, 12)),
+        (None, Some(Depth8), (12, 12, 12)),
+    ] {
+        let caps = deep_sink(revision, base, all);
+        assert_eq!(
+            deep_of(&caps, flags_alone),
+            (12, 12, 12),
+            "{revision:?} {base:?}"
+        );
+        assert_eq!(deep_of(&caps, bound), expected, "{revision:?} {base:?}");
+    }
+
+    // The bound is the depth the chosen block gives.
+    let mut displayid = bound;
+    displayid.color_depth = ColorDepthSource::DisplayId;
+    let mut caps = deep_sink(Some(4), Some(Depth8), all);
+    let mut params = display_types::displayid::DisplayParamsV2::default();
+    params.color_bit_depth = Some(10);
+    let mut did = display_types::DisplayIdCapabilities::new(0x20, 0);
+    did.display_params_v2 = Some(params);
+    caps.set_extension_data(0x70, did);
+    assert_eq!(deep_of(&caps, bound), (8, 8, 8));
+    assert_eq!(deep_of(&caps, displayid), (10, 10, 10));
+}
+
 #[test]
 fn the_edid_version_and_base_depth_are_copied() {
     let version = display_types::EdidVersion {
@@ -795,11 +887,13 @@ fn the_conversions_choices_serialize_and_an_absent_one_is_its_default() {
         ycbcr_flags: YcbcrFlagsRevision::AnyRevision,
         color_depth: ColorDepthSource::DisplayId,
         forum_blocks: ForumBlocks::PreferVsdb,
+        deep_color_bound: DeepColorBound::BaseDepth,
     };
     let written = serde_json::json!({
         "ycbcr_flags": "AnyRevision",
         "color_depth": "DisplayId",
         "forum_blocks": "PreferVsdb",
+        "deep_color_bound": "BaseDepth",
     });
     assert_eq!(serde_json::to_value(choices).unwrap(), written);
     assert_eq!(
@@ -814,6 +908,7 @@ fn the_conversions_choices_serialize_and_an_absent_one_is_its_default() {
         SinkConversion {
             color_depth: ColorDepthSource::BaseBlock,
             forum_blocks: ForumBlocks::Merge,
+            deep_color_bound: DeepColorBound::FlagsAlone,
             ..choices
         }
     );
@@ -822,6 +917,7 @@ fn the_conversions_choices_serialize_and_an_absent_one_is_its_default() {
         SinkConversion {
             ycbcr_flags: YcbcrFlagsRevision::FromRevision2,
             forum_blocks: ForumBlocks::Merge,
+            deep_color_bound: DeepColorBound::FlagsAlone,
             ..choices
         }
     );

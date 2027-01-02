@@ -156,8 +156,8 @@ too: grouping them is the enumerator's.
 **From a parsed EDID.** With `alloc`, `SinkCapabilities::from_display` fills one from a
 `DisplayCapabilities` (from `display-types`), borrowing its lists, and returns what it found
 amiss as `SinkBuildWarning`s. `SinkConversion` holds the choices it leaves to the caller: the
-CTA revision from which the YCbCr flags count, which block gives the colour depth, and which
-HDMI Forum blocks count.
+CTA revision from which the YCbCr flags count, which block gives the colour depth, which HDMI
+Forum blocks count, and whether the base block's depth bounds the deep colour of the others.
 
 **The interface** is an argument of both, and is not guessed. Drivers take a sink for HDMI
 where its EDID has an HDMI VSDB, and else for DVI; the documentation of `from_display` cites
