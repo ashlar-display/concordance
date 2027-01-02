@@ -194,8 +194,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
 /// The bit depths HDMI sends. There is no character rate at 6 or 14 bits: no HDMI path of
 /// amdgpu (torvalds/linux `4dce97c6c265`,
 /// `drivers/gpu/drm/amd/display/dc/dio/dcn10/dcn10_link_encoder.c:632`–`:636`), of Amlogic
-/// (`CoreELEC/common_drivers` `44c281f03228`, `hdmitx_mode.h:318`–`:324`) or of Xilinx
-/// (embeddedsw `5aebf0defbcc`, `xv_hdmitx.c:722`–`:725`) sends either.
+/// (`CoreELEC/common_drivers` `44c281f03228`,
+/// `include/linux/amlogic/media/vout/hdmitx_common/hdmitx_mode.h:318`–`:324`) or of Xilinx
+/// (embeddedsw `5aebf0defbcc`,
+/// `XilinxProcessorIPLib/drivers/v_hdmitx/src/xv_hdmitx.c:722`–`:725`) sends either.
 pub(crate) const HDMI_DEPTHS: [ColorBitDepth; 4] = [
     ColorBitDepth::Depth8,
     ColorBitDepth::Depth10,
