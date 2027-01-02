@@ -2127,3 +2127,43 @@ fn nvidia_reads_the_vsdbs_rate_only_with_the_vsdb() {
     sink.hdmi_vsdb = true;
     assert_eq!(sink_limit_mhz(rules, &sink), Some(600));
 }
+
+/// The warning says whether the rates were checked at an estimate or not at all.
+#[test]
+fn a_mode_with_nothing_to_estimate_from_is_not_said_to_be_estimated() {
+    let sink = hdmi_sink();
+    let source = crate::types::SourceCapabilities::default();
+    let cable = crate::CableCapabilities::unconstrained();
+    let warned = |rate: u32, clock: Option<u32>| {
+        let mut mode = VideoMode::new(1920, 1080, rate, false);
+        mode.pixel_clock_khz = clock;
+        if rate == 0 {
+            mode.refresh_rate = None;
+        }
+        let candidate = CandidateConfig::new(
+            &mode,
+            ColorFormat::Rgb444,
+            ColorBitDepth::Depth8,
+            LinkMode::Tmds,
+        );
+        let mut estimated = 0;
+        let mut unknown = 0;
+        ConstraintRule::<Violation>::warnings(
+            &PixelClockCheck,
+            Inputs::new(&sink, &source, &cable),
+            &candidate,
+            &mut |warning| match warning {
+                Warning::TimingEstimated => estimated += 1,
+                Warning::TimingUnknown => unknown += 1,
+                _ => panic!("{warning:?}"),
+            },
+        );
+        (estimated, unknown)
+    };
+    assert_eq!(warned(60, None), (1, 0));
+    assert_eq!(warned(60, Some(0)), (1, 0));
+    assert_eq!(warned(0, None), (0, 1));
+    assert_eq!(warned(0, Some(0)), (0, 1));
+    assert_eq!(warned(60, Some(148_500)), (0, 0));
+    assert_eq!(warned(0, Some(148_500)), (0, 0));
+}

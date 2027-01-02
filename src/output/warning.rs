@@ -504,6 +504,15 @@ pub enum Warning {
     #[error("the mode states no pixel clock; checked at an estimate")]
     TimingEstimated,
 
+    /// The mode states no pixel clock and no declaration of it does, and no estimate can be
+    /// made, as for a mode with no refresh rate either: its rates, and the sink's refresh
+    /// range, were not checked. It is given in place of
+    /// [`TimingEstimated`][Self::TimingEstimated].
+    ///
+    /// Reported by [`PixelClockCheck`][crate::engine::checks::PixelClockCheck].
+    #[error("the mode states no pixel clock and none can be estimated; rates not checked")]
+    TimingUnknown,
+
     /// An HDR transfer function was asked for that the sink does not permit, so the
     /// configuration is sent SDR.
     #[error("HDR not permitted, sent SDR; missing: {missing}")]
@@ -553,7 +562,7 @@ impl ConfigWarning for Warning {
             Self::FrlCapacityMarginal { .. } => RankFacts::FRL_MARGINAL,
             Self::FrlCapacityUnverified { .. } => RankFacts::FRL_UNVERIFIED,
             Self::AudioExceedsLink { .. } => RankFacts::AUDIO_EXCEEDS_LINK,
-            Self::TimingEstimated => RankFacts::TIMING_ESTIMATED,
+            Self::TimingEstimated | Self::TimingUnknown => RankFacts::TIMING_ESTIMATED,
             Self::ColorimetryRefused | Self::ColorimetryNotOfFormat => {
                 RankFacts::COLORIMETRY_NOT_MET
             }

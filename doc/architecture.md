@@ -340,7 +340,9 @@ pixels unrepeated in the form the link carries, and a mode without a pixel clock
 timing of a matching declaration that has one (at its exact rate first, then, for a 2D mode,
 a 2D one, then of the VIC it carries, then by `DetailOrder`). A pixel clock of 0 states none,
 here and in every rule. Where no declaration has one, the rate
-checks take an estimate and an accepted configuration carries `Warning::TimingEstimated`. A
+checks take an estimate and an accepted configuration carries `Warning::TimingEstimated`; where
+no estimate can be made, as for a mode with no refresh rate, they check nothing and it carries
+`Warning::TimingUnknown`. A
 caller of a constraint engine alone sets `CandidateConfig::declarations` itself;
 `CandidateConfig::new` takes the mode as listed.
 
@@ -534,7 +536,8 @@ let mode = VideoMode::new(1920, 1200, 60u16, false).with_pixel_clock(154_000);
 Without `.with_pixel_clock`, the pixel clock is derived via CVT-RB estimation, which
 under-estimates for HDMI Forum CTA modes by roughly 10–15% and can produce false accepts in
 bandwidth ceiling checks. An accepted configuration that was checked at an estimate carries
-`Warning::TimingEstimated`. For custom timings where the exact clock is unavailable, the estimate
+`Warning::TimingEstimated`. A mode without a refresh rate has no estimate: its rates are not
+checked, and it carries `Warning::TimingUnknown`. For custom timings where the exact clock is unavailable, the estimate
 is the best option — just note the caveat for modes near a bandwidth ceiling.
 
 #### FRL capacity

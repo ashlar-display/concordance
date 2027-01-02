@@ -25,7 +25,8 @@ bitflags::bitflags! {
         const FRL_UNVERIFIED = 1 << 1;
         /// The FRL rate does not carry the audio counted against it.
         const AUDIO_EXCEEDS_LINK = 1 << 2;
-        /// The rates were checked at an estimate of the timing.
+        /// The rates were checked at an estimate of the timing, or, with none to be made, not
+        /// checked.
         const TIMING_ESTIMATED = 1 << 3;
         /// The colorimetry asked for is not met.
         const COLORIMETRY_NOT_MET = 1 << 4;

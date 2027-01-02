@@ -291,9 +291,9 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
 /// it bounds.
 ///
 /// Where the mode states no pixel clock, or one of 0, it and the other rate checks take an
-/// estimate
-/// ([`pixel_clock_khz`]), and an accepted configuration carries
-/// [`Warning::TimingEstimated`].
+/// estimate ([`pixel_clock_khz`]), and an accepted configuration carries
+/// [`Warning::TimingEstimated`]. Where that estimate is 0, as for a mode without a refresh
+/// rate, nothing is there to check, and it carries [`Warning::TimingUnknown`] instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PixelClockCheck;
 
@@ -304,7 +304,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
 
     fn warnings(&self, _: Inputs<'_>, config: &CandidateConfig<'_>, warn: &mut dyn FnMut(Warning)) {
         if stated_clock_khz(config.mode).is_none() {
-            warn(Warning::TimingEstimated);
+            warn(match carried_clock_khz(config.mode) {
+                0 => Warning::TimingUnknown,
+                _ => Warning::TimingEstimated,
+            });
         }
     }
 

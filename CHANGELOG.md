@@ -355,7 +355,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one with fewer than 8, comes after one that is not below its floor.
 - **The default order puts a stated timing before an estimated one, and fewer unmet requests
   first**, under every policy: after the preferred refresh rate and before the order of the
-  sizes other than the native one. An estimated timing is one with `Warning::TimingEstimated`;
+  sizes other than the native one. An estimated timing is one with `Warning::TimingEstimated` or
+  `TimingUnknown`;
   the requests are colorimetry, HDR, ALLM, VRR and audio. So the first entry can be a smaller
   or slower mode that sends what was asked for.
 - **Two accepted candidates are one configuration where `resolved` and what ranking knows of
@@ -401,8 +402,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A pixel clock of 0 states none.** 0.6.0 checked a `pixel_clock_khz` of `Some(0)` as a
   clock, which passed every rate limit: a 165 MHz source was offered 4K60. Such a mode is now
   read as one with `None`: it takes the timing of a matching declaration that has a clock,
-  else it is checked at an estimate and carries `Warning::TimingEstimated`, and a
-  configuration states `None`.
+  else it is checked at an estimate and carries `Warning::TimingEstimated` (or
+  `TimingUnknown`, below), and a configuration states `None`.
 - **A source that cannot output a mode refuses it.** `interlace` set to `false` refuses
   interlaced modes (`Violation::InterlaceUnsupported`).
 - **Stereo timings are refused unless the source signals 3D.** A timing the sink declares as
@@ -561,7 +562,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AudioDeclaredCheck`.
 - `Violation::NoTmdsRate`.
 - `Warning::TimingEstimated`, on a configuration whose mode states no pixel clock: its
-  rates were checked at an estimate.
+  rates were checked at an estimate. Where no estimate can be made, as for a mode with no
+  refresh rate either, it carries `Warning::TimingUnknown` instead: its rates and the
+  refresh range were not checked.
 - With the `serde` feature, `RuleOptions` and the types of its settings serialize, as do
   `SinkConversion`, `YcbcrFlagsRevision`, `ColorDepthSource`, `DeepColorBound` and
   `Ycbcr444DeepColor`; a field absent from the data of `RuleOptions`, `SinkConversion` or
