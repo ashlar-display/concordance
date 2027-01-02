@@ -415,7 +415,8 @@ pub struct SinkCapabilities<'a> {
     ///
     /// A mode takes 4:2:0 only where its VIC is in this set or in
     /// [`ycbcr420_capable`][Self::ycbcr420_capable], or its `VideoMode::y420` is set. A sink
-    /// built by hand marks its modes so.
+    /// built by hand marks its modes so. A marked mode takes 8 bits whatever
+    /// [`color_capabilities`][Self::color_capabilities] states.
     ///
     /// The restriction is the VIC's: every declaration that is this VIC takes YCbCr 4:2:0
     /// and no other encoding.
@@ -435,7 +436,8 @@ pub struct SinkCapabilities<'a> {
     /// depths under `ycbcr422` say only that 4:2:2 is taken: how deep,
     /// [`BitDepthCheck`][crate::engine::checks::BitDepthCheck] reads from
     /// [`edid_version`][Self::edid_version], [`base_depth`][Self::base_depth] and the RGB
-    /// depths. The depths under `ycbcr420` say how deep the marked modes go and mark none:
+    /// depths. The depths under `ycbcr420` say how deep beyond 8 bits the marked modes go and
+    /// mark none:
     /// see [`ycbcr420_only`][Self::ycbcr420_only].
     pub color_capabilities: ColorCapabilities,
 

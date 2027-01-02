@@ -205,7 +205,8 @@ a declaration or in either 4:2:0 list) that has the declaration's timing (59.94 
 rate). A declaration whose `VideoMode::y420` is set takes YCbCr 4:2:0 too. When no list or
 declaration names a mode, `SinkCapabilities::from_display` offers no 4:2:0 at all, whatever
 depths the sink declares, and warns. Capabilities built by hand mark their modes the same way:
-4:2:0 depths alone give 4:2:0 to no mode. A candidate offers a color format if any of its
+4:2:0 depths alone give 4:2:0 to no mode, and a marked mode takes 4:2:0 at 8 bits whatever the
+depths state: they say what it takes above 8. A candidate offers a color format if any of its
 deciding declarations permits it: all of them, except that when the driven mode has a timing,
 a declaration without one decides nothing, since it could be any timing of that size and rate.
 It is still named in `sources`.

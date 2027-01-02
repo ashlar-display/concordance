@@ -275,11 +275,27 @@ fn build_iter<'a>(modes: Modes<'a>, inputs: Inputs<'_>) -> EnumeratorIter<'a> {
         FrlRate::Rate3Gbps3Lanes,
     ];
 
+    // Whether the sink may mark a mode as taking YCbCr 4:2:0, which it then takes at 8 bits
+    // whatever depths it states. Which mode is marked is for the engine to say.
+    let marks_ycbcr420 = !sink.is_dvi()
+        && (!sink.ycbcr420_only.is_empty()
+            || !sink.ycbcr420_capable.is_empty()
+            || sink.modes.iter().any(|mode| mode.y420)
+            || matches!(modes, Modes::Slice(listed) if listed.iter().any(|mode| mode.y420)));
+    let depths_of = |fmt| {
+        let stated = sink.color_capabilities.for_format(fmt);
+        if fmt == ColorFormat::YCbCr420 && marks_ycbcr420 {
+            stated.with(ColorBitDepth::Depth8)
+        } else {
+            stated
+        }
+    };
+
     // Color encodings: include those that have at least one depth HDMI sends.
     let mut encodings = [ColorFormat::Rgb444; 4];
     let mut enc_len = 0usize;
     for &fmt in &ALL_FORMATS {
-        let supported = sink.color_capabilities.for_format(fmt);
+        let supported = depths_of(fmt);
         if HDMI_DEPTHS.iter().any(|&d| supported.supports(d)) {
             encodings[enc_len] = fmt;
             enc_len += 1;
@@ -297,7 +313,7 @@ fn build_iter<'a>(modes: Modes<'a>, inputs: Inputs<'_>) -> EnumeratorIter<'a> {
                 .with(ColorBitDepth::Depth10)
                 .with(ColorBitDepth::Depth12)
         } else {
-            sink.color_capabilities.for_format(encodings[i])
+            depths_of(encodings[i])
         };
         let mut d = 0usize;
         for &depth in &HDMI_DEPTHS {

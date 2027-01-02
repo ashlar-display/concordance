@@ -344,6 +344,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SinkCapabilities::from_display` does. 0.6.0 gave every mode the depths under
   `color_capabilities.ycbcr420` where no list and no mode's `y420` named a mode. List the
   modes' VICs in `ycbcr420_capable`, or in `ycbcr420_only` for those that take nothing else.
+  A marked mode takes 4:2:0 at 8 bits whatever `color_capabilities.ycbcr420` states, which
+  says what it takes above 8: 0.6.0 offered none where that was empty.
 - **High refresh and power saving weigh color as the desktop order does**, under
   `FidelityOrder::Desktop`. `BEST_PERFORMANCE` takes the fuller color before the deeper one,
   once the depth is at its floor: RGB at 10 bits before 4:2:2 at 12. `POWER_SAVING` takes, at

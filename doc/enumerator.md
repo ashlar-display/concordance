@@ -235,5 +235,6 @@ checked with every entry that is its mode (`Declarations`).
 - **Preferred-mode pinning** — the sink's preferred mode
   (`SinkCapabilities::preference`) is not treated specially; the ranker reads it.
 - **Which VICs take YCbCr 4:2:0** — the sink lists them in `ycbcr420_only` and
-  `ycbcr420_capable`. The enumerator does not consult either; the color encoding check
-  does.
+  `ycbcr420_capable`. The enumerator does not say which mode is marked; the color encoding
+  check does. It only offers 4:2:0 at 8 bits, whatever depths the sink states, where either
+  list or a mode's `y420` marks any (not for a DVI sink).

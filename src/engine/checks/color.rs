@@ -65,7 +65,7 @@ fn only_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool {
 }
 
 /// Whether `declaration` takes YCbCr 4:2:0, alone or beside other encodings.
-fn takes_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool {
+pub(crate) fn takes_ycbcr420(sink: &SinkCapabilities<'_>, declaration: &VideoMode) -> bool {
     declaration.y420
         || vic_of(sink, declaration)
             .is_some_and(|vic| holds(sink.ycbcr420_only, vic) || holds(sink.ycbcr420_capable, vic))
@@ -116,7 +116,8 @@ fn is_sd_interlaced(mode: &display_types::VideoMode) -> bool {
 /// [`ycbcr420_only`][SinkCapabilities::ycbcr420_only] or
 /// [`ycbcr420_capable`][SinkCapabilities::ycbcr420_capable], or by the mode's own
 /// `VideoMode::y420`. The 4:2:0 depths of
-/// [`color_capabilities`][SinkCapabilities::color_capabilities] mark no mode. So do Linux
+/// [`color_capabilities`][SinkCapabilities::color_capabilities] mark no mode, and a marked
+/// mode is taken whatever they state. So do Linux
 /// (torvalds/linux `4dce97c6c265`, `drivers/gpu/drm/drm_modes.c:2734`–`:2761`), NVIDIA
 /// (open-gpu-kernel-modules `a4b95f6a2db0`,
 /// `src/common/modeset/timing/nvt_edidext_861.c:666`–`:688`, `:785`–`:791`,
@@ -190,6 +191,16 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for ColorEncodingCheck {
             None
         }
     }
+}
+
+/// Whether `config` is YCbCr 4:2:0 at 8 bits, on a mode an HDMI sink marks as taking 4:2:0.
+fn marked_at_8_bits(sink: &SinkCapabilities<'_>, config: &CandidateConfig<'_>) -> bool {
+    !sink.is_dvi()
+        && config.color_encoding == ColorFormat::YCbCr420
+        && config.bit_depth == ColorBitDepth::Depth8
+        && config
+            .deciding()
+            .any(|declaration| takes_ycbcr420(sink, declaration))
 }
 
 /// The bit depths HDMI sends. There is no character rate at 6 or 14 bits: no HDMI path of
@@ -292,6 +303,10 @@ fn takes_ycbcr422_at(
 /// that is read from the sink's [`edid_version`][SinkCapabilities::edid_version],
 /// [`base_depth`][SinkCapabilities::base_depth] and RGB depths.
 ///
+/// A mode marked as taking YCbCr 4:2:0 (see [`ColorEncodingCheck`]) takes it at 8 bits,
+/// whatever the 4:2:0 depths state, as a sink from `SinkCapabilities::from_display` has it.
+/// The depths say what it takes above 8.
+///
 /// A [DVI sink][SinkCapabilities::interface] takes 8 bits only. 6 and 14 bits are refused on
 /// every link, whatever the sink declares, as HDMI sends neither.
 ///
@@ -319,7 +334,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for BitDepthCheck {
         let supported = if config.color_encoding == ColorFormat::YCbCr422 {
             !depths.is_empty() && takes_ycbcr422_at(sink, config.bit_depth, rules.ycbcr422_depth)
         } else {
-            depths.supports(config.bit_depth)
+            depths.supports(config.bit_depth) || marked_at_8_bits(sink, config)
         };
         if !supported
             || !HDMI_DEPTHS.contains(&config.bit_depth)
