@@ -376,10 +376,14 @@ fn deserialize_rule_name<'de, D: serde::Deserializer<'de>>(d: D) -> Result<RuleN
 #[derive(Debug, thiserror::Error)]
 pub enum Warning {
     /// DSC is required for this configuration; lossy compression is active.
+    ///
+    /// No built-in part reports it: `resolved.link` says whether a link is compressed.
     #[error("DSC required; lossy compression active")]
     DscActive,
 
     /// Cable bandwidth is marginal for the selected mode and may degrade under load.
+    ///
+    /// No built-in part reports it.
     #[error("cable bandwidth marginal for selected mode")]
     CableBandwidthMarginal,
 

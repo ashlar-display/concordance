@@ -7,7 +7,7 @@ Thanks for your interest in contributing. This document covers the basics.
 Relevant docs for contributors:
 
 - [`doc/setup.md`](doc/setup.md) — build, test, and coverage commands
-- [`doc/testing.md`](doc/testing.md) — testing strategy, fixture corpus, and CI expectations
+- [`doc/testing.md`](doc/testing.md) — testing strategy and CI expectations
 - [`doc/architecture.md`](doc/architecture.md) — pipeline structure, constraint rules, and design principles
 - [`doc/enumerator.md`](doc/enumerator.md) — candidate enumeration and iteration order
 - [`doc/roadmap.md`](doc/roadmap.md) — planned features and known gaps
@@ -37,8 +37,8 @@ is fine.
   at least two independent public implementations (repository, commit, file and line).
   Where implementations differ, the behaviour is a setting with the majority as default.
 - Keep `no_std` compatibility. `is_config_viable` and all constraint rules must compile
-  without `alloc` or `std`. The ranked pipeline is gated behind
-  `#[cfg(any(feature = "alloc", feature = "std"))]`.
+  without `alloc` or `std`, and give the same verdicts in every build. Only what needs an
+  allocator is gated behind `#[cfg(any(feature = "alloc", feature = "std"))]`.
 - All public structs and enums must be `#[non_exhaustive]`.
 
 ## Commit and PR expectations

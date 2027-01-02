@@ -15,10 +15,14 @@ CableCapabilities                                            │
                                                    ConstraintEngine
                                                             │
                                                             ▼
+                                                    ConfigResolver
+                                                            │
+                                                            ▼
                                                        ConfigRanker
 ```
 
-The enumerator is called once per negotiation run and returns a lazy iterator. It does
+The enumerator returns a lazy iterator, which the calls without storage for a list ask for
+again where they walk the candidates a second time. It does
 not own results, allocate per-candidate, or inspect violations — those are strictly the
 engine's concern.
 
@@ -228,8 +232,8 @@ checked with every entry that is its mode (`Declarations`).
 ## What is out of scope
 
 - **Ranking** — no preference or ordering beyond the iteration order defined above.
-- **Preferred-mode pinning** — the preferred mode (`VideoMode::preferred`) is not treated
-  specially; the ranker assigns higher weight to it.
-- **Which VICs take YCbCr 4:2:0** — the sink lists them in `ycbcr420_only_vics` and
-  `ycbcr420_capable_vics`. The enumerator does not consult either; the color encoding check
+- **Preferred-mode pinning** — the sink's preferred mode
+  (`SinkCapabilities::preference`) is not treated specially; the ranker reads it.
+- **Which VICs take YCbCr 4:2:0** — the sink lists them in `ycbcr420_only` and
+  `ycbcr420_capable`. The enumerator does not consult either; the color encoding check
   does.

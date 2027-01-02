@@ -68,8 +68,8 @@ pub struct Inputs<'a> {
     pub sink: &'a SinkCapabilities<'a>,
     pub source: &'a SourceCapabilities,
     pub cable: &'a CableCapabilities,
-    pub rules: &'a RuleOptions,
     pub request: &'a SignalRequest,
+    pub rules: &'a RuleOptions,
 }
 ```
 
@@ -115,6 +115,10 @@ pub struct SinkCapabilities<'a> {
 
     // Both HDMI Forum blocks as one (None: the sink has neither)
     pub forum: Option<ForumFacts>,
+
+    // Whether the sink declares that the quantization range can be selected
+    pub rgb_range_selectable: bool,
+    pub ycc_range_selectable: bool,
 
     // HDR and colorimetry
     pub hdr_static: Option<&'a HdrStaticMetadata>,
@@ -259,8 +263,8 @@ Ranking such a candidate down would put every TMDS mode above every FRL mode, so
 not: between two otherwise equal configurations the lower link rate wins, as for a known
 source. So **the first entry may not be programmable** (an old source and a 4K60 sink): the
 caller tries the entries in order, a KMS caller with a test commit, or states the limits it
-knows. The cable is not made unknown: `CableCapabilities::unconstrained()` stays the default,
-and its `max_tmds_clock` of 0 states no limit, unlike a source's `Known(0)`.
+knows. The cable is not made unknown: `CableCapabilities::unconstrained()` stays the default.
+A `max_tmds_clock` of 0 states no limit, unlike a source's `Known(0)`.
 
 ## CableCapabilities
 
@@ -273,8 +277,7 @@ user-supplied override) is the concern of the integration layer, not this librar
 pub struct CableCapabilities {
     pub hdmi_spec: HdmiSpec,         // e.g. Hdmi14, Hdmi20, Hdmi21
     pub max_frl_rate: HdmiForumFrl,  // NotSupported = TMDS-only cable
-    pub max_tmds_clock: u32,
-    // ...
+    pub max_tmds_clock: u32,         // in kHz; 0 states no limit
 }
 ```
 
@@ -513,7 +516,7 @@ let mode = vic_to_mode(97).expect("VIC 97 is in the table");
 ```
 
 VIC numbers for common modes: 16 = 1080p@60, 31 = 1080p@50, 93 = 4K@24, 97 = 4K@60,
-107 = 4K@120 (via FRL). The full table is in `display-types/src/cea861/vic_table.rs`.
+118 = 4K@120 (FRL, or 4:2:0 on TMDS). The full table is in `display-types/src/cea861/vic_table.rs`.
 
 A mode that is not in `SinkCapabilities::modes` is refused unless the source sets
 `QuirkFlags::ACCEPT_UNLISTED_MODES`.
@@ -529,7 +532,8 @@ let mode = VideoMode::new(1920, 1200, 60u16, false).with_pixel_clock(154_000);
 
 Without `.with_pixel_clock`, the pixel clock is derived via CVT-RB estimation, which
 under-estimates for HDMI Forum CTA modes by roughly 10–15% and can produce false accepts in
-bandwidth ceiling checks. For custom timings where the exact clock is unavailable, the estimate
+bandwidth ceiling checks. An accepted configuration that was checked at an estimate carries
+`Warning::TimingEstimated`. For custom timings where the exact clock is unavailable, the estimate
 is the best option — just note the caveat for modes near a bandwidth ceiling.
 
 #### FRL capacity
@@ -637,22 +641,10 @@ is provided:
 ```text
 pub trait ConstraintRule<V: Diagnostic, W: Diagnostic = Warning> {
     fn display_name(&self) -> &'static str;
-    fn check(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-    ) -> Option<V>;
+    fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V>;
     // Required: an empty body when the rule has nothing to report.
-    fn warnings(
-        &self,
-        sink: &SinkCapabilities,
-        source: &SourceCapabilities,
-        cable: &CableCapabilities,
-        config: &CandidateConfig<'_>,
-        warn: &mut dyn FnMut(W),
-    ) {}
+    fn warnings(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>,
+                warn: &mut dyn FnMut(W));
 }
 ```
 
@@ -684,11 +676,12 @@ automatically prefixes each violation with the rule's `display_name`, matching t
 format of the built-in violations:
 
 ```text
-impl NegotiatorBuilder<E, En, R> {
-    pub fn with_extra_rule<X, V>(self, rule: X) -> NegotiatorBuilder<Layered<E, TaggingAdapter<X>>, En, R>
+impl<E, En, R, Re> NegotiatorBuilder<E, En, R, Re> {
+    pub fn with_extra_rule<X, V>(self, rule: X)
+        -> NegotiatorBuilder<Layered<E, TaggingAdapter<X>>, En, R, Re>
     where
         E: ConstraintEngine<Violation = TaggedViolation<V>>,
-        X: ConstraintRule<V>,
+        X: ConstraintRule<V, E::Warning>,
         V: Diagnostic + 'static,
     { ... }
 }
@@ -811,10 +804,10 @@ reads once, without storage, for the native size. `negotiate` does this and sort
 with a list of its own, built with `resolve`, does the same before it compares any two.
 `compare` and `RankingContext::new` need no `alloc`.
 
-Named policy presets (`BestQuality`, `BestPerformance`, `PowerSaving`) are values of
-`NegotiationPolicy`, which every ranked call reads. Custom `NegotiationPolicy` implementations
-can encode platform-specific priorities (e.g. always prefer a specific refresh rate, or
-penalize DSC).
+Named policy presets (`BEST_QUALITY`, `BEST_PERFORMANCE`, `POWER_SAVING`) are values of
+`NegotiationPolicy`, which every ranked call reads. A caller takes one and sets its fields; a
+preference that the fields cannot say (a particular refresh rate, say) takes a `ConfigRanker`
+of its own.
 
 #### Default ranking algorithm
 
@@ -825,9 +818,9 @@ configs. Higher-ranked configs appear earlier in the output.
 **Native size.** `NegotiationPolicy::native_size` says which size is the native one:
 
 - `Derived` (default): the first of these that some accepted candidate has: the sink's stated
-  `native_pixels`; the size of its `preferred_mode`, or of a larger one of its
-  `displayid_preferred_modes` (larger than the preferred mode whether or not that is accepted;
-  a sink without a preferred mode has its marked modes in that place); where the `preferred_mode` is a CE
+  `native` size; the size of its `preferred` mode, or of a larger one of its
+  `displayid_preferred` modes (larger than the preferred mode whether or not that is accepted;
+  a sink without a preferred mode has its marked modes in that place); where the preferred mode is a CE
   format (`mode_to_vic` gives it a VIC) and a larger CE format of the same picture aspect is
   accepted, the largest of those counts; the largest accepted. So a 4K television that
   prefers 1920×1080 counts 3840×2160, one that also lists 4096×2160 (another aspect) still
@@ -1080,15 +1073,12 @@ pub struct NegotiatedConfig<W = Warning, V = TaggedViolation<Violation>> {
     pub trace: ReasoningTrace<V>,
 }
 
-/// Bound required on all warning types, built-in or custom.
+/// Bound required on all warning and violation types; every `Display + Debug` type has it.
 pub trait Diagnostic: fmt::Display + fmt::Debug {}
 
 #[derive(Debug, thiserror::Error)]
 pub enum Warning {
-    #[error("DSC required; lossy compression active")]
-    DscActive,
-    #[error("cable bandwidth marginal for selected mode")]
-    CableBandwidthMarginal,
+    // the payloads' `#[error(...)]` texts are left out
     FrlCapacityMarginal { rate, deciding, shortfall },
     AudioExceedsLink { rate, fits },
     AudioReduced { load, unmet },
@@ -1097,7 +1087,6 @@ pub enum Warning {
     SourceUnknown { limits: UnknownLimits },
     // ...
 }
-impl Diagnostic for Warning {}
 
 pub enum DecisionStep<V = TaggedViolation<Violation>> {
     Grouped { rule: MatchKind, order: OrderKind, declarations: usize },
@@ -1185,11 +1174,13 @@ enumeration names the same violation, but for that last tie.
 
 ## Error Handling
 
-Fatal errors (invalid inputs, internal invariant violations) are represented as a
-`thiserror`-derived `Error` type returned from fallible API entry points.
+Negotiation has no fatal error: a candidate is accepted or rejected, and the one call-level
+failure is `SlotsTooSmall`, where the caller lends fewer slots than the sink's list needs.
+The crate has an `Error` type, which no call returns.
 
-`Violation`, used in `is_config_viable`, is a `thiserror` error type with an associated
-type on `ConstraintEngine`:
+`Violation`, why a candidate is rejected, is a `thiserror` enum. The default engine tags it
+with its rule's name (`TaggedViolation<Violation>`), and what an engine rejects with is an
+associated type of `ConstraintEngine`:
 
 ```text
 pub trait ConstraintEngine {
@@ -1248,8 +1239,8 @@ the previous optimistic behavior.
 - **No black box** — every output entry carries enough context for a driver or diagnostic
   tool to explain the choice.
 - **Configurable behavior** — ranking priorities are governed by a `NegotiationPolicy` the
-  caller supplies; named presets are provided for common cases. Constraint checking can be
-  tuned via `QuirkFlags`. No behavioral choices are buried in the implementation.
+  caller supplies; named presets are provided for common cases. Constraint checking is tuned
+  by `RuleOptions` and the source's `QuirkFlags`. No behavioral choices are buried in the implementation.
 - **Extensible without forking** — the four pipeline components (`ConstraintEngine`,
   `CandidateEnumerator`, `ConfigResolver`, `ConfigRanker`) are traits with default
   implementations. Any component can be replaced or wrapped via `NegotiatorBuilder` to
@@ -1285,7 +1276,8 @@ the previous optimistic behavior.
   `Deserialize`. A value that only borrows is not deserialized, and the components are not
   serialized. The lists of a configuration (`Warnings`, `ReasoningTrace`,
   `PermittingSources`) and `Violations` are written as their entries with the number dropped,
-  and `Warnings` with its facts, in the same shape in every build. Enables diagnostic
+  and `Warnings` with its facts, in the same shape in every build. A `TaggedViolation` reads
+  the name of a built-in rule back, and any other rule name as `"unknown"`. Enables diagnostic
   tooling, config persistence, and test fixtures without making serde a required dependency.
 - **Attested releases.** From 0.2.0, every release is published through a GitHub Actions
   workflow, with crates.io trusted publishing, that signs the `.crate` package with
