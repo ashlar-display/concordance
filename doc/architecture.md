@@ -1162,7 +1162,7 @@ pub enum PreferredMode<V> {
     NotDeclared,                    // the sink states no preferred mode
     Accepted,                       // a candidate of it is accepted
     Rejected { violation: V },      // every candidate of it is rejected
-    NotListed,                      // the enumerator offered no candidate of it
+    NotOffered,                     // the enumerator offered no candidate of it
 }
 ```
 

@@ -45,6 +45,7 @@ pub enum PreferredMode<V = TaggedViolation<Violation>> {
         /// and the order of enumeration change it only in that last tie.
         violation: V,
     },
-    /// No candidate is of it: the enumerator offered none.
-    NotListed,
+    /// No candidate is of it: the enumerator offered none, whether the sink lists the mode or
+    /// not. A sink that takes no colour format at a depth HDMI sends is offered none.
+    NotOffered,
 }

@@ -205,7 +205,7 @@ fn a_preferred_mode_with_an_accepted_candidate_is_accepted() {
 }
 
 #[test]
-fn a_preferred_mode_the_enumerator_does_not_offer_is_not_listed() {
+fn a_preferred_mode_the_enumerator_does_not_offer_is_not_offered() {
     let listed = [mode()];
     let sink = sink(&listed);
     let (source, cable) = (tmds_only_source(), CableCapabilities::unconstrained());
@@ -213,8 +213,23 @@ fn a_preferred_mode_the_enumerator_does_not_offer_is_not_listed() {
     let other = [vic_to_mode(4).unwrap()];
     let builder = NegotiatorBuilder::default().with_enumerator(SliceEnumerator::new(&other));
     let summary = summary(&builder, inputs);
-    assert!(matches!(summary.preferred, PreferredMode::NotListed));
+    assert!(matches!(summary.preferred, PreferredMode::NotOffered));
     assert!(summary.accepted > 0);
+}
+
+/// A mode the sink lists, of which the enumerator makes no candidate.
+#[test]
+fn a_listed_preferred_mode_with_no_candidate_is_not_offered() {
+    let listed = [mode()];
+    let mut sink = sink(&listed);
+    sink.color_capabilities = Default::default();
+    let (source, cable) = (tmds_only_source(), CableCapabilities::unconstrained());
+    let summary = summary(
+        &NegotiatorBuilder::default(),
+        Inputs::new(&sink, &source, &cable),
+    );
+    assert!(matches!(summary.preferred, PreferredMode::NotOffered));
+    assert_eq!((summary.accepted, summary.rejected), (0, 0));
 }
 
 /// Accepted candidates that give one configuration are each counted.
