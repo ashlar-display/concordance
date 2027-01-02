@@ -87,3 +87,12 @@ fn a_dropped_setting_takes_nothing_from_a_format_that_is_not_human_readable() {
     }
     assert!(<Dropped as serde::Deserialize>::deserialize(Nothing).is_ok());
 }
+
+/// A policy shows its settings, and not the one it only reads.
+#[test]
+fn a_policy_shows_its_settings_alone() {
+    let shown = alloc::format!("{:?}", NegotiationPolicy::POWER_SAVING);
+    assert!(shown.contains("dsc_order: UncompressedFirst"), "{shown}");
+    assert!(shown.contains("hdr_depth_floor: 10"), "{shown}");
+    assert!(!shown.contains("penalize_dsc"), "{shown}");
+}
