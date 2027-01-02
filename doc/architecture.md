@@ -377,7 +377,7 @@ Where drivers differ, the built-in rules take a setting, a field of `RuleOptions
   maximum is not applied, and accepted configurations carry
   `Warning::RefreshRateRangeInverted`; `inverted_range` can instead compare it as written or
   replace it with 60 Hz.
-- The pixel clock check holds a mode to the sink's maximum pixel clock as
+- The pixel clock check holds a mode to the sink's maximum pixel clock, exactly, in kHz, as
   `pixel_clock_scope` says: unlisted ones by default, as the refresh rate check, but set on
   its own.
 - A DVI sink is refused FRL by default; `dvi_frl` set to `DviFrl::AsStated` gives it the

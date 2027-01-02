@@ -310,6 +310,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Violation::TmdsClockExceeded` states its rate and limit in kHz**, as `required_khz` and
   `limit_khz`, which were `required_mhz` and `limit_mhz` with the rest cut off. The message
   still shows MHz, now with decimals where there are any: 340.001 MHz against a limit of 340.
+- **`Violation::PixelClockExceeded` states its clock and limit in kHz**, as `required_khz`
+  and `limit_khz`, which were `required_mhz` and `limit_mhz`. The message still shows MHz,
+  now with decimals where there are any.
 - **A TMDS limit the sink's EDID does not state is `LimitSource::SinkAssumed`**, not `Sink`:
   the ceiling of an HDMI sink that states none, DVI's 165 MHz, the 340 MHz of
   `TmdsRateChoice::Nvidia` where neither block states that number, and that of
@@ -401,6 +404,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DefaultEnumerator::new(ExactTiming, DetailOrder)`, or another rule of your own: where one
   groups a stereo entry with a plain one, the entry driven for a source whose `stereo` is
   `false` is one that is not stereo.
+- **The pixel clock limit is held exactly**, in kHz: 0.6.0 cut the mode's clock to whole
+  megahertz, so 148.999 MHz passed a limit of 148. Nothing is added to the sink's
+  `max_pixel_clock_mhz`. Where the EDID does not state CVT support, Linux and the X server
+  allow about 5 MHz more; a caller who wants that raises the field.
 - **A pixel clock of 0 states none.** 0.6.0 checked a `pixel_clock_khz` of `Some(0)` as a
   clock, which passed every rate limit: a 165 MHz source was offered 4K60. Such a mode is now
   read as one with `None`: it takes the timing of a matching declaration that has a clock,

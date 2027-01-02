@@ -753,13 +753,13 @@ fn the_probe_checks_the_mode_that_would_be_driven() {
         );
         let violations = is_config_viable(inputs, &config).expect_err("over 20 MHz");
         violations.iter().find_map(|tagged| match tagged.violation {
-            Violation::PixelClockExceeded { required_mhz, .. } => Some(required_mhz),
+            Violation::PixelClockExceeded { required_khz, .. } => Some(required_khz),
             _ => None,
         })
     };
-    assert_eq!(required(&narrow_480i()), Some(27));
+    assert_eq!(required(&narrow_480i()), Some(27_000));
     let untimed = VideoMode::new(1920, 1080, 60u16, false);
-    assert_eq!(required(&untimed), Some(148));
+    assert_eq!(required(&untimed), Some(148_500));
 }
 
 // ── unlisted modes ────────────────────────────────────────────────────────────

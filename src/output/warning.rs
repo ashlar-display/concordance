@@ -609,12 +609,16 @@ pub enum Violation {
     StereoUnsupported,
 
     /// Required pixel clock exceeds the sink's declared maximum.
-    #[error("pixel clock {required_mhz} MHz exceeds {limit_source} limit of {limit_mhz} MHz")]
+    #[error(
+        "pixel clock {} MHz exceeds {limit_source} limit of {} MHz",
+        Mhz(*required_khz),
+        Mhz(*limit_khz)
+    )]
     PixelClockExceeded {
-        /// Required pixel clock in MHz.
-        required_mhz: u32,
-        /// Binding limit in MHz.
-        limit_mhz: u32,
+        /// Required pixel clock in kHz.
+        required_khz: u32,
+        /// Binding limit in kHz.
+        limit_khz: u32,
         /// Which party imposed the binding limit.
         limit_source: LimitSource,
     },

@@ -515,7 +515,10 @@ fn exceeds_pixel_clock_limit_rejected() {
     };
     assert!(matches!(
         pixel_clock_check(&sink, &mode(60)),
-        Some(Violation::PixelClockExceeded { limit_mhz: 100, .. })
+        Some(Violation::PixelClockExceeded {
+            limit_khz: 100_000,
+            ..
+        })
     ));
 }
 
@@ -541,7 +544,10 @@ fn pixel_clock_check_applies_to_frl_candidate() {
     );
     assert!(matches!(
         result,
-        Some(Violation::PixelClockExceeded { limit_mhz: 100, .. })
+        Some(Violation::PixelClockExceeded {
+            limit_khz: 100_000,
+            ..
+        })
     ));
 }
 
@@ -1781,7 +1787,7 @@ fn the_pixel_clock_of_a_repeated_mode_counts_the_copies() {
     assert!(matches!(
         check(26),
         Some(Violation::PixelClockExceeded {
-            required_mhz: 27,
+            required_khz: 27_000,
             ..
         })
     ));
@@ -2166,4 +2172,37 @@ fn a_mode_with_nothing_to_estimate_from_is_not_said_to_be_estimated() {
     assert_eq!(warned(0, Some(0)), (0, 1));
     assert_eq!(warned(60, Some(148_500)), (0, 0));
     assert_eq!(warned(0, Some(148_500)), (0, 0));
+}
+
+/// The limit is held to the kHz, not in whole megahertz.
+#[test]
+fn the_pixel_clock_limit_is_held_exactly() {
+    let sink = SinkCapabilities {
+        max_pixel_clock_mhz: Some(148),
+        ..hdmi_sink()
+    };
+    let refused = |clock_khz| {
+        let mut driven = mode(60);
+        driven.pixel_clock_khz = Some(clock_khz);
+        let candidate = CandidateConfig {
+            declarations: unlisted(&driven),
+            ..config(&driven)
+        };
+        let violation: Option<Violation> = PixelClockCheck.check(
+            Inputs::new(&sink, &tmds_only_source(), &CableCapabilities::default()),
+            &candidate,
+        );
+        violation.map(|violation| match violation {
+            Violation::PixelClockExceeded {
+                required_khz,
+                limit_khz,
+                ..
+            } => (required_khz, limit_khz),
+            other => panic!("{other:?}"),
+        })
+    };
+    assert_eq!(refused(147_999), None);
+    assert_eq!(refused(148_000), None);
+    assert_eq!(refused(148_001), Some((148_001, 148_000)));
+    assert_eq!(refused(148_999), Some((148_999, 148_000)));
 }

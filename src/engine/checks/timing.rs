@@ -313,19 +313,19 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
 
     fn check(&self, inputs: Inputs<'_>, config: &CandidateConfig<'_>) -> Option<V> {
         let Inputs { sink, rules, .. } = inputs;
-        let limit_mhz = sink.max_pixel_clock_mhz? as u32;
+        // Held exactly: a clock a kHz above the stated limit is above it.
+        let limit_khz = u32::from(sink.max_pixel_clock_mhz?) * 1000;
         if !rules.pixel_clock_scope.applies(config) {
             return None;
         }
         // A mode sent with its pixels repeated counts the copies.
-        let pixel_clock_khz = carried_clock_khz(config.mode);
-        let required_mhz = pixel_clock_khz / 1000;
-        if required_mhz > limit_mhz {
+        let required_khz = carried_clock_khz(config.mode);
+        if required_khz > limit_khz {
             use crate::output::warning::LimitSource;
             Some(
                 Violation::PixelClockExceeded {
-                    required_mhz,
-                    limit_mhz,
+                    required_khz,
+                    limit_khz,
                     limit_source: LimitSource::Sink,
                 }
                 .into(),

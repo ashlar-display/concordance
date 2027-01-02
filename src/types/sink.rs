@@ -403,6 +403,13 @@ pub struct SinkCapabilities<'a> {
     /// Maximum pixel clock in MHz (from EDID range limits descriptor). By default it bounds
     /// only modes the sink does not list
     /// ([`RangeLimitScope`][crate::engine::checks::RangeLimitScope]), as the vertical rates do.
+    ///
+    /// A mode's clock is held against it exactly, in kHz, with nothing added. Where the EDID
+    /// does not state CVT support, Linux (torvalds/linux `4dce97c6c265`,
+    /// `drivers/gpu/drm/drm_edid.c:3693`–`:3707`) and the X server (`xserver` `3e446104fe60`,
+    /// `hw/xfree86/ddc/interpret_edid.c:672`–`:674`,
+    /// `hw/xfree86/common/xf86Mode.c:774`–`:775`) allow about 5 MHz more. A caller who wants
+    /// that raises this field.
     pub max_pixel_clock_mhz: Option<u16>,
 
     /// Minimum vertical rate in Hz.
