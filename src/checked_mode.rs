@@ -5,8 +5,23 @@ use display_types::{DetailOrder, ModeOrder, PixelRepetition, VideoMode};
 use crate::repetition::link_form;
 use crate::types::{CandidateConfig, Declarations, Inputs, ModeSlot, SinkModes};
 
-/// What a candidate's mode becomes before it is checked: with the timing of a declaration
-/// where it states no pixel clock, and as the link carries it.
+/// The pixel clock `mode` states, in kHz. A clock of 0 states none.
+pub(crate) fn stated_clock_khz(mode: &VideoMode) -> Option<u32> {
+    mode.pixel_clock_khz.filter(|&clock| clock > 0)
+}
+
+/// `mode` stating no pixel clock, where it states one of 0; `None` for every other mode.
+/// display-types tells `Some(0)` from `None`, so a mode is handed to it in this form.
+pub(crate) fn without_zero_clock(mode: &VideoMode) -> Option<VideoMode> {
+    (mode.pixel_clock_khz == Some(0)).then(|| {
+        let mut bare = mode.clone();
+        bare.pixel_clock_khz = None;
+        bare
+    })
+}
+
+/// What a candidate's mode becomes before it is checked: without a pixel clock of 0, with the
+/// timing of a declaration where it states no pixel clock, and as the link carries it.
 pub(crate) struct Driven {
     /// The mode to drive, where it is not the mode itself.
     changed: Option<VideoMode>,
@@ -23,15 +38,18 @@ impl Driven {
         mode: &VideoMode,
         one_mode: &(dyn Fn(&VideoMode, &VideoMode) -> bool + Sync),
     ) -> Self {
-        let timed = mode
-            .pixel_clock_khz
+        let bare = without_zero_clock(mode);
+        let stated = bare.as_ref().unwrap_or(mode);
+        let timed = stated_clock_khz(stated)
             .is_none()
             .then(|| {
-                let declarations = Declarations::matching(modes, slots, mode, one_mode);
-                declared_timing(mode, declarations.iter())
+                let declarations = Declarations::matching(modes, slots, stated, one_mode);
+                declared_timing(stated, declarations.iter())
             })
             .flatten();
-        let changed = link_form(timed.as_ref().unwrap_or(mode)).or(timed);
+        let changed = link_form(timed.as_ref().unwrap_or(stated))
+            .or(timed)
+            .or(bare);
         let widened = changed.as_ref().and_then(|to| added_copies(mode, to));
         Self { changed, widened }
     }
@@ -127,7 +145,7 @@ fn declared_timing<'a>(
         )
     };
     let declared = declarations
-        .filter(|declaration| declaration.pixel_clock_khz.is_some())
+        .filter(|declaration| stated_clock_khz(declaration).is_some())
         .min_by(|a, b| ranks(a).cmp(&ranks(b)).then_with(|| DetailOrder.cmp(a, b)))?;
     let mut timed = declared.clone();
     timed.source = mode.source;
@@ -141,3 +159,7 @@ fn declared_timing<'a>(
 #[cfg(test)]
 #[path = "checked_mode_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "zero_clock_tests.rs"]
+mod zero_clock_tests;

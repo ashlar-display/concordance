@@ -3,6 +3,7 @@ use display_types::{Vic, VideoMode};
 
 use display_types::{ColorBitDepth, ColorFormat, DigitalColorEncoding};
 
+use crate::checked_mode::stated_clock_khz;
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::Violation;
@@ -50,7 +51,7 @@ fn has_timing_of(mode: &VideoMode, vic: Vic) -> bool {
         )
     };
     size_and_rate(mode) == size_and_rate(&of_vic)
-        && (mode.pixel_clock_khz.is_none() || blanking(mode) == blanking(&of_vic))
+        && (stated_clock_khz(mode).is_none() || blanking(mode) == blanking(&of_vic))
 }
 
 /// Whether `set` holds `vic`.

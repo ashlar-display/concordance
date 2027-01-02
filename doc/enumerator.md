@@ -96,10 +96,11 @@ can be in it several times (a detailed timing descriptor, a Short Video Descript
 - an order (`ModeOrder`, by default `DetailOrder`) picks the entry that is driven, and for a
   source without stereo it is an entry that is not stereo, where the group has one.
 
-`SameTiming` is display-types' `ExactTiming` with three differences: both modes are compared
-in the form the link carries, so 480i listed 720 wide and 1440 wide is one mode; the stated
-refresh rate is not compared between two timings whose pixel clock and blanking are stated
-and agree; and a stereo timing and one that is not are two modes.
+`SameTiming` is display-types' `ExactTiming` with four differences: a pixel clock of 0 states
+none; both modes are compared in the form the link carries, so 480i listed 720 wide and 1440
+wide is one mode; the stated refresh rate is not compared between two timings whose pixel
+clock and blanking are stated and agree; and a stereo timing and one that is not are two
+modes.
 
 ```text
 let enumerator = DefaultEnumerator::default(); // what NegotiatorBuilder::default() uses

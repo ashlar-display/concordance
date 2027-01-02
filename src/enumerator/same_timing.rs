@@ -5,6 +5,7 @@ use display_types::{
     repeated_form,
 };
 
+use crate::checked_mode::{stated_clock_khz, without_zero_clock};
 use crate::repetition::may_repeat;
 
 /// The name [`SameTiming`] gives in a trace.
@@ -13,8 +14,9 @@ const NAME: PolicyName = PolicyName::new("same-timing");
 /// One mode where the timings are the same: the rule [`DefaultEnumerator`] groups a sink's
 /// declarations by.
 ///
-/// It is [`ExactTiming`] with three differences:
+/// It is [`ExactTiming`] with four differences:
 ///
+/// - A pixel clock of 0 states none: such a mode is compared as one without a clock.
 /// - Both modes are compared in the form the link carries ([`repeated_form`]), so 480i listed
 ///   720 wide and 1440 wide is one mode.
 /// - The stated refresh rate is not compared between two timings whose pixel clock and
@@ -45,13 +47,15 @@ pub struct SameTiming;
 
 /// Whether `mode` states the values that fix its refresh rate.
 fn fixes_rate(mode: &VideoMode) -> bool {
-    mode.pixel_clock_khz.is_some() && mode.h_blank.is_some() && mode.v_blank.is_some()
+    stated_clock_khz(mode).is_some() && mode.h_blank.is_some() && mode.v_blank.is_some()
 }
 
 impl ModeMatch for SameTiming {
     type Difference = TimingFields;
 
     fn differences(&self, a: &VideoMode, b: &VideoMode) -> Option<TimingFields> {
+        let bare = (without_zero_clock(a), without_zero_clock(b));
+        let (a, b) = (bare.0.as_ref().unwrap_or(a), bare.1.as_ref().unwrap_or(b));
         // Widening looks a VIC up, and grouping compares every pair.
         let widened = may_repeat(a.width, b.width).then(|| (repeated_form(a), repeated_form(b)));
         let (a, b) = widened.as_ref().map_or((a, b), |(a, b)| (a, b));

@@ -1,3 +1,4 @@
+use crate::checked_mode::{stated_clock_khz, without_zero_clock};
 use crate::diagnostic::Diagnostic;
 use crate::engine::rule::ConstraintRule;
 use crate::output::warning::{Violation, Warning};
@@ -289,7 +290,8 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
 /// [`RuleOptions::pixel_clock_scope`][crate::RuleOptions::pixel_clock_scope] says which modes
 /// it bounds.
 ///
-/// Where the mode states no pixel clock, it and the other rate checks take an estimate
+/// Where the mode states no pixel clock, or one of 0, it and the other rate checks take an
+/// estimate
 /// ([`pixel_clock_khz`]), and an accepted configuration carries
 /// [`Warning::TimingEstimated`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -301,7 +303,7 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
     }
 
     fn warnings(&self, _: Inputs<'_>, config: &CandidateConfig<'_>, warn: &mut dyn FnMut(Warning)) {
-        if config.mode.pixel_clock_khz.is_none() {
+        if stated_clock_khz(config.mode).is_none() {
             warn(Warning::TimingEstimated);
         }
     }
@@ -335,7 +337,10 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for PixelClockCheck {
 /// of a rule alone may give a mode in its unrepeated form, so the copies are counted here.
 fn carried_clock_khz(mode: &VideoMode) -> u32 {
     let form = link_form(mode);
-    pixel_clock_khz(form.as_ref().unwrap_or(mode))
+    let mode = form.as_ref().unwrap_or(mode);
+    // The estimate is made only for a mode that states no clock, so one of 0 is taken out.
+    let bare = without_zero_clock(mode);
+    pixel_clock_khz(bare.as_ref().unwrap_or(mode))
 }
 
 /// [`TMDS_SCRAMBLING_THRESHOLD_KHZ`] in the whole MHz a sink states its rates in.

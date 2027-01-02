@@ -52,6 +52,7 @@ use display_types::{
     AudioStream, ColorBitDepth, ColorFormat, DtdBorderReading, FrlRate, VideoMode,
 };
 
+use crate::checked_mode::stated_clock_khz;
 use crate::repetition::link_form;
 
 /// Maximum tribytes the active video may borrow from the blanking.
@@ -532,10 +533,7 @@ impl<'a> FrlCapacityInput<'a> {
         let form = link_form(mode);
         let mode = form.as_ref().unwrap_or(mode);
         let h_blank = mode.h_blank.ok_or(FrlUnverified::NoBlanking)?;
-        let pixel_clock_khz = mode
-            .pixel_clock_khz
-            .filter(|&p| p > 0)
-            .ok_or(FrlUnverified::NoPixelClock)?;
+        let pixel_clock_khz = stated_clock_khz(mode).ok_or(FrlUnverified::NoPixelClock)?;
         let h_border = u16::from(mode.h_border);
         let h_active = mode.width.saturating_add(2 * h_border);
         Ok(Self {

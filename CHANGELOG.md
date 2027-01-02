@@ -387,8 +387,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   configuration and a rejection hold it 1440 wide. A mode without a pixel clock takes the
   timing of a matching declaration that has one.
 - **`DefaultEnumerator` groups by `SameTiming`**, not `ExactTiming`: it compares both modes in
-  the form the link carries, and leaves out the stated refresh rate where the two clocks and
-  blankings agree. So 480i listed 720 and 1440 wide is one mode, and so is an SD mode listed
+  the form the link carries, reads a pixel clock of 0 as none, and leaves out the stated
+  refresh rate where the two clocks and blankings agree. So 480i listed 720 and 1440 wide is one mode, and so is an SD mode listed
   by its VIC (60 Hz) and by a detailed timing of the same clock (59.94 Hz): one candidate,
   driven with the first entry's values, the detailed timing's. The configuration's picture
   aspect is worked out from both entries (below). A stereo entry and a plain
@@ -398,6 +398,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DefaultEnumerator::new(ExactTiming, DetailOrder)`, or another rule of your own: where one
   groups a stereo entry with a plain one, the entry driven for a source whose `stereo` is
   `false` is one that is not stereo.
+- **A pixel clock of 0 states none.** 0.6.0 checked a `pixel_clock_khz` of `Some(0)` as a
+  clock, which passed every rate limit: a 165 MHz source was offered 4K60. Such a mode is now
+  read as one with `None`: it takes the timing of a matching declaration that has a clock,
+  else it is checked at an estimate and carries `Warning::TimingEstimated`, and a
+  configuration states `None`.
 - **A source that cannot output a mode refuses it.** `interlace` set to `false` refuses
   interlaced modes (`Violation::InterlaceUnsupported`).
 - **Stereo timings are refused unless the source signals 3D.** A timing the sink declares as
