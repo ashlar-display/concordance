@@ -419,3 +419,20 @@ fn audio_that_does_not_fit_messages() {
         );
     }
 }
+
+/// The results derive `Clone` and `PartialEq` for parameters that have them, as the built-in
+/// warning and violation do.
+#[test]
+fn the_results_with_the_default_types_can_be_cloned_and_compared() {
+    fn compared<T: Clone + PartialEq + Eq>() {}
+    fn cloned<T: Clone>() {}
+    compared::<Warning>();
+    compared::<Violation>();
+    compared::<TaggedViolation<Violation>>();
+    compared::<crate::Summary>();
+    compared::<crate::output::summary::PreferredMode>();
+    cloned::<crate::NegotiatedConfig>();
+    cloned::<crate::BestAfter>();
+    #[cfg(any(feature = "alloc", feature = "std"))]
+    cloned::<crate::Negotiation>();
+}

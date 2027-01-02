@@ -323,7 +323,7 @@ type RuleName = &'static str;
 /// cannot be made from data. The `violation` field round-trips faithfully.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaggedViolation<V = Violation> {
     /// The [`display_name`][crate::engine::rule::ConstraintRule::display_name] of the
     /// rule that produced this violation.
@@ -373,7 +373,7 @@ fn deserialize_rule_name<'de, D: serde::Deserializer<'de>>(d: D) -> Result<RuleN
 /// associated `Warning` type that is a [`ConfigWarning`].
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Warning {
     /// Cable bandwidth is marginal for the selected mode and may degrade under load.
     ///
@@ -592,7 +592,7 @@ impl ConfigWarning for Warning {
 /// their own violation types via the `ConstraintEngine::Violation` associated type.
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Violation {
     /// The sink does not list the mode
     /// ([`Declarations::is_listed`][crate::Declarations::is_listed]).

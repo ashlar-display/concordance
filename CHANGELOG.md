@@ -485,6 +485,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Warning`, `Violation` and `TaggedViolation` are `Clone`, `PartialEq` and `Eq`, so that a
+  `NegotiatedConfig`, a `Negotiation` and a `BestAfter` with the default types can be cloned,
+  and a `Summary` compared. Without alloc, `clone` is how a warning is taken out of
+  `Warnings`.
 - `NegotiatorBuilder`, `NegotiatedConfig`, `ReasoningTrace`, `ConfigRanker` and `DefaultRanker`
   are in builds without alloc too; 0.6.0 had them with alloc only. So are `DefaultEnumerator`
   and `enumerator::SameTiming`, the new grouping rule, with `ModeSlot` and `SlotsTooSmall`.
