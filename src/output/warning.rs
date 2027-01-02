@@ -472,6 +472,13 @@ pub enum Warning {
         max_hz: u16,
     },
 
+    /// The mode states no refresh rate, so it was not held to the sink's refresh range, which
+    /// would have applied to it.
+    ///
+    /// Reported by [`RefreshRateCheck`][crate::engine::checks::RefreshRateCheck].
+    #[error("the mode states no refresh rate; the sink's refresh range was not checked")]
+    RefreshRateUnknown,
+
     /// A limited range was asked of a DVI sink, which gets no InfoFrame that says so. It is
     /// kept as asked.
     #[error("limited range asked of a DVI sink, which no frame tells of it")]
@@ -505,8 +512,8 @@ pub enum Warning {
     TimingEstimated,
 
     /// The mode states no pixel clock and no declaration of it does, and no estimate can be
-    /// made, as for a mode with no refresh rate either: its rates, and the sink's refresh
-    /// range, were not checked. It is given in place of
+    /// made, as for a mode with no refresh rate either: its rates were not checked. It is
+    /// given in place of
     /// [`TimingEstimated`][Self::TimingEstimated].
     ///
     /// Reported by [`PixelClockCheck`][crate::engine::checks::PixelClockCheck].
@@ -576,6 +583,7 @@ impl ConfigWarning for Warning {
             | Self::CableBandwidthMarginal
             | Self::SourceUnknown { .. }
             | Self::RefreshRateRangeInverted { .. }
+            | Self::RefreshRateUnknown
             | Self::RangeNotSignallable
             | Self::RepetitionNotAllowed { .. }
             | Self::AspectNotListed { .. }

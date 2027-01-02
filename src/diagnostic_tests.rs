@@ -71,6 +71,7 @@ fn each_warning_gives_its_facts() {
         ),
         (Warning::TimingEstimated, RankFacts::TIMING_ESTIMATED),
         (Warning::TimingUnknown, RankFacts::TIMING_ESTIMATED),
+        (Warning::RefreshRateUnknown, RankFacts::empty()),
         (
             Warning::HdrNotPermitted {
                 missing: HdrMissing::EOTF,

@@ -2206,3 +2206,100 @@ fn the_pixel_clock_limit_is_held_exactly() {
     assert_eq!(refused(148_001), Some((148_001, 148_000)));
     assert_eq!(refused(148_999), Some((148_999, 148_000)));
 }
+
+/// A mode that states a clock and no refresh rate.
+fn rateless() -> VideoMode {
+    let mut mode = mode(60);
+    mode.refresh_rate = None;
+    mode.pixel_clock_khz = Some(148_500);
+    mode
+}
+
+/// How often [`RefreshRateCheck`] says of `candidate` that its rate is unknown.
+fn unknown_rate_warnings(
+    sink: &SinkCapabilities<'_>,
+    source: &SourceCapabilities,
+    rules: &RuleOptions,
+    candidate: &CandidateConfig<'_>,
+) -> usize {
+    let mut seen = 0;
+    ConstraintRule::<Violation>::warnings(
+        &RefreshRateCheck,
+        Inputs::new(sink, source, &CableCapabilities::default()).with_rules(rules),
+        candidate,
+        &mut |warning| seen += usize::from(warning == Warning::RefreshRateUnknown),
+    );
+    seen
+}
+
+#[test]
+fn a_mode_without_a_rate_is_said_not_to_be_held_to_a_range_that_applies() {
+    let mode = rateless();
+    let unlisted = config(&mode);
+    let listed = CandidateConfig {
+        declarations: crate::Declarations::of(&mode),
+        ..config(&mode)
+    };
+    let source = tmds_only_source();
+    let rules = RuleOptions::new();
+    let warned =
+        |min, max| unknown_rate_warnings(&range_sink(min, max), &source, &rules, &unlisted);
+    assert_eq!(warned(Some(48), Some(62)), 1);
+    assert_eq!(warned(Some(48), None), 1);
+    assert_eq!(warned(None, Some(62)), 1);
+    // No limit stated.
+    assert_eq!(warned(None, None), 0);
+    // An inverted range that is not applied, and one that is applied all the same.
+    assert_eq!(warned(Some(75), Some(50)), 0);
+    for applied in [InvertedRange::AsWritten, InvertedRange::SixtyHz] {
+        let rules = RuleOptions::new().with_inverted_range(applied);
+        let sink = range_sink(Some(75), Some(50));
+        assert_eq!(unknown_rate_warnings(&sink, &source, &rules, &unlisted), 1);
+    }
+
+    let sink = range_sink(Some(48), Some(62));
+    // A listed mode is out of the default scope, and in the scope of all.
+    assert_eq!(unknown_rate_warnings(&sink, &source, &rules, &listed), 0);
+    let all = RuleOptions::new().with_refresh_rate_scope(RangeLimitScope::All);
+    assert_eq!(unknown_rate_warnings(&sink, &source, &all, &listed), 1);
+    // The source ignores the range.
+    let ignoring = SourceCapabilities {
+        quirks: crate::types::source::QuirkFlags::IGNORE_REFRESH_RATE_RANGE,
+        ..tmds_only_source()
+    };
+    assert_eq!(
+        unknown_rate_warnings(&sink, &ignoring, &rules, &unlisted),
+        0
+    );
+    // The mode states its rate.
+    let rated = self::mode(60);
+    let rated = config(&rated);
+    assert_eq!(unknown_rate_warnings(&sink, &source, &rules, &rated), 0);
+}
+
+/// The warning is on the accepted configuration of a negotiation.
+#[cfg(any(feature = "alloc", feature = "std"))]
+#[test]
+fn a_negotiated_mode_without_a_rate_carries_the_warning() {
+    let listed = [rateless()];
+    let mut sink = range_sink(Some(48), Some(62));
+    sink.modes = crate::SinkModes::listed(&listed);
+    sink.color_capabilities.rgb444 = display_types::ColorBitDepths::BPC_8;
+    let source = source_with_tmds_limit(600_000);
+    let cable = CableCapabilities::unconstrained();
+    let carried = |rules: &RuleOptions| {
+        let inputs = Inputs::new(&sink, &source, &cable).with_rules(rules);
+        let configs = crate::NegotiatorBuilder::default()
+            .negotiate(inputs)
+            .configs;
+        assert_eq!(configs.len(), 1);
+        configs[0]
+            .warnings
+            .iter()
+            .any(|warning| *warning == Warning::RefreshRateUnknown)
+    };
+    assert!(!carried(&RuleOptions::new()));
+    assert!(carried(
+        &RuleOptions::new().with_refresh_rate_scope(RangeLimitScope::All)
+    ));
+}

@@ -537,7 +537,8 @@ Without `.with_pixel_clock`, the pixel clock is derived via CVT-RB estimation, w
 under-estimates for HDMI Forum CTA modes by roughly 10–15% and can produce false accepts in
 bandwidth ceiling checks. An accepted configuration that was checked at an estimate carries
 `Warning::TimingEstimated`. A mode without a refresh rate has no estimate: its rates are not
-checked, and it carries `Warning::TimingUnknown`. For custom timings where the exact clock is unavailable, the estimate
+checked, and it carries `Warning::TimingUnknown`. A mode without a refresh rate that the
+sink's refresh range would bound carries `Warning::RefreshRateUnknown`. For custom timings where the exact clock is unavailable, the estimate
 is the best option — just note the caveat for modes near a bandwidth ceiling.
 
 #### FRL capacity

@@ -587,8 +587,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Violation::NoTmdsRate`.
 - `Warning::TimingEstimated`, on a configuration whose mode states no pixel clock: its
   rates were checked at an estimate. Where no estimate can be made, as for a mode with no
-  refresh rate either, it carries `Warning::TimingUnknown` instead: its rates and the
-  refresh range were not checked.
+  refresh rate either, it carries `Warning::TimingUnknown` instead: its rates were not
+  checked.
+- `Warning::RefreshRateUnknown`, on a configuration whose mode states no refresh rate where
+  the sink's refresh range would have applied to it: it was not held to the range.
 - With the `serde` feature, `RuleOptions` and the types of its settings serialize, as do
   `SinkConversion`, `YcbcrFlagsRevision`, `ColorDepthSource`, `DeepColorBound` and
   `Ycbcr444DeepColor`; a field absent from the data of `RuleOptions`, `SinkConversion` or

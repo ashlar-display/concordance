@@ -169,6 +169,10 @@ fn inverted_range_of(sink: &SinkCapabilities<'_>) -> Option<(u16, u16)> {
 /// configuration carries [`Warning::RefreshRateRangeInverted`]. [`InvertedRange`] says what
 /// implementations do with one, and [`RuleOptions::inverted_range`] sets it.
 ///
+/// A mode that states no refresh rate cannot be compared. Where a limit would have applied to
+/// it, an accepted configuration carries
+/// [`Warning::RefreshRateUnknown`][crate::output::warning::Warning::RefreshRateUnknown].
+///
 /// [`Warning::RefreshRateRangeInverted`]: crate::output::warning::Warning::RefreshRateRangeInverted
 ///
 /// The rate is compared with the limits as [`RuleOptions::refresh_rate_comparison`] says; the
@@ -237,11 +241,15 @@ impl<V: Diagnostic + From<Violation>> ConstraintRule<V> for RefreshRateCheck {
         {
             return;
         }
-        if rules.inverted_range == InvertedRange::AsWritten {
-            return;
-        }
-        if let Some((min_hz, max_hz)) = inverted_range_of(sink) {
+        let inverted =
+            inverted_range_of(sink).filter(|_| rules.inverted_range != InvertedRange::AsWritten);
+        if let Some((min_hz, max_hz)) = inverted {
             warn(Warning::RefreshRateRangeInverted { min_hz, max_hz });
+        }
+        if config.mode.refresh_rate.is_none()
+            && Self::limits(sink, rules.inverted_range) != (None, None)
+        {
+            warn(Warning::RefreshRateUnknown);
         }
     }
 
