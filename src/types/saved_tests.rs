@@ -17,8 +17,9 @@ use crate::types::{
 };
 use crate::{Cursor, NegotiatorBuilder};
 
-/// `value` is read back as written, and not with a name it does not have.
-fn refuses_an_unknown_name<T: Serialize + DeserializeOwned + core::fmt::Debug>(value: &T) {
+/// What reading `value` back says against it with one more name, which it does not have.
+/// Panics where `value` as written is not read back.
+fn with_an_unknown_name<T: Serialize + DeserializeOwned + core::fmt::Debug>(value: &T) -> String {
     let written = serde_json::to_value(value).unwrap();
     assert!(serde_json::from_value::<T>(written.clone()).is_ok());
     let mut more = written;
@@ -26,8 +27,7 @@ fn refuses_an_unknown_name<T: Serialize + DeserializeOwned + core::fmt::Debug>(v
         .expect("a struct")
         .insert("unheard_of".to_string(), 1.into());
     let read = serde_json::from_value::<T>(more);
-    let error = read.expect_err("an unknown name").to_string();
-    assert!(error.contains("unheard_of"), "{error}");
+    read.expect_err("an unknown name").to_string()
 }
 
 /// What reading `json` as a `T` says against it.
@@ -50,15 +50,20 @@ fn cursor() -> Cursor {
 
 #[test]
 fn every_saved_input_refuses_an_unknown_name() {
-    refuses_an_unknown_name(&SourceCapabilities::unknown());
-    refuses_an_unknown_name(&DscCapabilities::new(true, 8, 192));
-    refuses_an_unknown_name(&SourceVrr::new(Some(4095)));
-    refuses_an_unknown_name(&ForumFacts::new());
-    refuses_an_unknown_name(&CableCapabilities::unconstrained());
-    refuses_an_unknown_name(&RuleOptions::new());
-    refuses_an_unknown_name(&SignalRequest::default());
-    refuses_an_unknown_name(&NegotiationPolicy::BEST_QUALITY);
-    refuses_an_unknown_name(&cursor());
+    let refused = [
+        with_an_unknown_name(&SourceCapabilities::unknown()),
+        with_an_unknown_name(&DscCapabilities::new(true, 8, 192)),
+        with_an_unknown_name(&SourceVrr::new(Some(4095))),
+        with_an_unknown_name(&ForumFacts::new()),
+        with_an_unknown_name(&CableCapabilities::unconstrained()),
+        with_an_unknown_name(&RuleOptions::new()),
+        with_an_unknown_name(&SignalRequest::default()),
+        with_an_unknown_name(&NegotiationPolicy::BEST_QUALITY),
+        with_an_unknown_name(&cursor()),
+    ];
+    for error in refused {
+        assert!(error.contains("unheard_of"), "{error}");
+    }
 }
 
 #[cfg(any(feature = "alloc", feature = "std"))]
@@ -67,9 +72,14 @@ fn every_saved_sink_refuses_an_unknown_name() {
     use crate::types::{OwnedSinkCapabilities, OwnedSinkPreference, SinkConversion};
 
     let sink = SinkCapabilities::new(SinkInterface::Hdmi, SinkModes::default());
-    refuses_an_unknown_name(&OwnedSinkCapabilities::from(sink));
-    refuses_an_unknown_name(&OwnedSinkPreference::default());
-    refuses_an_unknown_name(&SinkConversion::new());
+    let refused = [
+        with_an_unknown_name(&OwnedSinkCapabilities::from(sink)),
+        with_an_unknown_name(&OwnedSinkPreference::default()),
+        with_an_unknown_name(&SinkConversion::new()),
+    ];
+    for error in refused {
+        assert!(error.contains("unheard_of"), "{error}");
+    }
 }
 
 /// The names 0.6.0 wrote for fields that are renamed now, and a mistyped rule name.
