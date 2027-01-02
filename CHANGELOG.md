@@ -9,103 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
-- **Two accepted candidates are one configuration where `resolved` and what ranking knows of
-  their warnings (`Warnings::facts`) are equal**, and the first enumerated stands. Where
-  `resolved` alone is equal and the facts differ, the list has both.
-- **`negotiate` returns a `Negotiation`**: the configurations, now `configs`, and a `summary`.
+#### Inputs
 
-  | 0.6.0 | Now |
-  |---|---|
-  | `let configs = builder.negotiate(..);` | `let configs = builder.negotiate(..).configs;` |
-  | `for config in builder.negotiate(..)` | `for config in builder.negotiate(..).configs`, or `.configs.iter()` |
-  | `let (configs, rejected) = builder.negotiate_with_log(..);` | `let (negotiation, rejected) = ..;` and `negotiation.configs` |
-
-  `Summary` has the number of candidates accepted and rejected, and in `preferred`
-  (`PreferredMode`) what became of the sink's preferred mode: not declared, accepted, not
-  offered, or rejected, with a violation of its least demanding candidate.
-- **The lists of a `NegotiatedConfig` and of its trace have private storage**, so that a
-  configuration can be held without alloc:
-
-  | Before | Now |
-  |---|---|
-  | `sources: Vec<ModeSource>` | `sources: PermittingSources` |
-  | `warnings: Vec<W>` | `warnings: Warnings<W>` |
-  | `&config.warnings`, `config.warnings[0]` | `config.warnings.iter()`, `config.warnings.iter().next()` |
-  | `trace.steps`, `trace.steps.push(step)` | `trace.iter()`, `trace.push(step)` |
-
-  Each has `iter`, `len`, `is_empty`, `push` and `dropped`. With alloc they hold everything;
-  without, 8 sources, 8 warnings and `MAX_TRACE_STEPS` steps, and count the rest. A caller
-  that needs a `Vec` or a slice writes `config.sources.iter().copied().collect::<Vec<_>>()`.
-- **`DecisionStep::DeclarationLeftOut::violations` is an `Option<Violations<V>>`**, not a
-  `Vec<V>`: `None` where the declaration is not rejected but is past the 128th, and
-  `violations.iter()` over the `Some`.
-- **The serialized shape of a configuration changed**: `sources`, `warnings` and the trace are
-  each their entries with a `dropped` count (`{"sources": [..], "dropped": 0}`), the warnings
-  also with their facts, and the violations of a left-out declaration are written with
-  `dropped` and `complete`. `Warnings` and `Violations` serialize, which they did not.
-- **`Warnings::push` asks for a `ConfigWarning`** (below), since `Warnings` keeps what ranking
-  knows of every warning pushed, as `Warnings::facts()`, also of those that do not fit without
-  alloc, so that an overflow never changes the order.
-- **High refresh and power saving weigh color as the desktop order does**, under
-  `FidelityOrder::Desktop`. `BEST_PERFORMANCE` takes the fuller color before the deeper one,
-  once the depth is at its floor: RGB at 10 bits before 4:2:2 at 12. `POWER_SAVING` takes, at
-  the lowest refresh rate, what needs the fewest bits per pixel on the link and then RGB first:
-  RGB at 8 bits before 4:2:2, which takes the same. `FidelityOrder::DepthFirst` keeps the previous order of both.
-- **The default order has a depth floor**, under `FidelityOrder::Desktop`: a configuration with
-  an HDR transfer function and fewer than `hdr_depth_floor` bits per component (10), or an SDR
-  one with fewer than 8, comes after one that is not below its floor. `BEST_QUALITY` and
-  `POWER_SAVING` no longer pick HDR at 8 bits where 10 fit, nor `BEST_QUALITY` 6-bit RGB ahead
-  of 8-bit YCbCr.
-- **The default order puts a stated timing before an estimated one, and fewer unmet requests
-  first**, under every policy: after the preferred refresh rate and before the order of the
-  sizes other than the native one. An estimated timing is one with `Warning::TimingEstimated`;
-  the requests are colorimetry, HDR, ALLM, VRR and audio. So the first entry can be a smaller
-  or slower mode that sends what was asked for.
-- **`NegotiationPolicy::penalize_dsc` is gone**: `dsc_order` (`DscOrder`) and
-  `trust_unverified_dsc` take its place. `penalize_dsc: true` was close to
-  `DscOrder::UncompressedFirst`, `false` to `CompeteWhenVerified`. A compressed configuration
-  whose capacity is unverified now comes after every other one, under every preset, and with
-  the built-in checks that is every compressed configuration: set `trust_unverified_dsc` if you
-  compute the capacity yourself. So `BEST_PERFORMANCE` no longer puts a compressed mode ahead of
-  an uncompressed one. A saved policy without the new fields reads as `UncompressedFirst` and
-  `false`, whatever its `penalize_dsc` was.
-- **A `ConfigRanker` compares two configurations.** `rank` is gone:
-
-  ```text
-  // before
-  fn rank<V>(&self, configs: Vec<NegotiatedConfig<Self::Warning, V>>,
-             policy: &NegotiationPolicy) -> Vec<NegotiatedConfig<Self::Warning, V>>;
-  // after: the negotiator sorts
-  fn compare(&self, a: &Ranked<'_>, b: &Ranked<'_>, context: &RankingContext<'_>) -> Ordering;
-  fn explain<V>(&self, config: &Ranked<'_>, context: &RankingContext<'_>,
-                trace: &mut ReasoningTrace<V>);
-  ```
-
-  A ranker is used without alloc too: `explain` records with `trace.push`, and a ranker that
-  needs an allocator serves only builds that have one.
-  `compare` is a total preorder, `Less` first; equal configurations stay in the order of
-  enumeration. A ranker that wrapped `DefaultRanker` forwards both and reorders in `compare`.
-  A caller that called `rank` makes a `RankingContext::new(&policy, &sink, accepted)` and sorts
-  by `compare`; there is no order without the sink.
-- **`DecisionStep::PreferenceApplied` holds a `Preference`**, not a `String`: `rule` is now
-  `preference`, and its `Display` gives the same text. A ranker of your own records
-  `Preference::Custom { name }`.
-- **A warning type of your own is a `ConfigWarning`**: it states what ranking must know of each
-  warning, as `RankFacts`. `ConstraintEngine::Warning` and `ConfigResolver::Warning` are bounded
-  by it, and `ConfigRanker` has no `Warning` type: it reads the facts alone. There is no default,
-  so that a type wrapping `Warning` forwards it:
-
-  ```text
-  impl ConfigWarning for MyWarning {
-      fn facts(&self) -> RankFacts {
-          match self {
-              Self::BuiltIn(warning) => warning.facts(),
-              Self::Mine => RankFacts::empty(),
-          }
-      }
-  }
-  ```
-
+- **The next display-types is required**, for now pinned to a commit of its develop. Its
+  `ResolvedDisplayConfig` is what `NegotiatedConfig::resolved` holds: `frl_rate` and
+  `dsc_required` are now `link`, `mode` is read with `mode()`, and `vrr_applicable` is
+  `vrr`. `range` is new: the default of the mode and encoding on the sink's interface, unless
+  asked for or set otherwise (below). A
+  720-pixel-wide mode sent with its pixels repeated is reported at the width and clock the
+  link carries, and the TMDS clock, pixel clock and FRL capacity checks count it so: they
+  counted the unrepeated clock.
 - **The sink, source and cable are one `Inputs` value.** `is_config_viable`,
   `NegotiatorBuilder::negotiate` and `negotiate_with_log`, `ConstraintEngine::check`,
   `ConstraintRule::check` and `warnings`, `CandidateEnumerator::enumerate` and
@@ -120,8 +33,126 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   let configs = builder.negotiate(Inputs::new(&sink, &source, &cable)).configs;
   is_config_viable(Inputs::new(&sink, &source, &cable), &config);
   ```
+- **`SinkCapabilities` borrows its lists and is the same in every build.** It is
+  `SinkCapabilities<'a>`, has no `Default` and no `serde`; `OwnedSinkCapabilities` holds the
+  lists and serializes. What was written in 0.6.0, and what is now:
 
-  A custom rule:
+  | 0.6.0                                              | Now |
+  |----------------------------------------------------|-----|
+  | `SinkCapabilities::default()`                      | `SinkCapabilities::new(interface, modes)` |
+  | `supported_modes: SupportedModes`                  | `modes: SinkModes<'a>` |
+  | `SupportedModes`, `from_vec`                       | gone: `SinkModes::listed` or `slots`, without deduplication |
+  | `ycbcr420_only_vics: Vec<Vic>`                     | `ycbcr420_only: VicSet` |
+  | `ycbcr420_capable_vics: Vec<Vic>`                  | `ycbcr420_capable: VicSet` |
+  | `hdmi_vsdb: Option<HdmiVsdb>`                      | `hdmi_vsdb: bool`, `vsdb_max_tmds_mhz`; its deep colour is in `color_capabilities` |
+  | `hdmi_forum: Option<HdmiForumSinkCap>`             | `forum: Option<ForumFacts>` |
+  | `hdr_static: Option<HdrStaticMetadata>`            | `Option<&'a HdrStaticMetadata>` |
+  | `audio_loads`, `unmodelled_audio`                  | `audio` (the Short Audio Descriptors, borrowed), `basic_audio`, `multi_streams`, `audio_3d_descriptors` |
+  | `frl_audio()`                                      | `FrlAudio::Descriptors` over `audio` |
+  | `sink_capabilities_from_display(&caps)`            | `SinkCapabilities::from_display(&caps, interface, SinkConversion::new())` |
+  | serializing `SinkCapabilities`                     | `OwnedSinkCapabilities::from(sink)`; read with `as_sink` |
+  | `SinkBuildWarning::DuplicateModes`                 | gone: grouping merges equal entries, and the trace shows them |
+
+  Every check reads the sink the same in every build, its audio too: a build without alloc
+  gives it its modes. Without alloc 0.6.0 took a mode as listed where it named a source, and
+  read 4:2:0 from the display-level depths alone.
+- **The sink's interface is the caller's and is required.** `SinkCapabilities::new` and
+  `SinkCapabilities::from_display` take it, there is no `Default`, and it is not guessed from
+  the EDID: the documentation of `from_display` says how drivers tell it (HDMI where there is
+  an HDMI VSDB, else DVI). A DVI sink is offered RGB at 8 bits, on TMDS only;
+  `RuleOptions::dvi_frl` set to `DviFrl::AsStated` gives it the FRL rates its Forum block
+  states. A DVI sink that states no TMDS rate is held to 165 MHz, which can leave nothing of
+  a mode list that starts above it.
+- **`SourceCapabilities` can say that a limit is unknown**, with `Limit` and `Support`, and
+  an unknown limit refuses nothing. **`Default` changed meaning**: it was a source with no
+  TMDS limit, no FRL and no DSC, and is now `unknown()`, which states nothing, so it is
+  offered FRL and compression where the sink and cable take them. State what your source
+  lacks.
+
+  | 0.6.0                              | Now                                                    |
+  |------------------------------------|--------------------------------------------------------|
+  | `new(tmds_khz, frl, dsc)`          | `new(tmds_khz, frl).with_dsc(...)`                     |
+  | `max_tmds_clock: khz`              | `max_tmds_clock_khz: Limit::Known(khz)`                |
+  | `max_tmds_clock: 0` (no limit)     | `Limit::Known(u32::MAX)`, or `Limit::Unknown`          |
+  | `max_frl_rate: rate`               | `max_frl_rate: Limit::Known(rate)`                     |
+  | `dsc: None`                        | `dsc: Support::No`                                     |
+  | `dsc: Some(caps)`                  | `dsc: Support::Yes(caps)`                              |
+  | (none)                             | `formats`, `scrambling`, `stereo`, `interlace`         |
+  | `Default`                          | `new(u32::MAX, HdmiForumFrl::NotSupported).with_dsc(Support::No)`, with `formats` as known |
+
+  A `max_tmds_clock_khz` of `Known(0)` is now a limit of 0, a source that sends no TMDS. The
+  cable's 0 still states no limit.
+
+  A candidate that depends on a limit the source does not state carries
+  `Warning::SourceUnknown`, from the new `SourceUnknownCheck` in `DEFAULT_CHECKS`. `new`
+  leaves `formats` and `dsc` unknown, so a source built with it alone warns on anything but
+  RGB at 8 bits, and on compression.
+- **The settings of the built-in rules are fields of `RuleOptions`**, which `Inputs` borrows:
+  `Inputs::new` takes the defaults, and `with_rules` sets others, which `is_config_viable`, an
+  engine and a negotiation then read alike. `RefreshRateCheck` and `TmdsClockCheck` are unit
+  structs, without `new`, `with_*` or fields: a check list writes `&RefreshRateCheck` and
+  `&TmdsClockCheck`, and is needed only to add or leave out a rule.
+
+  | 0.6.0                                                        | `RuleOptions` field       |
+  |--------------------------------------------------------------|---------------------------|
+  | `RefreshRateCheck::comparison`, `with_comparison`            | `refresh_rate_comparison` |
+  | `RefreshRateCheck::inverted_range`, `with_inverted_range`    | `inverted_range`          |
+  | `TmdsClockCheck::scdc`, `with_scdc`                          | `scdc_requirement`        |
+  | `TmdsClockCheck::unstated_hdmi_tmds_mhz` and its `with_`     | `unstated_hdmi_tmds_mhz`  |
+  | `TmdsClockCheck::rate_choice`, `with_rate_choice`            | `tmds_rate_choice`        |
+
+  ```text
+  // before: a copy of DEFAULT_CHECKS with one check replaced
+  &TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz),
+  // after: the default checks
+  let rules = RuleOptions::new().with_scdc_requirement(ScdcRequirement::Above340Mhz);
+  is_config_viable(Inputs::new(&sink, &source, &cable).with_rules(&rules), &config);
+  ```
+- **`NegotiationPolicy::penalize_dsc` is gone**: `dsc_order` (`DscOrder`) and
+  `trust_unverified_dsc` take its place. `penalize_dsc: true` was close to
+  `DscOrder::UncompressedFirst`, `false` to `CompeteWhenVerified`. A compressed configuration
+  whose capacity is unverified now comes after every other one, under every preset, and with
+  the built-in checks that is every compressed configuration: set `trust_unverified_dsc` if you
+  compute the capacity yourself. So `BEST_PERFORMANCE` no longer puts a compressed mode ahead of
+  an uncompressed one. A saved policy without the new fields reads as `UncompressedFirst` and
+  `false`, whatever its `penalize_dsc` was.
+- **A candidate states its link**, as display-types' `LinkMode`. `CandidateConfig::link` and
+  `RejectedConfig::link` replace `frl_rate` and `dsc_enabled`, and `CandidateConfig::new`
+  takes the link as its last argument. A link compresses on FRL only, so a candidate can no
+  longer be compressed on TMDS; `Violation::DscUnsupported` is about the sink's and source's
+  declarations alone. A custom
+  engine that accepts any candidate is offered none compressed on TMDS.
+
+  | 0.6.0                                     | Now                                                |
+  |-------------------------------------------|----------------------------------------------------|
+  | `HdmiForumFrl::NotSupported`, no DSC      | `LinkMode::Tmds`                                   |
+  | an FRL rate, `dsc_enabled` false          | `LinkMode::Frl { rate: FrlRate::..., dsc: None }`  |
+  | an FRL rate, `dsc_enabled` true           | `dsc: Some(DscConfig::new())`                      |
+- **A candidate's declarations are every entry of the sink's list that is its mode**, not the
+  enumerator's group: those equal to it, one mode with it under the grouping rule, or of the
+  same VIC with the same stereo signalling. `negotiate` and `is_config_viable` set them,
+  whatever a candidate holds; a caller of a constraint engine alone sets them itself.
+  `Declarations::group` is gone:
+
+  ```text
+  // before
+  candidate.declarations = Declarations::group(entries).unwrap();
+  // after
+  let same = |a: &VideoMode, b: &VideoMode| SameTiming.same(a, b);
+  candidate.declarations = Declarations::matching(sink.modes, None, candidate.mode, &same);
+  ```
+
+  `Declarations` is `Copy` and there without `alloc`. It borrows the rule, which must be
+  `Sync`, so that it and `CandidateConfig` stay `Send` and `Sync`. So must an enumerator that
+  `negotiate` drives, and the rule and order of a `DefaultEnumerator`: one that holds a
+  `Cell` holds an atomic instead. A configuration can name more `sources`,
+  and `Grouped` in its trace counts the matching entries.
+
+#### Components of your own
+
+- **A rule and an enumerator of your own take `Inputs`**.
+
+  A rule:
 
   ```text
   // before
@@ -136,7 +167,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
               warn: &mut dyn FnMut(W));
   ```
 
-  A custom enumerator:
+  An enumerator:
 
   ```text
   // before
@@ -163,259 +194,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CandidateEnumerator` has `group`, which by default leaves every entry by itself, and
   `one_mode`, its grouping rule, by default `SameTiming`. An enumerator of your own that
   does not group needs neither.
-- **`DefaultEnumerator` drives an entry that is not stereo** for a source whose `stereo` is
-  `false`, where the mode has one. Only a grouping rule of your own, `ExactTiming` among
-  them, groups the two.
-- **A candidate's declarations are every entry of the sink's list that is its mode**, not the
-  enumerator's group: those equal to it, one mode with it under the grouping rule, or of the
-  same VIC with the same stereo signalling. `negotiate` and `is_config_viable` set them,
-  whatever a candidate holds; a caller of a constraint engine alone sets them itself.
-  `Declarations::group` is gone:
+- **A `ConfigRanker` compares two configurations.** `rank` is gone:
 
   ```text
   // before
-  candidate.declarations = Declarations::group(entries).unwrap();
-  // after
-  let same = |a: &VideoMode, b: &VideoMode| SameTiming.same(a, b);
-  candidate.declarations = Declarations::matching(sink.modes, None, candidate.mode, &same);
+  fn rank<V>(&self, configs: Vec<NegotiatedConfig<Self::Warning, V>>,
+             policy: &NegotiationPolicy) -> Vec<NegotiatedConfig<Self::Warning, V>>;
+  // after: the negotiator sorts
+  fn compare(&self, a: &Ranked<'_>, b: &Ranked<'_>, context: &RankingContext<'_>) -> Ordering;
+  fn explain<V>(&self, config: &Ranked<'_>, context: &RankingContext<'_>,
+                trace: &mut ReasoningTrace<V>);
   ```
 
-  `Declarations` is `Copy` and there without `alloc`. It borrows the rule, which must be
-  `Sync`, so that it and `CandidateConfig` stay `Send` and `Sync`. So must an enumerator that
-  `negotiate` drives, and the rule and order of a `DefaultEnumerator`: one that holds a
-  `Cell` holds an atomic instead. A configuration can name more `sources`,
-  and `Grouped` in its trace counts the matching entries.
-- **The mode that is checked is the one driven.** `negotiate` and `is_config_viable` take a
-  mode listed with its pixels unrepeated (720x480i) in the form the link carries, so a
-  configuration and a rejection hold it 1440 wide. A mode without a pixel clock takes the
-  timing of a matching declaration that has one.
-- **A mode the sink does not list is refused** with `Violation::ModeNotListed`, by the new
-  first rule `ModeListedCheck` (`mode_listed`). Set `QuirkFlags::ACCEPT_UNLISTED_MODES` for a
-  custom mode, a fallback for a sink with no readable EDID, or a list of your own in
-  `SliceEnumerator`:
+  A ranker is used without alloc too: `explain` records with `trace.push`, and a ranker that
+  needs an allocator serves only builds that have one.
+  `compare` is a total preorder, `Less` first; equal configurations stay in the order of
+  enumeration. A ranker that wrapped `DefaultRanker` forwards both and reorders in `compare`.
+  A caller that called `rank` makes a `RankingContext::new(&policy, &sink, accepted)` and sorts
+  by `compare`; there is no order without the sink.
+- **A warning type of your own is a `ConfigWarning`**: it states what ranking must know of each
+  warning, as `RankFacts`. `ConstraintEngine::Warning` and `ConfigResolver::Warning` are bounded
+  by it, and `ConfigRanker` has no `Warning` type: it reads the facts alone. There is no default,
+  so that a type wrapping `Warning` forwards it:
 
   ```text
-  source.quirks |= QuirkFlags::ACCEPT_UNLISTED_MODES;
+  impl ConfigWarning for MyWarning {
+      fn facts(&self) -> RankFacts {
+          match self {
+              Self::BuiltIn(warning) => warning.facts(),
+              Self::Mine => RankFacts::empty(),
+          }
+      }
+  }
   ```
-
-  An accepted unlisted mode has no `sources`. Listed is now what the candidate's declarations
-  say, for `RangeLimitScope::Unlisted` too: a mode of a listed VIC at another of its rates is
-  listed, and so is one the grouping rule calls one mode with an entry.
-- **The settings of the built-in rules are fields of `RuleOptions`**, which `Inputs` borrows:
-  `Inputs::new` takes the defaults, and `with_rules` sets others, which `is_config_viable`, an
-  engine and a negotiation then read alike. `RefreshRateCheck` and `TmdsClockCheck` are unit
-  structs, without `new`, `with_*` or fields: a check list writes `&RefreshRateCheck` and
-  `&TmdsClockCheck`, and is needed only to add or leave out a rule.
-
-  | 0.6.0                                                        | `RuleOptions` field       |
-  |--------------------------------------------------------------|---------------------------|
-  | `RefreshRateCheck::comparison`, `with_comparison`            | `refresh_rate_comparison` |
-  | `RefreshRateCheck::inverted_range`, `with_inverted_range`    | `inverted_range`          |
-  | `TmdsClockCheck::scdc`, `with_scdc`                          | `scdc_requirement`        |
-  | `TmdsClockCheck::unstated_hdmi_tmds_mhz` and its `with_`     | `unstated_hdmi_tmds_mhz`  |
-  | `TmdsClockCheck::rate_choice`, `with_rate_choice`            | `tmds_rate_choice`        |
-
-  ```text
-  // before: a copy of DEFAULT_CHECKS with one check replaced
-  &TmdsClockCheck::new().with_scdc(ScdcRequirement::Above340Mhz),
-  // after: the default checks
-  let rules = RuleOptions::new().with_scdc_requirement(ScdcRequirement::Above340Mhz);
-  is_config_viable(Inputs::new(&sink, &source, &cable).with_rules(&rules), &config);
-  ```
-- **`DecisionStep::Accepted`, `DecisionStep::Rejected` and `Adjustment` are removed.** Nothing
-  recorded them: delete the arms that matched them. A custom component that recorded one itself
-  has no replacement; rejected candidates and their violations are what `negotiate_with_log`
-  returns.
-- **`DecisionStep::Grouped` and `DecisionStep::DeclarationLeftOut` are `#[non_exhaustive]`**, so
-  that they can gain fields. A pattern that takes one apart needs `..`, and code outside the
-  crate can no longer build one: use `matches!` where a test compared with one.
-- **`SinkCapabilities::from_display` takes the colour depth from the EDID base block.** A
-  depth a DisplayID block states replaced it before, higher or lower;
-  `ColorDepthSource::DisplayId` reads the one of a DisplayID 2.x Display Parameters block. A
-  `DisplayCapabilities` built by hand, or stored before the field existed, states the depth
-  in `base_color_bit_depth`, or gets 8.
-- **The next display-types is required**, for now pinned to a commit of its develop. Its
-  `ResolvedDisplayConfig` is what `NegotiatedConfig::resolved` holds: `frl_rate` and
-  `dsc_required` are now `link`, `mode` is read with `mode()`, and `vrr_applicable` is
-  `vrr`. `range` is new: the default of the mode and encoding on the sink's interface, unless
-  asked for or set otherwise (below). A
-  720-pixel-wide mode sent with its pixels repeated is reported at the width and clock the
-  link carries, and the TMDS clock, pixel clock and FRL capacity checks count it so: they
-  counted the unrepeated clock.
-- **`SinkCapabilities::from_display` reads YCbCr 4:4:4 and 4:2:2 from the CTA extension's
-  flags**, from extension revision 2, as well as the base block, so an ordinary HDMI
-  television now yields them, and the list holds those configurations. `POWER_SAVING`, which
-  prefers the simpler format, can now put one first.
-- **YCbCr 4:2:2 is offered above 8 bits**, up to 12: on EDID 1.4 up to the base block's depth,
-  otherwise as deep as RGB. `BitDepthCheck` reads this from the new
-  `SinkCapabilities::edid_version` and `base_depth`; `color_capabilities.ycbcr422` now says
-  only whether 4:2:2 is taken, so a hand-built sink's own 4:2:2 depths no longer limit it, and
-  the default enumerator offers 8, 10 and 12. `RuleOptions::ycbcr422_depth` can be
-  `Ycbcr422Depth::Twelve` (12 whatever the sink declares) or `SourceLimit` (the source's own
-  limit).
-- **YCbCr 4:2:2 is offered on 480i and 576i**, as on any mode;
-  `RuleOptions::ycbcr422_sd_interlaced` set to `Ycbcr422SdInterlaced::Refused` refuses it
-  there, as some drivers do.
-- **`SinkCapabilities` borrows its lists and is the same in every build.** It is
-  `SinkCapabilities<'a>`, has no `Default` and no `serde`; `OwnedSinkCapabilities` holds the
-  lists and serializes. What was written in 0.6.0, and what is now:
-
-  | 0.6.0                                              | Now |
-  |----------------------------------------------------|-----|
-  | `SinkCapabilities::default()`                      | `SinkCapabilities::new(interface, modes)` |
-  | `supported_modes: SupportedModes`                  | `modes: SinkModes<'a>` |
-  | `SupportedModes`, `from_vec`                       | gone: `SinkModes::listed` or `slots`, without deduplication |
-  | `ycbcr420_only_vics: Vec<Vic>`                     | `ycbcr420_only: VicSet` |
-  | `ycbcr420_capable_vics: Vec<Vic>`                  | `ycbcr420_capable: VicSet` |
-  | `hdmi_vsdb: Option<HdmiVsdb>`                      | `hdmi_vsdb: bool`, `vsdb_max_tmds_mhz`; its deep colour is in `color_capabilities` |
-  | `hdmi_forum: Option<HdmiForumSinkCap>`             | `forum: Option<ForumFacts>` |
-  | `hdr_static: Option<HdrStaticMetadata>`            | `Option<&'a HdrStaticMetadata>` |
-  | `audio_loads`, `unmodelled_audio`                  | `audio`, `basic_audio`, `multi_streams`, `audio_3d_descriptors` |
-  | `frl_audio()`                                      | `FrlAudio::Descriptors` over `audio` |
-  | `sink_capabilities_from_display(&caps)`            | `SinkCapabilities::from_display(&caps, interface, SinkConversion::new())` |
-  | serializing `SinkCapabilities`                     | `OwnedSinkCapabilities::from(sink)`; read with `as_sink` |
-  | `SinkBuildWarning::DuplicateModes`                 | gone: grouping merges equal entries, and the trace shows them |
-  | `FrlAudio::loads` returning a slice                | returns an iterator |
-
-- **The sink's interface is the caller's and is required.** `SinkCapabilities::new` and
-  `SinkCapabilities::from_display` take it, there is no `Default`, and it is not guessed from
-  the EDID: the documentation of `from_display` says how drivers tell it (HDMI where there is
-  an HDMI VSDB, else DVI). A DVI sink is offered RGB at 8 bits, on TMDS only;
-  `RuleOptions::dvi_frl` set to `DviFrl::AsStated` gives it the FRL rates its Forum block
-  states. A DVI sink that states no TMDS rate is held to 165 MHz, which can leave nothing of
-  a mode list that starts above it.
-- **An HDMI sink that states no TMDS rate is held to `unstated_hdmi_tmds_mhz`** (340 MHz by
-  default), also where it has neither HDMI block: such a sink had no TMDS ceiling.
-- **Both HDMI Forum blocks count.** A sink with an HF-SCDB and an HF-VSDB was read by the
-  HF-SCDB alone. It now has SCDC if either declares it, the larger TMDS and FRL rates, the
-  4:2:0 deep colour of both, and the HF-SCDB's DSC section where that declares DSC 1.2, else
-  the HF-VSDB's where that does, else whichever block has one, the HF-SCDB's first.
-  `SinkConversion::forum_blocks` set to `ForumBlocks::PreferScdb` reads the HF-SCDB alone,
-  as before.
-- **`TmdsRateChoice::Nvidia` is NVIDIA's rule throughout**: with an HF-SCDB, its rate alone;
-  and an HF-VSDB without an HDMI VSDB gives 340 MHz, not its own rate. Both at least
-  340 MHz.
-- **`Ycbcr422Depth::SourceLimit` asks the base block of an EDID 1.4 sink for 4:2:2**, as
-  NVIDIA's driver does: where `SinkCapabilities::base_encoding` is known and lacks it, 4:2:2
-  is refused at every depth, 8 included.
-- **The sink's audio is its Short Audio Descriptors**, borrowed, in every build: `audio`,
-  `basic_audio`, `multi_streams` and `audio_3d_descriptors` replace `audio_loads` and
-  `unmodelled_audio`, and `SinkCapabilities::frl_audio` is gone. A build without alloc checks
-  a sink's audio as any other. `FrlAudio` gains `Descriptors` and is `#[non_exhaustive]`, and
-  `FrlAudio::loads` returns an iterator in place of a slice.
-- **Every check reads the sink the same in every build.** Without alloc a mode was taken as
-  listed where it named a source, and 4:2:0 was read from the display-level depths alone. It is
-  now listed where `SinkCapabilities::modes` has it, and 4:2:0 follows the VIC lists and the
-  modes' marks. A build without alloc gives the sink its modes.
-- **Compression on TMDS is never offered**: a custom engine that accepts such a candidate no
-  longer gets it into the list.
-- **The default order changed**, so the first entry differs for many sinks. The native size
-  is now what the sink states, not the largest accepted; sizes taller than it follow the
-  others; `BEST_QUALITY` puts modes at least as fast as the sink's preferred one first; and
-  color format and refresh rate come before bit depth. In the high-refresh mode progressive
-  now comes right after the refresh rate. `BEST_PERFORMANCE` and `POWER_SAVING` picks change
-  too, through the native size and the taller sizes. For the previous order set
-  `native_size` to `NativeSize::LargestAccepted`, `fidelity_order` to
-  `FidelityOrder::DepthFirst` and `prefer_preferred_refresh` to `false`. That does not undo
-  the criteria that no setting turns off (a stated timing before an estimated one, fewer
-  unmet requests first), nor the place of an unverified compressed configuration, which only
-  `trust_unverified_dsc` changes (above).
-- **A `NegotiationPolicy` serialized by an earlier release keeps that release's settings**:
-  without the new fields it takes `NativeSize::LargestAccepted`, `FidelityOrder::DepthFirst`,
-  `prefer_preferred_refresh` off and `DscOrder::UncompressedFirst`. The criteria no setting
-  turns off apply to it too. Save it again from a preset to get the new order.
-- **`SinkCapabilities` and `NegotiationPolicy` have new fields**, which a positional format
-  (postcard) does not read from data saved by an earlier release.
-- **The range limits no longer remove a mode the sink lists.** `RefreshRateCheck` and
-  `PixelClockCheck` hold only other modes to them, so a television declaring 56–76 Hz keeps
-  its 24, 25, 30 and 50 Hz modes; `RuleOptions::refresh_rate_scope` and `pixel_clock_scope`
-  set to `RangeLimitScope::All` hold every mode to them, as before. Since the enumerator
-  offers only listed modes, a negotiation over the sink's own list no longer rejects by
-  these limits or reports `RefreshRateRangeInverted`, and `InvertedRange::AsWritten` and
-  `SixtyHz` need `RangeLimitScope::All` to reach a listed mode. A listed mode outside the
-  limits can now be picked first, one that states no timing among them. A mode of the
-  caller's own is listed only if it matches the sink's entry, pixel clock included.
-- **YCbCr 4:2:2 is counted at the 8-bit TMDS rate**, which is what is sent, not multiplied
-  by the depth. `RuleOptions::ycbcr422_sink_rate` set to `Ycbcr422SinkRate::ByDepth` holds
-  the sink's limit against the multiplied rate, as before, except the 340 MHz of a sink that
-  cannot be scrambled (`ScdcRequirement::Above340Mhz`), which is held against the rate sent.
-  So 4:2:2 at 10 or 12 bits now fits more limits, and a ranking that puts depth before color
-  format places it above RGB at 8 bits: `BEST_PERFORMANCE`, and any policy with
-  `prefer_color_fidelity` and `FidelityOrder::DepthFirst`, as policies saved with 0.6.0 read
-  back.
-- **The TMDS rate is display-types' `tmds_character_rate_khz`**, rounded up to the next kHz
-  where it was rounded down, so a rate a fraction above a limit is refused. A candidate it
-  gives no rate (6 or 14 bits, YCbCr 4:2:2 at 16, or a rate too large for a `u32` of kHz) is
-  refused with the new `Violation::NoTmdsRate`, whatever the limits; 6 and 14 bits were counted
-  as 8, and 4:2:2 at 16 at twice the pixel clock.
-- **`Violation::TmdsClockExceeded` states its rate and limit in kHz**, as `required_khz` and
-  `limit_khz`, which were `required_mhz` and `limit_mhz` with the rest cut off. The message
-  still shows MHz, now with decimals where there are any: 340.001 MHz against a limit of 340.
-- **`DefaultEnumerator` groups by `SameTiming`**, not `ExactTiming`: it compares both modes in
-  the form the link carries, and leaves out the stated refresh rate where the two clocks and
-  blankings agree. So 480i listed 720 and 1440 wide is one mode, and so is an SD mode listed
-  by its VIC (60 Hz) and by a detailed timing of the same clock (59.94 Hz): one candidate,
-  driven with the first entry's values, the detailed timing's. The configuration's picture
-  aspect is worked out from both entries (below). A stereo entry and a plain
-  one of the same timing are two modes, where 0.6.0 made a `type_ix_stereo` entry and a
-  plain one one mode: a source without stereo is offered the plain one and has the stereo
-  one refused, and a source with stereo is offered both. For the grouping of 0.6.0 write
-  `DefaultEnumerator::new(ExactTiming, DetailOrder)`.
-- **A candidate states its link**, as display-types' `LinkMode`. `CandidateConfig::link` and
-  `RejectedConfig::link` replace `frl_rate` and `dsc_enabled`, and `CandidateConfig::new`
-  takes the link as its last argument. A link compresses on FRL only, so a candidate can no
-  longer be compressed on TMDS; `Violation::DscUnsupported` is about the sink's and source's
-  declarations alone.
-
-  | 0.6.0                                     | Now                                                |
-  |-------------------------------------------|----------------------------------------------------|
-  | `HdmiForumFrl::NotSupported`, no DSC      | `LinkMode::Tmds`                                   |
-  | an FRL rate, `dsc_enabled` false          | `LinkMode::Frl { rate: FrlRate::..., dsc: None }`  |
-  | an FRL rate, `dsc_enabled` true           | `dsc: Some(DscConfig::new())`                      |
-
-- **The rates a violation or warning names on a candidate are `FrlRate`**, not `HdmiForumFrl`:
-  `FrlRateExceeded::requested`, `FrlCapacityExceeded::rate`, and the `rate` of
-  `FrlCapacityMarginal` and `FrlCapacityUnverified`. `FrlRateExceeded::limit` stays
-  `HdmiForumFrl`, since a limit can be no FRL at all. The names are the same, so a serialized
-  value and a message read as before.
-- **`SourceCapabilities` can say that a limit is unknown**, with `Limit` and `Support`, and
-  an unknown limit refuses nothing. **`Default` changed meaning**: it was a source with no
-  TMDS limit, no FRL and no DSC, and is now `unknown()`, which states nothing, so it is
-  offered FRL and compression where the sink and cable take them. State what your source
-  lacks.
-
-  | 0.6.0                              | Now                                                    |
-  |------------------------------------|--------------------------------------------------------|
-  | `new(tmds_khz, frl, dsc)`          | `new(tmds_khz, frl).with_dsc(...)`                     |
-  | `max_tmds_clock: khz`              | `max_tmds_clock_khz: Limit::Known(khz)`                |
-  | `max_tmds_clock: 0` (no limit)     | `Limit::Known(u32::MAX)`, or `Limit::Unknown`          |
-  | `max_frl_rate: rate`               | `max_frl_rate: Limit::Known(rate)`                     |
-  | `dsc: None`                        | `dsc: Support::No`                                     |
-  | `dsc: Some(caps)`                  | `dsc: Support::Yes(caps)`                              |
-  | (none)                             | `formats`, `scrambling`, `stereo`, `interlace`         |
-  | `Default`                          | `new(u32::MAX, HdmiForumFrl::NotSupported).with_dsc(Support::No)`, with `formats` as known |
-
-  A `max_tmds_clock_khz` of `Known(0)` is now a limit of 0, a source that sends no TMDS. The
-  cable's 0 still states no limit.
-- **A candidate that depends on a limit the source does not state carries
-  `Warning::SourceUnknown`**, from the new `SourceUnknownCheck` in `DEFAULT_CHECKS`. `new`
-  leaves `formats` and `dsc` unknown, so a source built with it alone warns on anything but
-  RGB at 8 bits, and on compression.
-- **A source that cannot output a mode refuses it.** `interlace` set to `false` refuses
-  interlaced modes (`Violation::InterlaceUnsupported`).
-- **Stereo timings are refused unless the source signals 3D.** A timing the sink declares as
-  stereo (`VideoMode::stereo`, or `type_ix_stereo` `Stereo`) was offered like any other; now
-  `Violation::StereoUnsupported` refuses it. Set `stereo` if your source adds the 3D
-  signalling itself, which no configuration carries.
-- **A source that cannot scramble** (`scrambling` `false`) refuses TMDS rates above 340 MHz
-  (`Violation::ScramblingUnsupported`).
-- **Known `formats` are a limit**: an encoding or depth they lack is refused with
-  `Violation::SourceFormatUnsupported`.
-- **A TMDS limit the sink's EDID does not state is `LimitSource::SinkAssumed`**, not `Sink`:
-  the ceiling of an HDMI sink that states none, DVI's 165 MHz, the 340 MHz of
-  `TmdsRateChoice::Nvidia` where neither block states that number, and that of
-  `ScdcRequirement::Above340Mhz`. The message says "assumed sink limit". `LimitSource` is
-  `#[non_exhaustive]`, so a `match` on it needs a wildcard arm.
+- **`Warnings::push` asks for a `ConfigWarning`** (above), since `Warnings` keeps what ranking
+  knows of every warning pushed, as `Warnings::facts()`, also of those that do not fit without
+  alloc, so that an overflow never changes the order.
 - **A configuration's signalling is worked out by a `ConfigResolver`**, the builder's new
   fourth component, `DefaultResolver` unless `with_resolver` replaces it. The negotiator and
   the resolver add warnings of their own, so `negotiate` needs an engine whose warning type
@@ -434,16 +248,190 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   A function generic over the builder's components adds
   `E::Warning: From<Warning>` and `Re: ConfigResolver<Warning = E::Warning>` to its bounds.
-- **`resolved.vrr` is no longer always `Vrr::No`.** Every configuration says whether it could
-  run with a variable refresh rate: `Vrr::Permitted` with the range, or `Vrr::Enabled` where
-  `SignalRequest::vrr` asks. A caller that programs VRR acts on `Enabled` only.
+
+#### Results
+
+- **`negotiate` returns a `Negotiation`**: the configurations, now `configs`, and a `summary`.
+
+  | 0.6.0 | Now |
+  |---|---|
+  | `let configs = builder.negotiate(..);` | `let configs = builder.negotiate(..).configs;` |
+  | `for config in builder.negotiate(..)` | `for config in builder.negotiate(..).configs`, or `.configs.iter()` |
+  | `let (configs, rejected) = builder.negotiate_with_log(..);` | `let (negotiation, rejected) = ..;` and `negotiation.configs` |
+
+  `Summary` has the number of candidates accepted and rejected, and in `preferred`
+  (`PreferredMode`) what became of the sink's preferred mode: not declared, accepted, not
+  offered, or rejected, with a violation of its least demanding candidate.
+- **The lists of a `NegotiatedConfig` and of its trace have private storage**, so that a
+  configuration can be held without alloc:
+
+  | Before | Now |
+  |---|---|
+  | `sources: Vec<ModeSource>` | `sources: PermittingSources` |
+  | `warnings: Vec<W>` | `warnings: Warnings<W>` |
+  | `&config.warnings`, `config.warnings[0]` | `config.warnings.iter()`, `config.warnings.iter().next()` |
+  | `trace.steps`, `trace.steps.push(step)` | `trace.iter()`, `trace.push(step)` |
+
+  Each has `iter`, `len`, `is_empty`, `push` and `dropped`. With alloc they hold everything;
+  without, 8 sources, 8 warnings and `MAX_TRACE_STEPS` steps, and count the rest. A caller
+  that needs a `Vec` or a slice writes `config.sources.iter().copied().collect::<Vec<_>>()`.
+- **`DecisionStep::DeclarationLeftOut::violations` is an `Option<Violations<V>>`**, not a
+  `Vec<V>`: `None` where the declaration is not rejected but is past the 128th, and
+  `violations.iter()` over the `Some`. Only the first 128 of a mode's declarations can permit a
+  configuration; each later one has such a step.
+- **`DecisionStep::Accepted`, `DecisionStep::Rejected` and `Adjustment` are removed.** Nothing
+  recorded them: delete the arms that matched them. A custom component that recorded one itself
+  has no replacement; rejected candidates and their violations are what `negotiate_with_log`
+  returns.
+- **`DecisionStep::Grouped` and `DecisionStep::DeclarationLeftOut` are `#[non_exhaustive]`**, so
+  that they can gain fields. A pattern that takes one apart needs `..`, and code outside the
+  crate can no longer build one: use `matches!` where a test compared with one.
+- **`DecisionStep::PreferenceApplied` holds a `Preference`**, not a `String`: `rule` is now
+  `preference`, and its `Display` gives the same text. A ranker of your own records
+  `Preference::Custom { name }`.
 - **A configuration states its pixel repetition and its picture aspect.**
   `resolved.pixel_repetition` is always `Some`, 0 where each pixel is sent once. The aspect
   in `resolved.mode()` is the one asked for, else what the declarations that permit the
   configuration state, so it can differ from that of the sink's entry, and the mode can
   differ from every entry: find the declarations by `sources`, not by comparing modes.
-- **Of a mode's declarations only the first 128 can permit a configuration.** Each later one
-  has a `DecisionStep::DeclarationLeftOut` with no violations.
+- **`resolved.vrr` is no longer always `Vrr::No`.** Every configuration says whether it could
+  run with a variable refresh rate: `Vrr::Permitted` with the range, or `Vrr::Enabled` where
+  `SignalRequest::vrr` asks. A caller that programs VRR acts on `Enabled` only.
+- **The rates a violation or warning names on a candidate are `FrlRate`**, not `HdmiForumFrl`:
+  `FrlRateExceeded::requested`, `FrlCapacityExceeded::rate`, and the `rate` of
+  `FrlCapacityMarginal` and `FrlCapacityUnverified`. `FrlRateExceeded::limit` stays
+  `HdmiForumFrl`, since a limit can be no FRL at all. The names are the same, so a serialized
+  value and a message read as before.
+- **`Violation::TmdsClockExceeded` states its rate and limit in kHz**, as `required_khz` and
+  `limit_khz`, which were `required_mhz` and `limit_mhz` with the rest cut off. The message
+  still shows MHz, now with decimals where there are any: 340.001 MHz against a limit of 340.
+- **A TMDS limit the sink's EDID does not state is `LimitSource::SinkAssumed`**, not `Sink`:
+  the ceiling of an HDMI sink that states none, DVI's 165 MHz, the 340 MHz of
+  `TmdsRateChoice::Nvidia` where neither block states that number, and that of
+  `ScdcRequirement::Above340Mhz`. The message says "assumed sink limit". `LimitSource` is
+  `#[non_exhaustive]`, so a `match` on it needs a wildcard arm.
+- **`FrlCapacityInput::rate`, `new` and `from_mode` take an `FrlRate`**, not an
+  `HdmiForumFrl`, and `FrlUnverified::Tmds` is gone.
+- **`FrlAudio` changed.** `Load` and `Descriptors` are new, `AtMost` and
+  `Assumptions::AUDIO_LOAD` are gone, `loads` returns an iterator in place of a slice, and the
+  enum is `#[non_exhaustive]`.
+
+#### What is negotiated differently
+
+- **The default order changed**, so the first entry differs for many sinks. The native size
+  is now what the sink states, not the largest accepted; sizes taller than it follow the
+  others; `BEST_QUALITY` puts modes at least as fast as the sink's preferred one first; and
+  color format and refresh rate come before bit depth. In the high-refresh mode progressive
+  now comes right after the refresh rate. `BEST_PERFORMANCE` and `POWER_SAVING` picks change
+  too, through the native size and the taller sizes. For the previous order set
+  `native_size` to `NativeSize::LargestAccepted`, `fidelity_order` to
+  `FidelityOrder::DepthFirst` and `prefer_preferred_refresh` to `false`. That does not undo
+  the criteria that no setting turns off (a stated timing before an estimated one, fewer
+  unmet requests first), nor the place of an unverified compressed configuration, which only
+  `trust_unverified_dsc` changes (above).
+- **High refresh and power saving weigh color as the desktop order does**, under
+  `FidelityOrder::Desktop`. `BEST_PERFORMANCE` takes the fuller color before the deeper one,
+  once the depth is at its floor: RGB at 10 bits before 4:2:2 at 12. `POWER_SAVING` takes, at
+  the lowest refresh rate, what needs the fewest bits per pixel on the link and then RGB first:
+  RGB at 8 bits before 4:2:2, which takes the same. `FidelityOrder::DepthFirst` keeps the
+  order of 0.6.0 for both.
+- **The default order has a depth floor**, under `FidelityOrder::Desktop`: a configuration with
+  an HDR transfer function and fewer than `hdr_depth_floor` bits per component (10), or an SDR
+  one with fewer than 8, comes after one that is not below its floor.
+- **The default order puts a stated timing before an estimated one, and fewer unmet requests
+  first**, under every policy: after the preferred refresh rate and before the order of the
+  sizes other than the native one. An estimated timing is one with `Warning::TimingEstimated`;
+  the requests are colorimetry, HDR, ALLM, VRR and audio. So the first entry can be a smaller
+  or slower mode that sends what was asked for.
+- **Two accepted candidates are one configuration where `resolved` and what ranking knows of
+  their warnings (`Warnings::facts`) are equal**, and the first enumerated stands. Where
+  `resolved` alone is equal and the facts differ, the list has both.
+- **A mode the sink does not list is refused** with `Violation::ModeNotListed`, by the new
+  first rule `ModeListedCheck` (`mode_listed`). Set `QuirkFlags::ACCEPT_UNLISTED_MODES` for a
+  custom mode, a fallback for a sink with no readable EDID, or a list of your own in
+  `SliceEnumerator`:
+
+  ```text
+  source.quirks |= QuirkFlags::ACCEPT_UNLISTED_MODES;
+  ```
+
+  An accepted unlisted mode has no `sources`. Listed is now what the candidate's declarations
+  say, for `RangeLimitScope::Unlisted` too: a mode of a listed VIC at another of its rates is
+  listed, and so is one the grouping rule calls one mode with an entry.
+- **The range limits no longer remove a mode the sink lists.** `RefreshRateCheck` and
+  `PixelClockCheck` hold only other modes to them, so a television declaring 56–76 Hz keeps
+  its 24, 25, 30 and 50 Hz modes; `RuleOptions::refresh_rate_scope` and `pixel_clock_scope`
+  set to `RangeLimitScope::All` hold every mode to them, as before. Since the enumerator
+  offers only listed modes, a negotiation over the sink's own list no longer rejects by
+  these limits or reports `RefreshRateRangeInverted`, and `InvertedRange::AsWritten` and
+  `SixtyHz` need `RangeLimitScope::All` to reach a listed mode. A listed mode outside the
+  limits can now be picked first, one that states no timing among them. A mode of the
+  caller's own is listed only if it matches the sink's entry, pixel clock included.
+- **The mode that is checked is the one driven.** `negotiate` and `is_config_viable` take a
+  mode listed with its pixels unrepeated (720x480i) in the form the link carries, so a
+  configuration and a rejection hold it 1440 wide. A mode without a pixel clock takes the
+  timing of a matching declaration that has one.
+- **`DefaultEnumerator` groups by `SameTiming`**, not `ExactTiming`: it compares both modes in
+  the form the link carries, and leaves out the stated refresh rate where the two clocks and
+  blankings agree. So 480i listed 720 and 1440 wide is one mode, and so is an SD mode listed
+  by its VIC (60 Hz) and by a detailed timing of the same clock (59.94 Hz): one candidate,
+  driven with the first entry's values, the detailed timing's. The configuration's picture
+  aspect is worked out from both entries (below). A stereo entry and a plain
+  one of the same timing are two modes, where 0.6.0 made a `type_ix_stereo` entry and a
+  plain one one mode: a source without stereo is offered the plain one and has the stereo
+  one refused, and a source with stereo is offered both. For the grouping of 0.6.0 write
+  `DefaultEnumerator::new(ExactTiming, DetailOrder)`, or another rule of your own: where one
+  groups a stereo entry with a plain one, the entry driven for a source whose `stereo` is
+  `false` is one that is not stereo.
+- **A source that cannot output a mode refuses it.** `interlace` set to `false` refuses
+  interlaced modes (`Violation::InterlaceUnsupported`).
+- **Stereo timings are refused unless the source signals 3D.** A timing the sink declares as
+  stereo (`VideoMode::stereo`, or `type_ix_stereo` `Stereo`) was offered like any other; now
+  `Violation::StereoUnsupported` refuses it. Set `stereo` if your source adds the 3D
+  signalling itself, which no configuration carries.
+- **A source that cannot scramble** (`scrambling` `false`) refuses TMDS rates above 340 MHz
+  (`Violation::ScramblingUnsupported`).
+- **Known `formats` are a limit**: an encoding or depth they lack is refused with
+  `Violation::SourceFormatUnsupported`.
+- **`SinkCapabilities::from_display` takes the colour depth from the EDID base block.** A
+  depth a DisplayID block states replaced it before, higher or lower;
+  `ColorDepthSource::DisplayId` reads the one of a DisplayID 2.x Display Parameters block. A
+  `DisplayCapabilities` built by hand, or stored before the field existed, states the depth
+  in `base_color_bit_depth`, or gets 8.
+- **`SinkCapabilities::from_display` reads YCbCr 4:4:4 and 4:2:2 from the CTA extension's
+  flags**, from extension revision 2, as well as the base block, so an ordinary HDMI
+  television now yields them, and the list holds those configurations.
+- **YCbCr 4:2:2 is offered above 8 bits**, up to 12: on EDID 1.4 up to the base block's depth,
+  otherwise as deep as RGB. `BitDepthCheck` reads this from the new
+  `SinkCapabilities::edid_version` and `base_depth`; `color_capabilities.ycbcr422` now says
+  only whether 4:2:2 is taken, so a hand-built sink's own 4:2:2 depths no longer limit it, and
+  the default enumerator offers 8, 10 and 12. `RuleOptions::ycbcr422_depth` can be
+  `Ycbcr422Depth::Twelve` (12 whatever the sink declares) or `SourceLimit` (the source's own
+  limit, which also refuses 4:2:2 at every depth where an EDID 1.4 base block is known not to
+  declare it).
+- **YCbCr 4:2:2 is counted at the 8-bit TMDS rate**, which is what is sent, not multiplied
+  by the depth. `RuleOptions::ycbcr422_sink_rate` set to `Ycbcr422SinkRate::ByDepth` holds
+  the sink's limit against the multiplied rate, as before, except the 340 MHz of a sink that
+  cannot be scrambled (`ScdcRequirement::Above340Mhz`), which is held against the rate sent.
+  So 4:2:2 at 10 or 12 bits now fits more limits, and a policy with
+  `FidelityOrder::DepthFirst` that prefers color fidelity or high refresh, as policies saved
+  with 0.6.0 read back, places it above RGB at 8 bits.
+- **The TMDS rate is display-types' `tmds_character_rate_khz`**, rounded up to the next kHz
+  where it was rounded down, so a rate a fraction above a limit is refused. A candidate it
+  gives no rate (6 or 14 bits, YCbCr 4:2:2 at 16, or a rate too large for a `u32` of kHz) is
+  refused with the new `Violation::NoTmdsRate`, whatever the limits; 6 and 14 bits were counted
+  as 8, and 4:2:2 at 16 at twice the pixel clock.
+- **An HDMI sink that states no TMDS rate is held to `unstated_hdmi_tmds_mhz`** (340 MHz by
+  default), also where it has neither HDMI block: such a sink had no TMDS ceiling.
+- **Both HDMI Forum blocks count.** A sink with an HF-SCDB and an HF-VSDB was read by the
+  HF-SCDB alone. It now has SCDC if either declares it, the larger TMDS and FRL rates, the
+  4:2:0 deep colour of both, and the HF-SCDB's DSC section where that declares DSC 1.2, else
+  the HF-VSDB's where that does, else whichever block has one, the HF-SCDB's first.
+  `SinkConversion::forum_blocks` set to `ForumBlocks::PreferScdb` reads the HF-SCDB alone,
+  as before.
+- **`TmdsRateChoice::Nvidia` is NVIDIA's rule throughout**: with an HF-SCDB, its rate alone;
+  and an HF-VSDB without an HDMI VSDB gives 340 MHz, not its own rate. Both at least
+  340 MHz.
 - **The audio counted against FRL capacity.** `FrlCapacityCheck` judged each candidate both
   with and without the sink's audio and warned where only the audio decided. It now counts one
   load, `RuleOptions::frl_audio_load`: the stream `SignalRequest::audio` states, else the
@@ -451,32 +439,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   does, `RuleOptions::frl_audio_overflow` decides: by default a stated stream rejects, and the
   sink's load is accepted with `Warning::AudioExceedsLink` in place of the marginal warning.
   A caller that filters on `FrlCapacityMarginal` matches `AudioExceedsLink` as well.
-  `Violation::FrlCapacityExceeded` has an `audio` field. In `frl`, `FrlAudio::Load` is new,
-  and `FrlAudio::AtMost` and `Assumptions::AUDIO_LOAD` are gone.
-- **`FrlCapacityInput::rate`, `new` and `from_mode` take an `FrlRate`**, not an
-  `HdmiForumFrl`, and `FrlUnverified::Tmds` is gone.
+  `Violation::FrlCapacityExceeded` has an `audio` field. With `FrlAudioOverflow::ReduceThenReject`
+  a configuration can carry `Warning::AudioReduced`, and the source sends no more than that.
 - **A compressed format needs the sink's DSC flags.** 10, 12 and 16 bits need its DSC flag for
   that depth and 4:2:0 its native 4:2:0 flag, else `Violation::DscFlagMissing`;
   `RuleOptions::dsc_sink_flags` set to `DscSinkFlags::Ignored` asks for none. A compressed
   link's rate is held to the sink's link maximum as well as to its DSC maximum.
 
+#### Serialized data
+
+- **The serialized shape of a configuration changed**: `sources`, `warnings` and the trace are
+  each their entries with a `dropped` count (`{"sources": [..], "dropped": 0}`), the warnings
+  also with their facts, and the violations of a left-out declaration are written with
+  `dropped` and `complete`. `Warnings` and `Violations` serialize, which they did not.
+- **A `NegotiationPolicy` serialized by an earlier release keeps that release's settings**:
+  without the new fields it takes `NativeSize::LargestAccepted`, `FidelityOrder::DepthFirst`,
+  `prefer_preferred_refresh` off and `DscOrder::UncompressedFirst`. The criteria no setting
+  turns off apply to it too. Save it again from a preset to get the new order.
+- **`SinkCapabilities` and `NegotiationPolicy` have new fields**, which a positional format
+  (postcard) does not read from data saved by an earlier release.
+
 ### Added
 
 - `NegotiatorBuilder`, `NegotiatedConfig`, `ReasoningTrace`, `ConfigRanker` and
-  `DefaultRanker` are in builds without alloc too; 0.6.0 had them with alloc only.
+  `DefaultRanker` are in builds without alloc too; 0.6.0 had them with alloc only. So are `DefaultEnumerator` and `enumerator::SameTiming`, the
+  new grouping rule, with `ModeSlot` and `SlotsTooSmall`.
 - `NegotiatorBuilder::rank_into`, in every build: writes the first configurations of the order
   into a slice of the caller's, and returns the `Summary`. With an empty slice it gives the
   summary alone. It takes the slots for the sink's mode list.
 - `NegotiatorBuilder::best_after`, in every build: the configuration that follows a `Cursor`
   in the order, or the first without one, as a `BestAfter` with the next cursor and the
   `Summary`. It steps down the order with no storage but the slots.
-- `NegotiationPolicy::hdr_depth_floor`, 10 in every preset.
-- `NegotiationPolicy::prefer_vrr`, off in every preset: configurations that could run with a
-  variable refresh rate come first.
-- `pcm_capabilities`, the PCM streams a sink takes, and `check_audio`, whether it takes one
-  stream, with `RuleOptions::audio_limits`, `pcm_channels` and `compressed_formats`. A
-  configuration carries `Warning::AudioNotDeclared` where the stream asked for does not pass.
-- `AudioLoad::from_stream`, the load of a stream the source sends.
+- `NegotiatorBuilder::check` and `resolve`, which judge and complete one configuration by the
+  negotiator's rules, and the free `resolve`, the default negotiator's.
 - `SignalRequest`, what the caller wants sent: `range`, `picture_aspect`,
   `pixel_repetition`, `transfer`, `colorimetry`, `allm`, `vrr` and `audio`. `Inputs` borrows one, and
   `Inputs::with_request` sets it.
@@ -487,6 +482,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `hdr_bt2020`, `hdr_metadata_type1`, `hdr_at_8_bits`, `bt2020_gate` and `hdr_colorimetry`.
 - `Warning::ColorimetryUndeclared`, `ColorimetryNotOfFormat` and `ColorimetryNotSignallable`,
   on a requested colorimetry that is kept.
+- `Warning::RangeNotSignallable`, `RepetitionNotAllowed` and `AspectNotListed`.
 - `ForumFacts::allm`, `vrr_min_hz` and `vrr_max_hz`.
 - `SourceCapabilities::vrr` (`Support<SourceVrr>`) and `with_vrr`: whether the source can vary
   the refresh rate, and the most lines it gives a frame.
@@ -497,48 +493,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `vrr_margin`, `vrr_no_maximum`, `vrr_minimum` and `allm_follows_vrr`.
 - `ConfigResolver`, `DefaultResolver`, `Recorder` and `Derived`, with the reasons in
   `resolver`: `DecisionStep::Derived` says why a derived value is what it is.
-- `NegotiatorBuilder::check` and `resolve`, which judge and complete one configuration by the
-  negotiator's rules, and the free `resolve`, the default negotiator's.
 - The settings `RuleOptions::rgb_range`, `dvi_ce_range`, `ycbcr_range`, `repetition_vic35`
   and `aspect_choice`.
+- `CandidateConfig::widened_repetition`, the copies that widening a mode added.
+- `pcm_capabilities`, the PCM streams a sink takes, and `check_audio`, whether it takes one
+  stream, with `RuleOptions::audio_limits`, `pcm_channels` and `compressed_formats`. A
+  configuration carries `Warning::AudioNotDeclared` where the stream asked for does not pass.
+- `AudioLoad::from_stream`, the load of a stream the source sends.
+- `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
+  `fidelity_order` (`FidelityOrder`).
+- `NegotiationPolicy::hdr_depth_floor`, 10 in every preset.
+- `NegotiationPolicy::prefer_vrr`, off in every preset: configurations that could run with a
+  variable refresh rate come first.
+- `ranker::Ranked`, `RankingContext`, `NativeSizeFound`, `NativeFrom` and `Preference`. A
+  caller with a list of its own, built with `resolve`, orders it with these and
+  `ConfigRanker::compare`.
+- `SinkModes`, `ForumFacts` and `OwnedSinkCapabilities` with `OwnedSinkPreference`.
+  `SinkCapabilities`, `SinkPreference` and `ForumFacts` are `Copy`, and `SinkCapabilities::new`
+  is a `const fn`.
+- `SinkCapabilities::new` and a `with_*` method for each other field, and the new fields
+  `interface`, `edid_version`, `base_depth` and `base_encoding`.
 - `SinkCapabilities::rgb_range_selectable` and `ycc_range_selectable`, which `from_display`
   fills from the Video Capability Data Block.
-- `CandidateConfig::widened_repetition`, the copies that widening a mode added.
-- `Warning::RangeNotSignallable`, `RepetitionNotAllowed` and `AspectNotListed`.
-- `Warning::TimingEstimated`, on a configuration whose mode states no pixel clock: its
-  rates were checked at an estimate.
-- `InterlaceCheck`, `StereoCheck`, `ScramblingCheck` and `SourceFormatCheck`.
-- `ModeSlot` and `SlotsTooSmall`; `enumerator::SameTiming`. `DefaultEnumerator` is there
-  without `alloc` too.
-- `Limit`, `Support`, `UnknownLimits` and `SourceUnknownCheck`; `SourceCapabilities::unknown`
-  and its `with_*` methods; `DscCapabilities::new`.
+- `SinkCapabilities::preference` (`SinkPreference`: the preferred mode, the DisplayID marks and
+  the native size), which `SinkCapabilities::from_display` fills.
 - `SinkConversion`, the choices of `SinkCapabilities::from_display`:
   `ycbcr_flags` (`YcbcrFlagsRevision`), from which CTA extension revision the YCbCr flags are
   read, from 2 by default; and `color_depth` (`ColorDepthSource`), the base block's by
   default, or a DisplayID 2.x block's; and `forum_blocks` (`ForumBlocks`).
-- `SinkModes`, `ForumFacts` and `OwnedSinkCapabilities` with `OwnedSinkPreference`.
-  `SinkCapabilities`, `SinkPreference` and `ForumFacts` are `Copy`, and `SinkCapabilities::new`
-  is a `const fn`.
-- `SinkCapabilities::preference` (`SinkPreference`: the preferred mode, the DisplayID marks and
-  the native size), which `SinkCapabilities::from_display` fills.
 - `SinkBuildWarning::DisplayIdPreferredDropped`, when the parser kept only some of the
   DisplayID timings marked preferred.
-- `ranker::Ranked`, `RankingContext`, `NativeSizeFound`, `NativeFrom` and `Preference`. A
-  caller with a list of its own, built with `resolve`, orders it with these and
-  `ConfigRanker::compare`.
-- `NegotiationPolicy::native_size` (`NativeSize`), `prefer_preferred_refresh` and
-  `fidelity_order` (`FidelityOrder`).
-- `Inputs` and `RuleOptions` (both above). `RuleOptions` has these settings that 0.6.0 had
-  not: `refresh_rate_scope` and `pixel_clock_scope` (`RangeLimitScope`), `ycbcr422_sink_rate`
+- `Inputs` and `RuleOptions` (both above). Besides those named elsewhere in this release,
+  `RuleOptions` has these settings that 0.6.0 had not: `refresh_rate_scope` and `pixel_clock_scope` (`RangeLimitScope`), `ycbcr422_sink_rate`
   (`Ycbcr422SinkRate`), `ycbcr422_sd_interlaced` (`Ycbcr422SdInterlaced`), `ycbcr422_depth`
   (`Ycbcr422Depth`) and `dvi_frl` (`DviFrl`).
+- `Limit`, `Support`, `UnknownLimits` and `SourceUnknownCheck`; `SourceCapabilities::unknown`
+  and its `with_*` methods; `DscCapabilities::new`.
+- `InterlaceCheck`, `StereoCheck`, `ScramblingCheck` and `SourceFormatCheck`.
+- `Violation::NoTmdsRate`.
+- `Warning::TimingEstimated`, on a configuration whose mode states no pixel clock: its
+  rates were checked at an estimate.
 - With the `serde` feature, `RuleOptions` and the types of its settings serialize, as do
   `SinkConversion`, `YcbcrFlagsRevision` and `ColorDepthSource`; a field absent from the data
   of `RuleOptions`, `SinkConversion` or `SourceCapabilities` takes its default, which for a
   source's limit is unknown.
-- `SinkCapabilities::edid_version`, `base_depth`, `base_encoding` and `interface`.
-- `SinkCapabilities::new` and a `with_*` method for each other field.
-- `Violation::NoTmdsRate`.
 
 ### Fixed
 
@@ -547,6 +545,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   naming no mode. `SinkCapabilities::from_display` leaves `color_capabilities.ycbcr420` empty
   and reports `SinkBuildWarning::Ycbcr420DepthsWithoutModes`. Capabilities built by hand keep
   the display-level depths for every mode when they list none.
+- A `TaggedViolation` read back from serialized data has the name of its built-in rule, where
+  0.6.0 gave `""`. Any other name reads as `"unknown"`, and a `rule` that is not text is an
+  error.
 
 ## [0.6.0] - 2026-12-26
 
